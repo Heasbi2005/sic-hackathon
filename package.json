@@ -1,0 +1,59 @@
+{
+  "name": "react-example",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "start": "wrangler dev",
+    "build": "vite build",
+    "build:pages": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "test": "node scripts/test-isolated.mjs && npm run test:worker",
+    "test:unit": "node scripts/test-isolated.mjs unit",
+    "test:integration": "node scripts/test-isolated.mjs integration",
+    "test:e2e": "node scripts/test-isolated.mjs production_e2e",
+    "test:coverage": "node scripts/test-isolated.mjs --coverage",
+    "lint": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
+    "dev:worker": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test:worker": "tsx --test tests/worker-runtime.test.ts",
+    "verify:production": "node scripts/verify-production.mjs"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^17.2.3",
+    "esbuild": "^0.28.2",
+    "express": "^4.21.2",
+    "html2pdf.js": "^0.14.0",
+    "html5-qrcode": "^2.3.8",
+    "jose": "^6.2.15",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "tsx": "^4.21.0",
+    "vite": "^8.3.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261103.1",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "miniflare": "^4.20260730.0",
+    "playwright": "^1.64.1",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.156.2"
+  }
+}

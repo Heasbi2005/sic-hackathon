@@ -1,0 +1,341 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { Search, ChevronDown, Check, Building2, Plus, X } from 'lucide-react';
+import { CompanyRecord } from '../../types/inventory';
+
+interface SearchableCompanySelectProps {
+  companies: CompanyRecord[];
+  selectedCompanyId?: string;
+  onSelectCompany: (company: CompanyRecord) => void;
+  onAddNewCompany?: (initialName?: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  required?: boolean;
+}
+
+export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = ({
+  companies,
+  selectedCompanyId,
+  onSelectCompany,
+  onAddNewCompany,
+  placeholder = 'ابحث باسم الشركة أو اختر من القائمة...',
+  disabled = false,
+  className = '',
+  required = false,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  // Find currently selected company
+  const selectedCompany = useMemo(() => {
+    if (!selectedCompanyId) return null;
+    return (companies ?? []).find(c => c.id === selectedCompanyId) || null;
+  }, [companies, selectedCompanyId]);
+
+  // Filter companies based on search query
+  const filteredCompanies = useMemo(() => {
+    if (!searchQuery.trim()) {
+      return companies ?? [];
+    }
+    const q = searchQuery.trim().toLowerCase();
+    return (companies ?? []).filter(c => {
+      const nameMatch = c.name?.toLowerCase().includes(q);
+      const catMatch = c.category?.toLowerCase().includes(q);
+      const codeMatch = c.code?.toLowerCase().includes(q);
+      return nameMatch || catMatch || codeMatch;
+    });
+  }, [companies, searchQuery]);
+
+  // Click outside listener to close dropdown
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+        setSearchQuery('');
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Reset active index when filtered list changes
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [filteredCompanies.length]);
+
+  // Scroll active item into view
+  useEffect(() => {
+    if (isOpen && listRef.current) {
+      const activeEl = listRef.current.children[activeIndex] as HTMLElement;
+      if (activeEl) {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }, [activeIndex, isOpen]);
+
+  const handleSelect = (company: CompanyRecord) => {
+    onSelectCompany(company);
+    setSearchQuery('');
+    setIsOpen(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (disabled) return;
+
+    if (!isOpen) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter') {
+        e.preventDefault();
+        setIsOpen(true);
+      }
+      return;
+    }
+
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault();
+        setActiveIndex(prev => (prev < filteredCompanies.length - 1 ? prev + 1 : 0));
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        setActiveIndex(prev => (prev > 0 ? prev - 1 : filteredCompanies.length - 1));
+        break;
+      case 'Enter':
+        e.preventDefault();
+        if (filteredCompanies[activeIndex]) {
+          handleSelect(filteredCompanies[activeIndex]);
+        }
+        break;
+      case 'Escape':
+        e.preventDefault();
+        setIsOpen(false);
+        setSearchQuery('');
+        break;
+      case 'Tab':
+        setIsOpen(false);
+        setSearchQuery('');
+        break;
+    }
+  };
+
+  const handleClear = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSearchQuery('');
+    if (inputRef.current) {
+      inputRef.current.focus();
+    }
+    setIsOpen(true);
+  };
+
+  // Determine display value for the input
+  const displayValue = isOpen
+    ? searchQuery
+    : selectedCompany
+      ? selectedCompany.name
+      : '';
+
+  return (
+    <div ref={containerRef} className={`relative w-full ${className}`} dir="rtl">
+      {/* Hidden input for form validation if required */}
+      {required && (
+        <input
+          type="text"
+          value={selectedCompanyId || ''}
+          required={required}
+          onChange={() => {}}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Main Combobox Input: Fixed 48px (h-12) */}
+      <div
+        className={`relative flex items-center w-full h-12 bg-slate-50/60 border rounded-xl transition-all duration-200 ${
+          disabled
+            ? 'opacity-60 cursor-not-allowed bg-slate-100 border-slate-200'
+            : isOpen
+              ? 'bg-white border-indigo-500 ring-4 ring-indigo-500/15 shadow-2xs'
+              : 'border-slate-200 hover:border-indigo-400'
+        }`}
+      >
+        <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
+          {isOpen ? (
+            <Search className="w-4 h-4 text-indigo-500" />
+          ) : (
+            <Building2 className="w-4 h-4 text-slate-400" />
+          )}
+        </div>
+
+        <input
+          ref={inputRef}
+          type="text"
+          disabled={disabled}
+          value={displayValue}
+          placeholder={selectedCompany ? selectedCompany.name : placeholder}
+          onFocus={() => {
+            setIsOpen(true);
+            setSearchQuery('');
+          }}
+          onChange={e => {
+            setSearchQuery(e.target.value);
+            if (!isOpen) setIsOpen(true);
+          }}
+          onKeyDown={handleKeyDown}
+          className="w-full h-full pr-10 pl-16 text-xs font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal bg-transparent focus:outline-hidden"
+          role="combobox"
+          aria-expanded={isOpen}
+          aria-autocomplete="list"
+          autoComplete="off"
+        />
+
+        <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+          {isOpen && searchQuery && (
+            <button
+              type="button"
+              onClick={handleClear}
+              className="p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer transition-colors"
+              title="مسح البحث"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            tabIndex={-1}
+            disabled={disabled}
+            onClick={() => {
+              if (isOpen) {
+                setIsOpen(false);
+                setSearchQuery('');
+              } else {
+                setIsOpen(true);
+                inputRef.current?.focus();
+              }
+            }}
+            className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer transition-transform"
+          >
+            <ChevronDown
+              className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180 text-indigo-600' : ''}`}
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* Floating Dropdown Menu: Absolute, z-50, mt-2, max-h-64, overscroll-contain, solid white background with deep shadow */}
+      {isOpen && !disabled && (
+        <div className="absolute z-50 w-full mt-2 bg-white border border-slate-200 rounded-xl shadow-2xl ring-1 ring-black/5 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+          {/* Header indicator */}
+          <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+            <span className="font-bold">
+              {searchQuery.trim()
+                ? `نتائج البحث (${filteredCompanies.length})`
+                : `جميع الشركات المسجلة (${companies.length})`}
+            </span>
+            {onAddNewCompany && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  onAddNewCompany(searchQuery.trim());
+                }}
+                className="text-indigo-600 hover:text-indigo-700 font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>إضافة شركة جديدة</span>
+              </button>
+            )}
+          </div>
+
+          {/* Companies List */}
+          <ul
+            ref={listRef}
+            className="max-h-64 overflow-y-auto overscroll-contain divide-y divide-slate-100 focus:outline-hidden"
+            role="listbox"
+          >
+            {filteredCompanies.length > 0 ? (
+              filteredCompanies.map((company, index) => {
+                const isSelected = company.id === selectedCompanyId;
+                const isHighlighted = index === activeIndex;
+
+                return (
+                  <li
+                    key={company.id}
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => handleSelect(company)}
+                    className={`px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      isHighlighted
+                        ? 'bg-[#EEF0FF]'
+                        : isSelected
+                          ? 'bg-[#F8FAFC]'
+                          : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                          isSelected
+                            ? 'bg-[#5148D8] text-white font-bold'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        <Building2 className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#151D3B] truncate">
+                          {company.name}
+                        </div>
+                        {company.category && (
+                          <div className="text-[10px] text-slate-500 truncate">
+                            {company.category}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {isSelected && (
+                        <span className="w-5 h-5 rounded-full bg-[#5148D8]/10 text-[#5148D8] flex items-center justify-center">
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })
+            ) : (
+              <li className="px-4 py-6 text-center text-xs text-slate-500 space-y-2">
+                <p>لا توجد شركة مطابقة لـ «{searchQuery}»</p>
+                {onAddNewCompany && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOpen(false);
+                      onAddNewCompany(searchQuery.trim());
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#5148D8] hover:bg-[#433BBF] text-white text-xs font-bold rounded-lg cursor-pointer transition-colors shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>إضافة «{searchQuery}» كشركة جديدة</span>
+                  </button>
+                )}
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+};

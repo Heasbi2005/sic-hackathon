@@ -1,0 +1,48 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "v-inventory-sys-v2",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-11-03",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/*",
+      "!/assets/*"
+    ]
+  },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "INVENTORY",
+        "class_name": "InventoryCoordinator"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "InventoryCoordinator"
+      ]
+    }
+  ],
+  "vars": {
+    "GOOGLE_SHEET_ID": "1O7PxfTppw-uXlPEhkbh3jVyTQ2o-s8vh3z3fMYOtIsY",
+    "GOOGLE_DRIVE_ROOT_FOLDER_ID": "113R2V0kMKz5F8ChYRzDDwVqCUcnV3ZxV",
+    "AUTHORIZED_OWNER_EMAIL": "vinventorywael@gmail.com",
+    "GOOGLE_CLIENT_ID": "679356822513-q27pto6tblabls0tbom4cf1fq40f83oq.apps.googleusercontent.com",
+    "APP_URL": "https://v-inventory-sys-v2.sayedtag01000.workers.dev"
+  },
+  "build": {
+    "command": "npm run build:pages"
+  },
+  "account_id": "11a6b1deaae16359d130dba2e3a22fbb"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "منصة V-Inventory الذكية لإدارة المخازن والمبيعات",
+  "description": "منصة متقدمة لإدارة المخازن، نقطة البيع السريعة، تتبع الصلاحيات والتشغيلات FEFO، وحسابات الربحية الدقيقة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

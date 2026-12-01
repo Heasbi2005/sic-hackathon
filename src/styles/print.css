@@ -1,0 +1,141 @@
+/*
+ * V-Inventory global print contract.
+ * The downloadable PDF engine injects the same rules into isolated documents.
+ */
+
+@page {
+  size: 355.6mm 215.9mm;
+  margin: 9mm;
+}
+
+@page v-standard-wide {
+  size: 355.6mm 215.9mm;
+  margin: 9mm;
+}
+
+@page v-auto-wide {
+  size: 420mm 215.9mm;
+  margin: 8mm;
+}
+
+@page v-thermal-80 {
+  size: 80mm auto;
+  margin: 3mm;
+}
+
+@page v-thermal-58 {
+  size: 58mm auto;
+  margin: 2mm;
+}
+
+.vprint-profile-standard-wide { page: v-standard-wide; }
+.vprint-profile-auto-wide { page: v-auto-wide; }
+.vprint-profile-thermal-80 { page: v-thermal-80; }
+.vprint-profile-thermal-58 { page: v-thermal-58; }
+
+.print-only {
+  display: none !important;
+}
+
+@media print {
+  html,
+  body {
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #0f172a !important;
+    direction: rtl;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  aside,
+  body > header,
+  body > footer,
+  .no-print,
+  [data-print-hide='true'],
+  [role='navigation'],
+  button.no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: initial !important;
+  }
+
+  main,
+  .printable-area,
+  .print-document,
+  .vprint-document {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+
+  .overflow-x-auto,
+  .overflow-auto,
+  .overflow-hidden {
+    overflow: visible !important;
+  }
+
+  table,
+  .print-table {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: auto !important;
+    overflow: visible !important;
+  }
+
+  thead { display: table-header-group !important; }
+  tfoot { display: table-footer-group !important; }
+
+  tr,
+  .page-break-avoid,
+  .print-keep-together,
+  .print-totals {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  th,
+  td {
+    max-width: none !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+    text-overflow: clip !important;
+    vertical-align: top !important;
+  }
+
+  .print-number,
+  [data-print-number='true'] {
+    direction: ltr !important;
+    unicode-bidi: isolate !important;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-thermal,
+  .vprint-profile-thermal-80,
+  .vprint-profile-thermal-58 {
+    max-width: 100% !important;
+    font-size: 10px !important;
+    line-height: 1.35 !important;
+  }
+}
