@@ -7,13 +7,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "wrangler dev",
-    "start": "wrangler dev",
+    "dev": "tsx server/dev.ts",
+    "start": "tsx server/dev.ts",
     "build": "vite build",
     "build:pages": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "test": "node scripts/test-isolated.mjs && npm run test:worker",
+    "test": "node scripts/test-isolated.mjs && npm run test:worker && npm run test:supabase",
     "test:unit": "node scripts/test-isolated.mjs unit",
     "test:integration": "node scripts/test-isolated.mjs integration",
     "test:e2e": "node scripts/test-isolated.mjs production_e2e",
@@ -22,9 +22,12 @@
     "dev:worker": "wrangler dev",
     "deploy": "wrangler deploy",
     "test:worker": "tsx --test tests/worker-runtime.test.ts",
-    "verify:production": "node scripts/verify-production.mjs"
+    "verify:production": "node scripts/verify-production.mjs",
+    "build:vercel": "node scripts/build-vercel.mjs",
+    "test:supabase": "tsx --test tests/supabase-api.test.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "cookie-parser": "^1.4.7",

@@ -7,6 +7,30 @@ V-Inventory is an advanced, full-stack inventory, supply-chain, point-of-sale an
 
 ---
 
+## Run on Supabase (branch `supabase-migration`)
+
+The app now uses **Supabase** for login (email + password), data (Postgres, one store per tenant with RLS) and files (Storage bucket `documents`). Google Sheets/Drive and Google login are no longer used by this version.
+
+**One-time database setup** (Supabase Dashboard → SQL Editor → New query → paste → Run):
+1. `supabase/schema.sql` (tenants, members, RLS, business tables, `pending_actions`), if not already run.
+2. `supabase/migrations/002_app_records.sql` (stores the app's records per store; safe to re-run).
+
+**Run locally**
+```bash
+npm install
+cp .env.example .env.local   # then fill in the 3 values from Supabase → Project Settings → API Keys
+npm run dev                  # http://localhost:3000
+```
+Open the app, choose **حساب ومتجر جديد**, enter a store name, email and password. The first login creates the store and makes you its owner. For quick local testing you can turn off email confirmation in Supabase → Authentication → Sign In / Providers → Email → "Confirm email".
+
+**Deploy on Vercel**: import the repo, keep the defaults (`vercel.json` runs `npm run build:vercel`), and set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` in Project → Settings → Environment Variables. The build puts the Vite site and one Node function for `/api/*` into `.vercel/output`.
+
+**AI actions** wait for a person: `POST /api/ai/pending-actions` stores an action prepared by the AI, `POST /api/ai/pending-actions/:id/approve` runs it through the same deterministic engine as the screens, `/reject` discards it.
+
+Code: `server/supabase/api.ts` (all routes), `server/supabase/store.ts` (load/save per store), `server/dev.ts` (local), `server/vercel-handler.ts` + `scripts/build-vercel.mjs` (Vercel). The older Cloudflare Worker (`npm run dev:worker`) is kept untouched for reference.
+
+---
+
 ## Table of contents
 
 1. [Overview](#overview)

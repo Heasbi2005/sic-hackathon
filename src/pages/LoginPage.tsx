@@ -7,15 +7,47 @@ import React, { useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [storeName, setStoreName] = useState('');
+  const [fullName, setFullName] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const error = new URLSearchParams(window.location.search).get('error');
-  const errorMessage = error === 'unauthorized' ? 'هذا الحساب غير مصرح له بالدخول إلى نظام المخزون.' : error === 'setup' ? 'تعذر إكمال ربط Google. يرجى إعادة المحاولة.' : error ? 'تعذر تسجيل الدخول باستخدام Google. يرجى المحاولة مرة أخرى.' : '';
-  const handleSubmit = (event: React.FormEvent) => {
+  const [errorMessage, setErrorMessage] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
+
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (isSubmitting) return;
     setIsSubmitting(true);
-    window.location.assign('/api/auth/google');
+    setErrorMessage('');
+    setInfoMessage('');
+    try {
+      const response = await fetch(mode === 'login' ? '/api/auth/login' : '/api/auth/signup', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(mode === 'login' ? { email, password } : { email, password, storeName, fullName }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) {
+        setErrorMessage(data.error || 'تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى.');
+        return;
+      }
+      if (data.needsConfirmation) {
+        setInfoMessage(data.message || 'تم إنشاء الحساب. أكّد بريدك ثم سجّل الدخول.');
+        setMode('login');
+        return;
+      }
+      window.location.assign('/dashboard');
+    } catch {
+      setErrorMessage('تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  const inputClass = 'w-full px-3.5 py-3 min-h-[46px] rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400';
 
   return (
     <div className="min-h-screen bg-slate-100 flex items-center justify-center p-3 sm:p-4" dir="rtl">
@@ -41,16 +73,43 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Error Message */}
+          {/* Mode switch */}
+          <div className="grid grid-cols-2 gap-1 p-1 mb-5 bg-slate-100 rounded-xl text-sm font-bold">
+            <button type="button" onClick={() => { setMode('login'); setErrorMessage(''); }} className={`py-2 rounded-lg ${mode === 'login' ? 'bg-white shadow text-indigo-700' : 'text-slate-500'}`}>تسجيل الدخول</button>
+            <button type="button" onClick={() => { setMode('signup'); setErrorMessage(''); }} className={`py-2 rounded-lg ${mode === 'signup' ? 'bg-white shadow text-indigo-700' : 'text-slate-500'}`}>حساب ومتجر جديد</button>
+          </div>
+
+          {/* Messages */}
           {errorMessage && (
-            <div role="alert" className="mb-6 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2.5 animate-in fade-in">
+            <div role="alert" className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <p className="leading-relaxed">{errorMessage}</p>
             </div>
           )}
+          {infoMessage && (
+            <div role="status" className="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+              <p className="leading-relaxed">{infoMessage}</p>
+            </div>
+          )}
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {mode === 'signup' && (
+              <>
+                <label className="block text-xs font-bold text-slate-700">اسم المتجر
+                  <input className={`${inputClass} mt-1`} value={storeName} onChange={e => setStoreName(e.target.value)} required maxLength={150} placeholder="مثال: سوبر ماركت النور" />
+                </label>
+                <label className="block text-xs font-bold text-slate-700">اسمك (اختياري)
+                  <input className={`${inputClass} mt-1`} value={fullName} onChange={e => setFullName(e.target.value)} maxLength={150} autoComplete="name" />
+                </label>
+              </>
+            )}
+            <label className="block text-xs font-bold text-slate-700">البريد الإلكتروني
+              <input className={`${inputClass} mt-1`} type="email" dir="ltr" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" />
+            </label>
+            <label className="block text-xs font-bold text-slate-700">كلمة المرور
+              <input className={`${inputClass} mt-1`} type="password" dir="ltr" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+            </label>
             <button
               type="submit"
               disabled={isSubmitting}
@@ -59,10 +118,10 @@ export const LoginPage: React.FC = () => {
               {isSubmitting ? (
                 <>
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>جاري التحقق والدخول...</span>
+                  <span>جاري التحقق...</span>
                 </>
               ) : (
-                <span>تسجيل الدخول باستخدام Google</span>
+                <span>{mode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب والمتجر'}</span>
               )}
             </button>
           </form>
