@@ -10,6 +10,7 @@ const MIGRATION_FILES = [
   'supabase/migrations/0001_agent_core.sql',
   'supabase/migrations/0002_agent_rpc.sql',
   'supabase/migrations/0003_erp_adapter.sql',
+  'supabase/migrations/0004_agent_api.sql',
 ] as const;
 
 /**
