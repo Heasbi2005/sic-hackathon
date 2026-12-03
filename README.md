@@ -11,9 +11,12 @@ V-Inventory is an advanced, full-stack inventory, supply-chain, point-of-sale an
 
 The app now uses **Supabase** for login (email + password), data (Postgres, one store per tenant with RLS) and files (Storage bucket `documents`). Google Sheets/Drive and Google login are no longer used by this version.
 
-**One-time database setup** (Supabase Dashboard → SQL Editor → New query → paste → Run):
-1. `supabase/schema.sql` (tenants, members, RLS, business tables, `pending_actions`), if not already run.
-2. `supabase/migrations/002_app_records.sql` (stores the app's records per store; safe to re-run).
+**Database setup from code (Prisma)**: set `DIRECT_URL` to your Postgres session
+connection in `.env` or `.env.local`. If `supabase/schema.sql` is already installed, run
+`npm run db:baseline` once. Then run `npm run db:migrate` to apply the agent SQL
+migrations, and `npm run db:generate` for client types. For a fresh Supabase
+project, skip the baseline command. See [prisma/README.md](prisma/README.md) for
+connection settings, models and migration commands.
 
 **Run locally**
 ```bash

@@ -105,14 +105,46 @@ async function readBody(request: Request): Promise<any | Response> {
   }
 }
 
-const authErrorMessage = (message = '') => {
+const authErrorMessage = (message = '', code = '', operation: 'login' | 'signup' = 'login') => {
+  // Supabase's stable codes distinguish configuration failures from bad input.
+  switch (code) {
+    case 'email_address_not_authorized': return 'تعذر إرسال رسالة التأكيد لهذا البريد. يحتاج مسؤول المشروع إلى إعداد خدمة البريد الإلكتروني (SMTP) في Supabase.';
+    case 'email_address_invalid': return 'هذا البريد الإلكتروني غير مقبول. استخدم عنوان بريد حقيقي وصحيح.';
+    case 'over_email_send_rate_limit': return 'تم بلوغ حد إرسال رسائل التأكيد. انتظر قليلاً ثم أعد المحاولة.';
+    case 'over_request_rate_limit': return 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.';
+    case 'signup_disabled':
+    case 'email_provider_disabled': return 'إنشاء الحسابات بالبريد الإلكتروني غير متاح حالياً. تواصل مع مسؤول النظام.';
+    case 'invalid_credentials': return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+    case 'email_not_confirmed': return 'يجب تأكيد البريد الإلكتروني أولاً. افتح رسالة التأكيد ثم سجّل الدخول.';
+    case 'email_exists':
+    case 'user_already_exists': return 'هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب.';
+    case 'weak_password': return 'كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.';
+  }
+  const fallback = operation === 'signup'
+    ? 'تعذر إنشاء الحساب. يرجى المحاولة مرة أخرى أو التواصل مع مسؤول النظام.'
+    : 'تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى.';
+  if (code) return fallback;
+  // Retain compatibility with older Auth responses that omit a code.
   if (/invalid login credentials/i.test(message)) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
   if (/email not confirmed/i.test(message)) return 'يجب تأكيد البريد الإلكتروني أولاً. افتح رسالة التأكيد ثم سجّل الدخول.';
   if (/already registered|already exists/i.test(message)) return 'هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب.';
   if (/password/i.test(message)) return 'كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.';
   if (/rate limit/i.test(message)) return 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.';
-  return 'تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى.';
+  return fallback;
 };
+
+function authFailureResponse(error: { message?: string; code?: string; status?: number } | null,
+  operation: 'login' | 'signup', status: number): Response {
+  // Never log provider messages, request bodies, email addresses or credentials.
+  const rawCode = error?.code || '';
+  const code = /^[a-z_]{1,64}$/.test(rawCode) ? rawCode : 'unknown';
+  const rawStatus = error?.status || 0;
+  const providerStatus = Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : 0;
+  console.warn('Supabase auth failed', { operation, code, status: providerStatus });
+  const message = providerStatus >= 500 || !providerStatus ? '' : error?.message;
+  return json({ success: false, error: authErrorMessage(message, error?.code, operation) },
+    providerStatus === 429 ? 429 : status);
+}
 
 // ---------------------------------------------------------------------------
 // Session + tenant resolution
@@ -205,7 +237,7 @@ async function handleAuth(ctx: Ctx): Promise<Response | null> {
       email, password,
       options: { data: { store_name: storeName, full_name: fullName || undefined }, emailRedirectTo: `${ctx.url.origin}/login` },
     });
-    if (error) return json({ success: false, error: authErrorMessage(error.message) }, 400);
+    if (error) return authFailureResponse(error, 'signup', 400);
     if (!data.session) {
       // Email confirmation is ON in Supabase: the store is created on first login.
       return json({ success: true, needsConfirmation: true, message: 'تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول.' });
@@ -221,7 +253,7 @@ async function handleAuth(ctx: Ctx): Promise<Response | null> {
     const password = String(body.password || '');
     if (!email || !password) return json({ success: false, error: 'أدخل البريد الإلكتروني وكلمة المرور.' }, 400);
     const { data, error } = await publicClient(ctx.env).auth.signInWithPassword({ email, password });
-    if (error || !data.session) return json({ success: false, error: authErrorMessage(error?.message) }, 401);
+    if (error || !data.session) return authFailureResponse(error, 'login', 401);
     setSessionCookies(ctx, data.session);
     const db = userClient(ctx.env, data.session.access_token);
     const { tenant, role } = await resolveTenant(ctx, db, data.session.user);
@@ -625,7 +657,7 @@ export async function handleApi(request: Request, env: ApiEnv, pathOverride?: st
     response = json({
       success: false,
       error: missingTable
-        ? 'قاعدة البيانات غير مهيأة: شغّل ملف supabase/migrations/002_app_records.sql في Supabase SQL Editor.'
+        ? 'قاعدة البيانات غير مهيأة: راجع prisma/README.md ثم شغّل npm run db:migrate من مجلد المشروع.'
         : 'تعذر إتمام العملية. يرجى المحاولة مرة أخرى.',
     }, missingTable ? 503 : 500);
   }

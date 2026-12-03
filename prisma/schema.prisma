@@ -1,0 +1,6 @@
+// Migrations manage public only; Supabase owns its pre-existing auth/storage schemas.
+// ORM models and their generator are in prisma/models/schema.prisma.
+datasource db {
+  provider = "postgresql"
+  schemas = ["public"]
+}

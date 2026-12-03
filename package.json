@@ -25,11 +25,24 @@
     "test:worker": "tsx --test tests/worker-runtime.test.ts",
     "verify:production": "node scripts/verify-production.mjs",
     "build:vercel": "node scripts/build-vercel.mjs",
-    "test:supabase": "tsx --test tests/supabase-api.test.ts"
+    "test:supabase": "tsx --test tests/supabase-api.test.ts",
+    "db:validate": "prisma validate",
+    "db:baseline": "prisma migrate resolve --applied 20261203000000_existing_app --config prisma.migrate.config.ts",
+    "db:migrate": "prisma migrate deploy --config prisma.migrate.config.ts",
+    "db:status": "prisma migrate status --config prisma.migrate.config.ts",
+    "db:pull": "prisma db pull",
+    "db:generate": "prisma generate",
+    "test:prisma": "tsx --test tests/prisma-migrations.test.ts"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.130",
     "@ai-sdk/openai-compatible": "^3.0.98",
+    "@prisma/client": "7.10.1",
     "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
@@ -61,6 +74,7 @@
     "autoprefixer": "^10.4.21",
     "miniflare": "^4.20260730.0",
     "playwright": "^1.64.1",
+    "prisma": "7.10.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "wrangler": "^4.156.2"

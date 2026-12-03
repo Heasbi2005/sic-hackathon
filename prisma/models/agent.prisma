@@ -1,0 +1,282 @@
+// Agent models introspected from the checked-in SQL migrations on PostgreSQL 17.
+// RLS, RPCs, WORM triggers and CHECK constraints remain in migration.sql.
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_approvals {
+  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String          @db.Uuid
+  proposal_id        String          @db.Uuid
+  requester_id       String          @db.Uuid
+  approver_id        String?         @db.Uuid
+  decision           String          @default("pending")
+  risk_tier          Int             @db.SmallInt
+  four_eyes_required Boolean         @default(false)
+  change_ticket      String?
+  nonce              String          @db.Uuid
+  payload_hash       String
+  note               String?
+  expires_at         DateTime        @db.Timestamptz(6)
+  decided_at         DateTime?       @db.Timestamptz(6)
+  created_at         DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime        @default(now()) @db.Timestamptz(6)
+  tenants            tenants         @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  agent_proposals    agent_proposals @relation(fields: [tenant_id, proposal_id], references: [tenant_id, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, proposal_id], map: "agent_approvals_active_uq", where: raw("(decision = ANY (ARRAY['pending'::text, 'approved'::text]))"))
+  @@index([tenant_id, decision, created_at(sort: Desc)], map: "agent_approvals_tenant_decision_idx")
+  @@schema("public")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_audit_chain_head {
+  tenant_id  String   @id @db.Uuid
+  last_seq   BigInt   @default(0)
+  last_hash  String   @default(dbgenerated("repeat('0'::text, 64)"))
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  tenants    tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("public")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_audit_logs {
+  id              BigInt   @id @default(autoincrement())
+  tenant_id       String   @db.Uuid
+  seq             BigInt
+  actor_id        String?  @db.Uuid
+  actor_role      String?
+  action          String
+  entity_type     String
+  entity_id       String?
+  proposal_id     String?  @db.Uuid
+  run_id          String?  @db.Uuid
+  correlation_id  String?
+  idempotency_key String?
+  risk_tier       Int?     @db.SmallInt
+  payload_hash    String?
+  metadata        Json     @default("{}")
+  prev_hash       String
+  entry_hash      String
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  tenants         tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, entry_hash])
+  @@unique([tenant_id, seq])
+  @@index([tenant_id, seq], map: "agent_audit_logs_tenant_seq_idx")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_cost_tracking {
+  id                 BigInt   @id @default(autoincrement())
+  tenant_id          String   @db.Uuid
+  run_id             String   @db.Uuid
+  actor_id           String?  @db.Uuid
+  provider           String
+  model              String
+  input_tokens       Int      @default(0)
+  output_tokens      Int      @default(0)
+  estimated_cost_usd Decimal  @default(0) @db.Decimal(14, 6)
+  created_at         DateTime @default(now()) @db.Timestamptz(6)
+  tenants            tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, created_at(sort: Desc)], map: "agent_cost_tracking_tenant_idx")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_idempotency_keys {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String   @db.Uuid
+  idempotency_key String
+  request_hash    String
+  proposal_id     String?  @db.Uuid
+  status          String
+  response_status Int?
+  response_body   Json?
+  expires_at      DateTime @default(dbgenerated("(now() + '24:00:00'::interval)")) @db.Timestamptz(6)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime @default(now()) @db.Timestamptz(6)
+  tenants         tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, idempotency_key])
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_kill_switches {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String?  @db.Uuid
+  scope      String   @default("tenant")
+  tool_name  String   @default("*")
+  mode       String   @default("active")
+  reason     String?
+  updated_by String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  tenants    tenants? @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, scope, tool_name])
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_outbox {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String    @db.Uuid
+  proposal_id      String?   @db.Uuid
+  run_id           String?   @db.Uuid
+  job_type         String
+  payload          Json      @default("{}")
+  status           String    @default("queued")
+  attempts         Int       @default(0)
+  max_attempts     Int       @default(5)
+  available_at     DateTime  @default(now()) @db.Timestamptz(6)
+  locked_at        DateTime? @db.Timestamptz(6)
+  locked_by        String?
+  lease_expires_at DateTime? @db.Timestamptz(6)
+  last_error       String?
+  completed_at     DateTime? @db.Timestamptz(6)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime  @default(now()) @db.Timestamptz(6)
+  tenants          tenants   @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([status, available_at, created_at], map: "agent_outbox_claim_idx")
+  @@index([tenant_id, status, created_at(sort: Desc)], map: "agent_outbox_tenant_idx")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_proposals {
+  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id             String           @db.Uuid
+  run_id                String?          @db.Uuid
+  actor_id              String           @db.Uuid
+  tool_name             String
+  action_type           String
+  risk_tier             Int              @db.SmallInt
+  status                String           @default("draft")
+  payload               Json
+  canonical_payload     String
+  payload_hash          String
+  preview_snapshot      Json?
+  preview_hash          String?
+  expected_version      BigInt?
+  nonce                 String           @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expires_at            DateTime         @default(dbgenerated("(now() + '00:15:00'::interval)")) @db.Timestamptz(6)
+  idempotency_key       String?
+  reverses_proposal_id  String?          @unique @db.Uuid
+  reversed_at           DateTime?        @db.Timestamptz(6)
+  reversed_by           String?          @db.Uuid
+  reversal_reason       String?
+  result_summary        Json?
+  error_code            String?
+  error_message         String?
+  executed_at           DateTime?        @db.Timestamptz(6)
+  created_at            DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime         @default(now()) @db.Timestamptz(6)
+  // Only active approvals are unique; rejected/expired history can contain many.
+  agent_approvals       agent_approvals[]
+  tenants               tenants          @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  agent_proposals       agent_proposals? @relation("agent_proposalsToagent_proposals", fields: [tenant_id, reverses_proposal_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  // SQL enforces uniqueness on reverses_proposal_id. Prisma needs a list here
+  // because the foreign key spans tenant_id + reverses_proposal_id.
+  other_agent_proposals agent_proposals[] @relation("agent_proposalsToagent_proposals")
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, run_id], map: "agent_proposals_tenant_run_idx")
+  @@index([tenant_id, status, created_at(sort: Desc)], map: "agent_proposals_tenant_status_idx")
+  @@schema("public")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_run_events {
+  id         BigInt   @id @default(autoincrement())
+  tenant_id  String   @db.Uuid
+  run_id     String   @db.Uuid
+  event_type String
+  payload    Json     @default("{}")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  tenants    tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, run_id, id], map: "agent_run_events_stream_idx")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_saga_steps {
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                String    @db.Uuid
+  proposal_id              String    @db.Uuid
+  saga_id                  String    @db.Uuid
+  step_index               Int
+  step_name                String
+  status                   String    @default("pending")
+  forward_payload          Json      @default("{}")
+  compensation_payload     Json?
+  compensation_proposal_id String?   @db.Uuid
+  error_message            String?
+  executed_at              DateTime? @db.Timestamptz(6)
+  compensated_at           DateTime? @db.Timestamptz(6)
+  created_at               DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime  @default(now()) @db.Timestamptz(6)
+  tenants                  tenants   @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenant_id, saga_id, step_index])
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_stock_ledger {
+  id                       BigInt               @id @default(autoincrement())
+  tenant_id                String               @db.Uuid
+  warehouse_id             String               @db.Uuid
+  item_id                  String               @db.Uuid
+  batch_id                 String?              @db.Uuid
+  proposal_id              String?              @db.Uuid
+  reverses_entry_id        BigInt?
+  entry_type               String
+  delta                    Decimal              @db.Decimal(18, 6)
+  unit_cost                Decimal?             @db.Decimal(18, 6)
+  uom                      String               @default("piece")
+  balance_after            Decimal              @db.Decimal(18, 6)
+  actor_id                 String?              @db.Uuid
+  note                     String?
+  created_at               DateTime             @default(now()) @db.Timestamptz(6)
+  agent_stock_ledger       agent_stock_ledger?  @relation("agent_stock_ledgerToagent_stock_ledger", fields: [reverses_entry_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_agent_stock_ledger agent_stock_ledger[] @relation("agent_stock_ledgerToagent_stock_ledger")
+  tenants                  tenants              @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, warehouse_id, item_id, id(sort: Desc)], map: "agent_stock_ledger_item_idx")
+  @@index([tenant_id, proposal_id], map: "agent_stock_ledger_proposal_idx")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model agent_tool_usage {
+  id             BigInt   @id @default(autoincrement())
+  tenant_id      String   @db.Uuid
+  actor_id       String   @db.Uuid
+  proposal_id    String?  @db.Uuid
+  run_id         String?  @db.Uuid
+  tool_name      String
+  risk_tier      Int      @db.SmallInt
+  status         String
+  quantity_delta Decimal? @db.Decimal(18, 6)
+  monetary_value Decimal? @db.Decimal(18, 6)
+  duration_ms    Int?
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  tenants        tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, actor_id, tool_name, created_at(sort: Desc)], map: "agent_tool_usage_tenant_window_idx")
+  @@schema("public")
+}

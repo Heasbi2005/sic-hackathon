@@ -10,6 +10,8 @@ import { handleApi } from '../server/supabase/api';
 
 const SUPABASE_URL = 'https://fake.supabase.test';
 const env = { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', SUPABASE_SECRET_KEY: 'sb_secret_test' };
+let authFailure: { code: string; message: string; status: number } | null = null;
+let appRecordsMissing = false;
 
 type Row = Record<string, any>;
 const db = {
@@ -46,6 +48,11 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   const memberOf = (tenantId: string) => user && db.members.some(m => m.user_id === user.id && m.tenant_id === tenantId);
 
   // ---- Auth ----
+  if (authFailure && ['/auth/v1/signup', '/auth/v1/token'].includes(url.pathname)) {
+    const response = send({ code: authFailure.code, msg: authFailure.message }, authFailure.status);
+    response.headers.set('x-supabase-api-version', '2024-01-01');
+    return response;
+  }
   if (url.pathname === '/auth/v1/signup') {
     if ([...db.users.values()].some(u => u.email === body.email)) return send({ msg: 'User already registered' }, 400);
     const u = { id: uid(), email: body.email, password: body.password, meta: body.data || {} };
@@ -78,6 +85,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     return send(row ? { version: row.version } : null, row ? 200 : 406);
   }
   if (path === 'app_records' && request.method === 'GET') {
+    if (appRecordsMissing) return send({ code: 'PGRST205', message: "Could not find table 'public.app_records' in the schema cache" }, 404);
     const tenantId = eq(p, 'tenant_id')!;
     if (!memberOf(tenantId)) return send([]);
     let rows = db.records.filter(r => r.tenant_id === tenantId);
@@ -213,4 +221,59 @@ test('Supabase API: sign-up, store onboarding, inventory flow, isolation and AI 
   assert.equal(login.status, 200);
   assert.equal(login.body.user.tenantName, 'متجر النور الجديد');
   assert.equal(db.tenants.length, 2, 'login does not create another store');
+});
+
+test('Supabase auth failures explain signup errors without leaking provider messages or credentials', async (t) => {
+  const warnings: unknown[][] = [];
+  t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args); });
+  const cases = [
+    { operation: 'signup', code: 'email_address_not_authorized', status: 400, expected: /SMTP/ },
+    { operation: 'signup', code: 'email_address_invalid', status: 422, expected: /بريد.*صحيح|بريد.*حقيقي/ },
+    { operation: 'signup', code: 'over_email_send_rate_limit', status: 429, expected: /رسائل.*التأكيد/ },
+    { operation: 'login', code: 'invalid_credentials', status: 400, expected: /كلمة المرور غير صحيحة/ },
+    { operation: 'signup', code: 'unexpected_failure', status: 500, expected: /إنشاء الحساب/ },
+  ];
+  try {
+    for (const scenario of cases) {
+      await t.test(scenario.code, async () => {
+        const providerMessage = 'private-user@example.test private-password private-api-key';
+        authFailure = { ...scenario, message: providerMessage };
+        warnings.length = 0;
+        const browser = new Browser();
+        const result = await browser.call(`/api/auth/${scenario.operation}`, 'POST', {
+          email: 'private-user@example.test', password: 'private-password', storeName: 'متجر تجريبي',
+        });
+        assert.equal(result.body.success, false);
+        assert.match(result.body.error, scenario.expected);
+        assert.equal(result.status, scenario.status === 429 ? 429 : scenario.operation === 'signup' ? 400 : 401);
+        assert.deepEqual(warnings, [['Supabase auth failed', {
+          operation: scenario.operation, code: scenario.status >= 500 ? 'unknown' : scenario.code, status: scenario.status,
+        }]]);
+        const output = JSON.stringify({ body: result.body, warnings });
+        for (const secret of ['private-user@example.test', 'private-password', 'private-api-key']) {
+          assert.ok(!output.includes(secret), 'provider messages and credentials must stay private');
+        }
+      });
+    }
+  } finally {
+    authFailure = null;
+  }
+});
+
+test('missing app storage directs users to the code migration command', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const browser = new Browser();
+  const signup = await browser.call('/api/auth/signup', 'POST', {
+    email: 'migration@store.test', password: 'secret123', storeName: 'متجر الترحيل',
+  });
+  assert.equal(signup.status, 200);
+  appRecordsMissing = true;
+  try {
+    const response = await browser.call('/api/inventory/data');
+    assert.equal(response.status, 503);
+    assert.match(response.body.error, /npm run db:migrate/);
+    assert.doesNotMatch(response.body.error, /SQL Editor/);
+  } finally {
+    appRecordsMissing = false;
+  }
 });

@@ -1,0 +1,35 @@
+// Supabase-owned auth.users is an external table (see prisma.config.ts).
+// This is a relation reference, not the full Supabase Auth schema.
+// Continue managing users through Supabase Auth, as the application already does.
+
+model users {
+  id                                                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                                               String?
+  raw_app_meta_data                                   Json                  @default("{}")
+  raw_user_meta_data                                  Json                  @default("{}")
+  created_at                                          DateTime              @default(now()) @db.Timestamptz(6)
+  app_records                                         app_records[]
+  audit_logs                                          audit_logs[]
+  customers                                           customers[]
+  expenses                                            expenses[]
+  inventory_movements                                 inventory_movements[]
+  payments                                            payments[]
+  pending_actions_pending_actions_requested_byTousers pending_actions[]     @relation("pending_actions_requested_byTousers")
+  pending_actions_pending_actions_reviewed_byTousers  pending_actions[]     @relation("pending_actions_reviewed_byTousers")
+  product_batches                                     product_batches[]
+  product_categories                                  product_categories[]
+  products                                            products[]
+  purchase_items                                      purchase_items[]
+  purchases                                           purchases[]
+  return_items                                        return_items[]
+  returns                                             returns[]
+  sale_items                                          sale_items[]
+  sales                                               sales[]
+  suppliers                                           suppliers[]
+  tenant_invitations                                  tenant_invitations[]
+  tenant_members_tenant_members_invited_byTousers     tenant_members[]      @relation("tenant_members_invited_byTousers")
+  tenant_members_tenant_members_user_idTousers        tenant_members[]      @relation("tenant_members_user_idTousers")
+  tenants                                             tenants[]
+
+  @@schema("auth")
+}
