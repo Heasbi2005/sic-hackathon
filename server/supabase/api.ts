@@ -657,7 +657,7 @@ export async function handleApi(request: Request, env: ApiEnv, pathOverride?: st
     response = json({
       success: false,
       error: missingTable
-        ? 'قاعدة البيانات غير مهيأة: شغّل ملف supabase/migrations/002_app_records.sql في Supabase SQL Editor.'
+        ? 'قاعدة البيانات غير مهيأة: راجع prisma/README.md ثم شغّل npm run db:migrate من مجلد المشروع.'
         : 'تعذر إتمام العملية. يرجى المحاولة مرة أخرى.',
     }, missingTable ? 503 : 500);
   }

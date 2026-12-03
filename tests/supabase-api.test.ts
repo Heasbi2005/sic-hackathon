@@ -11,6 +11,7 @@ import { handleApi } from '../server/supabase/api';
 const SUPABASE_URL = 'https://fake.supabase.test';
 const env = { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', SUPABASE_SECRET_KEY: 'sb_secret_test' };
 let authFailure: { code: string; message: string; status: number } | null = null;
+let appRecordsMissing = false;
 
 type Row = Record<string, any>;
 const db = {
@@ -84,6 +85,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     return send(row ? { version: row.version } : null, row ? 200 : 406);
   }
   if (path === 'app_records' && request.method === 'GET') {
+    if (appRecordsMissing) return send({ code: 'PGRST205', message: "Could not find table 'public.app_records' in the schema cache" }, 404);
     const tenantId = eq(p, 'tenant_id')!;
     if (!memberOf(tenantId)) return send([]);
     let rows = db.records.filter(r => r.tenant_id === tenantId);
@@ -255,5 +257,23 @@ test('Supabase auth failures explain signup errors without leaking provider mess
     }
   } finally {
     authFailure = null;
+  }
+});
+
+test('missing app storage directs users to the code migration command', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const browser = new Browser();
+  const signup = await browser.call('/api/auth/signup', 'POST', {
+    email: 'migration@store.test', password: 'secret123', storeName: 'متجر الترحيل',
+  });
+  assert.equal(signup.status, 200);
+  appRecordsMissing = true;
+  try {
+    const response = await browser.call('/api/inventory/data');
+    assert.equal(response.status, 503);
+    assert.match(response.body.error, /npm run db:migrate/);
+    assert.doesNotMatch(response.body.error, /SQL Editor/);
+  } finally {
+    appRecordsMissing = false;
   }
 });

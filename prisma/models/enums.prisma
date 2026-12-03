@@ -1,0 +1,102 @@
+// Application enums defined by supabase/schema.sql.
+
+enum ai_action_type {
+  record_sale
+  record_purchase
+  record_return
+  record_payment
+  record_expense
+  create_product
+  update_product
+  update_price
+  stock_adjustment
+  create_customer
+  create_supplier
+  other
+
+  @@schema("public")
+}
+
+enum doc_status {
+  draft
+  confirmed
+  cancelled
+
+  @@schema("public")
+}
+
+enum entry_source {
+  manual
+  chat
+  voice
+  ocr
+  import
+
+  @@schema("public")
+}
+
+enum movement_type {
+  opening
+  purchase
+  sale
+  customer_return
+  supplier_return
+  adjustment
+  damage
+  expired
+  reversal
+
+  @@schema("public")
+}
+
+enum party_type {
+  customer
+  supplier
+
+  @@schema("public")
+}
+
+enum payment_direction {
+  in
+  out
+
+  @@schema("public")
+}
+
+enum payment_method {
+  cash
+  card
+  bank_transfer
+  wallet
+  cheque
+  other
+
+  @@schema("public")
+}
+
+enum pending_status {
+  pending
+  approved
+  rejected
+  executed
+  failed
+  expired
+
+  @@schema("public")
+}
+
+enum return_type {
+  customer_return
+  supplier_return
+
+  @@schema("public")
+}
+
+enum tenant_role {
+  owner
+  admin
+  staff
+  viewer
+
+  @@schema("public")
+}
