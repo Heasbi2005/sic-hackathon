@@ -13,7 +13,8 @@
     "build:pages": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "test": "node scripts/test-isolated.mjs && npm run test:worker && npm run test:supabase",
+    "test": "node scripts/test-isolated.mjs && npm run test:worker && npm run test:supabase && npm run test:agent",
+    "test:agent": "tsx --test tests/agent/*.test.ts",
     "test:unit": "node scripts/test-isolated.mjs unit",
     "test:integration": "node scripts/test-isolated.mjs integration",
     "test:e2e": "node scripts/test-isolated.mjs production_e2e",
@@ -27,9 +28,12 @@
     "test:supabase": "tsx --test tests/supabase-api.test.ts"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.130",
+    "@ai-sdk/openai-compatible": "^3.0.98",
     "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "ai": "^7.0.188",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.3",
     "esbuild": "^0.28.2",
@@ -43,10 +47,12 @@
     "react-dom": "^19.0.1",
     "tsx": "^4.21.0",
     "vite": "^8.3.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261103.1",
+    "@electric-sql/pglite": "^0.6.1",
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",

@@ -1,0 +1,246 @@
+/**
+ * src/components/agent/ResultTable.tsx — organized read-result tables.
+ *
+ * Blueprint §12: stock / invoices / low-stock / stock-movement style results
+ * render as sortable-ish, filterable tables with Arabic/RTL formatting and
+ * row links to the ORIGINAL ERP record (never chat text as the only view).
+ *
+ * Display-only: numbers coming from SQL as decimal STRINGS are formatted
+ * lexically (no float arithmetic, no client-side totals — the server is the
+ * only source of truth for every figure).
+ */
+
+import React, { useMemo, useState } from 'react';
+import { useRouter } from '../../router/Router';
+
+/** Arabic labels for the SQL result fields (unknown keys fall through). */
+const LABELS: Record<string, string> = {
+  record_id: 'كود الصنف',
+  item_record_id: 'كود الصنف',
+  name: 'الاسم',
+  code: 'الكود',
+  barcode: 'الباركود',
+  brand: 'البراند',
+  category: 'التصنيف',
+  unit: 'الوحدة',
+  quantity: 'الكمية',
+  balance: 'الرصيد',
+  min_stock_limit: 'حدّ الطلب',
+  cost_price: 'سعر التكلفة',
+  sale_price: 'سعر البيع',
+  location: 'الموقع',
+  warehouse_id: 'المستودع',
+  is_archived: 'مؤرشف',
+  batch_number: 'رقم الدفعة',
+  production_date: 'تاريخ الإنتاج',
+  expiry_date: 'تاريخ الانتهاء',
+  quantity_remaining: 'المتبقي',
+  unit_cost: 'تكلفة الوحدة',
+  supplier_record_id: 'كود المورد',
+  total_products: 'إجمالي الأصناف',
+  total_quantity: 'إجمالي الكميات',
+  total_valuation: 'إجمالي التقييم',
+  low_stock_count: 'أصناف تحت الحد',
+  out_of_stock_count: 'أصناف نافدة',
+  expiring_batches_30d: 'دفعات تنتهي خلال 30 يوم',
+  parties: 'الأطراف',
+  currency: 'العملة',
+  generated_at: 'تم الإنشاء',
+};
+
+const SUMMARY_KEYS = [
+  'total_products',
+  'total_quantity',
+  'total_valuation',
+  'low_stock_count',
+  'out_of_stock_count',
+  'expiring_batches_30d',
+  'parties',
+];
+
+/** Lexical decimal-string formatting: "100.000" → "100", "10.500" → "10.5".
+ *  Pure string surgery — no Number(), no float math, ever. */
+export function formatDecimalText(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  const s = String(value);
+  if (!/^-?\d+\.\d+$/.test(s)) return s;
+  const neg = s.startsWith('-');
+  const body = neg ? s.slice(1) : s;
+  const [int, frac] = body.split('.');
+  const trimmed = frac.replace(/0+$/, '');
+  const out = trimmed ? `${int}.${trimmed}` : int;
+  return (neg ? '-' : '') + out;
+}
+
+/** Groups thousands for display (string-based; input is already canonical). */
+function groupDigits(s: string): string {
+  if (!/^-?\d+$/.test(s)) return s;
+  const neg = s.startsWith('-');
+  const body = neg ? s.slice(1) : s;
+  return (neg ? '-' : '') + body.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function formatCell(key: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
+  const s = String(value);
+  if (/^-?\d+\.\d+$/.test(s) || /^-?\d+$/.test(s)) {
+    const dec = formatDecimalText(s);
+    const [int, frac] = dec.split('.');
+    const grouped = groupDigits(int);
+    return frac ? `${grouped}.${frac}` : grouped;
+  }
+  // ISO dates → short Arabic locale date (display formatting only).
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+  }
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
+    }
+  }
+  return s;
+}
+
+/** Rows whose record_id links back to the original ERP product record. */
+function rowLink(row: Record<string, unknown>): string | null {
+  const id = row.record_id ?? row.item_record_id;
+  return typeof id === 'string' && id ? `/products/${encodeURIComponent(id)}` : null;
+}
+
+interface ResultTableProps {
+  readonly tool: string;
+  readonly result: unknown;
+}
+
+export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
+  const { navigate } = useRouter();
+  const [filter, setFilter] = useState('');
+
+  // reports.stock_summary → object of stats.
+  const summary = useMemo(() => {
+    if (tool !== 'reports.stock_summary' || result === null || typeof result !== 'object' || Array.isArray(result)) {
+      return null;
+    }
+    const obj = result as Record<string, unknown>;
+    return SUMMARY_KEYS.filter((k) => obj[k] !== undefined).map((k) => ({
+      key: k,
+      label: LABELS[k] ?? k,
+      value: formatCell(k, obj[k]),
+    }));
+  }, [tool, result]);
+
+  // Everything else → array of rows.
+  const rows = useMemo<Array<Record<string, unknown>>>(() => {
+    if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
+    if (result !== null && typeof result === 'object') {
+      const obj = result as Record<string, unknown>;
+      for (const key of ['rows', 'items', 'products', 'batches', 'data']) {
+        if (Array.isArray(obj[key])) return obj[key] as Array<Record<string, unknown>>;
+      }
+    }
+    return [];
+  }, [result]);
+
+  const columns = useMemo(() => {
+    const keys: string[] = [];
+    for (const row of rows) {
+      for (const key of Object.keys(row)) {
+        if (!keys.includes(key) && key !== 'tenant_id' && key !== 'name_norm') keys.push(key);
+      }
+      if (keys.length >= 10) break; // keep tables readable
+    }
+    return keys;
+  }, [rows]);
+
+  const visibleRows = useMemo(() => {
+    if (!filter.trim()) return rows;
+    const q = filter.trim().toLowerCase();
+    return rows.filter((row) =>
+      columns.some((c) => String(row[c] ?? '').toLowerCase().includes(q)),
+    );
+  }, [rows, columns, filter]);
+
+  if (summary) {
+    return (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" dir="rtl">
+        {summary.map((s) => (
+          <div key={s.key} className="rounded-2xl border border-slate-200 bg-white p-3 text-center shadow-xs">
+            <div className="text-[11px] font-medium text-slate-500">{s.label}</div>
+            <div className="mt-1 text-lg font-bold text-slate-900">{s.value}</div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500" dir="rtl">
+        لا توجد نتائج لعرضها.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2" dir="rtl">
+      <input
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+        placeholder="تصفية النتائج…"
+        aria-label="تصفية نتائج الوكيل"
+        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-400"
+      />
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <table className="min-w-full text-right text-xs">
+          <thead className="bg-slate-50 text-slate-600">
+            <tr>
+              {columns.map((c) => (
+                <th key={c} className="whitespace-nowrap px-3 py-2 font-semibold">
+                  {LABELS[c] ?? c}
+                </th>
+              ))}
+              <th className="whitespace-nowrap px-3 py-2 font-semibold">السجل</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {visibleRows.slice(0, 50).map((row, i) => {
+              const link = rowLink(row);
+              return (
+                <tr key={String(row.record_id ?? row.item_record_id ?? row.batch_number ?? i)} className="hover:bg-slate-50">
+                  {columns.map((c) => (
+                    <td key={c} className="whitespace-nowrap px-3 py-2 text-slate-800">
+                      {formatCell(c, row[c])}
+                    </td>
+                  ))}
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {link ? (
+                      <button
+                        type="button"
+                        onClick={() => navigate(link)}
+                        className="cursor-pointer font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
+                      >
+                        فتح السجل
+                      </button>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {visibleRows.length > 50 && (
+        <div className="text-center text-[11px] text-slate-400">
+          عرض أول 50 من {visibleRows.length} نتيجة — صفِّ التصفية لتضييق النطاق.
+        </div>
+      )}
+    </div>
+  );
+};

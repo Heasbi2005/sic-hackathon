@@ -1,0 +1,509 @@
+/**
+ * src/api/agent/model.ts — ModelPort implementations.
+ *
+ * The model is a PROPOSAL engine only (blueprint §10/§11): it chooses tools
+ * and parameters; every execution goes through the orchestrator → AgentPorts
+ * → SQL. Tool definitions are handed to the provider WITHOUT a working
+ * `execute` (ours throws) and generation stops after one step, so even a
+ * hallucinated "tool result" can never bypass the server-side gate.
+ *
+ * Three implementations (selected by AGENT_MODEL_PROVIDER, else auto):
+ *  - createGoogleModelPort()   — @ai-sdk/google generateText (Gemini). Used
+ *                                when GOOGLE_GENERATIVE_AI_API_KEY /
+ *                                GEMINI_API_KEY is configured.
+ *  - createGrokModelPort()     — @ai-sdk/openai-compatible against xAI's
+ *                                OpenAI-compatible endpoint (XAI_API_KEY).
+ *  - createDeterministicModelPort() — Arabic/English keyword heuristics with
+ *                                entity resolution through `agent_preview`
+ *                                (read-only search). Default fallback so the
+ *                                app (and the e2e suite) runs keyless.
+ *
+ * Tests inject a scripted port via configureAgentModel().
+ */
+
+import { generateText, stepCountIs, tool, type LanguageModel, type ToolSet } from 'ai';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+
+import type { ModelPort, ModelTurn } from '../../agent/orchestration/run.ts';
+import type { ToolCall } from '../../agent/core/agent.ts';
+import type { AgentTool } from '../../agent/core/types.ts';
+import { systemPrompt, toolCatalogue } from '../../agent/core/prompts.ts';
+import { TOOL_REGISTRY } from '../../agent/tools/registry.ts';
+import { sanitizeUntrustedText } from '../../agent/gate/sanitize.ts';
+
+// ---------------------------------------------------------------------------
+// Injection point (tests + explicit wiring in server/main.ts)
+// ---------------------------------------------------------------------------
+
+let injected: ModelPort | null = null;
+
+/** Wires a ModelPort explicitly (test hook or deployment override). */
+export function configureAgentModel(port: ModelPort | null): void {
+  injected = port;
+}
+
+/** Provider names selectable through AGENT_MODEL_PROVIDER. */
+export type AgentModelProvider = 'gemini' | 'grok' | 'deterministic';
+
+function geminiKey(): string {
+  return (process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+}
+function xaiKey(): string {
+  return (process.env.XAI_API_KEY || process.env.GROK_API_KEY || '').trim();
+}
+
+/** Explicit AGENT_MODEL_PROVIDER wins; else auto-detect (Gemini → Grok →
+ *  deterministic). Unknown explicit values fall through to auto-detection. */
+export function resolveAgentModelProvider(): AgentModelProvider {
+  const explicit = (process.env.AGENT_MODEL_PROVIDER || '').trim().toLowerCase();
+  if (explicit === 'gemini' || explicit === 'grok' || explicit === 'deterministic') {
+    return explicit;
+  }
+  if (geminiKey()) return 'gemini';
+  if (xaiKey()) return 'grok';
+  return 'deterministic';
+}
+
+/** Human-readable description of the ACTIVE port (startup log / diagnostics).
+ *  Never includes key material. */
+export function describeAgentModel(): string {
+  if (injected) return 'injected (test/explicit port)';
+  const provider = resolveAgentModelProvider();
+  const fb = fallbackEnabled() ? ' + deterministic fallback on network errors' : '';
+  if (provider === 'gemini') {
+    return geminiKey()
+      ? `gemini (${process.env.GEMINI_MODEL_ID || process.env.AGENT_MODEL_ID || 'gemini-2.5-flash'})${fb}`
+      : 'gemini selected but GEMINI_API_KEY missing → deterministic fallback';
+  }
+  if (provider === 'grok') {
+    return xaiKey()
+      ? `grok (${process.env.GROK_MODEL_ID || process.env.AGENT_MODEL_ID || 'grok-4-fast'})${fb}`
+      : 'grok selected but XAI_API_KEY missing → deterministic fallback';
+  }
+  return 'deterministic (keyless fallback)';
+}
+
+/** Resolves the active ModelPort (injected → provider per env → deterministic). */
+export function getAgentModel(): ModelPort {
+  if (injected) return injected;
+  const provider = resolveAgentModelProvider();
+  let live: ModelPort | null = null;
+  if (provider === 'gemini' && geminiKey()) live = createGoogleModelPort(geminiKey());
+  else if (provider === 'grok' && xaiKey()) live = createGrokModelPort(xaiKey());
+  if (live && fallbackEnabled()) return withDeterministicFallback(live);
+  return live ?? createDeterministicModelPort();
+}
+
+// ---------------------------------------------------------------------------
+// Google Gemini port
+// ---------------------------------------------------------------------------
+
+/** Builds the ai-SDK ToolSet from the strict registry.
+ *
+ *  The provider-side `execute` can NEVER do anything: the orchestrator only
+ *  reads the proposed calls and routes them through AgentPorts → SQL. Even
+ *  if the SDK invoked `execute`, it throws (belt) and generation stops after
+ *  one step (braces).
+ *
+ *  The cast factory sidesteps ai v7's generic inference over ZodTypeAny —
+ *  the registry schemas are validated by zod `.strict()` + SQL
+ *  `agent_validate_params` before anything is dispatched, so the SDK-level
+ *  typing adds no safety here. */
+type ToolFactory = (def: {
+  description: string;
+  inputSchema: unknown;
+  execute: () => Promise<never>;
+}) => unknown;
+const makeTool = tool as unknown as ToolFactory;
+
+function aiToolSet(): ToolSet {
+  const set: Record<string, unknown> = {};
+  for (const t of TOOL_REGISTRY as readonly AgentTool[]) {
+    set[t.name] = makeTool({
+      description: `[mode=${t.mode} tier=${t.baseTier} roles=${t.allowedRoles.join('|')}] ${t.description}`,
+      inputSchema: t.inputSchema,
+      execute: async (): Promise<never> => {
+        throw new Error(
+          'tool execution is intercepted server-side; the model may only propose calls',
+        );
+      },
+    });
+  }
+  return set as unknown as ToolSet;
+}
+
+/** Shared completion flow for both live providers (identical safety story:
+ *  tools without a working execute + stop after ONE step). Provider HTTP
+ *  failures are wrapped into actionable Arabic messages; anything unexpected
+ *  propagates untouched (run.ts surfaces it as run.failed + error envelope). */
+async function completeWithSdkModel(
+  model: LanguageModel,
+  message: string,
+  history: readonly ModelTurn[],
+): Promise<ModelTurn> {
+  const tools = aiToolSet();
+  const catalogue = toolCatalogue(TOOL_REGISTRY);
+  const system = systemPrompt(TOOL_REGISTRY, 'ar');
+  const messages = [
+    ...history.map((turn) => ({
+      role: 'assistant' as const,
+      content: turn.text,
+    })),
+    { role: 'user' as const, content: message },
+  ];
+  // Hard ceiling per provider call (default 30s, AGENT_PROVIDER_TIMEOUT_MS
+  // to override) so an unreachable/hanging provider trips the network-error
+  // path (and the opt-in fallback) instead of stalling the chat UI.
+  const timeoutMs = Number(process.env.AGENT_PROVIDER_TIMEOUT_MS || 30000);
+  try {
+    const result = await generateText({
+      model,
+      system: `${system}\n\n${catalogue}`,
+      messages,
+      tools,
+      stopWhen: stepCountIs(1),
+      temperature: 0.1,
+      abortSignal: AbortSignal.timeout(
+        Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 30000,
+      ),
+    });
+    const calls: ToolCall[] = (
+      (result as { toolCalls?: Array<{ toolName: string; input?: unknown; args?: unknown }> })
+        .toolCalls ?? []
+    ).map((tc) => ({
+      name: tc.toolName,
+      params: (tc.input ?? tc.args ?? {}) as Record<string, unknown>,
+    }));
+    return { text: String(result.text ?? ''), calls };
+  } catch (e) {
+    throw wrapProviderError(e);
+  }
+}
+
+/** Network-level provider failure (unreachable host, DNS, TLS, timeout) —
+ *  the ONLY failure class the opt-in deterministic fallback reacts to.
+ *  Auth/quota errors always surface so key problems stay visible. */
+export class AgentProviderNetworkError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AgentProviderNetworkError';
+  }
+}
+
+/** OPT-IN (`AGENT_FALLBACK_ON_ERROR=true|1|yes|on`): when the live provider
+ *  is UNREACHABLE at the network level, answer with the built-in
+ *  deterministic port instead of failing the run — so demos keep working
+ *  behind firewalls. Prepends an Arabic notice so the fallback stays
+ *  transparent to the user. */
+function fallbackEnabled(): boolean {
+  return ['1', 'true', 'yes', 'on'].includes(
+    (process.env.AGENT_FALLBACK_ON_ERROR || '').trim().toLowerCase(),
+  );
+}
+
+function withDeterministicFallback(live: ModelPort): ModelPort {
+  const fallback = createDeterministicModelPort();
+  return {
+    async complete(input): Promise<ModelTurn> {
+      try {
+        return await live.complete(input);
+      } catch (e) {
+        if (!(e instanceof AgentProviderNetworkError) || !fallbackEnabled()) throw e;
+        const turn = await fallback.complete(input);
+        return {
+          text: `⚠️ تعذّر الاتصال بمزود النموذج — هذا الرد من الوضع المحلي المدمج.\n\n${turn.text}`,
+          calls: turn.calls,
+        };
+      }
+    },
+  };
+}
+
+/** Maps the common provider failures to actionable Arabic messages. */
+function wrapProviderError(e: unknown): unknown {
+  const withStatus = e as { statusCode?: unknown; status?: unknown };
+  const status =
+    typeof withStatus.statusCode === 'number'
+      ? withStatus.statusCode
+      : typeof withStatus.status === 'number'
+        ? withStatus.status
+        : undefined;
+  const msg = e instanceof Error ? e.message : String(e);
+  if (
+    status === 401 ||
+    status === 403 ||
+    /api[_\s-]?key/i.test(msg) ||
+    /unauthenticated|unauthorized|invalid_grant/i.test(msg)
+  ) {
+    return new Error(
+      'تم رفض مفتاح API لمزود النموذج — راجع GEMINI_API_KEY / XAI_API_KEY في ملف .env وأعد تشغيل الخادم',
+    );
+  }
+  if (status === 429 || /rate.?limit|quota|too many requests/i.test(msg)) {
+    return new Error('تم بلوغ حد استخدام مزود النموذج — حاول مرة أخرى بعد قليل');
+  }
+  if (
+    /fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET|ETIMEDOUT|network|socket hang up|abort|timed?\s?out/i.test(
+      msg,
+    )
+  ) {
+    return new AgentProviderNetworkError(
+      'تعذّر الاتصال بمزود النموذج من الخادم — تحقق من اتصال الإنترنت أو من قواعد الجدار الناري',
+    );
+  }
+  return e;
+}
+
+/** Real model port over Google Gemini. */
+export function createGoogleModelPort(apiKey: string): ModelPort {
+  const google = createGoogleGenerativeAI({ apiKey });
+  const model: LanguageModel = (google as unknown as (modelId: string) => LanguageModel)(
+    process.env.GEMINI_MODEL_ID || process.env.AGENT_MODEL_ID || 'gemini-2.5-flash',
+  );
+  return {
+    async complete({ message, history }): Promise<ModelTurn> {
+      return completeWithSdkModel(model, message, history);
+    },
+  };
+}
+
+/** Real model port over xAI Grok (OpenAI-compatible endpoint). */
+export function createGrokModelPort(apiKey: string): ModelPort {
+  const xai = createOpenAICompatible({
+    name: 'xai',
+    baseURL: process.env.XAI_BASE_URL || 'https://api.x.ai/v1',
+    apiKey,
+  });
+  const model: LanguageModel = xai(
+    process.env.GROK_MODEL_ID || process.env.AGENT_MODEL_ID || 'grok-4-fast',
+  );
+  return {
+    async complete({ message, history }): Promise<ModelTurn> {
+      return completeWithSdkModel(model, message, history);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic port (keyless fallback + demo + e2e backbone)
+// ---------------------------------------------------------------------------
+
+const AR = {
+  lowStock: ['مخزون منخفض', 'مخزون اقل', 'مخزون أقل', 'اقل من حد', 'أقل من حد', 'low stock', 'lowstock'],
+  summary: ['ملخص المخزون', 'كشف المخزون', 'ملخص', 'summary', 'overview'],
+  expiring: ['ينتهي', 'انتهاء', 'صلاحيه', 'صلاحية', 'قرب الانتهاء', 'expir'],
+  adjust: ['تعديل', 'زيادة', 'خصم', 'تسويه', 'تسوية', 'اضف', 'أضف', 'زود', 'adjust', 'correct', 'add'],
+  /** Deduction verbs — the adjustment delta MUST go negative for these
+   *  ('خصم' covers 'اخصم' by substring; stock_adjustment accepts any
+   *  non-zero delta, only write_off requires negative). */
+  deduct: ['خصم', 'ناقص', 'ناقصه', 'اطرح', 'سحب', 'ازال', 'أزيل', 'ازاله', 'إزالة', 'deduct', 'subtract'],
+  writeOff: ['هالك', 'تالف', 'توالف', 'write off', 'writeoff', 'write-off', 'damaged'],
+  payment: ['سداد', 'دفع', 'تحصيل', 'payment', 'pay '],
+  bulkPrice: ['تغير سعر', 'تغيير سعر', 'اسعار جديده', 'أسعار جديدة', 'bulk price'],
+  searchVerbs: ['ابحث', 'ابحث عن', 'وريني', 'ورني', 'اين', 'أين', 'فين', 'search', 'find', 'show', 'عرض'],
+};
+
+/** Command-word prefixes for prefix-strip entity extraction ("اخصم 5 من X"
+ *  must resolve X, not the command). Sorted longest-first so "من المخزن" is
+ *  stripped before "من". */
+const COMMAND_PREFIXES = [
+  'ابحث عن', 'ابحث', 'وريني', 'ورني', 'اين', 'أين', 'فين', 'search', 'find', 'show',
+  'اخصم من', 'اضف من', 'أضف من', 'اذهب من', 'زود من', 'حدد من',
+  'اخصم', 'اضف', 'أضف', 'زود', 'سوي تسوية', 'اعمل تسوية', 'تعديل',
+  'الغي', 'ألغي', 'رجع', 'ارجع', 'من', 'على', 'في',
+];
+
+/** Query-construction stopwords: common inventory nouns that are never part
+ *  of an entity search (stripped before building the search query). */
+const QUERY_STOP = [
+  'مخزون', 'المخزون', 'صنف', 'الصنف', 'أصناف', 'اصناف', 'كمية', 'الكمية',
+  'بمقدار', 'بكمقدار', 'مقدار', 'stock', 'item', 'product', 'qty', 'quantity',
+];
+
+function containsAny(text: string, needles: readonly string[]): boolean {
+  const lower = text.toLowerCase();
+  return needles.some((n) => lower.includes(n.toLowerCase()));
+}
+
+/** Strips Arabic diacritics + tatweel for matching (E' → e). */
+function arFold(text: string): string {
+  return text
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآا]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Keyword heuristic port. Resolves product entities through the read-only
+ * `inventory.search_products` tool (via AgentPorts — never direct SQL), and
+ * NEVER guesses: on ambiguity it answers with the candidate list (the UI
+ * renders them as options inside the message).
+ */
+export function createDeterministicModelPort(): ModelPort {
+  return {
+    async complete({ message, ctx }): Promise<ModelTurn> {
+      const folded = arFold(message);
+      const calls: ToolCall[] = [];
+      let text = '';
+
+      const search = async (query: string, limit = 5) => {
+        const res = await ctx.ports.preview(
+          'inventory.search_products',
+          { query: query.slice(0, 120), limit },
+          null,
+          900,
+        );
+        if (res.mode !== 'read') return [];
+        // agent_run_read_tool returns a bare JSON array for search_products.
+        const raw = res.result;
+        if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
+        const wrapped = raw as { rows?: unknown[]; items?: unknown[]; products?: unknown[] } | null;
+        const list = wrapped?.rows ?? wrapped?.items ?? wrapped?.products ?? [];
+        return Array.isArray(list) ? (list as Array<Record<string, unknown>>) : [];
+      };
+
+      /** Removes known command keywords so the residual is the entity name.
+       *  Command words are stripped ONLY at the message start (prefix strip):
+       *  "اخصم 5 من صابون لوكس" must not lose the "لوكس" fragment to the
+       *  substring hit of "خصم". */
+      const stripKeywords = (text: string): string => {
+        let out = text.toLowerCase();
+        let changed = true;
+        while (changed) {
+          changed = false;
+          const trimmed = out.trimStart();
+          for (const needle of [...COMMAND_PREFIXES, ...QUERY_STOP]) {
+            const n = needle.toLowerCase();
+            if (n && trimmed.startsWith(n)) {
+              out = trimmed.slice(n.length);
+              changed = true;
+              break;
+            }
+          }
+          out = out.replace(/^[^0-9A-Za-z\u0600-\u06FF]+/, '');
+        }
+        return out;
+      };
+
+      const pickProduct = async (): Promise<
+        { kind: 'none' } | { kind: 'ambiguous'; candidates: Array<Record<string, unknown>> } | { kind: 'hit'; row: Record<string, unknown> }
+      > => {
+        // 1. Drop an explicit quantity phrase ("بمقدار 5") so its number does
+        //    not pollute the entity search.
+        // 2. Strip command prefixes + inventory stopwords (prefix-only).
+        // 3. The SQL search is ONE `name_norm LIKE %query%` substring match,
+        //    so the query must stay contiguous inside the product name. Try
+        //    candidate queries, best first:
+        //      a. the segment after the LAST preposition — "اخصم 5 من X" → X
+        //         (the bare delta number and "من" never belong to the name);
+        //      b. the residual minus a leading standalone number;
+        //      c. the full residual.
+        //    Numbers inside the surviving segment are kept — product names
+        //    like "صابون لوكس 120 جم" contain them.
+        const noQty = message.replace(
+          /(?:بمقدار|بكمقدار|مقدار|qty)\s*[:=-]?\s*-?\d+(?:\.\d+)?/gi,
+          ' ',
+        );
+        const residual = stripKeywords(noQty.replace(/[؟?.!،,]/g, ' '));
+        const candidates: string[] = [];
+        const pushCandidate = (s: string): void => {
+          const t = s.replace(/\s+/g, ' ').trim();
+          if (t.length > 1 && !candidates.includes(t)) candidates.push(t);
+        };
+        const segments = residual.split(/\s+(?:من|في|على|عن|إلى|الى|عند|عندما)\s+/);
+        if (segments.length > 1) pushCandidate(segments[segments.length - 1]);
+        pushCandidate(residual.replace(/^\s*-?\d+(?:\.\d+)?\s*/, ''));
+        pushCandidate(residual);
+
+        for (const candidate of candidates.slice(0, 3)) {
+          // Drop single-CHARACTER noise tokens (Arabic particles ب/ل/و) but
+          // KEEP single digits — product names contain them ("زيت عافية 1
+          // لتر"); filtering "1" broke the contiguous LIKE match.
+          const q = candidate.split(/\s+/).filter((w) => w.length > 1 || /\d/.test(w));
+          if (q.length === 0) continue;
+          const query = q.slice(0, 6).join(' ');
+          const rows = await search(query, 5);
+          if (rows.length === 0) continue;
+          if (rows.length > 1) {
+            // Exact folded-name match wins over fuzzy hits.
+            const exact = rows.filter((r) => arFold(String(r.name ?? '')) === folded || folded.includes(arFold(String(r.name ?? ''))) && arFold(String(r.name ?? '')).length >= 3);
+            if (exact.length === 1) return { kind: 'hit', row: exact[0] };
+            return { kind: 'ambiguous', candidates: rows.slice(0, 5) };
+          }
+          return { kind: 'hit', row: rows[0] };
+        }
+        return { kind: 'none' };
+      };
+
+      const listOf = (rows: Array<Record<string, unknown>>): string =>
+        rows
+          .map((r, i) => `${i + 1}. ${r.name ?? r.record_id ?? '?'}${r.code ? ` (${r.code})` : ''}`)
+          .join('\n');
+
+      if (containsAny(message, AR.bulkPrice)) {
+        text = 'تغيير الأسعار الجماعي عملية حساسة (طبقة 3) — استخدم صفحة تعديل الأصناف أو اطلب من المدير إدخال رقم أمر التغيير.';
+      } else if (containsAny(message, AR.payment)) {
+        text = 'لتسجيل سداد، حدد المورد والمبلغ وطريقة الدفع (نقدي/محفظة/تحويل/شيك). ستظهر بطاقة موافقة لأن العملية مالية (طبقة 2).';
+      } else if (containsAny(message, AR.lowStock)) {
+        calls.push({ name: 'reports.low_stock', params: {} });
+        text = 'جارٍ جلب الأصناف تحت حد الطلب…';
+      } else if (containsAny(message, AR.expiring)) {
+        calls.push({ name: 'reports.expiring_batches', params: {} });
+        text = 'جارٍ جلب الدفعات القريبة من الانتهاء…';
+      } else if (containsAny(message, AR.summary)) {
+        calls.push({ name: 'reports.stock_summary', params: {} });
+        text = 'جارٍ تجهيز ملخص المخزون…';
+      } else if (containsAny(message, AR.writeOff) || containsAny(message, AR.adjust)) {
+        const picked = await pickProduct();
+        if (picked.kind === 'ambiguous') {
+          text = `يوجد أكثر من صنف مطابق — أيهما تقصد؟\n${listOf(picked.candidates)}`;
+        } else if (picked.kind === 'none') {
+          text = 'لم أتمكن من تحديد الصنف المطلوب. اكتب اسم الصنف أو كوده بوضوح.';
+        } else {
+          const id = String(picked.row.record_id ?? picked.row.item_record_id ?? '');
+          // Prefer a quantity introduced by "بمقدار/مقدار/qty"; else first number.
+          const qtyMatch =
+            message.match(/(?:بمقدار|بكمقدار|مقدار|qty)\s*[:=-]?\s*(-?\d+(?:\.\d+)?)/i) ??
+            message.match(/(-?\d+(?:\.\d+)?)/);
+          const deltaRaw = qtyMatch ? qtyMatch[1] : '1';
+          const isWriteOff = containsAny(message, AR.writeOff);
+          // Deduction verbs ("اخصم/سحب/أزيل N") must move the balance DOWN:
+          // stock_adjustment accepts any non-zero delta, so the sign is all
+          // that encodes direction. Pure-string sign handling (no float
+          // arithmetic anywhere near money).
+          const wantsNegative = isWriteOff || containsAny(message, AR.deduct);
+          const delta = wantsNegative
+            ? deltaRaw.startsWith('-') ? deltaRaw : `-${deltaRaw.replace(/^\+/, '')}`
+            : deltaRaw;
+          calls.push({
+            name: isWriteOff ? 'inventory.stock_write_off' : 'inventory.stock_adjustment',
+            params: {
+              item_record_id: id,
+              delta,
+              reason: sanitizeUntrustedText(message).slice(0, 200),
+            },
+          });
+          text = isWriteOff ? 'جارٍ تجهيز أمر إعدام المخزون (طبقة 1)…' : 'جارٍ تجهيز أمر تسوية المخزون (طبقة 1)…';
+        }
+      } else {
+        // Generic search fallback.
+        const picked = await pickProduct();
+        if (picked.kind === 'ambiguous') {
+          text = `يوجد أكثر من صنف مطابق — أيهما تقصد؟\n${listOf(picked.candidates)}`;
+        } else if (picked.kind === 'none') {
+          text =
+            'أهلاً 👋 يمكنني: عرض ملخص المخزون، الأصناف تحت حد الطلب، الدفعات القريبة من الانتهاء، البحث عن صنف، أو تجهيز تسوية/إعدام مخزون.';
+        } else {
+          calls.push({ name: 'inventory.get_stock', params: { item_record_id: String(picked.row.record_id ?? '') } });
+          text = 'جارٍ جلب رصيد الصنف…';
+        }
+      }
+
+      return { text, calls };
+    },
+  };
+}

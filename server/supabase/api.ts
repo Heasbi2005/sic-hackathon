@@ -20,6 +20,11 @@ import {
   COLLECTIONS, FILES, OPERATIONS, VersionConflictError, commitStore, diffStore, fingerprintOf,
   getRecord, listRecords, loadStore, putRecord, type TenantInfo,
 } from './store';
+// AI agent surface (Stage-3 port). Static import on purpose: the Vercel build
+// esbuilds server/vercel-handler.ts into ONE file, so dynamic chunks would not
+// ship. routes.ts imports nothing from server/ — no cycle.
+import { handleAgentRoute } from '../../src/api/agent/routes';
+import { configureAgentBackend } from '../../src/api/agent/db';
 
 export interface ApiEnv {
   SUPABASE_URL?: string;
@@ -652,6 +657,24 @@ async function route(ctx: Ctx): Promise<Response> {
   const authed = await authenticate(ctx);
   if (authed instanceof Response) return authed;
   if (path === '/api/auth/me') return json({ authenticated: true, user: authed.appUser });
+
+  // ---- AI agent surface (web-standard dispatch; parses its own body) ------
+  if (path.startsWith('/api/agent/')) {
+    if (!env.SUPABASE_SECRET_KEY) {
+      return json(
+        { success: false, error: { code: 'backend_not_configured', message: 'واجهة الوكيل تتطلب SUPABASE_SECRET_KEY في متغيرات البيئة.' } },
+        503,
+      );
+    }
+    configureAgentBackend({ url: env.SUPABASE_URL!, secretKey: env.SUPABASE_SECRET_KEY });
+    const response = await handleAgentRoute(request, ctx.url, path, {
+      userId: authed.user.id,
+      tenantId: authed.tenant.id,
+      role: authed.role,
+      isAdmin: canManage(authed.role),
+    });
+    return response ?? json({ error: 'المسار غير موجود.' }, 404);
+  }
 
   const body: any = method === 'GET' || method === 'DELETE' || method === 'HEAD' ? {} : await readBody(request);
   if (body instanceof Response) return body;

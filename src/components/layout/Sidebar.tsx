@@ -22,6 +22,7 @@ import {
   ClipboardCheck,
   FileText,
   WalletCards,
+  Bot,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -73,6 +74,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           path: '/companies',
           label: 'الشركات والمخازن',
           icon: <Building2 className="w-5 h-5" />,
+        },
+        {
+          path: '/agent',
+          label: 'المساعد الذكي',
+          icon: <Bot className="w-5 h-5" />,
         },
       ],
     },

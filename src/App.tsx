@@ -31,6 +31,7 @@ const ProfitLossPage = lazy(() => import('./pages/ProfitLossPage').then(module =
 const InventoryAuditPage = lazy(() => import('./pages/InventoryAuditPage').then(module => ({default: module.InventoryAuditPage})));
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then(module => ({default: module.AccountsPage})));
 const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then(module => ({default: module.MaintenancePage})));
+const AgentPage = lazy(() => import('./pages/AgentPage').then(module => ({default: module.AgentPage})));
 import { FloatingQuickCalculator } from './components/calculator/FloatingQuickCalculator';
 import { ShieldAlert } from 'lucide-react';
 
@@ -109,6 +110,11 @@ const AppRouter: React.FC = () => {
     // 1. Core Dashboard
     if (path === '/' || path === '/dashboard') {
       return <DashboardPage />;
+    }
+
+    // 1.5 AI Agent (read-only for viewers; writes gated server-side)
+    if (path === '/agent' || path.startsWith('/agent/')) {
+      return <AgentPage initialApprovals={path.startsWith('/agent/approvals')} />;
     }
 
     // 2. Core Pillar 1: 🏢 Companies & Stock Hub
