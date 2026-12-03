@@ -311,4 +311,26 @@ describe('Stage 3 API surface: 0004_agent_api.sql RPCs', () => {
     await expectRaise('agent_api_inbox', [TENANT_A, OWNER_B, 'all', null, 10], '42501');
     await expectRaise('agent_api_approve', [TENANT_A, OWNER_B, '00000000-0000-4000-8000-000000000000', '00000000-0000-4000-8000-000000000000'], '42501');
   });
+
+  it('API-8: agent_api_proposal fetches one proposal for binding pre-flight', async () => {
+    const preview = await previewSale(null, 'idem-api-8');
+    const proposalId = preview.proposal_id as string;
+
+    const row = (await rpc('agent_api_proposal', [TENANT_A, STAFF_A, proposalId])) as Record<string, unknown>;
+    assert.equal(row.id, proposalId);
+    assert.equal(row.tool_name, 'record_sale');
+    assert.equal(row.action_type, 'record_sale');
+    assert.equal(row.status, 'pending_approval');
+    assert.equal(row.nonce, preview.nonce);
+    assert.equal(row.payload_hash, preview.payload_hash);
+
+    // unknown id → null (not an error); cross-tenant → 42501
+    const missing = await rpc('agent_api_proposal', [
+      TENANT_A,
+      STAFF_A,
+      '00000000-0000-4000-8000-000000000000',
+    ]);
+    assert.equal(missing, null);
+    await expectRaise('agent_api_proposal', [TENANT_A, OWNER_B, proposalId], '42501');
+  });
 });

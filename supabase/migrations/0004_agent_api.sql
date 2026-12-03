@@ -336,6 +336,52 @@ end;
 $fn$;
 
 -- ---------------------------------------------------------------------
+-- 3b. Single proposal fetch (binding pre-flight for execute/reverse).
+-- ---------------------------------------------------------------------
+create or replace function public.agent_api_proposal(
+  p_tenant_id   uuid,
+  p_actor_id    uuid,
+  p_proposal_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_result jsonb;
+begin
+  perform private.agent_api_guard(p_tenant_id, p_actor_id);
+  select jsonb_build_object(
+           'id', p.id,
+           'run_id', p.run_id,
+           'actor_id', p.actor_id,
+           'tool_name', p.tool_name,
+           'action_type', p.action_type,
+           'risk_tier', p.risk_tier,
+           'status', p.status,
+           'payload', p.payload,
+           'payload_hash', p.payload_hash,
+           'nonce', p.nonce,
+           'preview_snapshot', p.preview_snapshot,
+           'expires_at', p.expires_at,
+           'created_at', p.created_at,
+           'executed_at', p.executed_at,
+           'error_code', p.error_code,
+           'error_message', p.error_message,
+           'result_summary', p.result_summary,
+           'reverses_proposal_id', p.reverses_proposal_id,
+           'reversed_at', p.reversed_at
+         )
+    into v_result
+    from public.agent_proposals p
+   where p.tenant_id = p_tenant_id
+     and p.id = p_proposal_id;
+  return v_result;
+end;
+$fn$;
+
+-- ---------------------------------------------------------------------
 -- 4. Approve / reject a pending proposal (Four-Eyes + Tier-3 ticket).
 --    Mirrors every check agent_execute_proposal re-verifies, so a decision
 --    can never be recorded that execute would later reject.
@@ -553,6 +599,9 @@ grant  execute on function public.agent_api_kill_switch_set(uuid, uuid, text, te
 
 revoke all on function public.agent_api_inbox(uuid, uuid, text, uuid, integer) from public, anon, authenticated;
 grant  execute on function public.agent_api_inbox(uuid, uuid, text, uuid, integer) to service_role;
+
+revoke all on function public.agent_api_proposal(uuid, uuid, uuid) from public, anon, authenticated;
+grant  execute on function public.agent_api_proposal(uuid, uuid, uuid) to service_role;
 
 revoke all on function public.agent_api_approve(uuid, uuid, uuid, uuid, text, text) from public, anon, authenticated;
 grant  execute on function public.agent_api_approve(uuid, uuid, uuid, uuid, text, text) to service_role;

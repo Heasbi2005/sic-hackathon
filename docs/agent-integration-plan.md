@@ -107,3 +107,100 @@ The repository currently contains two complementary PostgreSQL layers:
 1. **Stage 1 (M1 — Current)**: Audit (`docs/agent-integration-plan.md`), dependencies (`zod`, `@electric-sql/pglite`), SQL migrations (`0001_agent_core.sql`, `0002_agent_rpc.sql`, `0003_erp_adapter.sql`), PGlite harness (`tests/agent/helpers/pglite.ts`), Stage 1 exit gate tests (`isolation`, `toctou`, `audit-worm`), test runner integration.
 2. **Stage 2 (M2–M3)**: Agent runtime (`src/agent/{core,contracts,tools,gate,orchestration,exec,adapters,evals}/*`) with strict Proposal/Executor separation, zero floating-point math on qty/price, RFC 8785 JCS parity with SQL, chaos/ledger/RBAC/injection/binding/evals exit gates.
 3. **Stage 3 (M4–M6)**: Hardened `/api/agent/*` routes + streaming `node-adapter.ts` + resumable SSE + React RTL UI components (`src/components/agent/*`) + bundle isolation verification (`dist/` scan) + full E2E exit gate.
+
+---
+
+## 7. Stage-3 Port — Implementation Notes (agent-vercel-port branch)
+
+The full agent runtime from the reference implementation was ported onto THIS
+repo's SQL contract and serverless handler. Key adaptation decisions:
+
+### 7.1 SQL surface
+- `0001–0003` (team migrations) are used **unchanged**. Their RPCs
+  (`agent_preview`, `agent_execute_proposal`, `agent_reverse_proposal`,
+  `agent_claim_job`, `agent_janitor`, `agent_report`) already implement the
+  hardened write path: single transaction, advisory locks, TOCTOU re-checks,
+  WORM audit chain, Four-Eyes + tier-3 change_ticket checks at execute time.
+- **New `0004_agent_api.sql`** adds the service-role RPCs the HTTP layer
+  needs but 0002 does not expose: `agent_api_append_event` / `agent_api_events`
+  (WORM run-event stream for SSE + replay), `agent_api_kill_switch_list` /
+  `agent_api_kill_switch_set` (kill-switch console over the 0001
+  `scope/mode/tool_name` shape), `agent_api_inbox`, `agent_api_proposal`, and
+  proper `agent_api_approve` / `agent_api_reject` decision RPCs (0002 had
+  none — its tests flip rows directly). All are `security definer`,
+  `service_role`-only, guarded by `private.agent_api_guard` (membership +
+  optional admin, sets the request-scoped GUCs). Business failures return
+  `{ok:false, code, reason}` like 0002; context errors raise 45010/42501/22023.
+- Identity: the fork's agent tables reference the APP's `tenants` /
+  `tenant_members` with **real Supabase auth uids** — the origin's derived
+  `agent_uuid_from_seed` ids, `agent_tenants`, and bootstrap/sync machinery
+  are gone (Supabase IS the ERP; there is nothing to re-sync).
+
+### 7.2 Runtime (`src/agent/**`)
+- Ported as-is where SQL-agnostic: `core/{types,agent,canonical,confirmation,
+  decimal,errors,ids,prompts}`, `contracts/*`, `gate/*`, `tools/registry`,
+  `orchestration/run`, `evals/*`, `exec/*`. Decimal-string discipline intact
+  (no `Number`/`parseFloat`/`Math.round` under `src/agent/`).
+- New `adapters/supabase.ts` replaces the origin's `pglite.ts`/`rest.ts`:
+  `@supabase/supabase-js` is a **type-only** import (bundle rule §4); the
+  client is injected. Read tools resolve via `agent_report` or tenant-scoped
+  SELECTs with `numeric::text` casts; write tools translate origin params →
+  fork payload (`item_record_id→item_id`, `updates→lines`, party resolution,
+  `IN/OUT→in/out`) and compute `p_risk_tier` via `classifyTierHint` (the fork
+  SQL trusts the caller's tier, so TS classification is authoritative and the
+  stricter of registry-base vs dynamic-hint wins). Fork `{ok:false, code}`
+  failures are mapped onto the origin SQLSTATE vocabulary, so the whole
+  error/SSE/UI machinery is unchanged.
+- `core/impact.ts` (new, pure) maps fork `preview_snapshot` (`lines[]`,
+  `payment{}`) onto the origin UI impact vocabulary (`kind: stock|payment|
+  prices`) — no client-side recomputation.
+- Tier gates preserved: tier 0 reads inline; tier 1 auto-approved + executed
+  in-request; tier ≥ 2 pending_approval + Four-Eyes; tier 3 + change_ticket.
+
+### 7.3 HTTP layer (`src/api/agent/**`) — web-standard, serverless
+- Rewritten from Express to `(Request) => Response` dispatchers mounted inside
+  the fork's `handleApi` (`server/supabase/api.ts`), so `server/dev.ts` and
+  `server/vercel-handler.ts` both serve `/api/agent/*` with no extra plumbing.
+  The agent branch runs AFTER `authenticate()` (cookie session + tenant +
+  role) and BEFORE generic body parsing; the origin same-origin check covers
+  agent mutations.
+- `db.ts`: one lazily-created service-role client (`configureAgentBackend`,
+  idempotent per credentials); `persistRunEvent`/`fetchRunEvents`/
+  `fetchKillSwitch`/`fetchInbox`/`fetchProposal` are thin RPC wrappers.
+  NOTE: the fork's RPCs never write `agent_run_events`, so the HTTP layer
+  persists EVERY orchestrator event (origin relied on SQL for some).
+- `sse.ts`: resumable SSE as a web `ReadableStream` (Last-Event-ID, strict
+  `id >` replay, dedupe, heartbeat, idle-end, abort teardown). The stream
+  self-ends at 25s — under Vercel's 30s `maxDuration` — and the browser
+  EventSource reconnects natively. The subscriber cap is per-isolate.
+- Retired vs origin: `POST /api/agent/sync` (410 — no document store), undo
+  tokens (fork reversals are role-gated in SQL and execute immediately),
+  `bootstrap.ts` tenant/membership ensure (app tenants already exist).
+- Kill-switch console: origin body `{scope: all|writes|tool, minutes}` maps to
+  fork `mode` vocabulary (`global/tenant/tool` + `disabled`); auto-expiry is
+  not in the fork schema — the response carries an explicit note.
+
+### 7.4 UI
+- `src/pages/AgentPage.tsx`, `src/components/agent/*` ported unchanged
+  (relative `/api/agent/*` fetches, cookie auth, EventSource, RTL/Arabic).
+  Route `/agent` (+ `/agent/approvals`) wired in `src/App.tsx`; sidebar entry
+  «المساعد الذكي» in `src/components/layout/Sidebar.tsx`. The AI SDK never
+  enters the browser bundle (verified by `npm run build` chunking).
+
+### 7.5 Model providers (`src/api/agent/model.ts`)
+- Ported unchanged: `AGENT_MODEL_PROVIDER` ∈ `gemini|grok|deterministic`
+  (auto: Gemini → Grok → deterministic), opt-in network-failure fallback with
+  a visible «⚠️» notice, 401/403/429 always surfaced, 30s provider timeout,
+  keyless deterministic Arabic/English keyword mode (entity resolution +
+  deduction-sign regression suite ported: `tests/agent/deterministic-port.test.ts`).
+- Env vars documented in `.env.example`; on Vercel set them as function env
+  vars together with `SUPABASE_URL` / `SUPABASE_SECRET_KEY`.
+
+### 7.6 Test evidence (branch `agent-vercel-port`)
+- `tsc --noEmit`: 0 errors · `npm run build`: ✓ · `npm run build:vercel`: ✓
+  (single-file `api.func`, 2.8 MB incl. AI SDK).
+- `npm test`: isolated 262/262 · worker ✓ · supabase 1/1 · agent 50/50
+  (incl. `api-surface.test.ts` 8/8 for 0004, ported `deterministic-port`,
+  `evals`, `run-orchestrator`).
+- `tests/e2e_v3/f01_06_sql_backbone.test.ts`: 60/60 with `0004` in the
+  migration list.
