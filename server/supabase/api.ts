@@ -28,6 +28,7 @@ import {
 // ship. routes.ts imports nothing from server/ — no cycle.
 import { handleAgentRoute } from '../../src/api/agent/routes';
 import { configureAgentBackend } from '../../src/api/agent/db';
+import { computeDashboardAnalytics } from '../analytics/dashboard';
 
 export type { ApiEnv };
 
@@ -475,6 +476,23 @@ async function route(ctx: Ctx): Promise<Response> {
   const body: any = method === 'GET' || method === 'DELETE' || method === 'HEAD' ? {} : await readBody(request);
   if (body instanceof Response) return body;
 
+  if (path === '/api/analytics/dashboard' && method === 'GET') {
+    const loaded = await loadStore(authed.db, authed.tenant);
+    const params = ctx.url.searchParams;
+    const topLimitRaw = params.get('topLimit');
+    const topLimit = topLimitRaw ? Number.parseInt(topLimitRaw, 10) : undefined;
+    const payload = computeDashboardAnalytics({
+      data: loaded.data,
+      dataVersion: loaded.version,
+      role: toAppRole(authed.role),
+      range: params.get('range'),
+      from: params.get('from'),
+      to: params.get('to'),
+      topLimit: Number.isFinite(topLimit) ? topLimit : undefined,
+      timeZone: (authed.tenant as any).timezone || undefined,
+    });
+    return json(payload);
+  }
   if (path.startsWith('/api/ai/')) {
     const response = await handlePendingActions(authed, body);
     if (response) return response;

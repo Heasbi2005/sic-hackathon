@@ -8,8 +8,8 @@
 | Step | Description | Status | Notes |
 |---|---|---|---|
 | Step 0 | Preflight & Audit | **done** | All 4 baseline checks pass (`lint`, `check:tokens`, `build`, `test`). Screen matrix & bundle baseline recorded in `docs/refactor/phase-3-screen-matrix.md`. |
-| Step 1 | Server Analytics Layer (`server/analytics/`) | **in_progress** | Next: build pure analytics module + `GET /api/analytics/dashboard` + `docs/metrics-dictionary.md` + unit & tenant-isolation tests. |
-| Step 2 | Dashboard Redesign | pending | Match `06-dashboard.png` layout & blocks, bilingual, SVG charts, skeletons/empty/error states. |
+| Step 1 | Server Analytics Layer (`server/analytics/`) | **done** | Pure analytics module, `GET /api/analytics/dashboard`, `docs/metrics-dictionary.md`, and 5 unit/tenant-isolation tests passing. |
+| Step 2 | Dashboard Redesign | **in_progress** | Next: rebuild `DashboardPage.tsx` matching `06-dashboard.png` layout & blocks, bilingual, SVG charts, skeletons/empty/error states. |
 | Step 3 | Shared Page Patterns (`src/components/patterns/`) | pending | `DataTable`, `DateRangePicker`, `FormSection`, `FormActions`, `EntityDrawer`, `MoneyText`, `QuantityText`, `DateText`, `PermissionGate`, etc. |
 | Step 4A | Batch A — Inventory | pending | `InventoryPage`, `ProductNewPage`, `ProductDetailPage`, `ProductEditPage`, `MovementsPage`, `InventoryAuditPage` |
 | Step 4B | Batch B — Sales & Returns | pending | `QuickSellPage`, `UnifiedInvoicePage`, `InvoicesPage`, `SmartReturnsPage` |
@@ -24,4 +24,4 @@
 - Unreferenced legacy pages found: `AnalyticsPage.tsx`, `ReportsPage.tsx`, `ReturnsPage.tsx`, `StockOutPage.tsx` (scheduled for deletion in Step 5).
 
 ## Next Action
-Implement Step 1: `server/analytics/` pure analytics functions, `GET /api/analytics/dashboard` in `server/supabase/api.ts`, `docs/metrics-dictionary.md`, and unit tests.
+Implement Step 2: Dashboard redesign (`src/pages/DashboardPage.tsx`) backed by `GET /api/analytics/dashboard`.
