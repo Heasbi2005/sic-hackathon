@@ -150,59 +150,59 @@ export const AccountsPage: React.FC = () => {
 
       {accounts.some(account=>account.paymentDataIncomplete) && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">توجد فواتير جزئية قديمة بلا مبلغ مدفوع مسجل. الأرصدة المجمعة تشمل القيم المؤكدة فقط؛ سجل المبلغ التاريخي من تفاصيل الفاتورة.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[#DDE3F0] bg-white p-4">
-          <span className="text-[11px] font-bold text-[#69738D]">إجمالي الفلوس لينا</span>
-          <strong className="mt-1 block font-mono text-2xl text-[#159B62]">{owedToUs.toFixed(2)} ج</strong>
+        <div className="rounded-2xl border border-border-default bg-white p-4">
+          <span className="text-[11px] font-bold text-text-muted">إجمالي الفلوس لينا</span>
+          <strong className="mt-1 block font-mono text-2xl text-success-text">{owedToUs.toFixed(2)} ج</strong>
         </div>
-        <div className="rounded-2xl border border-[#DDE3F0] bg-white p-4">
-          <span className="text-[11px] font-bold text-[#69738D]">إجمالي الفلوس علينا</span>
-          <strong className="mt-1 block font-mono text-2xl text-[#DC5252]">{owedByUs.toFixed(2)} ج</strong>
+        <div className="rounded-2xl border border-border-default bg-white p-4">
+          <span className="text-[11px] font-bold text-text-muted">إجمالي الفلوس علينا</span>
+          <strong className="mt-1 block font-mono text-2xl text-danger-text">{owedByUs.toFixed(2)} ج</strong>
         </div>
-        <div className="rounded-2xl border border-[#DDE3F0] bg-white p-4">
-          <span className="text-[11px] font-bold text-[#69738D]">أطراف خالصة تماماً</span>
-          <strong className="mt-1 block font-mono text-2xl text-[#5148D8]">{settled}</strong>
+        <div className="rounded-2xl border border-border-default bg-white p-4">
+          <span className="text-[11px] font-bold text-text-muted">أطراف خالصة تماماً</span>
+          <strong className="mt-1 block font-mono text-2xl text-info">{settled}</strong>
         </div>
       </div>
 
-      <label className="block text-xs font-bold">مقاس طباعة السند<select aria-label="مقاس طباعة السند" value={voucherProfile} onChange={event=>setVoucherProfile(event.target.value as PrintProfileName)} className="mr-2 border rounded p-2"><option value="STANDARD_WIDE">مستند عريض</option><option value="THERMAL_80">حراري 80 مم</option><option value="THERMAL_58">حراري 58 مم</option></select></label>
+      <label className="block text-xs font-bold">مقاس طباعة السند<select aria-label="مقاس طباعة السند" value={voucherProfile} onChange={event=>setVoucherProfile(event.target.value as PrintProfileName)} className="ms-2 border rounded p-2"><option value="STANDARD_WIDE">مستند عريض</option><option value="THERMAL_80">حراري 80 مم</option><option value="THERMAL_58">حراري 58 مم</option></select></label>
       {voucherNotesId && <div className="border rounded-xl p-4 space-y-3"><InvoiceNotesField value={voucherNotes} onChange={setVoucherNotes} /><button type="button" onClick={async()=>{const result=await updateDocumentNotes('payment',voucherNotesId,voucherNotes);if(result.success)setVoucherNotesId('');}}>حفظ الملاحظات</button></div>}
-      <section className="overflow-hidden rounded-2xl border border-[#DDE3F0] bg-white">
-        <div className="flex flex-col gap-3 border-b border-[#DDE3F0] bg-[#F7F8FC] p-4 lg:flex-row lg:items-center lg:justify-between">
+      <section className="overflow-hidden rounded-2xl border border-border-default bg-white">
+        <div className="flex flex-col gap-3 border-b border-border-default bg-surface-muted p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap gap-2">
             {([
               ['all', 'الكل'], ['owed_to_us', 'فلوس لينا'], ['owed_by_us', 'فلوس علينا'], ['settled', 'خالص'],
             ] as const).map(([value, label]) => (
-              <button key={value} onClick={() => setClassification(value)} className={`rounded-lg px-3 py-1.5 text-[11px] font-bold ${classification === value ? 'bg-[#5148D8] text-white' : 'border border-[#DDE3F0] bg-white text-[#69738D]'}`}>{label}</button>
+              <button key={value} onClick={() => setClassification(value)} className={`rounded-lg px-3 py-1.5 text-[11px] font-bold ${classification === value ? 'bg-info text-white' : 'border border-border-default bg-white text-text-muted'}`}>{label}</button>
             ))}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative">
-              <Filter className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#69738D]" />
-              <select value={partyType} onChange={event => setPartyType(event.target.value as typeof partyType)} className="rounded-xl border border-[#DDE3F0] bg-white py-2 pl-3 pr-8 text-xs text-[#151D3B]">
+              <Filter className="absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+              <select value={partyType} onChange={event => setPartyType(event.target.value as typeof partyType)} className="rounded-xl border border-border-default bg-white py-2 pe-3 ps-8 text-xs text-text-heading">
                 <option value="all">كل التصنيفات</option><option value="supplier">شركات / موردون</option><option value="customer">عملاء</option><option value="delegate">مناديب</option>
               </select>
             </div>
             <div className="relative">
-              <Search className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#69738D]" />
-              <input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث عن طرف..." className="rounded-xl border border-[#DDE3F0] bg-white py-2 pl-3 pr-8 text-xs text-[#151D3B]" />
+              <Search className="absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+              <input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث عن طرف..." className="rounded-xl border border-border-default bg-white py-2 pe-3 ps-8 text-xs text-text-heading" />
             </div>
           </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-right text-xs">
-            <thead className="bg-[#F5F6FA] text-[#69738D]"><tr><th className="p-3">الطرف</th><th className="p-3">التصنيف</th><th className="p-3">الفواتير المفتوحة</th><th className="p-3">صافي المركز</th><th className="p-3">الحالة</th><th className="p-3">إجراء</th></tr></thead>
-            <tbody className="divide-y divide-[#DDE3F0]">
+          <table className="w-full min-w-[760px] text-start text-xs">
+            <thead className="bg-surface-muted text-text-muted"><tr><th className="p-3">الطرف</th><th className="p-3">التصنيف</th><th className="p-3">الفواتير المفتوحة</th><th className="p-3">صافي المركز</th><th className="p-3">الحالة</th><th className="p-3">إجراء</th></tr></thead>
+            <tbody className="divide-y divide-border-default">
               {filteredAccounts.map(account => (
-                <tr key={account.key} className="hover:bg-[#F7F8FC]">
-                  <td className="p-3"><strong className="text-[#151D3B]">{account.partyName}</strong>{account.partyId && <span className="mr-2 font-mono text-[10px] text-[#8690A8]">{account.partyId}</span>}</td>
-                  <td className="p-3 text-[#69738D]">{account.partyType === 'supplier' ? 'شركة / مورد' : account.partyType === 'delegate' ? 'مندوب' : account.partyType === 'customer' ? 'عميل' : 'طرف آخر'}</td>
+                <tr key={account.key} className="hover:bg-surface-muted">
+                  <td className="p-3"><strong className="text-text-heading">{account.partyName}</strong>{account.partyId && <span className="ms-2 font-mono text-[10px] text-text-subtle">{account.partyId}</span>}</td>
+                  <td className="p-3 text-text-muted">{account.partyType === 'supplier' ? 'شركة / مورد' : account.partyType === 'delegate' ? 'مندوب' : account.partyType === 'customer' ? 'عميل' : 'طرف آخر'}</td>
                   <td className="p-3 font-mono">{account.openInvoicesCount}</td>
-                  <td className={`p-3 font-mono font-bold ${account.netBalance > 0 ? 'text-[#159B62]' : account.netBalance < 0 ? 'text-[#DC5252]' : 'text-[#69738D]'}`}>{account.paymentDataIncomplete?'غير متاح':`${Math.abs(account.netBalance).toFixed(2)} ج`}</td>
-                  <td className="p-3">{account.paymentDataIncomplete?'مبلغ السداد التاريخي غير مسجل':account.netBalance > 0 ? 'فلوس لينا من الطرف' : account.netBalance < 0 ? 'فلوس علينا للطرف' : <span className="text-[#159B62]">خالص بالكامل</span>}</td>
+                  <td className={`p-3 font-mono font-bold ${account.netBalance > 0 ? 'text-success-text' : account.netBalance < 0 ? 'text-danger-text' : 'text-text-muted'}`}>{account.paymentDataIncomplete?'غير متاح':`${Math.abs(account.netBalance).toFixed(2)} ج`}</td>
+                  <td className="p-3">{account.paymentDataIncomplete?'مبلغ السداد التاريخي غير مسجل':account.netBalance > 0 ? 'فلوس لينا من الطرف' : account.netBalance < 0 ? 'فلوس علينا للطرف' : <span className="text-success-text">خالص بالكامل</span>}</td>
                   <td className="p-3">
                     {account.netBalance !== 0 && currentUser?.role === 'admin' && (
-                      <button onClick={() => selectForSettlement(account)} className={`rounded-lg px-3 py-1.5 text-[11px] font-bold text-white ${account.netBalance > 0 ? 'bg-[#159B62]' : 'bg-[#DC5252]'}`}>
+                      <button onClick={() => selectForSettlement(account)} className={`rounded-lg px-3 py-1.5 text-[11px] font-bold text-white ${account.netBalance > 0 ? 'bg-success' : 'bg-danger'}`}>
                         {account.netBalance > 0 ? `+ ${getDocumentLabel('payment_receipt')}` : `- ${getDocumentLabel('payment_voucher')}`}
                       </button>
                     )}
@@ -215,26 +215,26 @@ export const AccountsPage: React.FC = () => {
       </section>
 
       {currentUser?.role === 'admin' && (
-        <form id="payment-voucher-form" onSubmit={submitVoucher} className="scroll-mt-6 rounded-2xl border border-[#DDE3F0] bg-white p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-[#DDE3F0] pb-3">
-            <div className="flex items-center gap-2"><Receipt className="h-5 w-5 text-[#5148D8]" /><h2 className="text-sm font-bold text-[#151D3B]">إصدار {getDocumentLabel(getPaymentDocumentType(direction))}</h2></div>
-            <div className="flex rounded-xl border border-[#DDE3F0] bg-[#F5F6FA] p-1">
-              <button type="button" onClick={() => { setDirection('IN'); setLinkedInvoiceId(''); }} className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold ${direction === 'IN' ? 'bg-[#159B62] text-white' : 'text-[#69738D]'}`}><ArrowDownLeft className="h-3.5 w-3.5" />وارد IN</button>
-              <button type="button" onClick={() => { setDirection('OUT'); setLinkedInvoiceId(''); }} className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold ${direction === 'OUT' ? 'bg-[#DC5252] text-white' : 'text-[#69738D]'}`}><ArrowUpRight className="h-3.5 w-3.5" />صادر OUT</button>
+        <form id="payment-voucher-form" onSubmit={submitVoucher} className="scroll-mt-6 rounded-2xl border border-border-default bg-white p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-border-default pb-3">
+            <div className="flex items-center gap-2"><Receipt className="h-5 w-5 text-info" /><h2 className="text-sm font-bold text-text-heading">إصدار {getDocumentLabel(getPaymentDocumentType(direction))}</h2></div>
+            <div className="flex rounded-xl border border-border-default bg-surface-muted p-1">
+              <button type="button" onClick={() => { setDirection('IN'); setLinkedInvoiceId(''); }} className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold ${direction === 'IN' ? 'bg-success text-white' : 'text-text-muted'}`}><ArrowDownLeft className="h-3.5 w-3.5" />وارد IN</button>
+              <button type="button" onClick={() => { setDirection('OUT'); setLinkedInvoiceId(''); }} className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold ${direction === 'OUT' ? 'bg-danger text-white' : 'text-text-muted'}`}><ArrowUpRight className="h-3.5 w-3.5" />صادر OUT</button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
-            <div><label className="mb-1 block text-[11px] font-bold text-[#151D3B]">الطرف</label><select required value={selectedPartyKey} onChange={event => { setSelectedPartyKey(event.target.value); setLinkedInvoiceId(''); }} className="w-full rounded-xl border border-[#DDE3F0] bg-white px-3 py-2.5 text-xs"><option value="">اختر الطرف...</option>{accounts.map(account => <option key={account.key} value={account.key}>{account.partyName} ({account.netBalance.toFixed(2)} ج)</option>)}</select></div>
-            <div><label className="mb-1 block text-[11px] font-bold text-[#151D3B]">الفاتورة الأصلية</label><select value={linkedInvoiceId} onChange={event => { const id = event.target.value; setLinkedInvoiceId(id); setAmount(''); }} className="w-full rounded-xl border border-[#DDE3F0] bg-white px-3 py-2.5 text-xs"><option value="">سداد عام — توزيع FIFO</option>{openInvoices.map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.number} • متبقي {invoice.remaining.toFixed(2)} ج</option>)}</select></div>
-            <div><label className="mb-1 block text-[11px] font-bold text-[#151D3B]">قيمة الدفعة الحالية</label><input aria-label="قيمة الدفعة الحالية" required type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value === '' ? '' : Number(event.target.value))} className="w-full rounded-xl border border-[#DDE3F0] bg-white px-3 py-2.5 font-mono text-sm font-bold" /></div>
-            <div><label className="mb-1 block text-[11px] font-bold text-[#151D3B]">طريقة الدفع</label><select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)} className="w-full rounded-xl border border-[#DDE3F0] bg-white px-3 py-2.5 text-xs">{Object.entries(methodLabels).filter(([key])=>key!=='credit').map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+            <div><label className="mb-1 block text-[11px] font-bold text-text-heading">الطرف</label><select required value={selectedPartyKey} onChange={event => { setSelectedPartyKey(event.target.value); setLinkedInvoiceId(''); }} className="w-full rounded-xl border border-border-default bg-white px-3 py-2.5 text-xs"><option value="">اختر الطرف...</option>{accounts.map(account => <option key={account.key} value={account.key}>{account.partyName} ({account.netBalance.toFixed(2)} ج)</option>)}</select></div>
+            <div><label className="mb-1 block text-[11px] font-bold text-text-heading">الفاتورة الأصلية</label><select value={linkedInvoiceId} onChange={event => { const id = event.target.value; setLinkedInvoiceId(id); setAmount(''); }} className="w-full rounded-xl border border-border-default bg-white px-3 py-2.5 text-xs"><option value="">سداد عام — توزيع FIFO</option>{openInvoices.map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.number} • متبقي {invoice.remaining.toFixed(2)} ج</option>)}</select></div>
+            <div><label className="mb-1 block text-[11px] font-bold text-text-heading">قيمة الدفعة الحالية</label><input aria-label="قيمة الدفعة الحالية" required type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value === '' ? '' : Number(event.target.value))} className="w-full rounded-xl border border-border-default bg-white px-3 py-2.5 font-mono text-sm font-bold" /></div>
+            <div><label className="mb-1 block text-[11px] font-bold text-text-heading">طريقة الدفع</label><select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)} className="w-full rounded-xl border border-border-default bg-white px-3 py-2.5 text-xs">{Object.entries(methodLabels).filter(([key])=>key!=='credit').map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3 text-xs"><span className="text-[#69738D]">الرصيد قبل الدفعة</span><strong className="mt-1 block font-mono text-lg text-[#151D3B]">{before.toFixed(2)} ج</strong></div>
-            <div className={`rounded-xl border p-3 text-xs ${after < 0 ? 'border-[#D99A35]/30 bg-[#FDF6E9]' : 'border-[#DDE3F0] bg-[#F7F8FC]'}`}><span className="text-[#69738D]">الرصيد بعد الدفعة</span><strong className={`mt-1 block font-mono text-lg ${after < 0 ? 'text-[#B97F22]' : 'text-[#151D3B]'}`}>{after.toFixed(2)} ج</strong></div>
-            <div><label className="mb-1 block text-[11px] font-bold text-[#151D3B]">معالجة المبلغ الزائد</label><select value={overpaymentHandling} onChange={event => setOverpaymentHandling(event.target.value as typeof overpaymentHandling)} className="w-full rounded-xl border border-[#DDE3F0] bg-white px-3 py-2.5 text-xs"><option value="fifo">ترحيل لأقدم فاتورة تالية FIFO</option><option value="credit">تسجيله فلوس زيادة للطرف</option><option value="reject">رفض الزيادة والتنبيه</option></select></div>
+            <div className="rounded-xl border border-border-default bg-surface-muted p-3 text-xs"><span className="text-text-muted">الرصيد قبل الدفعة</span><strong className="mt-1 block font-mono text-lg text-text-heading">{before.toFixed(2)} ج</strong></div>
+            <div className={`rounded-xl border p-3 text-xs ${after < 0 ? 'border-warning/30 bg-warning-bg' : 'border-border-default bg-surface-muted'}`}><span className="text-text-muted">الرصيد بعد الدفعة</span><strong className={`mt-1 block font-mono text-lg ${after < 0 ? 'text-warning-text' : 'text-text-heading'}`}>{after.toFixed(2)} ج</strong></div>
+            <div><label className="mb-1 block text-[11px] font-bold text-text-heading">معالجة المبلغ الزائد</label><select value={overpaymentHandling} onChange={event => setOverpaymentHandling(event.target.value as typeof overpaymentHandling)} className="w-full rounded-xl border border-border-default bg-white px-3 py-2.5 text-xs"><option value="fifo">ترحيل لأقدم فاتورة تالية FIFO</option><option value="credit">تسجيله فلوس زيادة للطرف</option><option value="reject">رفض الزيادة والتنبيه</option></select></div>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -242,7 +242,7 @@ export const AccountsPage: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting || !selectedParty || typeof amount !== 'number' || amount <= 0}
-              className={`inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-[11px] font-extrabold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border-[#DDE3F0] disabled:bg-[#F5F6FA] disabled:text-[#9AA3B8] disabled:shadow-none sm:w-auto ${direction === 'IN' ? 'border-[#117A4D] bg-[#159B62] text-white hover:bg-[#117A4D] focus-visible:ring-[#159B62]' : 'border-[#B83F3F] bg-[#DC5252] text-white hover:bg-[#B83F3F] focus-visible:ring-[#DC5252]'}`}
+              className={`inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-[11px] font-extrabold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border-border-default disabled:bg-surface-muted disabled:text-text-subtle disabled:shadow-none sm:w-auto ${direction === 'IN' ? 'border-success-text bg-success text-text-on-brand hover:bg-success-text focus-visible:ring-success' : 'border-danger-text bg-danger text-text-on-brand hover:bg-danger-text focus-visible:ring-danger'}`}
             >
               <Banknote className="h-4 w-4" aria-hidden="true" />
               {isSubmitting ? 'جاري الإصدار...' : `إصدار ${getDocumentLabel(getPaymentDocumentType(direction))}`}
@@ -251,9 +251,9 @@ export const AccountsPage: React.FC = () => {
         </form>
       )}
 
-      <section className="overflow-hidden rounded-2xl border border-[#DDE3F0] bg-white">
-        <div className="flex items-center gap-2 border-b border-[#DDE3F0] p-4"><Banknote className="h-4 w-4 text-[#5148D8]" /><h2 className="text-sm font-bold text-[#151D3B]">سجل فواتير السداد والتحصيل</h2></div>
-        <div className="overflow-x-auto"><table className="w-full min-w-[780px] text-right text-xs"><thead className="bg-[#F5F6FA] text-[#69738D]"><tr><th className="p-3">الرقم</th><th className="p-3">الاتجاه</th><th className="p-3">الطرف</th><th className="p-3">الفاتورة المرتبطة</th><th className="p-3">المبلغ</th><th className="p-3">قبل / بعد</th><th className="p-3">التاريخ</th><th className="p-3">الملاحظات / إجراء</th></tr></thead><tbody className="divide-y divide-[#DDE3F0]">{paymentVouchers.map(voucher => <tr key={voucher.id}><td className="p-3 font-mono font-bold text-[#5148D8]">{voucher.voucherNumber}</td><td className={`p-3 font-bold ${voucher.direction === 'IN' ? 'text-[#159B62]' : 'text-[#DC5252]'}`}>{voucher.direction === 'IN' ? 'وارد IN' : 'صادر OUT'}</td><td className="p-3 font-semibold">{voucher.partyName}</td><td className="p-3 font-mono text-[#69738D]">{voucher.linkedInvoiceNumber || 'توزيع عام FIFO'}</td><td className="p-3 font-mono font-bold">{voucher.amount.toFixed(2)} ج</td><td className="p-3 font-mono">{voucher.balanceBefore.toFixed(2)} ← {voucher.balanceAfter.toFixed(2)}</td><td className="p-3 text-[#69738D]">{new Date(voucher.date).toLocaleString('ar-EG-u-nu-latn')}</td><td className="p-3 min-w-52"><InvoiceNotes notes={voucher.notes} /><span className="block">{voucher.status==='void'?'ملغي':'معتمد'}</span><div className="flex flex-wrap gap-2 mt-2"><button type="button" onClick={()=>printCustomReportPdf(buildPaymentVoucherPdfConfig(voucher,voucherProfile))}>طباعة</button><button type="button" onClick={()=>void exportReportPdf(buildPaymentVoucherPdfConfig(voucher,voucherProfile),`${voucher.voucherNumber}.pdf`)}>PDF</button>{currentUser?.role==='admin' && <><button type="button" onClick={()=>{setVoucherNotesId(voucher.id);setVoucherNotes(voucher.notes || '');}}>تعديل الملاحظات</button>{voucher.status==='confirmed' && <button type="button" onClick={()=>void cancelPaymentVoucher(voucher.id)}>إلغاء السند</button>}</>}</div></td></tr>)}</tbody></table></div>
+      <section className="overflow-hidden rounded-2xl border border-border-default bg-white">
+        <div className="flex items-center gap-2 border-b border-border-default p-4"><Banknote className="h-4 w-4 text-info" /><h2 className="text-sm font-bold text-text-heading">سجل فواتير السداد والتحصيل</h2></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[780px] text-start text-xs"><thead className="bg-surface-muted text-text-muted"><tr><th className="p-3">الرقم</th><th className="p-3">الاتجاه</th><th className="p-3">الطرف</th><th className="p-3">الفاتورة المرتبطة</th><th className="p-3">المبلغ</th><th className="p-3">قبل / بعد</th><th className="p-3">التاريخ</th><th className="p-3">الملاحظات / إجراء</th></tr></thead><tbody className="divide-y divide-border-default">{paymentVouchers.map(voucher => <tr key={voucher.id}><td className="p-3 font-mono font-bold text-info">{voucher.voucherNumber}</td><td className={`p-3 font-bold ${voucher.direction === 'IN' ? 'text-success-text' : 'text-danger-text'}`}>{voucher.direction === 'IN' ? 'وارد IN' : 'صادر OUT'}</td><td className="p-3 font-semibold">{voucher.partyName}</td><td className="p-3 font-mono text-text-muted">{voucher.linkedInvoiceNumber || 'توزيع عام FIFO'}</td><td className="p-3 font-mono font-bold">{voucher.amount.toFixed(2)} ج</td><td className="p-3 font-mono">{voucher.balanceBefore.toFixed(2)} ← {voucher.balanceAfter.toFixed(2)}</td><td className="p-3 text-text-muted">{new Date(voucher.date).toLocaleString('ar-EG-u-nu-latn')}</td><td className="p-3 min-w-52"><InvoiceNotes notes={voucher.notes} /><span className="block">{voucher.status==='void'?'ملغي':'معتمد'}</span><div className="flex flex-wrap gap-2 mt-2"><button type="button" onClick={()=>printCustomReportPdf(buildPaymentVoucherPdfConfig(voucher,voucherProfile))}>طباعة</button><button type="button" onClick={()=>void exportReportPdf(buildPaymentVoucherPdfConfig(voucher,voucherProfile),`${voucher.voucherNumber}.pdf`)}>PDF</button>{currentUser?.role==='admin' && <><button type="button" onClick={()=>{setVoucherNotesId(voucher.id);setVoucherNotes(voucher.notes || '');}}>تعديل الملاحظات</button>{voucher.status==='confirmed' && <button type="button" onClick={()=>void cancelPaymentVoucher(voucher.id)}>إلغاء السند</button>}</>}</div></td></tr>)}</tbody></table></div>
       </section>
     </PageContainer>
   );

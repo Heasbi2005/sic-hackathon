@@ -4,7 +4,6 @@ import path from 'node:path';
 const ROOT = process.cwd();
 
 const PHASE_3_DEBT_ALLOWLIST = new Set([
-  'src/pages/AccountsPage.tsx',
   'src/pages/ReportsPage.tsx',
   'src/pages/SettingsPage.tsx',
   'src/pages/StockOutPage.tsx',

@@ -14,8 +14,8 @@
 | Step 4A | Batch A — Inventory | **done** | Removed hex debt & physical CSS from `InventoryPage`, `ProductNewPage`, `ProductDetailPage`, `ProductEditPage`, `MovementsPage`, `InventoryAuditPage`; removed from `check:tokens` debt allowlist. |
 | Step 4B | Batch B — Sales & Returns | **done** | Migrated `QuickSellPage`, `UnifiedInvoicePage`, `InvoicesPage`, `SmartReturnsPage` to tokens and logical CSS; removed from `check:tokens` debt allowlist. |
 | Step 4C | Batch C — Purchasing & Parties | **done** | Migrated `StockInPage`, `SuppliersPage`, `CompaniesHubPage` to tokens and logical CSS; removed from `check:tokens` debt allowlist. |
-| Step 4D | Batch D — Finance & Reports | **in_progress** | Next: `AccountsPage`, `ProfitLossPage`. |
-| Step 4E | Batch E — Settings & Remaining | pending | `SettingsPage`, `MaintenancePage`, `AgentPage` (tokens only), 404/ErrorBoundary/PermissionDenied |
+| Step 4D | Batch D — Finance & Reports | **done** | Migrated `AccountsPage` and `ProfitLossPage` to tokens and logical CSS; removed `AccountsPage` from `check:tokens` debt allowlist. |
+| Step 4E | Batch E — Settings & Remaining | **in_progress** | Next: `SettingsPage`, `MaintenancePage`, `AgentPage` (tokens only), 404/ErrorBoundary/PermissionDenied. |
 | Step 5 | Cleanup & `check:tokens` Hardening | pending | Delete old CSS/unused pages/deps, extend `check:tokens` (logical props + Arabic UI strings), `React.lazy` check. |
 | Step 6 | Final Deliverable (`docs/refactor/phase-3-report.md`) | pending | Full verification & report. |
 
@@ -24,4 +24,4 @@
 - Unreferenced legacy pages found: `AnalyticsPage.tsx`, `ReportsPage.tsx`, `ReturnsPage.tsx`, `StockOutPage.tsx` (scheduled for deletion in Step 5).
 
 ## Next Action
-Implement Batch D (Finance & Reports): `AccountsPage`, `ProfitLossPage`.
+Implement Batch E (Settings & Remaining) and Step 5 Cleanup.
