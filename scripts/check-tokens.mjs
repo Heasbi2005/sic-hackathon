@@ -6,7 +6,6 @@ const ROOT = process.cwd();
 const PHASE_3_DEBT_ALLOWLIST = new Set([
   'src/pages/AccountsPage.tsx',
   'src/pages/CompaniesHubPage.tsx',
-  'src/pages/DashboardPage.tsx',
   'src/pages/InventoryAuditPage.tsx',
   'src/pages/InventoryPage.tsx',
   'src/pages/InvoicesPage.tsx',

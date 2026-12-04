@@ -9,9 +9,9 @@
 |---|---|---|---|
 | Step 0 | Preflight & Audit | **done** | All 4 baseline checks pass (`lint`, `check:tokens`, `build`, `test`). Screen matrix & bundle baseline recorded in `docs/refactor/phase-3-screen-matrix.md`. |
 | Step 1 | Server Analytics Layer (`server/analytics/`) | **done** | Pure analytics module, `GET /api/analytics/dashboard`, `docs/metrics-dictionary.md`, and 5 unit/tenant-isolation tests passing. |
-| Step 2 | Dashboard Redesign | **in_progress** | Next: rebuild `DashboardPage.tsx` matching `06-dashboard.png` layout & blocks, bilingual, SVG charts, skeletons/empty/error states. |
-| Step 3 | Shared Page Patterns (`src/components/patterns/`) | pending | `DataTable`, `DateRangePicker`, `FormSection`, `FormActions`, `EntityDrawer`, `MoneyText`, `QuantityText`, `DateText`, `PermissionGate`, etc. |
-| Step 4A | Batch A — Inventory | pending | `InventoryPage`, `ProductNewPage`, `ProductDetailPage`, `ProductEditPage`, `MovementsPage`, `InventoryAuditPage` |
+| Step 2 | Dashboard Redesign | **done** | `DashboardPage.tsx` rebuilt on `06-dashboard.png` blocks, backed by `/api/analytics/dashboard`, bilingual, SVG donut, skeletons/empty/error states, removed from `check:tokens` debt allowlist. |
+| Step 3 | Shared Page Patterns (`src/components/patterns/`) | **done** | Built `DataTable`, `DateRangePicker`, `FormSection`, `FormActions`, `EntityDrawer`, `MoneyText`, `QuantityText`, `DateText`, `PermissionGate` + UI re-exports. |
+| Step 4A | Batch A — Inventory | **in_progress** | Next: redesign `InventoryPage`, `ProductNewPage`, `ProductDetailPage`, `ProductEditPage`, `MovementsPage`, `InventoryAuditPage`. |
 | Step 4B | Batch B — Sales & Returns | pending | `QuickSellPage`, `UnifiedInvoicePage`, `InvoicesPage`, `SmartReturnsPage` |
 | Step 4C | Batch C — Purchasing & Parties | pending | `StockInPage`, `SuppliersPage`, `CompaniesHubPage` |
 | Step 4D | Batch D — Finance & Reports | pending | `AccountsPage`, `ProfitLossPage` |
@@ -24,4 +24,4 @@
 - Unreferenced legacy pages found: `AnalyticsPage.tsx`, `ReportsPage.tsx`, `ReturnsPage.tsx`, `StockOutPage.tsx` (scheduled for deletion in Step 5).
 
 ## Next Action
-Implement Step 2: Dashboard redesign (`src/pages/DashboardPage.tsx`) backed by `GET /api/analytics/dashboard`.
+Implement Batch A (Inventory screens): `InventoryPage`, `ProductNewPage`, `ProductDetailPage`, `ProductEditPage`, `MovementsPage`, `InventoryAuditPage`.
