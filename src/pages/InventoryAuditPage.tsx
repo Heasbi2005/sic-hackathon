@@ -419,9 +419,9 @@ export const InventoryAuditPage: React.FC = () => {
         auditStatus: item.status,
       })),
       rowStyle: row => row.auditStatus === 'shortage'
-        ? 'background:#fdf0f0;color:#862c2c;'
+        ? 'background:var(--color-danger-bg);color:var(--color-danger-text);'
         : row.auditStatus === 'surplus'
-          ? 'background:#eef0ff;'
+          ? 'background:var(--color-info-bg);'
           : '',
       signatures: [
         { role: 'أمين المخزن الفعلي', name: aud.conductedBy || 'أمين المستودع' },
@@ -507,11 +507,11 @@ export const InventoryAuditPage: React.FC = () => {
               }}
               className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors cursor-pointer md:flex-none ${
                 activeTab === 'new_audit'
-                  ? 'border-[#5148D8]/30 bg-[#EEF0FF] text-[#5148D8]'
-                  : 'border-[#DDE3F0] bg-white text-[#69738D] hover:bg-[#F5F6FA] hover:text-[#151D3B]'
+                  ? 'border-info/30 bg-info-bg text-info'
+                  : 'border-border-default bg-white text-text-muted hover:bg-surface-muted hover:text-text-heading'
               }`}
             >
-              <Plus aria-hidden="true" className="size-4 shrink-0 text-[#5148D8]" />
+              <Plus aria-hidden="true" className="size-4 shrink-0 text-info" />
               <span>بدء جرد يومي</span>
             </button>
             <button
@@ -522,8 +522,8 @@ export const InventoryAuditPage: React.FC = () => {
               }}
               className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors cursor-pointer md:flex-none ${
                 activeTab === 'history'
-                  ? 'border-[#5148D8]/30 bg-[#EEF0FF] text-[#5148D8]'
-                  : 'border-[#DDE3F0] bg-white text-[#69738D] hover:bg-[#F5F6FA] hover:text-[#151D3B]'
+                  ? 'border-info/30 bg-info-bg text-info'
+                  : 'border-border-default bg-white text-text-muted hover:bg-surface-muted hover:text-text-heading'
               }`}
             >
               <Clock aria-hidden="true" className="size-4 shrink-0" />
@@ -537,24 +537,24 @@ export const InventoryAuditPage: React.FC = () => {
       {activeTab === 'new_audit' && currentUser?.role === 'admin' && (
         <div className="space-y-4 sm:space-y-6">
           {/* Audit Parameters Card */}
-          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#DDE3F0] shadow-xs space-y-4">
-            <h2 className="text-sm font-bold text-[#151D3B] flex items-center gap-2 border-b border-[#DDE3F0] pb-3">
-              <Calendar className="w-4 h-4 text-[#5148D8]" />
+          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-border-default shadow-xs space-y-4">
+            <h2 className="text-sm font-bold text-text-heading flex items-center gap-2 border-b border-border-default pb-3">
+              <Calendar className="w-4 h-4 text-info" />
               <span>إعدادات دورة وتاريخ الجرد</span>
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Period Type Buttons */}
               <div className="md:col-span-2 lg:col-span-2">
-                <label className="block text-xs font-bold text-[#151D3B] mb-1.5">نوع دورة الجرد</label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-[#F5F6FA] rounded-xl border border-[#DDE3F0]">
+                <label className="block text-xs font-bold text-text-heading mb-1.5">نوع دورة الجرد</label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-surface-muted rounded-xl border border-border-default">
                   <button
                     type="button"
                     onClick={() => setPeriodType('daily')}
                     className={`py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-center ${
                       periodType === 'daily'
-                        ? 'bg-white text-[#151D3B] shadow-xs border border-[#DDE3F0]'
-                        : 'text-[#69738D] hover:text-[#151D3B]'
+                        ? 'bg-white text-text-heading shadow-xs border border-border-default'
+                        : 'text-text-muted hover:text-text-heading'
                     }`}
                   >
                     جرد يومي
@@ -564,8 +564,8 @@ export const InventoryAuditPage: React.FC = () => {
                     onClick={() => setPeriodType('weekly')}
                     className={`py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-center ${
                       periodType === 'weekly'
-                        ? 'bg-white text-[#151D3B] shadow-xs border border-[#DDE3F0]'
-                        : 'text-[#69738D] hover:text-[#151D3B]'
+                        ? 'bg-white text-text-heading shadow-xs border border-border-default'
+                        : 'text-text-muted hover:text-text-heading'
                     }`}
                   >
                     جرد أسبوعي
@@ -575,8 +575,8 @@ export const InventoryAuditPage: React.FC = () => {
                     onClick={() => setPeriodType('monthly')}
                     className={`py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-center ${
                       periodType === 'monthly'
-                        ? 'bg-white text-[#151D3B] shadow-xs border border-[#DDE3F0]'
-                        : 'text-[#69738D] hover:text-[#151D3B]'
+                        ? 'bg-white text-text-heading shadow-xs border border-border-default'
+                        : 'text-text-muted hover:text-text-heading'
                     }`}
                   >
                     جرد شهري
@@ -586,8 +586,8 @@ export const InventoryAuditPage: React.FC = () => {
                     onClick={() => setPeriodType('custom')}
                     className={`py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-center ${
                       periodType === 'custom'
-                        ? 'bg-white text-[#151D3B] shadow-xs border border-[#DDE3F0]'
-                        : 'text-[#69738D] hover:text-[#151D3B]'
+                        ? 'bg-white text-text-heading shadow-xs border border-border-default'
+                        : 'text-text-muted hover:text-text-heading'
                     }`}
                   >
                     مخصص
@@ -598,32 +598,32 @@ export const InventoryAuditPage: React.FC = () => {
               {/* Audit Date */}
               {periodType !== 'custom' ? (
                 <div>
-                  <label className="block text-xs font-bold text-[#151D3B] mb-1.5">تاريخ الجرد</label>
+                  <label className="block text-xs font-bold text-text-heading mb-1.5">تاريخ الجرد</label>
                   <input
                     type="date"
                     value={auditDate}
                     onChange={(e) => setAuditDate(e.target.value)}
-                    className="w-full text-xs py-2 px-3 rounded-xl border border-[#DDE3F0] focus:border-[#5148D8] focus:outline-hidden bg-[#F5F6FA] text-[#151D3B] font-mono font-medium"
+                    className="w-full text-xs py-2 px-3 rounded-xl border border-border-default focus:border-info focus:outline-hidden bg-surface-muted text-text-heading font-mono font-medium"
                   />
                 </div>
               ) : (
                 <>
                   <div>
-                    <label className="block text-xs font-bold text-[#151D3B] mb-1.5">من تاريخ</label>
+                    <label className="block text-xs font-bold text-text-heading mb-1.5">من تاريخ</label>
                     <input
                       type="date"
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full text-xs py-2 px-3 rounded-xl border border-[#DDE3F0] bg-[#F5F6FA] text-[#151D3B] font-mono font-medium"
+                      className="w-full text-xs py-2 px-3 rounded-xl border border-border-default bg-surface-muted text-text-heading font-mono font-medium"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#151D3B] mb-1.5">إلى تاريخ</label>
+                    <label className="block text-xs font-bold text-text-heading mb-1.5">إلى تاريخ</label>
                     <input
                       type="date"
                       value={endDate}
                       onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full text-xs py-2 px-3 rounded-xl border border-[#DDE3F0] bg-[#F5F6FA] text-[#151D3B] font-mono font-medium"
+                      className="w-full text-xs py-2 px-3 rounded-xl border border-border-default bg-surface-muted text-text-heading font-mono font-medium"
                     />
                   </div>
                 </>
@@ -631,7 +631,7 @@ export const InventoryAuditPage: React.FC = () => {
 
               {/* Title Input */}
               <div className={periodType === 'custom' ? 'col-span-1 md:col-span-2 lg:col-span-1' : 'col-span-1 md:col-span-2'}>
-                <label className="block text-xs font-bold text-[#151D3B] mb-1.5">عنوان / وصف المحضر</label>
+                <label className="block text-xs font-bold text-text-heading mb-1.5">عنوان / وصف المحضر</label>
                 <input
                   type="text"
                   value={auditTitle}
@@ -645,94 +645,94 @@ export const InventoryAuditPage: React.FC = () => {
                       ? 'شهري'
                       : 'فترة مخصصة'
                   } — ${auditDate}`}
-                  className="w-full text-xs py-2 px-3 rounded-xl border border-[#DDE3F0] focus:border-[#5148D8] focus:outline-hidden bg-[#F5F6FA] text-[#151D3B]"
+                  className="w-full text-xs py-2 px-3 rounded-xl border border-border-default focus:border-info focus:outline-hidden bg-surface-muted text-text-heading"
                 />
               </div>
             </div>
 
             {/* Notes */}
             <div>
-              <label className="block text-xs font-bold text-[#151D3B] mb-1.5">ملاحظات عامة على الجرد ولجنة الفحص</label>
+              <label className="block text-xs font-bold text-text-heading mb-1.5">ملاحظات عامة على الجرد ولجنة الفحص</label>
               <input
                 type="text"
                 value={auditNotes}
                 onChange={(e) => setAuditNotes(e.target.value)}
                 placeholder="أدخل أي ملاحظات حول حالة المخزن، فريق العد، أو الظروف الخاصة بالجرد..."
-                className="w-full text-xs py-2 px-3 rounded-xl border border-[#DDE3F0] focus:border-[#5148D8] focus:outline-hidden bg-[#F5F6FA] text-[#151D3B]"
+                className="w-full text-xs py-2 px-3 rounded-xl border border-border-default focus:border-info focus:outline-hidden bg-surface-muted text-text-heading"
               />
             </div>
           </div>
 
           {/* Real-time Draft KPI Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <div className="bg-white p-4 rounded-xl border border-[#DDE3F0] shadow-xs">
-              <span className="text-xs text-[#69738D] block">إجمالي الأصناف المجرودة</span>
-              <span className="text-xl font-bold text-[#151D3B] font-mono">{draftMetrics.totalProducts} صنف</span>
-              <span className="text-[11px] text-[#69738D] block mt-0.5">{draftMetrics.totalCounted} قطعة معدودة</span>
+            <div className="bg-white p-4 rounded-xl border border-border-default shadow-xs">
+              <span className="text-xs text-text-muted block">إجمالي الأصناف المجرودة</span>
+              <span className="text-xl font-bold text-text-heading font-mono">{draftMetrics.totalProducts} صنف</span>
+              <span className="text-[11px] text-text-muted block mt-0.5">{draftMetrics.totalCounted} قطعة معدودة</span>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-[#159B62]/20 shadow-xs">
-              <span className="text-xs text-[#159B62] font-bold block">أصناف متطابقة تماماً</span>
-              <span className="text-xl font-bold text-[#159B62] font-mono">{draftMetrics.matchedCount} صنف</span>
-              <span className="text-[11px] text-[#159B62]/80 block mt-0.5">بدون أي فارق</span>
+            <div className="bg-surface-card p-4 rounded-xl border border-success/20 shadow-xs">
+              <span className="text-xs text-success-text font-bold block">أصناف متطابقة تماماً</span>
+              <span className="text-xl font-bold text-success-text font-mono">{draftMetrics.matchedCount} صنف</span>
+              <span className="text-[11px] text-success-text/80 block mt-0.5">بدون أي فارق</span>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-[#DC5252]/20 shadow-xs">
-              <span className="text-xs text-[#DC5252] font-bold block">أصناف بها عجز (-)</span>
-              <span className="text-xl font-bold text-[#DC5252] font-mono">{draftMetrics.shortageCount} صنف</span>
-              <span className="text-[11px] text-[#DC5252]/80 block mt-0.5">
+            <div className="bg-surface-card p-4 rounded-xl border border-danger/20 shadow-xs">
+              <span className="text-xs text-danger-text font-bold block">أصناف بها عجز (-)</span>
+              <span className="text-xl font-bold text-danger-text font-mono">{draftMetrics.shortageCount} صنف</span>
+              <span className="text-[11px] text-danger-text/80 block mt-0.5">
                 عجز {draftMetrics.totalShortagePieces} قطعة
               </span>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-[#5148D8]/20 shadow-xs">
-              <span className="text-xs text-[#5148D8] font-bold block">أصناف بها فائض (+)</span>
-              <span className="text-xl font-bold text-[#5148D8] font-mono">{draftMetrics.surplusCount} صنف</span>
-              <span className="text-[11px] text-[#5148D8]/80 block mt-0.5">
+            <div className="bg-white p-4 rounded-xl border border-info/20 shadow-xs">
+              <span className="text-xs text-info font-bold block">أصناف بها فائض (+)</span>
+              <span className="text-xl font-bold text-info font-mono">{draftMetrics.surplusCount} صنف</span>
+              <span className="text-[11px] text-info/80 block mt-0.5">
                 فائض {draftMetrics.totalSurplusPieces} قطعة
               </span>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-[#DDE3F0] shadow-xs col-span-2 lg:col-span-1">
-              <span className="text-xs text-[#69738D] font-bold block">صافي الفارق المالي</span>
-              <span className={`text-xl font-bold font-mono ${draftMetrics.netValuation >= 0 ? 'text-[#159B62]' : 'text-[#DC5252]'}`}>
+            <div className="bg-white p-4 rounded-xl border border-border-default shadow-xs col-span-2 lg:col-span-1">
+              <span className="text-xs text-text-muted font-bold block">صافي الفارق المالي</span>
+              <span className={`text-xl font-bold font-mono ${draftMetrics.netValuation >= 0 ? 'text-success-text' : 'text-danger-text'}`}>
                 {draftMetrics.netValuation > 0 ? `+${formatEGP(draftMetrics.netValuation)}` : formatEGP(draftMetrics.netValuation)}
               </span>
-              <span className="text-[11px] text-[#69738D] block mt-0.5">
+              <span className="text-[11px] text-text-muted block mt-0.5">
                 صافي القطع: {draftMetrics.netPieces > 0 ? `+${draftMetrics.netPieces}` : draftMetrics.netPieces}
               </span>
             </div>
           </div>
 
           {/* Discrepancy Notice Rule */}
-          <div className="bg-[#FDF6E9]/60 border border-[#D99A35]/30 p-3.5 rounded-xl flex items-start gap-3">
-            <HelpCircle className="w-5 h-5 text-[#D99A35] flex-shrink-0 mt-0.5" />
-            <div className="text-xs text-[#151D3B] leading-relaxed">
+          <div className="bg-warning-bg/60 border border-warning/30 p-3.5 rounded-xl flex items-start gap-3">
+            <HelpCircle className="w-5 h-5 text-warning-text flex-shrink-0 mt-0.5" />
+            <div className="text-xs text-text-heading leading-relaxed">
               <strong>قاعدة الأمان المخزني والمحاسبي:</strong> حفظ هذا المحضر يوثقه كـ <span className="underline font-bold">مسودة رسمية</span> بدون تعديل أي رصيد في المخزن. لن تتغير أرصدة الأصناف الفعلية إلا بعد مراجعة الفروقات واعتماد المحضر صراحةً من خلال زر «اعتماد وتطبيق نتائج الجرد».
             </div>
           </div>
 
           {/* Quick Scanner & Table Filter Toolbar */}
-          <div className="bg-white p-4 rounded-2xl border border-[#DDE3F0] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="bg-white p-4 rounded-2xl border border-border-default shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
             {/* Search */}
             <div className="relative flex-1">
-              <Search className="absolute right-3.5 top-2.5 w-4 h-4 text-[#69738D]" />
+              <Search className="absolute start-3.5 top-2.5 w-4 h-4 text-text-muted" />
               <input
                 type="text"
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
                 placeholder="ابحث باسم المنتج، كود الصنف، أو الباركود..."
-                className="w-full pr-10 pl-4 py-2 text-xs rounded-xl border border-[#DDE3F0] focus:border-[#5148D8] focus:outline-hidden bg-[#F5F6FA] focus:bg-white text-[#151D3B]"
+                className="w-full ps-10 pe-4 py-2 text-xs rounded-xl border border-border-default focus:border-info focus:outline-hidden bg-surface-muted focus:bg-white text-text-heading"
               />
             </div>
 
             {/* Quick Filter Buttons */}
-            <div className="max-w-full overflow-x-auto rounded-xl border border-[#DDE3F0] bg-[#F5F6FA] p-1 pb-1.5 [scrollbar-width:thin]">
+            <div className="max-w-full overflow-x-auto rounded-xl border border-border-default bg-surface-muted p-1 pb-1.5 [scrollbar-width:thin]">
               <div className="flex min-w-max items-center gap-1 whitespace-nowrap">
               <button
                 onClick={() => setDiscrepancyFilter('all')}
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  discrepancyFilter === 'all' ? 'bg-white text-[#151D3B] shadow-xs border border-[#DDE3F0]' : 'text-[#69738D]'
+                  discrepancyFilter === 'all' ? 'bg-white text-text-heading shadow-xs border border-border-default' : 'text-text-muted'
                 }`}
               >
                 الكل ({draftItems.length})
@@ -740,7 +740,7 @@ export const InventoryAuditPage: React.FC = () => {
               <button
                 onClick={() => setDiscrepancyFilter('discrepancies')}
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  discrepancyFilter === 'discrepancies' ? 'bg-[#D99A35] text-white shadow-xs' : 'text-[#69738D]'
+                  discrepancyFilter === 'discrepancies' ? 'bg-warning text-white shadow-xs' : 'text-text-muted'
                 }`}
               >
                 الفروقات ({draftMetrics.surplusCount + draftMetrics.shortageCount})
@@ -748,7 +748,7 @@ export const InventoryAuditPage: React.FC = () => {
               <button
                 onClick={() => setDiscrepancyFilter('shortage')}
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  discrepancyFilter === 'shortage' ? 'bg-[#DC5252] text-white shadow-xs' : 'text-[#69738D]'
+                  discrepancyFilter === 'shortage' ? 'bg-danger text-text-on-brand shadow-xs' : 'text-text-muted'
                 }`}
               >
                 عجز ({draftMetrics.shortageCount})
@@ -756,7 +756,7 @@ export const InventoryAuditPage: React.FC = () => {
               <button
                 onClick={() => setDiscrepancyFilter('surplus')}
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  discrepancyFilter === 'surplus' ? 'bg-[#5148D8] text-white shadow-xs' : 'text-[#69738D]'
+                  discrepancyFilter === 'surplus' ? 'bg-info text-white shadow-xs' : 'text-text-muted'
                 }`}
               >
                 فائض ({draftMetrics.surplusCount})
@@ -769,24 +769,24 @@ export const InventoryAuditPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handlePrintFieldCountSheetPdf}
-                className="flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[#5148D8]/20 bg-[#EEF0FF] px-2 py-2 text-xs font-bold text-[#5148D8] shadow-xs transition-colors hover:bg-[#EEF0FF]/80 cursor-pointer md:px-3"
+                className="flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-info/20 bg-info-bg px-2 py-2 text-xs font-bold text-info shadow-xs transition-colors hover:bg-info-bg/80 cursor-pointer md:px-3"
                 title="طباعة استمارة الجرد الميداني للتعبئة اليدوية بالمخزن"
               >
-                <Printer className="w-4 h-4 text-[#5148D8]" />
+                <Printer className="w-4 h-4 text-info" />
                 <span className="truncate">كشف الحصر PDF</span>
               </button>
 
               <button
                 onClick={() => setIsScannerOpen(true)}
-                className="flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl bg-[#151D3B] px-2 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 cursor-pointer md:px-3.5"
+                className="flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl bg-surface-sidebar px-2 py-2 text-xs font-bold text-text-on-dark shadow-xs transition hover:bg-surface-sidebar-hover cursor-pointer md:px-3.5"
               >
-                <Barcode className="w-4 h-4 text-[#159B62]" />
+                <Barcode className="w-4 h-4 text-success-text" />
                 <span className="truncate">مسح باركود</span>
               </button>
 
               <button
                 onClick={resetDraftFromProducts}
-                className="flex size-11 items-center justify-center rounded-xl border border-[#DDE3F0] p-2 text-[#69738D] transition hover:bg-[#F5F6FA] hover:text-[#151D3B] cursor-pointer"
+                className="flex size-11 items-center justify-center rounded-xl border border-border-default p-2 text-text-muted transition hover:bg-surface-muted hover:text-text-heading cursor-pointer"
                 title="إعادة تعيين الأرصدة الفعلية للدفترية"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -796,30 +796,30 @@ export const InventoryAuditPage: React.FC = () => {
 
           {/* Scanner Feedback Message */}
           {lastScannedFeedback && (
-            <div className="p-3 bg-[#EAF7EE] border border-[#159B62]/30 text-[#159B62] text-xs rounded-xl flex items-center justify-between animate-fadeIn">
+            <div className="p-3 bg-success-bg border border-success/30 text-success-text text-xs rounded-xl flex items-center justify-between animate-fadeIn">
               <div className="flex items-center gap-2 font-semibold">
-                <CheckCircle2 className="w-4 h-4 text-[#159B62]" />
+                <CheckCircle2 className="w-4 h-4 text-success-text" />
                 <span>{lastScannedFeedback}</span>
               </div>
-              <button onClick={() => setLastScannedFeedback(null)} className="text-[#159B62]">
+              <button onClick={() => setLastScannedFeedback(null)} className="text-success-text">
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
 
           {/* Items Audit Table */}
-          <div className="bg-white rounded-2xl border border-[#DDE3F0] shadow-xs overflow-hidden">
-            <div className="flex items-center justify-between border-b border-[#DDE3F0] p-4">
-              <h3 className="font-bold text-[#151D3B] text-sm">جدول مطابقة الأصناف والأرصدة</h3>
-              <span className="hidden text-xs text-[#69738D] sm:block">
+          <div className="bg-white rounded-2xl border border-border-default shadow-xs overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border-default p-4">
+              <h3 className="font-bold text-text-heading text-sm">جدول مطابقة الأصناف والأرصدة</h3>
+              <span className="hidden text-xs text-text-muted sm:block">
                 يتم إدخال الكمية الفعلية يدوياً أو بمسح الباركود
               </span>
             </div>
 
             {/* Desktop Items Audit Table */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-right text-xs">
-                <thead className="bg-[#F5F6FA] text-[#69738D] font-bold border-b border-[#DDE3F0]">
+              <table className="w-full text-start text-xs">
+                <thead className="bg-surface-muted text-text-muted font-bold border-b border-border-default">
                   <tr>
                     <th className="py-3 px-4">الصنف والباركود</th>
                     <th className="py-3 px-4">الوحدة والتكلفة</th>
@@ -831,25 +831,25 @@ export const InventoryAuditPage: React.FC = () => {
                     <th className="py-3 px-4">ملاحظات البند</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DDE3F0]">
+                <tbody className="divide-y divide-border-default">
                   {filteredDraftItems.map((item) => (
                     <tr
                       key={item.productId}
-                      className={`hover:bg-[#F5F6FA]/50 transition ${
+                      className={`hover:bg-surface-muted/50 transition ${
                         item.difference < 0
-                          ? 'bg-[#FDF0F0]/30'
+                          ? 'bg-danger-bg/30'
                           : item.difference > 0
-                          ? 'bg-[#EEF0FF]/30'
+                          ? 'bg-info-bg/30'
                           : ''
                       }`}
                     >
                       {/* Product Name & SKU */}
                       <td className="py-3 px-4">
-                        <div className="font-bold text-[#151D3B] text-xs">{item.productName}</div>
-                        <div className="text-[11px] text-[#69738D] font-mono flex items-center gap-2 mt-0.5">
+                        <div className="font-bold text-text-heading text-xs">{item.productName}</div>
+                        <div className="text-[11px] text-text-muted font-mono flex items-center gap-2 mt-0.5">
                           <span>{item.productCode}</span>
                           {item.barcode && (
-                            <span className="bg-[#F5F6FA] px-1.5 py-0.2 rounded text-[10px] text-[#69738D] border border-[#DDE3F0]">
+                            <span className="bg-surface-muted px-1.5 py-0.2 rounded text-[10px] text-text-muted border border-border-default">
                               {item.barcode}
                             </span>
                           )}
@@ -858,51 +858,51 @@ export const InventoryAuditPage: React.FC = () => {
 
                       {/* Unit & Cost */}
                       <td className="py-3 px-4">
-                        <div className="text-[#151D3B]">{item.piecesPerCarton} قطعة / كرتونة</div>
-                        <div className="text-[11px] text-[#69738D]">{formatEGP(item.costPrice)}</div>
+                        <div className="text-text-heading">{item.piecesPerCarton} قطعة / كرتونة</div>
+                        <div className="text-[11px] text-text-muted">{formatEGP(item.costPrice)}</div>
                       </td>
 
                       {/* Expected System Stock */}
                       <td className="py-3 px-4 text-center">
-                        <span className="block font-mono font-bold text-[#151D3B] text-xs bg-[#F5F6FA] px-2.5 py-1 rounded-lg border border-[#DDE3F0]">
+                        <span className="block font-mono font-bold text-text-heading text-xs bg-surface-muted px-2.5 py-1 rounded-lg border border-border-default">
                           {Math.floor(item.expectedQuantity / item.piecesPerCarton)} ك + {item.expectedQuantity % item.piecesPerCarton} ق
                         </span>
-                        <span className="mt-1 block text-[10px] text-[#69738D]">إجمالي {item.expectedQuantity} قطعة</span>
+                        <span className="mt-1 block text-[10px] text-text-muted">إجمالي {item.expectedQuantity} قطعة</span>
                       </td>
 
                       {/* Counted Physical Stock Input */}
                       <td className="py-3 px-4 text-center">
                         <div className="inline-flex items-end gap-1">
-                          <label className="text-[9px] text-[#69738D]">ك
+                          <label className="text-[9px] text-text-muted">ك
                           <input
                             type="number"
                             min="0"
                             placeholder="0" value={item.hasCount ? item.countedCartons : ''}
                             onChange={(e) => handleDualCountChange(item.productId, Number(e.target.value), item.countedLoosePieces)}
-                            className="mt-0.5 block w-14 text-center font-mono font-bold text-sm py-1.5 px-1 border rounded-lg focus:outline-none focus:border-[#5148D8] bg-white border-[#DDE3F0] text-[#151D3B]"
+                            className="mt-0.5 block w-14 text-center font-mono font-bold text-sm py-1.5 px-1 border rounded-lg focus:outline-none focus:border-info bg-white border-border-default text-text-heading"
                           />
                           </label>
-                          <label className="text-[9px] text-[#69738D]">ق
+                          <label className="text-[9px] text-text-muted">ق
                             <input
                               type="number"
                               min="0"
                               placeholder="0" value={item.hasCount ? item.countedLoosePieces : ''}
                               onChange={(e) => handleDualCountChange(item.productId, item.countedCartons, Number(e.target.value))}
-                              className="mt-0.5 block w-14 text-center font-mono font-bold text-sm py-1.5 px-1 border rounded-lg focus:outline-none focus:border-[#5148D8] bg-white border-[#DDE3F0] text-[#151D3B]"
+                              className="mt-0.5 block w-14 text-center font-mono font-bold text-sm py-1.5 px-1 border rounded-lg focus:outline-none focus:border-info bg-white border-border-default text-text-heading"
                             />
                           </label>
                         </div>
-                        <span className="mt-1 block text-[9px] text-[#5148D8]">= {item.countedQuantity} قطعة</span>
+                        <span className="mt-1 block text-[9px] text-info">= {item.countedQuantity} قطعة</span>
                       </td>
 
                       {/* Difference Pieces */}
                       <td className="py-3 px-4 text-center font-mono font-bold text-sm">
                         {item.difference === 0 ? (
-                          <span className="text-[#69738D]">0</span>
+                          <span className="text-text-muted">0</span>
                         ) : item.difference > 0 ? (
-                          <span className="text-[#5148D8]">+{item.difference}</span>
+                          <span className="text-info">+{item.difference}</span>
                         ) : (
-                          <span className="text-[#DC5252]">{item.difference}</span>
+                          <span className="text-danger-text">{item.difference}</span>
                         )}
                       </td>
 
@@ -946,7 +946,7 @@ export const InventoryAuditPage: React.FC = () => {
                           value={item.notes}
                           onChange={(e) => handleItemNoteChange(item.productId, e.target.value)}
                           placeholder="ملاحظة..."
-                          className="w-full text-[11px] py-1 px-2 border border-[#DDE3F0] rounded-lg focus:outline-none focus:border-[#5148D8] bg-white text-[#151D3B]"
+                          className="w-full text-[11px] py-1 px-2 border border-border-default rounded-lg focus:outline-none focus:border-info bg-white text-text-heading"
                         />
                       </td>
                     </tr>
@@ -962,20 +962,20 @@ export const InventoryAuditPage: React.FC = () => {
                   key={item.productId}
                   className={`p-3.5 bg-white rounded-2xl border transition-all shadow-xs space-y-3 ${
                     item.difference < 0
-                      ? 'border-[#DC5252]/40 bg-[#FDF0F0]/20'
+                      ? 'border-danger/40 bg-danger-bg/20'
                       : item.difference > 0
-                      ? 'border-[#5148D8]/40 bg-[#EEF0FF]/20'
-                      : 'border-[#DDE3F0]'
+                      ? 'border-info/40 bg-info-bg/20'
+                      : 'border-border-default'
                   }`}
                 >
                   {/* Card Header: Product, Code, Status */}
-                  <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#DDE3F0]/60">
+                  <div className="flex items-start justify-between gap-2 pb-2 border-b border-border-default/60">
                     <div className="min-w-0 flex-1">
-                      <div className="break-words font-bold leading-5 text-[#151D3B] text-xs">{item.productName}</div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#69738D] font-mono">
+                      <div className="break-words font-bold leading-5 text-text-heading text-xs">{item.productName}</div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-text-muted font-mono">
                         <span className="break-all">{item.productCode}</span>
                         {item.barcode && (
-                          <span className="max-w-full break-all bg-[#F5F6FA] px-1.5 py-0.5 rounded text-[10px] text-[#69738D] border border-[#DDE3F0]">
+                          <span className="max-w-full break-all bg-surface-muted px-1.5 py-0.5 rounded text-[10px] text-text-muted border border-border-default">
                             {item.barcode}
                           </span>
                         )}
@@ -986,17 +986,17 @@ export const InventoryAuditPage: React.FC = () => {
                       {!item.hasCount ? (
                           <span className="text-xs text-slate-500">لم يُعدّ بعد</span>
                         ) : item.status === 'matched' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-[#159B62] bg-[#EAF7EE] rounded-full">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-success-text bg-success-bg rounded-full">
                           <CheckCircle2 className="w-3 h-3" />
                           متطابق
                         </span>
                       ) : item.status === 'surplus' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-[#5148D8] bg-[#EEF0FF] rounded-full">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-info bg-info-bg rounded-full">
                           <ArrowUpRight className="w-3 h-3" />
                           فائض (+{item.difference})
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-[#DC5252] bg-[#FDF0F0] rounded-full">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-danger-text bg-danger-bg rounded-full">
                           <ArrowDownLeft className="w-3 h-3" />
                           عجز ({item.difference})
                         </span>
@@ -1005,50 +1005,50 @@ export const InventoryAuditPage: React.FC = () => {
                   </div>
 
                   {/* Stock Counts Stepper Section */}
-                  <div className="p-2.5 bg-[#F5F6FA] rounded-xl border border-[#DDE3F0] space-y-2">
+                  <div className="p-2.5 bg-surface-muted rounded-xl border border-border-default space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#69738D]">الرصيد الدفتري (المسجل):</span>
-                      <span className="font-mono font-bold text-[#151D3B] bg-white px-2 py-0.5 rounded-lg border border-[#DDE3F0]">
+                      <span className="text-text-muted">الرصيد الدفتري (المسجل):</span>
+                      <span className="font-mono font-bold text-text-heading bg-white px-2 py-0.5 rounded-lg border border-border-default">
                         {Math.floor(item.expectedQuantity / item.piecesPerCarton)} ك + {item.expectedQuantity % item.piecesPerCarton} ق ({item.expectedQuantity})
                       </span>
                     </div>
 
                     <div>
-                      <span className="block text-[11px] font-bold text-[#151D3B] mb-1">
+                      <span className="block text-[11px] font-bold text-text-heading mb-1">
                         الرصيد الفعلي بعد العد:
                       </span>
                       <div className="grid grid-cols-2 gap-2">
-                        <label className="text-[10px] text-[#69738D]">عدد الكراتين
-                          <input type="number" min="0" placeholder="0" value={item.hasCount ? item.countedCartons : ''} onChange={event => handleDualCountChange(item.productId, Number(event.target.value), item.countedLoosePieces)} className="mt-1 h-11 w-full rounded-xl border border-[#DDE3F0] bg-white text-center font-mono text-base font-bold text-[#151D3B]" />
+                        <label className="text-[10px] text-text-muted">عدد الكراتين
+                          <input type="number" min="0" placeholder="0" value={item.hasCount ? item.countedCartons : ''} onChange={event => handleDualCountChange(item.productId, Number(event.target.value), item.countedLoosePieces)} className="mt-1 h-11 w-full rounded-xl border border-border-default bg-white text-center font-mono text-base font-bold text-text-heading" />
                         </label>
-                        <label className="text-[10px] text-[#69738D]">القطع الفرط
-                          <input type="number" min="0" placeholder="0" value={item.hasCount ? item.countedLoosePieces : ''} onChange={event => handleDualCountChange(item.productId, item.countedCartons, Number(event.target.value))} className="mt-1 h-11 w-full rounded-xl border border-[#DDE3F0] bg-white text-center font-mono text-base font-bold text-[#151D3B]" />
+                        <label className="text-[10px] text-text-muted">القطع الفرط
+                          <input type="number" min="0" placeholder="0" value={item.hasCount ? item.countedLoosePieces : ''} onChange={event => handleDualCountChange(item.productId, item.countedCartons, Number(event.target.value))} className="mt-1 h-11 w-full rounded-xl border border-border-default bg-white text-center font-mono text-base font-bold text-text-heading" />
                         </label>
                       </div>
-                      <span className="mt-1 block text-center text-[10px] font-bold text-[#5148D8]">الإجمالي الفعلي: {item.countedQuantity} قطعة</span>
+                      <span className="mt-1 block text-center text-[10px] font-bold text-info">الإجمالي الفعلي: {item.countedQuantity} قطعة</span>
                     </div>
 
                     {/* Live Discrepancy & Valuation Difference */}
-                    <div className="pt-1.5 border-t border-[#DDE3F0] flex items-center justify-between text-xs">
-                      <span className="text-[#69738D]">فارق الجرد:</span>
+                    <div className="pt-1.5 border-t border-border-default flex items-center justify-between text-xs">
+                      <span className="text-text-muted">فارق الجرد:</span>
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-bold">
                           {item.difference === 0 ? (
-                            <span className="text-[#69738D]">0 قطعة</span>
+                            <span className="text-text-muted">0 قطعة</span>
                           ) : item.difference > 0 ? (
-                            <span className="text-[#5148D8]">+{item.difference} قطعة</span>
+                            <span className="text-info">+{item.difference} قطعة</span>
                           ) : (
-                            <span className="text-[#DC5252]">{item.difference} قطعة</span>
+                            <span className="text-danger-text">{item.difference} قطعة</span>
                           )}
                         </span>
                         <span className="text-slate-300">|</span>
                         <span className="font-mono font-bold">
                           {item.valuationDifference === 0 ? (
-                            <span className="text-[#69738D]">0 ج.م</span>
+                            <span className="text-text-muted">0 ج.م</span>
                           ) : item.valuationDifference > 0 ? (
-                            <span className="text-[#159B62]">+{formatEGP(item.valuationDifference)}</span>
+                            <span className="text-success-text">+{formatEGP(item.valuationDifference)}</span>
                           ) : (
-                            <span className="text-[#DC5252]">{formatEGP(item.valuationDifference)}</span>
+                            <span className="text-danger-text">{formatEGP(item.valuationDifference)}</span>
                           )}
                         </span>
                       </div>
@@ -1062,7 +1062,7 @@ export const InventoryAuditPage: React.FC = () => {
                       value={item.notes}
                       onChange={(e) => handleItemNoteChange(item.productId, e.target.value)}
                       placeholder="ملاحظات البند أو سبب الفارق..."
-                      className="w-full text-xs py-2 px-3 border border-[#DDE3F0] rounded-xl focus:outline-none focus:border-[#5148D8] bg-white text-[#151D3B]"
+                      className="w-full text-xs py-2 px-3 border border-border-default rounded-xl focus:outline-none focus:border-info bg-white text-text-heading"
                     />
                   </div>
                 </div>
@@ -1070,16 +1070,16 @@ export const InventoryAuditPage: React.FC = () => {
             </div>
 
             {/* Bottom Form Actions */}
-            <div className="p-4 bg-[#F5F6FA] border-t border-[#DDE3F0] flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="text-xs text-[#69738D]">
-                إجمالي الأصناف: <strong className="text-[#151D3B]">{draftItems.length}</strong> | فوارق العجز: <strong className="text-[#DC5252]">{draftMetrics.shortageCount}</strong> | فوارق الفائض: <strong className="text-[#5148D8]">{draftMetrics.surplusCount}</strong>
+            <div className="p-4 bg-surface-muted border-t border-border-default flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="text-xs text-text-muted">
+                إجمالي الأصناف: <strong className="text-text-heading">{draftItems.length}</strong> | فوارق العجز: <strong className="text-danger-text">{draftMetrics.shortageCount}</strong> | فوارق الفائض: <strong className="text-info">{draftMetrics.surplusCount}</strong>
               </div>
 
               <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:items-center">
                 <button
                   type="button"
                   onClick={resetDraftFromProducts}
-                  className="min-h-11 w-full rounded-xl border border-[#DDE3F0] bg-white px-4 py-2 text-xs font-bold text-[#151D3B] transition hover:bg-slate-100 sm:w-auto"
+                  className="min-h-11 w-full rounded-xl border border-border-default bg-white px-4 py-2 text-xs font-bold text-text-heading transition hover:bg-slate-100 sm:w-auto"
                 >
                   إعادة تعيين الأرصدة
                 </button>
@@ -1111,14 +1111,14 @@ export const InventoryAuditPage: React.FC = () => {
       {/* Mode 2: Audit History (سجل محاضر الجرد السابقة) */}
       {activeTab === 'history' && (
         <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-[#DDE3F0] shadow-xs overflow-hidden">
-            <div className="space-y-3 border-b border-[#DDE3F0] p-3 sm:p-4">
+          <div className="bg-white rounded-2xl border border-border-default shadow-xs overflow-hidden">
+            <div className="space-y-3 border-b border-border-default p-3 sm:p-4">
               <div className="flex items-center justify-between gap-3">
-                <h3 className="min-w-0 text-sm font-bold leading-6 text-[#151D3B]">سجل محاضر الجرد الدورية</h3>
+                <h3 className="min-w-0 text-sm font-bold leading-6 text-text-heading">سجل محاضر الجرد الدورية</h3>
                 <button
                   type="button"
                   onClick={() => fetchInventoryAudits()}
-                  className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-bold text-[#69738D] transition-colors hover:bg-[#F5F6FA] hover:text-[#151D3B]"
+                  className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-bold text-text-muted transition-colors hover:bg-surface-muted hover:text-text-heading"
                   title="تحديث القائمة"
                 >
                   <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -1128,7 +1128,7 @@ export const InventoryAuditPage: React.FC = () => {
 
               <div className="max-w-full overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:thin]">
                 {/* Period Filter Tabs */}
-                <div className="flex min-w-max items-center gap-1 rounded-xl border border-[#DDE3F0] bg-[#F5F6FA] p-1 text-xs font-bold">
+                <div className="flex min-w-max items-center gap-1 rounded-xl border border-border-default bg-surface-muted p-1 text-xs font-bold">
                   {[
                     { id: 'all', label: 'الكل' },
                     { id: 'daily', label: 'جرد يومي' },
@@ -1143,8 +1143,8 @@ export const InventoryAuditPage: React.FC = () => {
                       aria-pressed={historyPeriodFilter === tab.id}
                       className={`min-h-10 whitespace-nowrap rounded-lg px-3 py-1 transition-all cursor-pointer ${
                         historyPeriodFilter === tab.id
-                          ? 'bg-white text-[#151D3B] shadow-xs border border-[#DDE3F0]'
-                          : 'text-[#69738D] hover:text-[#151D3B]'
+                          ? 'bg-white text-text-heading shadow-xs border border-border-default'
+                          : 'text-text-muted hover:text-text-heading'
                       }`}
                     >
                       {tab.label}
@@ -1156,17 +1156,17 @@ export const InventoryAuditPage: React.FC = () => {
 
             {inventoryAudits.length === 0 ? (
               <div className="text-center py-16 px-4">
-                <div className="w-14 h-14 mx-auto mb-3 bg-[#F5F6FA] rounded-2xl flex items-center justify-center text-[#69738D] border border-[#DDE3F0]">
+                <div className="w-14 h-14 mx-auto mb-3 bg-surface-muted rounded-2xl flex items-center justify-center text-text-muted border border-border-default">
                   <ClipboardCheck className="w-7 h-7" />
                 </div>
-                <h3 className="text-base font-bold text-[#151D3B] mb-1">لا توجد محاضر جرد مسجلة حتى الآن</h3>
-                <p className="text-xs text-[#69738D] max-w-md mx-auto mb-4">
+                <h3 className="text-base font-bold text-text-heading mb-1">لا توجد محاضر جرد مسجلة حتى الآن</h3>
+                <p className="text-xs text-text-muted max-w-md mx-auto mb-4">
                   يمكنك البدء بعمل أول جرد دوري فعلي للمخزن لمطابقة الأرصدة وتوثيق الفروقات.
                 </p>
                 <button
                   hidden={currentUser?.role !== 'admin'}
                   onClick={() => setActiveTab('new_audit')}
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#5148D8] hover:bg-[#433BBF] rounded-xl transition-colors shadow-xs"
+                  className="px-4 py-2 text-xs font-bold text-white bg-info hover:bg-info-text rounded-xl transition-colors shadow-xs"
                 >
                   إنشاء أول محضر جرد
                 </button>
@@ -1175,8 +1175,8 @@ export const InventoryAuditPage: React.FC = () => {
               <>
                 {/* Desktop History Table */}
                 <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-right text-xs">
-                    <thead className="bg-[#F5F6FA] text-[#69738D] font-bold border-b border-[#DDE3F0]">
+                  <table className="w-full text-start text-xs">
+                    <thead className="bg-surface-muted text-text-muted font-bold border-b border-border-default">
                       <tr>
                         <th className="py-3 px-4">رقم المحضر</th>
                         <th className="py-3 px-4">عنوان الجرد والدورة</th>
@@ -1189,7 +1189,7 @@ export const InventoryAuditPage: React.FC = () => {
                         <th className="py-3 px-4 text-center">الإجراءات</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#DDE3F0]">
+                    <tbody className="divide-y divide-border-default">
                       {inventoryAudits
                         .filter(aud => historyPeriodFilter === 'all' || aud.periodType === historyPeriodFilter)
                         .map((aud) => {
@@ -1206,52 +1206,52 @@ export const InventoryAuditPage: React.FC = () => {
                         return (
                           <tr
                             key={aud.id}
-                            className="hover:bg-[#F5F6FA]/50 transition cursor-pointer"
+                            className="hover:bg-surface-muted/50 transition cursor-pointer"
                             onClick={() => setViewAudit(aud)}
                           >
                             {/* Audit Number */}
                             <td className="py-3.5 px-4">
-                              <span className="font-mono font-bold text-[#5148D8] text-sm">{aud.auditNumber}</span>
-                              <div className="text-[11px] text-[#69738D]">بواسطة: {aud.conductedBy}</div>
+                              <span className="font-mono font-bold text-info text-sm">{aud.auditNumber}</span>
+                              <div className="text-[11px] text-text-muted">بواسطة: {aud.conductedBy}</div>
                             </td>
 
                             {/* Title & Period */}
                             <td className="py-3.5 px-4">
-                              <div className="font-bold text-[#151D3B]">{aud.title}</div>
-                              <span className="inline-block mt-0.5 text-[10px] font-medium bg-[#F5F6FA] text-[#69738D] border border-[#DDE3F0] px-2 py-0.5 rounded">
+                              <div className="font-bold text-text-heading">{aud.title}</div>
+                              <span className="inline-block mt-0.5 text-[10px] font-medium bg-surface-muted text-text-muted border border-border-default px-2 py-0.5 rounded">
                                 {periodLabel}
                               </span>
                             </td>
 
                             {/* Date */}
-                            <td className="py-3.5 px-4 text-[#69738D] whitespace-nowrap">
+                            <td className="py-3.5 px-4 text-text-muted whitespace-nowrap">
                               {formatDateArabic(aud.auditDate)}
                             </td>
 
                             {/* Items Count */}
-                            <td className="py-3.5 px-4 font-bold text-[#151D3B]">
+                            <td className="py-3.5 px-4 font-bold text-text-heading">
                               {aud.items?.length || 0} صنف
                             </td>
 
                             {/* Shortage pieces */}
                             <td className="py-3.5 px-4 text-center">
                               {aud.totalShortagePieces > 0 ? (
-                                <span className="inline-block px-2 py-0.5 rounded font-mono font-bold text-[#DC5252] bg-[#FDF0F0]">
+                                <span className="inline-block px-2 py-0.5 rounded font-mono font-bold text-danger-text bg-danger-bg">
                                   -{aud.totalShortagePieces} قطعة
                                 </span>
                               ) : (
-                                <span className="text-[#69738D]">0</span>
+                                <span className="text-text-muted">0</span>
                               )}
                             </td>
 
                             {/* Surplus pieces */}
                             <td className="py-3.5 px-4 text-center">
                               {aud.totalSurplusPieces > 0 ? (
-                                <span className="inline-block px-2 py-0.5 rounded font-mono font-bold text-[#5148D8] bg-[#EEF0FF]">
+                                <span className="inline-block px-2 py-0.5 rounded font-mono font-bold text-info bg-info-bg">
                                   +{aud.totalSurplusPieces} قطعة
                                 </span>
                               ) : (
-                                <span className="text-[#69738D]">0</span>
+                                <span className="text-text-muted">0</span>
                               )}
                             </td>
 
@@ -1260,8 +1260,8 @@ export const InventoryAuditPage: React.FC = () => {
                               <span
                                 className={
                                   aud.netValuationDifference >= 0
-                                    ? 'text-[#159B62]'
-                                    : 'text-[#DC5252]'
+                                    ? 'text-success-text'
+                                    : 'text-danger-text'
                                 }
                               >
                                 {aud.netValuationDifference > 0
@@ -1273,12 +1273,12 @@ export const InventoryAuditPage: React.FC = () => {
                             {/* Status */}
                             <td className="py-3.5 px-4">
                               {isConfirmed ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-[#EAF7EE] text-[#159B62]">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-success-bg text-success-text">
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   معتمد ومطبق
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-[#FDF6E9] text-[#D99A35]">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-warning-bg text-warning-text">
                                   <Clock className="w-3.5 h-3.5" />
                                   مسودة للمراجعة
                                 </span>
@@ -1294,7 +1294,7 @@ export const InventoryAuditPage: React.FC = () => {
                                     e.stopPropagation();
                                     setViewAudit(aud);
                                   }}
-                                  className="p-1.5 text-[#5148D8] hover:bg-[#EEF0FF] rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-info hover:bg-info-bg rounded-lg transition-colors cursor-pointer"
                                   title="عرض التفاصيل والمطابقة"
                                 >
                                   <Eye className="w-4 h-4" />
@@ -1306,7 +1306,7 @@ export const InventoryAuditPage: React.FC = () => {
                                     e.stopPropagation();
                                     handleExportAuditPdf(aud);
                                   }}
-                                  className="p-1.5 text-[#5148D8] hover:bg-[#EEF0FF] rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-info hover:bg-info-bg rounded-lg transition-colors cursor-pointer"
                                   title="تصدير وتحميل محضر الجرد كملف PDF"
                                 >
                                   <Download className="w-4 h-4" />
@@ -1318,7 +1318,7 @@ export const InventoryAuditPage: React.FC = () => {
                                     e.stopPropagation();
                                     exportAuditToExcel(aud);
                                   }}
-                                  className="p-1.5 text-[#159B62] hover:bg-[#EAF7EE] rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-success-text hover:bg-success-bg rounded-lg transition-colors cursor-pointer"
                                   title="تصدير إلى Excel"
                                 >
                                   <Download className="w-4 h-4" />
@@ -1332,7 +1332,7 @@ export const InventoryAuditPage: React.FC = () => {
                                         e.stopPropagation();
                                         setConfirmAuditTarget(aud);
                                       }}
-                                      className="px-2 py-1 text-[11px] font-bold text-white bg-[#5148D8] hover:bg-[#433BBF] rounded-lg transition-colors shadow-xs cursor-pointer"
+                                      className="px-2 py-1 text-[11px] font-bold text-white bg-info hover:bg-info-text rounded-lg transition-colors shadow-xs cursor-pointer"
                                       title="اعتماد وتحديث المخزن"
                                     >
                                       اعتماد
@@ -1340,7 +1340,7 @@ export const InventoryAuditPage: React.FC = () => {
 
                                     <button
                                       onClick={() => setDeleteAuditId(aud.id)}
-                                      className="p-1.5 text-[#DC5252] hover:bg-[#FDF0F0] rounded-lg transition-colors"
+                                      className="p-1.5 text-danger-text hover:bg-danger-bg rounded-lg transition-colors"
                                       title="حذف المسودة"
                                     >
                                       <Trash2 className="w-4 h-4" />
@@ -1374,19 +1374,19 @@ export const InventoryAuditPage: React.FC = () => {
                       return (
                         <div
                           key={aud.id}
-                          className="p-3.5 bg-white rounded-2xl border border-[#DDE3F0] shadow-xs space-y-2.5"
+                          className="p-3.5 bg-white rounded-2xl border border-border-default shadow-xs space-y-2.5"
                         >
                           <div className="flex items-center justify-between">
-                            <span className="font-mono font-bold text-[#5148D8] text-xs">
+                            <span className="font-mono font-bold text-info text-xs">
                               {aud.auditNumber}
                             </span>
                             {isConfirmed ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#EAF7EE] text-[#159B62]">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-success-bg text-success-text">
                                 <CheckCircle2 className="w-3 h-3" />
                                 معتمد ومطبق
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#FDF6E9] text-[#D99A35]">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-warning-bg text-warning-text">
                                 <Clock className="w-3 h-3" />
                                 مسودة للمراجعة
                               </span>
@@ -1394,9 +1394,9 @@ export const InventoryAuditPage: React.FC = () => {
                           </div>
 
                           <div className="min-w-0">
-                            <div className="break-words font-bold leading-5 text-[#151D3B] text-xs">{aud.title}</div>
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#69738D]">
-                              <span className="bg-[#F5F6FA] px-1.5 py-0.5 rounded border border-[#DDE3F0]">
+                            <div className="break-words font-bold leading-5 text-text-heading text-xs">{aud.title}</div>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-muted">
+                              <span className="bg-surface-muted px-1.5 py-0.5 rounded border border-border-default">
                                 {periodLabel}
                               </span>
                               <span>·</span>
@@ -1406,30 +1406,30 @@ export const InventoryAuditPage: React.FC = () => {
                             </div>
                           </div>
 
-                          <div className="p-2.5 bg-[#F5F6FA] rounded-xl grid grid-cols-3 gap-2 text-center text-xs">
+                          <div className="p-2.5 bg-surface-muted rounded-xl grid grid-cols-3 gap-2 text-center text-xs">
                             <div>
-                              <span className="block text-[10px] text-[#69738D]">الأصناف:</span>
-                              <span className="font-bold text-[#151D3B]">{aud.items?.length || 0} صنف</span>
+                              <span className="block text-[10px] text-text-muted">الأصناف:</span>
+                              <span className="font-bold text-text-heading">{aud.items?.length || 0} صنف</span>
                             </div>
                             <div>
-                              <span className="block text-[10px] text-[#69738D]">العجز:</span>
-                              <span className="font-bold font-mono text-[#DC5252]">
+                              <span className="block text-[10px] text-text-muted">العجز:</span>
+                              <span className="font-bold font-mono text-danger-text">
                                 {aud.totalShortagePieces > 0 ? `-${aud.totalShortagePieces}` : '0'}
                               </span>
                             </div>
                             <div>
-                              <span className="block text-[10px] text-[#69738D]">الفائض:</span>
-                              <span className="font-bold font-mono text-[#5148D8]">
+                              <span className="block text-[10px] text-text-muted">الفائض:</span>
+                              <span className="font-bold font-mono text-info">
                                 {aud.totalSurplusPieces > 0 ? `+${aud.totalSurplusPieces}` : '0'}
                               </span>
                             </div>
                           </div>
 
                           <div className="flex items-center justify-between text-xs font-bold pt-1">
-                            <span className="text-[#69738D]">صافي الفارق المالي:</span>
+                            <span className="text-text-muted">صافي الفارق المالي:</span>
                             <span
                               className={`font-mono text-sm ${
-                                aud.netValuationDifference >= 0 ? 'text-[#159B62]' : 'text-[#DC5252]'
+                                aud.netValuationDifference >= 0 ? 'text-success-text' : 'text-danger-text'
                               }`}
                             >
                               {aud.netValuationDifference > 0
@@ -1438,11 +1438,11 @@ export const InventoryAuditPage: React.FC = () => {
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 pt-1 border-t border-[#DDE3F0]">
+                          <div className="flex items-center gap-1.5 pt-1 border-t border-border-default">
                             <button
                               type="button"
                               onClick={() => setViewAudit(aud)}
-                              className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-[#EEF0FF] py-2 text-xs font-bold text-[#5148D8] transition-colors hover:bg-[#EEF0FF]/80 cursor-pointer"
+                              className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-info-bg py-2 text-xs font-bold text-info transition-colors hover:bg-info-bg/80 cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>التفاصيل</span>
@@ -1450,7 +1450,7 @@ export const InventoryAuditPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleExportAuditPdf(aud)}
-                              className="flex size-11 items-center justify-center rounded-xl border border-[#DDE3F0] bg-white p-2 text-[#5148D8] transition-colors hover:bg-[#F5F6FA] cursor-pointer"
+                              className="flex size-11 items-center justify-center rounded-xl border border-border-default bg-white p-2 text-info transition-colors hover:bg-surface-muted cursor-pointer"
                               title="تصدير PDF"
                             >
                               <Download className="w-4 h-4" />
@@ -1459,7 +1459,7 @@ export const InventoryAuditPage: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => setConfirmAuditTarget(aud)}
-                                className="min-h-11 rounded-xl bg-[#5148D8] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#433BBF] cursor-pointer"
+                                className="min-h-11 rounded-xl bg-info px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-info-text cursor-pointer"
                               >
                                 اعتماد
                               </button>
@@ -1568,7 +1568,7 @@ export const InventoryAuditPage: React.FC = () => {
 
             {/* Items Table inside Modal */}
             <div className="p-5 overflow-y-auto flex-1">
-              <table className="w-full text-right text-xs">
+              <table className="w-full text-start text-xs">
                 <thead className="bg-slate-100 text-slate-600 font-semibold sticky top-0">
                   <tr>
                     <th className="py-2.5 px-3">م</th>

@@ -26,6 +26,7 @@
   --color-surface-dark: var(--color-surface-dark);
   --color-surface-sunken: var(--color-surface-sunken);
   --color-surface-band: var(--color-surface-band);
+  --color-surface-topbar: var(--color-surface-topbar);
   --color-surface-muted: var(--color-surface-muted);
 
   /* Text Colors */

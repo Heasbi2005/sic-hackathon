@@ -407,6 +407,8 @@ export interface AppUser {
   fullName: string;
   role: UserRole;
   status: UserStatus;
+  locale?: 'ar' | 'en';
+  tenantRole?: 'owner' | 'admin' | 'staff' | 'viewer';
   invitationToken?: string;
   invitationExpiresAt?: number;
   createdAt: string;

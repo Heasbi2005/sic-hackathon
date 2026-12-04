@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, Input, PasswordInput, Select } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useToast } from '../../context/ToastContext';
 import { useRouter } from '../../router/Router';
 import { AuthLayout, PasswordStrengthHint, useAuthErrorMessage } from './AuthLayout';
+import { readInviteNext } from '../../utils/inviteIntent';
 
 export const OnboardingPage: React.FC = () => {
   const { completeOnboarding } = useAuth();
@@ -26,6 +27,11 @@ export const OnboardingPage: React.FC = () => {
   const storeRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const next = readInviteNext();
+    if (next) navigate(next, { replace: true });
+  }, [navigate]);
 
   const currencyOptions = [
     { value: 'EGP', label: locale === 'ar' ? 'جنيه مصري (EGP)' : 'Egyptian Pound (EGP)' },

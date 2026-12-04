@@ -31,6 +31,7 @@ const InventoryAuditPage = lazy(() => import('../../pages/InventoryAuditPage').t
 const AccountsPage = lazy(() => import('../../pages/AccountsPage').then(m => ({ default: m.AccountsPage })));
 const MaintenancePage = lazy(() => import('../../pages/MaintenancePage').then(m => ({ default: m.MaintenancePage })));
 const AgentPage = lazy(() => import('../../pages/AgentPage').then(m => ({ default: m.AgentPage })));
+const TeamPage = lazy(() => import('../../pages/TeamPage').then(m => ({ default: m.TeamPage })));
 
 const AuthenticatedShellInner: React.FC = () => {
   const { path, navigate } = useRouter();
@@ -70,6 +71,10 @@ const AuthenticatedShellInner: React.FC = () => {
 
     if (path === '/' || path === '/dashboard') {
       return <DashboardPage />;
+    }
+
+    if (path === '/team') {
+      return <TeamPage />;
     }
 
     if (path === '/agent' || path.startsWith('/agent/')) {

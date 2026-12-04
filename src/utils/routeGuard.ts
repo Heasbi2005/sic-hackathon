@@ -10,6 +10,8 @@ const PUBLIC_PATHS = new Set([
   '/auth/confirm',
   '/terms',
   '/privacy',
+  '/invite',
+  '/dev/ui',
 ]);
 
 const AUTHENTICATED_REDIRECT_PATHS = new Set([
@@ -43,10 +45,8 @@ export function resolveRouteRedirect(
   }
 
   if (status === 'needs-onboarding') {
-    if (path !== '/onboarding') {
-      return '/onboarding';
-    }
-    return null;
+    if (path === '/onboarding' || path === '/invite') return null;
+    return '/onboarding';
   }
 
   if (status === 'authenticated') {

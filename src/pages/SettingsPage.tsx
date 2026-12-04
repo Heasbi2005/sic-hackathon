@@ -35,14 +35,21 @@ import {
   ExternalLink,
   HardDrive,
   Cloud,
+  CreditCard,
   MessageCircle,
   X,
 } from 'lucide-react';
+import { PlanUsagePanel } from '../components/team/PlanUsagePanel';
+import { TeamPanel } from '../components/team/TeamPanel';
+import { useLocale } from '../context/LocaleContext';
+import { useRouter } from '../router/Router';
 
-type SettingsTab = 'general' | 'users' | 'sheets' | 'integrity' | 'backup';
+type SettingsTab = 'general' | 'users' | 'plan' | 'sheets' | 'integrity' | 'backup';
 
 export const SettingsPage: React.FC = () => {
   const { currentUser } = useAuth();
+  const { t } = useLocale();
+  const { navigate } = useRouter();
   const {
     expiryAlertDays,
     setExpiryAlertDays,
@@ -66,7 +73,7 @@ export const SettingsPage: React.FC = () => {
 
   const readTabFromUrl = (): SettingsTab => {
     const tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab === 'sheets' || tab === 'users' || tab === 'integrity' || tab === 'backup') return tab;
+    if (tab === 'sheets' || tab === 'users' || tab === 'plan' || tab === 'integrity' || tab === 'backup') return tab;
     return 'general';
   };
 
@@ -326,6 +333,7 @@ export const SettingsPage: React.FC = () => {
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: 'general', label: 'بيانات المنشأة', icon: <Building2 className="w-4 h-4" /> },
     ...(isAdmin ? [{ id: 'users' as SettingsTab, label: 'المستخدمون والصلاحيات', icon: <Users className="w-4 h-4" /> }] : []),
+    { id: 'plan', label: 'الخطة والاستخدام', icon: <CreditCard className="w-4 h-4" /> },
     { id: 'sheets', label: 'التخزين والنسخ', icon: <Cloud className="w-4 h-4" /> },
     { id: 'integrity', label: 'سلامة البيانات', icon: <ShieldCheck className="w-4 h-4" /> },
     { id: 'backup', label: 'النسخ الاحتياطي', icon: <Database className="w-4 h-4" /> },
@@ -353,7 +361,7 @@ export const SettingsPage: React.FC = () => {
           buttons[next]?.click();
           buttons[next]?.focus();
         }}
-        className="flex items-center gap-1 overflow-x-auto rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-1"
+        className="flex items-center gap-1 overflow-x-auto rounded-xl border border-border-default bg-surface-muted p-1"
       >
         {tabs.map(tab => {
           const active = activeTab === tab.id;
@@ -371,15 +379,15 @@ export const SettingsPage: React.FC = () => {
               }}
               className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs transition-colors cursor-pointer ${
                 active
-                  ? 'border border-[#DDE3F0] bg-white font-bold text-[#433BBF] shadow-xs'
-                  : 'font-semibold text-[#69738D] hover:text-[#151D3B]'
+                  ? 'border border-border-default bg-white font-bold text-info shadow-xs'
+                  : 'font-semibold text-text-muted hover:text-text-heading'
               }`}
             >
               {tab.icon}
               <span>{tab.label}</span>
               {tab.id === 'sheets' && (
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${isStorageConnected ? 'bg-[#159B62]' : 'bg-[#C6CEE0]'}`}
+                  className={`h-1.5 w-1.5 rounded-full ${isStorageConnected ? 'bg-success' : 'bg-border-strong'}`}
                   aria-hidden="true"
                 />
               )}
@@ -393,11 +401,11 @@ export const SettingsPage: React.FC = () => {
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
           <Card className="xl:col-span-2">
             <div className="mb-5">
-              <h2 className="flex items-center gap-2 text-base font-bold text-[#151D3B]">
-                <Building2 className="h-5 w-5 text-[#5148D8]" />
+              <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
+                <Building2 className="h-5 w-5 text-info" />
                 <span>بيانات المنشأة</span>
               </h2>
-              <p className="mt-1 text-xs text-[#69738D]">
+              <p className="mt-1 text-xs text-text-muted">
                 تظهر هذه البيانات في الفواتير والتقارير المطبوعة.
               </p>
             </div>
@@ -405,8 +413,8 @@ export const SettingsPage: React.FC = () => {
             <form onSubmit={handleSaveGeneral} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="store-name" className="mb-1.5 block text-xs font-semibold text-[#151D3B]">
-                    اسم المنشأة أو المستودع <span className="text-[#DC5252]">*</span>
+                  <label htmlFor="store-name" className="mb-1.5 block text-xs font-semibold text-text-heading">
+                    اسم المنشأة أو المستودع <span className="text-danger-text">*</span>
                   </label>
                   <input
                     id="store-name"
@@ -415,12 +423,12 @@ export const SettingsPage: React.FC = () => {
                     disabled={!isAdmin}
                     value={tempStoreName}
                     onChange={e => setTempStoreName(e.target.value)}
-                    className="w-full rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3.5 py-2.5 text-base sm:text-sm min-h-[42px] sm:min-h-0 text-[#151D3B] transition-colors focus:border-[#5148D8] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#5148D8] disabled:opacity-60"
+                    className="w-full rounded-xl border border-border-default bg-surface-muted px-3.5 py-2.5 text-base sm:text-sm min-h-[42px] sm:min-h-0 text-text-heading transition-colors focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info disabled:opacity-60"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="store-currency" className="mb-1.5 block text-xs font-semibold text-[#151D3B]">
+                  <label htmlFor="store-currency" className="mb-1.5 block text-xs font-semibold text-text-heading">
                     رمز العملة
                   </label>
                   <input
@@ -430,20 +438,20 @@ export const SettingsPage: React.FC = () => {
                     disabled={!isAdmin}
                     value={tempCurrency}
                     onChange={e => setTempCurrency(e.target.value)}
-                    className="w-full rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3.5 py-2.5 text-base sm:text-sm min-h-[42px] sm:min-h-0 font-bold text-[#151D3B] transition-colors focus:border-[#5148D8] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#5148D8] disabled:opacity-60"
+                    className="w-full rounded-xl border border-border-default bg-surface-muted px-3.5 py-2.5 text-base sm:text-sm min-h-[42px] sm:min-h-0 font-bold text-text-heading transition-colors focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info disabled:opacity-60"
                   />
                 </div>
-                  <label className="block text-sm font-bold mt-4">بدء تنبيهات الصلاحية قبل (أيام)<input type="number" min="60" max="3650" step="1" disabled={!isAdmin} value={tempExpiryDays} onChange={event=>setTempExpiryDays(Math.max(60,Number(event.target.value) || 60))} className="block w-full border border-[#DDE3F0] rounded-xl p-3 mt-2" /><span className="mt-1 block text-xs font-normal text-slate-500">الحد الأدنى 60 يوماً، ثم تتصاعد التنبيهات عند 30، 14، 7، و3 أيام.</span></label>
+                  <label className="block text-sm font-bold mt-4">بدء تنبيهات الصلاحية قبل (أيام)<input type="number" min="60" max="3650" step="1" disabled={!isAdmin} value={tempExpiryDays} onChange={event=>setTempExpiryDays(Math.max(60,Number(event.target.value) || 60))} className="block w-full border border-border-default rounded-xl p-3 mt-2" /><span className="mt-1 block text-xs font-normal text-slate-500">الحد الأدنى 60 يوماً، ثم تتصاعد التنبيهات عند 30، 14، 7، و3 أيام.</span></label>
               </div>
 
               {isAdmin ? (
-                <div className="flex justify-end border-t border-[#DDE3F0] pt-4">
+                <div className="flex justify-end border-t border-border-default pt-4">
                   <Button type="submit" disabled={isSavingGeneral} isLoading={isSavingGeneral} icon={<Save className="w-4 h-4" />}>
                     حفظ التغييرات
                   </Button>
                 </div>
               ) : (
-                <p className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3 py-2 text-[11px] text-[#69738D]">
+                <p className="rounded-xl border border-border-default bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
                   تعديل بيانات المنشأة متاح لمدير النظام فقط.
                 </p>
               )}
@@ -451,22 +459,22 @@ export const SettingsPage: React.FC = () => {
           </Card>
 
           <Card>
-            <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-[#151D3B]">
-              <ShieldCheck className="h-5 w-5 text-[#159B62]" />
+            <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-text-heading">
+              <ShieldCheck className="h-5 w-5 text-success-text" />
               <span>الحساب الحالي</span>
             </h2>
 
             <dl className="space-y-3 text-xs">
-              <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3">
-                <dt className="text-[#69738D]">الاسم</dt>
-                <dd className="mt-0.5 font-bold text-[#151D3B]">{currentUser?.fullName}</dd>
+              <div className="rounded-xl border border-border-default bg-surface-muted p-3">
+                <dt className="text-text-muted">الاسم</dt>
+                <dd className="mt-0.5 font-bold text-text-heading">{currentUser?.fullName}</dd>
               </div>
-              <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3">
-                <dt className="text-[#69738D]">اسم المستخدم</dt>
-                <dd className="mt-0.5 font-bold text-[#151D3B]">{currentUser?.username}</dd>
+              <div className="rounded-xl border border-border-default bg-surface-muted p-3">
+                <dt className="text-text-muted">اسم المستخدم</dt>
+                <dd className="mt-0.5 font-bold text-text-heading">{currentUser?.username}</dd>
               </div>
-              <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3">
-                <dt className="text-[#69738D]">الصلاحية</dt>
+              <div className="rounded-xl border border-border-default bg-surface-muted p-3">
+                <dt className="text-text-muted">الصلاحية</dt>
                 <dd className="mt-1">
                   <Badge variant={isAdmin ? 'brand' : 'success'}>
                     {isAdmin ? 'مدير النظام' : 'مشاهد — قراءة فقط'}
@@ -478,171 +486,18 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Users */}
       {activeTab === 'users' && isAdmin && (
-        <Card noPadding>
-          <div className="flex flex-col gap-4 border-b border-[#DDE3F0] p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="flex items-center gap-2 text-base font-bold text-[#151D3B]">
-                <Users className="h-5 w-5 text-[#5148D8]" />
-                <span>المستخدمون والصلاحيات</span>
-              </h2>
-              <p className="mt-1 text-xs text-[#69738D]">
-                هذا النظام مخصص لحساب المالك المعتمد فقط. لا يمكن إضافة حسابات أخرى.
-              </p>
-            </div>
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => navigate('/team')}>
+              {t('nav.team')}
+            </Button>
           </div>
-
-          {/* Desktop Table View */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full min-w-[680px] text-right text-xs">
-              <thead>
-                <tr className="border-b border-[#DDE3F0] bg-[#F7F8FC] font-semibold text-[#69738D]">
-                  <th className="px-4 py-3">المستخدم</th>
-                  <th className="px-4 py-3">البريد الإلكتروني</th>
-                  <th className="px-4 py-3">الصلاحية</th>
-                  <th className="px-4 py-3">الحالة</th>
-                  <th className="px-4 py-3">آخر دخول</th>
-                  <th className="px-4 py-3 text-center">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DDE3F0]">
-                {users.map(user => (
-                  <tr key={user.id} className="transition-colors hover:bg-[#F7F8FC]">
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <div className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold ${
-                          user.role === 'admin' ? 'bg-[#EEF0FF] text-[#433BBF]' : 'bg-[#EAF7EE] text-[#0F7048]'
-                        }`}>
-                          {user.fullName.split(' ').map(word => word[0]).slice(0, 2).join('')}
-                        </div>
-                        <div>
-                          <p className="font-bold text-[#151D3B]">{user.fullName}</p>
-                          <p className="text-[11px] text-[#8690A8]">@{user.username}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-[11px] text-[#4F5873]" dir="ltr">{user.email}</td>
-                    <td className="px-4 py-3.5">
-                      <Badge variant={user.role === 'admin' ? 'brand' : 'success'}>
-                        {user.role === 'admin' ? 'مدير النظام' : 'مشاهد'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <Badge variant={user.status === 'active' ? 'success' : 'error'}>
-                        {user.status === 'active' ? 'نشط' : 'معطّل'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3.5 text-[11px] text-[#69738D]">
-                      {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ar-EG-u-nu-latn') : 'لم يدخل بعد'}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      {user.role === 'admin' ? (
-                        <span className="block text-center text-[11px] text-[#8690A8]">—</span>
-                      ) : (
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setUserStatus(user.id, user.status === 'active' ? 'deactivated' : 'active')}
-                            aria-label={user.status === 'active' ? `تعطيل حساب ${user.fullName}` : `تنشيط حساب ${user.fullName}`}
-                            title={user.status === 'active' ? 'تعطيل الحساب' : 'تنشيط الحساب'}
-                            className={`rounded-lg border p-1.5 transition-colors cursor-pointer ${
-                              user.status === 'active'
-                                ? 'border-[#F8E5C4] bg-[#FDF6E9] text-[#946619] hover:bg-[#FAEACB]'
-                                : 'border-[#D4EEDC] bg-[#EAF7EE] text-[#0F7048] hover:bg-[#D5EFDF]'
-                            }`}
-                          >
-                            <Power className="h-3.5 w-3.5" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setUserToDelete({ id: user.id, fullName: user.fullName })}
-                            aria-label={`حذف حساب ${user.fullName}`}
-                            title="حذف الحساب"
-                            className="rounded-lg border border-[#F9D6D6] bg-[#FDF0F0] p-1.5 text-[#C94242] transition-colors hover:bg-[#FAE1E1] cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile Users Cards View */}
-          <div className="md:hidden divide-y divide-[#DDE3F0]">
-            {users.map(user => (
-              <div key={user.id} className="p-4 space-y-3 bg-white">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${
-                      user.role === 'admin' ? 'bg-[#EEF0FF] text-[#433BBF]' : 'bg-[#EAF7EE] text-[#0F7048]'
-                    }`}>
-                      {user.fullName.split(' ').map(word => word[0]).slice(0, 2).join('')}
-                    </div>
-                    <div>
-                      <p className="font-bold text-sm text-[#151D3B]">{user.fullName}</p>
-                      <p className="text-xs text-[#8690A8]">@{user.username}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Badge variant={user.role === 'admin' ? 'brand' : 'success'}>
-                      {user.role === 'admin' ? 'مدير' : 'مشاهد'}
-                    </Badge>
-                    <Badge variant={user.status === 'active' ? 'success' : 'error'}>
-                      {user.status === 'active' ? 'نشط' : 'معطّل'}
-                    </Badge>
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-2.5 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#69738D]">البريد:</span>
-                    <span className="font-mono text-[#151D3B]" dir="ltr">{user.email}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#69738D]">آخر دخول:</span>
-                    <span className="text-[#151D3B]">
-                      {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ar-EG-u-nu-latn') : 'لم يدخل بعد'}
-                    </span>
-                  </div>
-                </div>
-
-                {user.role !== 'admin' && (
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setUserStatus(user.id, user.status === 'active' ? 'deactivated' : 'active')}
-                      className={`flex-1 py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] transition-colors ${
-                        user.status === 'active'
-                          ? 'border-[#F8E5C4] bg-[#FDF6E9] text-[#946619] hover:bg-[#FAEACB]'
-                          : 'border-[#D4EEDC] bg-[#EAF7EE] text-[#0F7048] hover:bg-[#D5EFDF]'
-                      }`}
-                    >
-                      <Power className="h-4 w-4" />
-                      <span>{user.status === 'active' ? 'تعطيل الحساب' : 'تنشيط الحساب'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setUserToDelete({ id: user.id, fullName: user.fullName })}
-                      className="py-2 px-3 rounded-xl border border-[#F9D6D6] bg-[#FDF0F0] text-[#C94242] hover:bg-[#FAE1E1] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] transition-colors"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                      <span>حذف</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </Card>
+          <TeamPanel />
+        </div>
       )}
+
+      {activeTab === 'plan' && <PlanUsagePanel />}
 
       {/* Supabase storage */}
       {activeTab === 'sheets' && (
@@ -650,17 +505,17 @@ export const SettingsPage: React.FC = () => {
           <Card className="space-y-5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DDE3F0] bg-[#F7F8FC]">
-                  <Database className="h-5 w-5 text-[#5148D8]" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border-default bg-surface-muted">
+                  <Database className="h-5 w-5 text-info" />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-bold text-[#151D3B]">التخزين السحابي (Supabase)</h2>
+                    <h2 className="text-base font-bold text-text-heading">التخزين السحابي (Supabase)</h2>
                     <Badge variant={isStorageConnected ? 'success' : 'neutral'} icon={<CheckCircle2 className="w-3.5 h-3.5" />}>
                       {isStorageConnected ? 'متصل' : 'غير متصل'}
                     </Badge>
                   </div>
-                  <p className="mt-1 max-w-xl text-xs leading-relaxed text-[#69738D]">
+                  <p className="mt-1 max-w-xl text-xs leading-relaxed text-text-muted">
                     البيانات التشغيلية في Postgres وملفات النسخ الاحتياطي والمرفقات في bucket التخزين السحابي — بدون Google Sheets أو Drive.
                   </p>
                 </div>
@@ -694,43 +549,43 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             {!isAdmin && (
-              <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3.5 py-2.5 text-xs text-[#69738D]">
+              <div className="rounded-xl border border-border-default bg-surface-muted px-3.5 py-2.5 text-xs text-text-muted">
                 يمكنك الاطلاع على حالة التخزين فقط. إنشاء النسخ الاحتياطية متاح لمدير النظام.
               </div>
             )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3.5">
-                <p className="text-[11px] text-[#69738D]">حساب المتجر</p>
-                <p className="mt-1 truncate text-xs font-bold text-[#151D3B]" title={workspaceStatus?.userEmail || currentUser?.email || ''}>
+              <div className="rounded-xl border border-border-default bg-surface-muted p-3.5">
+                <p className="text-[11px] text-text-muted">حساب المتجر</p>
+                <p className="mt-1 truncate text-xs font-bold text-text-heading" title={workspaceStatus?.userEmail || currentUser?.email || ''}>
                   {workspaceStatus?.userEmail || currentUser?.email || '—'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3.5">
-                <p className="text-[11px] text-[#69738D]">آخر حفظ / تحديث</p>
-                <p className="mt-1 text-xs font-bold text-[#151D3B]">
+              <div className="rounded-xl border border-border-default bg-surface-muted p-3.5">
+                <p className="text-[11px] text-text-muted">آخر حفظ / تحديث</p>
+                <p className="mt-1 text-xs font-bold text-text-heading">
                   {workspaceStatus?.lastSyncTimestamp
                     ? new Date(workspaceStatus.lastSyncTimestamp).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' })
                     : '—'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3.5">
-                <p className="text-[11px] text-[#69738D]">آخر نسخة احتياطية</p>
-                <p className="mt-1 text-xs font-bold text-[#151D3B]">
+              <div className="rounded-xl border border-border-default bg-surface-muted p-3.5">
+                <p className="text-[11px] text-text-muted">آخر نسخة احتياطية</p>
+                <p className="mt-1 text-xs font-bold text-text-heading">
                   {workspaceStatus?.lastBackupTimestamp
                     ? new Date(workspaceStatus.lastBackupTimestamp).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' })
                     : 'لا توجد بعد'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3.5">
-                <p className="text-[11px] text-[#69738D]">نمط التخزين</p>
-                <p className="mt-1 text-xs font-bold text-[#151D3B]">{storageLabel}</p>
+              <div className="rounded-xl border border-border-default bg-surface-muted p-3.5">
+                <p className="text-[11px] text-text-muted">نمط التخزين</p>
+                <p className="mt-1 text-xs font-bold text-text-heading">{storageLabel}</p>
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#DDE3F0] p-4">
-              <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#151D3B]">
-                <Cloud className="h-4 w-4 text-[#5148D8]" />
+            <div className="rounded-xl border border-border-default p-4">
+              <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-text-heading">
+                <Cloud className="h-4 w-4 text-info" />
                 <span>مكونات التخزين</span>
               </h3>
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -738,10 +593,10 @@ export const SettingsPage: React.FC = () => {
                   { label: 'قاعدة البيانات', description: 'Postgres — بيانات المخزون والفواتير', ready: true },
                   { label: 'ملفات المستندات', description: 'bucket documents — نسخ JSON ومرفقات', ready: workspaceStatus?.backupsFolderReady !== false },
                 ].map(item => (
-                  <li key={item.label} className="flex items-center justify-between gap-2 rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3 py-2.5">
+                  <li key={item.label} className="flex items-center justify-between gap-2 rounded-xl border border-border-default bg-surface-muted px-3 py-2.5">
                     <div>
-                      <p className="text-xs font-bold text-[#151D3B]">{item.label}</p>
-                      <p className="text-[10px] text-[#69738D]">{item.description}</p>
+                      <p className="text-xs font-bold text-text-heading">{item.label}</p>
+                      <p className="text-[10px] text-text-muted">{item.description}</p>
                     </div>
                     <Badge variant={item.ready ? 'success' : 'warning'}>{item.ready ? 'جاهز' : 'غير مهيأ'}</Badge>
                   </li>
@@ -754,7 +609,7 @@ export const SettingsPage: React.FC = () => {
                 href={workspaceStatus.lastBackupUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5148D8] hover:text-[#433BBF]"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-info hover:text-info"
               >
                 <HardDrive className="h-4 w-4" />
                 <span>آخر نسخة: {workspaceStatus.lastBackupName}</span>
@@ -774,8 +629,8 @@ export const SettingsPage: React.FC = () => {
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="flex items-center gap-2 text-base font-bold text-[#151D3B]">
-                    <ShieldCheck className="h-5 w-5 text-[#5148D8]" />
+                  <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
+                    <ShieldCheck className="h-5 w-5 text-info" />
                     <span>مطابقة مصادر الحقيقة</span>
                   </h2>
                   {reconciliation && (
@@ -784,7 +639,7 @@ export const SettingsPage: React.FC = () => {
                     </Badge>
                   )}
                 </div>
-                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#69738D]">
+                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-text-muted">
                   فحص للقراءة فقط يطابق رصيد الصنف مع سجل حركة المخزون، ويراجع أثر الفواتير والمرتجعات وتوزيعات السداد والجرد. لا يغيّر أي سجل تلقائياً.
                 </p>
               </div>
@@ -799,7 +654,7 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             {reconciliationError && (
-              <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-[#F9D6D6] bg-[#FDF0F0] p-3 text-xs text-[#A83535]">
+              <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-bg p-3 text-xs text-danger-text">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{reconciliationError}</span>
               </div>
@@ -814,9 +669,9 @@ export const SettingsPage: React.FC = () => {
                   ['أخطاء', reconciliation.summary.errors],
                   ['تحذيرات', reconciliation.summary.warnings],
                 ].map(([label, value]) => (
-                  <div key={String(label)} className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3">
-                    <p className="text-[11px] text-[#69738D]">{label}</p>
-                    <p className={`mt-1 font-mono text-xl font-bold ${label === 'أخطاء' && Number(value) > 0 ? 'text-[#DC5252]' : label === 'تحذيرات' && Number(value) > 0 ? 'text-[#B97F22]' : 'text-[#151D3B]'}`}>{value}</p>
+                  <div key={String(label)} className="rounded-xl border border-border-default bg-surface-muted p-3">
+                    <p className="text-[11px] text-text-muted">{label}</p>
+                    <p className={`mt-1 font-mono text-xl font-bold ${label === 'أخطاء' && Number(value) > 0 ? 'text-danger-text' : label === 'تحذيرات' && Number(value) > 0 ? 'text-warning-text' : 'text-text-heading'}`}>{value}</p>
                   </div>
                 ))}
               </div>
@@ -824,8 +679,8 @@ export const SettingsPage: React.FC = () => {
           </Card>
 
           {reconciliation && reconciliation.issues.length === 0 && (
-            <Card className="border-[#D4EEDC] bg-[#EAF7EE]">
-              <div className="flex items-start gap-3 text-[#0F7048]">
+            <Card className="border-success/30 bg-success-bg">
+              <div className="flex items-start gap-3 text-success-text">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
                 <div>
                   <h3 className="text-sm font-bold">لم تُكتشف فروق</h3>
@@ -837,11 +692,11 @@ export const SettingsPage: React.FC = () => {
 
           {reconciliation && reconciliation.issues.length > 0 && (
             <Card noPadding>
-              <div className="border-b border-[#DDE3F0] p-4">
-                <h3 className="text-sm font-bold text-[#151D3B]">الفروق المكتشفة ({reconciliation.issues.length})</h3>
-                <p className="mt-1 text-[11px] text-[#69738D]">راجع المستند الأصلي ونفّذ مسار التصحيح المقترح. لا تعدّل سجل حركة المخزون أو السداد يدوياً.</p>
+              <div className="border-b border-border-default p-4">
+                <h3 className="text-sm font-bold text-text-heading">الفروق المكتشفة ({reconciliation.issues.length})</h3>
+                <p className="mt-1 text-[11px] text-text-muted">راجع المستند الأصلي ونفّذ مسار التصحيح المقترح. لا تعدّل سجل حركة المخزون أو السداد يدوياً.</p>
               </div>
-              <div className="divide-y divide-[#DDE3F0]">
+              <div className="divide-y divide-border-default">
                 {reconciliation.issues.map(issue => (
                   <article key={issue.id} className="p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -850,15 +705,15 @@ export const SettingsPage: React.FC = () => {
                           <Badge variant={issue.severity === 'error' ? 'error' : 'warning'}>
                             {issue.severity === 'error' ? 'خطأ' : 'تحذير'}
                           </Badge>
-                          <span className="font-mono text-[10px] text-[#8690A8]" dir="ltr">{issue.entityType} · {issue.entityId}</span>
+                          <span className="font-mono text-[10px] text-text-subtle" dir="ltr">{issue.entityType} · {issue.entityId}</span>
                         </div>
-                        <p className="mt-2 text-xs font-bold leading-relaxed text-[#151D3B]">{issue.message}</p>
+                        <p className="mt-2 text-xs font-bold leading-relaxed text-text-heading">{issue.message}</p>
                         {(issue.expected !== undefined || issue.actual !== undefined) && (
-                          <p className="mt-1 font-mono text-[11px] text-[#69738D]" dir="ltr">expected: {String(issue.expected ?? '—')} · actual: {String(issue.actual ?? '—')}</p>
+                          <p className="mt-1 font-mono text-[11px] text-text-muted" dir="ltr">expected: {String(issue.expected ?? '—')} · actual: {String(issue.actual ?? '—')}</p>
                         )}
                       </div>
-                      <div className="max-w-xl rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3 text-[11px] leading-relaxed text-[#4F5873] sm:w-1/2">
-                        <strong className="mb-1 block text-[#151D3B]">مسار التصحيح الآمن</strong>
+                      <div className="max-w-xl rounded-xl border border-border-default bg-surface-muted p-3 text-[11px] leading-relaxed text-text-muted sm:w-1/2">
+                        <strong className="mb-1 block text-text-heading">مسار التصحيح الآمن</strong>
                         {issue.safeAction}
                       </div>
                     </div>
@@ -875,20 +730,20 @@ export const SettingsPage: React.FC = () => {
         <div className="space-y-6">
           <Card>
             <div className="mb-5">
-              <h2 className="flex items-center gap-2 text-base font-bold text-[#151D3B]">
-                <Database className="h-5 w-5 text-[#5148D8]" />
+              <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
+                <Database className="h-5 w-5 text-info" />
                 <span>النسخ الاحتياطي والاستعادة</span>
               </h2>
-              <p className="mt-1 text-xs text-[#69738D]">
+              <p className="mt-1 text-xs text-text-muted">
                 نزّل نسخة كاملة من بيانات النظام أو استعد نسخة سابقة.
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div className="flex h-full flex-col justify-between rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-4">
+              <div className="flex h-full flex-col justify-between rounded-xl border border-border-default bg-surface-muted p-4">
                 <div>
-                  <h3 className="text-sm font-bold text-[#151D3B]">نسخة JSON كاملة</h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[#69738D]">
+                  <h3 className="text-sm font-bold text-text-heading">نسخة JSON كاملة</h3>
+                  <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
                     الأصناف والحركات والمرتجعات والموردون والشركات في ملف واحد.
                   </p>
                 </div>
@@ -902,23 +757,23 @@ export const SettingsPage: React.FC = () => {
                 </Button>
               </div>
 
-              <div className="flex h-full flex-col justify-between rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-4">
+              <div className="flex h-full flex-col justify-between rounded-xl border border-border-default bg-surface-muted p-4">
                 <div>
-                  <h3 className="flex items-center gap-1.5 text-sm font-bold text-[#151D3B]">
-                    <FileSpreadsheet className="h-4 w-4 text-[#159B62]" />
+                  <h3 className="flex items-center gap-1.5 text-sm font-bold text-text-heading">
+                    <FileSpreadsheet className="h-4 w-4 text-success-text" />
                     <span>ملف Excel</span>
                   </h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[#69738D]">
+                  <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
                     نسخة من قاعدة البيانات موزعة على أوراق العمل الرسمية.
                   </p>
                 </div>
                 <Button variant="secondary" className="mt-4 w-full" onClick={handleExcelBackup} icon={<Download className="h-4 w-4" />}>تنزيل ملف Excel</Button>
               </div>
 
-              <div className="flex h-full flex-col justify-between rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-4">
+              <div className="flex h-full flex-col justify-between rounded-xl border border-border-default bg-surface-muted p-4">
                 <div>
-                  <h3 className="text-sm font-bold text-[#151D3B]">استيراد البيانات القديمة</h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[#69738D]">
+                  <h3 className="text-sm font-bold text-text-heading">استيراد البيانات القديمة</h3>
+                  <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
                     استورد ملف JSON مرة واحدة إلى مخزن بيانات فارغ للحفاظ على السجلات الحالية.
                   </p>
                 </div>
@@ -934,11 +789,11 @@ export const SettingsPage: React.FC = () => {
                 />
                 <label
                   htmlFor={isAdmin ? 'backup-file-input' : undefined}
-                  className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#DDE3F0] bg-white px-4 py-2 text-sm font-medium text-[#151D3B] shadow-xs transition-colors ${
-                    isAdmin ? 'cursor-pointer hover:bg-[#F7F8FC]' : 'cursor-not-allowed opacity-60'
+                  className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border-default bg-white px-4 py-2 text-sm font-medium text-text-heading shadow-xs transition-colors ${
+                    isAdmin ? 'cursor-pointer hover:bg-surface-muted' : 'cursor-not-allowed opacity-60'
                   }`}
                 >
-                  <Upload className="h-4 w-4 text-[#5148D8]" />
+                  <Upload className="h-4 w-4 text-info" />
                   <span>اختيار ملف JSON</span>
                 </label>
               </div>
@@ -960,7 +815,7 @@ export const SettingsPage: React.FC = () => {
                   href={developerWhatsAppUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#128C7E] bg-[#25D366] px-4 py-2.5 text-sm font-bold text-[#083B32] shadow-sm transition-colors hover:bg-[#20BD5A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#128C7E] focus-visible:ring-offset-2"
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-success/30 bg-success px-4 py-2.5 text-sm font-bold text-text-on-brand shadow-sm transition-colors hover:bg-success-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success focus-visible:ring-offset-2"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
                   تواصل مع الشركة المطورة
@@ -975,7 +830,7 @@ export const SettingsPage: React.FC = () => {
       {/* Invite modal */}
       {isInviteModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151D3B]/40 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs"
           dir="rtl"
           role="dialog"
           aria-modal="true"
@@ -984,11 +839,11 @@ export const SettingsPage: React.FC = () => {
             if (event.target === event.currentTarget && !isSubmittingInvite) setIsInviteModalOpen(false);
           }}
         >
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#DDE3F0] bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-[#DDE3F0] p-5">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border-default bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-border-default p-5">
               <div className="flex items-center gap-2">
-                <UserPlus className="h-5 w-5 text-[#5148D8]" />
-                <h2 id="invite-title" className="text-base font-bold text-[#151D3B]">
+                <UserPlus className="h-5 w-5 text-info" />
+                <h2 id="invite-title" className="text-base font-bold text-text-heading">
                   دعوة مستخدم جديد
                 </h2>
               </div>
@@ -997,7 +852,7 @@ export const SettingsPage: React.FC = () => {
                 onClick={() => setIsInviteModalOpen(false)}
                 disabled={isSubmittingInvite}
                 aria-label="إغلاق"
-                className="rounded-lg p-1 text-[#69738D] hover:bg-[#F5F6FA] cursor-pointer disabled:opacity-50"
+                className="rounded-lg p-1 text-text-muted hover:bg-surface-muted cursor-pointer disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1005,34 +860,34 @@ export const SettingsPage: React.FC = () => {
 
             {latestInviteLink ? (
               <div className="space-y-4 p-5">
-                <div className="rounded-xl border border-[#D4EEDC] bg-[#EAF7EE] p-3.5 text-xs text-[#0F7048]">
+                <div className="rounded-xl border border-success/30 bg-success-bg p-3.5 text-xs text-success-text">
                   <p className="font-bold">تم إنشاء الحساب بنجاح.</p>
-                  <p className="mt-1 text-[#4F5873]">
+                  <p className="mt-1 text-text-muted">
                     شارك رابط الدعوة مع المستخدم ليتمكن من الدخول بصلاحية قراءة فقط.
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-border-default bg-surface-muted p-2.5 text-xs">
                   <span className="truncate" dir="ltr">{window.location.origin}{latestInviteLink}</span>
                   <button
                     type="button"
                     onClick={handleCopyLink}
                     aria-label="نسخ رابط الدعوة"
-                    className="shrink-0 rounded-lg border border-[#DDE3F0] bg-white p-1.5 text-[#5148D8] hover:bg-[#F5F6FA] cursor-pointer"
+                    className="shrink-0 rounded-lg border border-border-default bg-white p-1.5 text-info hover:bg-surface-muted cursor-pointer"
                   >
-                    {copiedLink ? <Check className="h-4 w-4 text-[#159B62]" /> : <Copy className="h-4 w-4" />}
+                    {copiedLink ? <Check className="h-4 w-4 text-success-text" /> : <Copy className="h-4 w-4" />}
                   </button>
                 </div>
 
-                <div className="flex justify-end border-t border-[#DDE3F0] pt-4">
+                <div className="flex justify-end border-t border-border-default pt-4">
 
                 </div>
               </div>
             ) : (
               <form onSubmit={handleInviteSubmit} className="space-y-3.5 p-5">
                 <div>
-                  <label htmlFor="invite-name" className="mb-1 block text-xs font-semibold text-[#151D3B]">
-                    الاسم الكامل <span className="text-[#DC5252]">*</span>
+                  <label htmlFor="invite-name" className="mb-1 block text-xs font-semibold text-text-heading">
+                    الاسم الكامل <span className="text-danger-text">*</span>
                   </label>
                   <input
                     id="invite-name"
@@ -1040,13 +895,13 @@ export const SettingsPage: React.FC = () => {
                     required
                     value={inviteFullName}
                     onChange={e => setInviteFullName(e.target.value)}
-                    className="w-full rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3 py-2 text-base sm:text-sm min-h-[42px] sm:min-h-0 focus:border-[#5148D8] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#5148D8]"
+                    className="w-full rounded-xl border border-border-default bg-surface-muted px-3 py-2 text-base sm:text-sm min-h-[42px] sm:min-h-0 focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="invite-email" className="mb-1 block text-xs font-semibold text-[#151D3B]">
-                    البريد الإلكتروني <span className="text-[#DC5252]">*</span>
+                  <label htmlFor="invite-email" className="mb-1 block text-xs font-semibold text-text-heading">
+                    البريد الإلكتروني <span className="text-danger-text">*</span>
                   </label>
                   <input
                     id="invite-email"
@@ -1054,12 +909,12 @@ export const SettingsPage: React.FC = () => {
                     required
                     value={inviteEmail}
                     onChange={e => setInviteEmail(e.target.value)}
-                    className="w-full rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3 py-2 text-base sm:text-sm min-h-[42px] sm:min-h-0 focus:border-[#5148D8] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#5148D8]"
+                    className="w-full rounded-xl border border-border-default bg-surface-muted px-3 py-2 text-base sm:text-sm min-h-[42px] sm:min-h-0 focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info"
                     dir="ltr"
                   />
                 </div>
 
-                <div className="flex items-center justify-end gap-2 border-t border-[#DDE3F0] pt-3.5">
+                <div className="flex items-center justify-end gap-2 border-t border-border-default pt-3.5">
                   <Button
                     type="button"
                     variant="secondary"
@@ -1085,7 +940,7 @@ export const SettingsPage: React.FC = () => {
       {/* Drive backup modal */}
       {isDriveBackupModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151D3B]/40 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs"
           dir="rtl"
           role="dialog"
           aria-modal="true"
@@ -1094,23 +949,23 @@ export const SettingsPage: React.FC = () => {
             if (event.target === event.currentTarget && !isCreatingDriveBackup) setIsDriveBackupModalOpen(false);
           }}
         >
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#DDE3F0] bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border-default bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5">
               <div className="mb-3 flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCE0FA] bg-[#EEF0FF] text-[#5148D8]">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-info/20 bg-info-bg text-info">
                   <HardDrive className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 id="drive-backup-title" className="text-base font-bold text-[#151D3B]">
+                  <h2 id="drive-backup-title" className="text-base font-bold text-text-heading">
                     نسخة احتياطية JSON
                   </h2>
-                  <p className="text-[11px] text-[#69738D]">
+                  <p className="text-[11px] text-text-muted">
                     تُحفظ في التخزين السحابي للمتجر (Supabase Storage).
                   </p>
                 </div>
               </div>
 
-              <label htmlFor="backup-notes" className="mb-1.5 block text-xs font-semibold text-[#151D3B]">
+              <label htmlFor="backup-notes" className="mb-1.5 block text-xs font-semibold text-text-heading">
                 ملاحظات اختيارية
               </label>
               <input
@@ -1120,15 +975,15 @@ export const SettingsPage: React.FC = () => {
                 onChange={e => setBackupNotes(e.target.value)}
                 placeholder="مثال: جرد نهاية الأسبوع"
                 disabled={isCreatingDriveBackup}
-                className="w-full rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3.5 py-2 text-base sm:text-sm min-h-[42px] sm:min-h-0 focus:border-[#5148D8] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#5148D8] disabled:opacity-60"
+                className="w-full rounded-xl border border-border-default bg-surface-muted px-3.5 py-2 text-base sm:text-sm min-h-[42px] sm:min-h-0 focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info disabled:opacity-60"
               />
 
-              <div className="mt-3 rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3 text-[11px] text-[#69738D]">
+              <div className="mt-3 rounded-xl border border-border-default bg-surface-muted p-3 text-[11px] text-text-muted">
                 يتضمن الملف لقطة كاملة من بيانات المخزون الحالية بصيغة JSON.
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-[#DDE3F0] bg-[#F7F8FC] p-3.5">
+            <div className="flex items-center justify-end gap-2 border-t border-border-default bg-surface-muted p-3.5">
               <Button
                 variant="secondary"
                 onClick={() => {
@@ -1159,7 +1014,7 @@ export const SettingsPage: React.FC = () => {
         title="حذف حساب المستخدم"
         description={
           <>
-            سيتم حذف حساب <strong className="font-bold text-[#151D3B]">«{userToDelete?.fullName}»</strong> وإلغاء جلساته.
+            سيتم حذف حساب <strong className="font-bold text-text-heading">«{userToDelete?.fullName}»</strong> وإلغاء جلساته.
             لا يمكن التراجع عن هذا الإجراء.
           </>
         }
@@ -1177,7 +1032,7 @@ export const SettingsPage: React.FC = () => {
           <>
             سيتم استيراد السجلات إلى مخزن البيانات الفارغ من الملف
             {' '}
-            <strong className="font-bold text-[#151D3B]">«{pendingImport?.name}»</strong>.
+            <strong className="font-bold text-text-heading">«{pendingImport?.name}»</strong>.
             ننصح بتنزيل نسخة احتياطية قبل المتابعة.
           </>
         }

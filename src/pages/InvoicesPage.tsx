@@ -321,7 +321,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
         icon={<FileText className="h-5 w-5" />}
         actions={
           <>
-            <Button variant="secondary" size="sm" onClick={handleExportExcel} icon={<Download className="h-4 w-4 text-[#159B62]" />}>Excel</Button>
+            <Button variant="secondary" size="sm" onClick={handleExportExcel} icon={<Download className="h-4 w-4 text-success-text" />}>Excel</Button>
             <Button variant="secondary" size="sm" onClick={handleExportPdfLedger} isLoading={isExportingLedgerPdf} icon={<Download className="h-4 w-4" />}>PDF</Button>
             {onNavigate && (
               <Button variant="secondary" size="sm" onClick={() => onNavigate('/stock-in')} icon={<Plus className="h-4 w-4" />}>
@@ -394,13 +394,13 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
         <div className="flex flex-col lg:flex-row gap-4">
           {/* Search box */}
           <div className="relative flex-1">
-            <Search className="absolute right-3.5 top-3 w-5 h-5 text-slate-400" />
+            <Search className="absolute start-3.5 top-3 w-5 h-5 text-slate-400" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="ابحث برقم الفاتورة، اسم العميل، اسم المورد، رقم الهاتف، أو الملاحظات..."
-              className="w-full pr-11 pl-4 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition"
+              className="w-full ps-11 pe-4 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition"
             />
           </div>
 
@@ -591,7 +591,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-bold text-slate-800 text-sm">{inv.invoiceNumber}</span>
                       {(inv.status === 'reversed' || inv.status === 'cancelled') && (
-                        <span className="rounded-md border border-[#F9D6D6] bg-[#FDF0F0] px-1.5 py-0.5 text-[10px] font-bold text-[#A83535]">معكوس</span>
+                        <span className="rounded-md border border-danger/30 bg-danger-bg px-1.5 py-0.5 text-[10px] font-bold text-danger-text">معكوس</span>
                       )}
                     </div>
                     <div className="text-[11px] text-slate-400 font-sans">بواسطة: {inv.performedBy}</div>

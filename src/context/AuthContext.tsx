@@ -3,6 +3,7 @@ import { AppUser } from '../types/inventory';
 import { apiFetch } from '../services/api';
 import { AuthStatus } from '../utils/routeGuard';
 import { Locale } from '../i18n/dictionary';
+import { useLocale } from './LocaleContext';
 
 export type AuthErrorCode =
   | 'invalid_input'
@@ -45,6 +46,7 @@ export interface SignupInput {
   fullName?: string;
   acceptTerms: boolean;
   locale: Locale;
+  intent?: 'invite';
 }
 
 export interface OnboardingInput {
@@ -82,6 +84,8 @@ function parseErrorInfo(data: any): AuthErrorInfo {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { setLocale } = useLocale();
+  const appliedLocaleFor = useRef<string | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const [googleEnabled, setGoogleEnabled] = useState<boolean>(false);
@@ -128,6 +132,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshInFlightRef.current = run;
     return run;
   }, [applyAuthenticatedPayload]);
+
+  useEffect(() => {
+    if (!currentUser?.id || appliedLocaleFor.current === currentUser.id) return;
+    appliedLocaleFor.current = currentUser.id;
+    if (currentUser.locale === 'ar' || currentUser.locale === 'en') {
+      setLocale(currentUser.locale, { persist: false });
+    }
+  }, [currentUser, setLocale]);
 
   useEffect(() => {
     void refresh();

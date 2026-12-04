@@ -24,6 +24,10 @@ const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
 const AuthConfirmPage = lazy(() => import('./pages/auth/AuthConfirmPage'));
 const OnboardingPage = lazy(() => import('./pages/auth/OnboardingPage'));
 const AuthenticatedShell = lazy(() => import('./components/layout/AuthenticatedShell'));
+const InvitePage = lazy(() => import('./pages/InvitePage').then(m => ({ default: m.InvitePage })));
+const DevUiPage = import.meta.env.DEV
+  ? lazy(() => import('./pages/dev/UiGalleryPage').then(m => ({ default: m.UiGalleryPage })))
+  : null;
 
 const AppRouter: React.FC = () => {
   const { path, fullPath, navigate } = useRouter();
@@ -125,6 +129,23 @@ const AppRouter: React.FC = () => {
         <OnboardingPage />
       </Suspense>
     );
+  }
+  if (path === '/invite') {
+    return (
+      <Suspense fallback={LoadingFallback}>
+        <InvitePage />
+      </Suspense>
+    );
+  }
+  if (path === '/dev/ui') {
+    if (import.meta.env.DEV && DevUiPage) {
+      return (
+        <Suspense fallback={LoadingFallback}>
+          <DevUiPage />
+        </Suspense>
+      );
+    }
+    return null;
   }
 
   return (

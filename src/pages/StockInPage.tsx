@@ -715,14 +715,14 @@ export const StockInPage: React.FC = () => {
       <PageHeader
         title="استلام وتوريد بضاعة"
         actions={
-          <div className="flex items-center gap-1.5 bg-[#F5F6FA] p-1 rounded-xl border border-[#DDE3F0] shrink-0 text-xs font-semibold">
+          <div className="flex items-center gap-1.5 bg-surface-muted p-1 rounded-xl border border-border-default shrink-0 text-xs font-semibold">
             <button
               type="button"
               onClick={() => setActiveTab('new_receipt')}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'new_receipt'
-                  ? 'bg-white text-[#5148D8] shadow-xs border border-[#DDE3F0]'
-                  : 'text-[#69738D] hover:text-[#151D3B]'
+                  ? 'bg-white text-info shadow-xs border border-border-default'
+                  : 'text-text-muted hover:text-text-heading'
               }`}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -734,8 +734,8 @@ export const StockInPage: React.FC = () => {
               onClick={() => setActiveTab('history')}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'history'
-                  ? 'bg-white text-[#5148D8] shadow-xs border border-[#DDE3F0]'
-                  : 'text-[#69738D] hover:text-[#151D3B]'
+                  ? 'bg-white text-info shadow-xs border border-border-default'
+                  : 'text-text-muted hover:text-text-heading'
               }`}
             >
               <Receipt className="w-3.5 h-3.5" />
@@ -751,8 +751,8 @@ export const StockInPage: React.FC = () => {
       {activeTab === 'new_receipt' && (
         <form onSubmit={handleSubmitInvoice} className="space-y-4">
           {errorMessage && (
-            <div className="p-4 bg-[#FDF0F0] border border-[#DC5252]/20 rounded-xl text-[#DC5252] text-xs font-bold flex items-center gap-2 animate-in fade-in">
-              <AlertCircle className="w-4 h-4 shrink-0 text-[#DC5252]" />
+            <div className="p-4 bg-danger-bg border border-danger/20 rounded-xl text-danger-text text-xs font-bold flex items-center gap-2 animate-in fade-in">
+              <AlertCircle className="w-4 h-4 shrink-0 text-danger-text" />
               <span>{errorMessage}</span>
             </div>
           )}
@@ -833,11 +833,11 @@ export const StockInPage: React.FC = () => {
           </div>
 
           {/* Section 2: Items Grid */}
-          <div className="bg-white rounded-2xl border border-[#DDE3F0] shadow-xs overflow-hidden">
-            <div className="p-4 bg-[#F5F6FA] border-b border-[#DDE3F0] flex items-center justify-between flex-wrap gap-3">
+          <div className="bg-white rounded-2xl border border-border-default shadow-xs overflow-hidden">
+            <div className="p-4 bg-surface-muted border-b border-border-default flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#5148D8] inline-block" />
-                <span className="font-bold text-xs text-[#151D3B]">
+                <span className="w-2 h-2 rounded-full bg-info inline-block" />
+                <span className="font-bold text-xs text-text-heading">
                   جدول البضاعة المستلمة
                 </span>
               </div>
@@ -880,21 +880,21 @@ export const StockInPage: React.FC = () => {
                 return (
                   <div
                     key={row.id}
-                    className="p-3.5 bg-white rounded-2xl border border-[#DDE3F0] shadow-xs space-y-3"
+                    className="p-3.5 bg-white rounded-2xl border border-border-default shadow-xs space-y-3"
                   >
                     {/* Header: Item index, mode tag, and delete button */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#DDE3F0]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border-default">
                       <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-full bg-[#5148D8]/10 text-[#5148D8] text-xs font-bold font-mono flex items-center justify-center">
+                        <span className="w-6 h-6 rounded-full bg-info/10 text-info text-xs font-bold font-mono flex items-center justify-center">
                           {idx + 1}
                         </span>
-                        <span className="text-xs font-bold text-[#151D3B] wrap-anywhere">
+                        <span className="text-xs font-bold text-text-heading wrap-anywhere">
                           {row.productName || `صنف #${idx + 1}`}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF0FF] text-[#5148D8]">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-info-bg text-info">
                           {isCartonMode ? 'شراء بالكرتونة' : 'شراء بالقطعة'}
                         </span>
                         <button
@@ -935,14 +935,14 @@ export const StockInPage: React.FC = () => {
                               setIsScannerOpen(true);
                             }}
                             title="مسح باركود هذا الصنف بالكاميرا"
-                            className="p-2.5 rounded-xl border border-[#DDE3F0] bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition-colors cursor-pointer shrink-0 min-h-[42px] min-w-[42px] flex items-center justify-center shadow-xs"
+                            className="p-2.5 rounded-xl border border-border-default bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition-colors cursor-pointer shrink-0 min-h-[42px] min-w-[42px] flex items-center justify-center shadow-xs"
                           >
                             <Camera className="w-4 h-4" />
                           </button>
                         </div>
 
                         {/* Barcode input */}
-                        <div className="flex items-center gap-1.5 bg-[#F8F9FD] px-2.5 py-1.5 rounded-xl border border-[#E3E8F3]">
+                        <div className="flex items-center gap-1.5 bg-surface-muted px-2.5 py-1.5 rounded-xl border border-border-default">
                           <Barcode className="w-4 h-4 text-slate-400 shrink-0" />
                           <span className="text-[10px] font-bold text-slate-500 shrink-0">الباركود:</span>
                           <input
@@ -973,15 +973,15 @@ export const StockInPage: React.FC = () => {
 
                       <div className="min-w-0 space-y-2">
                         {/* Purchase Mode Toggle */}
-                        <div className="flex items-center justify-between p-2 bg-[#F5F6FA] rounded-xl border border-[#DDE3F0]">
-                          <span className="text-xs font-bold text-[#69738D]">طريقة الشراء:</span>
-                          <div className="inline-flex rounded-lg overflow-hidden border border-[#DDE3F0]">
+                        <div className="flex items-center justify-between p-2 bg-surface-muted rounded-xl border border-border-default">
+                          <span className="text-xs font-bold text-text-muted">طريقة الشراء:</span>
+                          <div className="inline-flex rounded-lg overflow-hidden border border-border-default">
                             <button
                               type="button"
                               onClick={() => updateRow(row.id, { purchaseMode: 'cartons' })}
                               className={`px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                                 row.purchaseMode === 'cartons'
-                                  ? 'bg-[#5148D8] text-white'
+                                  ? 'bg-info text-white'
                                   : 'bg-white text-slate-700'
                               }`}
                             >
@@ -992,7 +992,7 @@ export const StockInPage: React.FC = () => {
                               onClick={() => updateRow(row.id, { purchaseMode: 'pieces' })}
                               className={`px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                                 row.purchaseMode === 'pieces'
-                                  ? 'bg-[#5148D8] text-white'
+                                  ? 'bg-info text-white'
                                   : 'bg-white text-slate-700'
                               }`}
                             >
@@ -1007,7 +1007,7 @@ export const StockInPage: React.FC = () => {
                             <div className="space-y-1.5">
                               <div className="grid grid-cols-2 gap-2">
                                 <div>
-                                  <label className="block text-[11px] font-bold text-[#69738D] mb-1">عدد الكراتين</label>
+                                  <label className="block text-[11px] font-bold text-text-muted mb-1">عدد الكراتين</label>
                                   <input
                                     type="number"
                                     min="0"
@@ -1018,11 +1018,11 @@ export const StockInPage: React.FC = () => {
                                         cartonsCount: Math.max(0, Number(e.target.value)),
                                       })
                                     }
-                                    className="w-full h-10 px-2.5 text-center bg-white rounded-xl border border-[#DDE3F0] font-mono text-slate-900 text-sm font-bold"
+                                    className="w-full h-10 px-2.5 text-center bg-white rounded-xl border border-border-default font-mono text-slate-900 text-sm font-bold"
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[11px] font-bold text-[#69738D] mb-1">عبوات بالكرتونة</label>
+                                  <label className="block text-[11px] font-bold text-text-muted mb-1">عبوات بالكرتونة</label>
                                   <input
                                     type="number"
                                     min="0"
@@ -1033,11 +1033,11 @@ export const StockInPage: React.FC = () => {
                                         piecesPerCarton: Math.max(0, Number(e.target.value)),
                                       })
                                     }
-                                    className="w-full h-10 px-2.5 text-center bg-white rounded-xl border border-[#DDE3F0] font-mono text-slate-900 text-sm font-bold"
+                                    className="w-full h-10 px-2.5 text-center bg-white rounded-xl border border-border-default font-mono text-slate-900 text-sm font-bold"
                                   />
                                 </div>
                               </div>
-                              <p className="text-[10px] font-bold text-[#5148D8] bg-[#EEF0FF] rounded-lg px-2 py-1 text-center font-mono">
+                              <p className="text-[10px] font-bold text-info bg-info-bg rounded-lg px-2 py-1 text-center font-mono">
                                 {row.cartonsCount || 0} كرتونة × {row.piecesPerCarton || 0} ={' '}
                                 {purchase.totalUnits} {baseUnit}
                                 {purchase.unitCost > 0 &&
@@ -1046,7 +1046,7 @@ export const StockInPage: React.FC = () => {
                             </div>
                           ) : (
                             <div>
-                              <label className="block text-[11px] font-bold text-[#69738D] mb-1">عدد القطع</label>
+                              <label className="block text-[11px] font-bold text-text-muted mb-1">عدد القطع</label>
                               <input
                                 type="number"
                                 min="0"
@@ -1057,18 +1057,18 @@ export const StockInPage: React.FC = () => {
                                     piecesCount: Math.max(0, Number(e.target.value)),
                                   })
                                 }
-                                className="w-full h-10 px-3 text-center bg-white rounded-xl border border-[#DDE3F0] font-mono text-slate-900 text-sm font-bold"
+                                className="w-full h-10 px-3 text-center bg-white rounded-xl border border-border-default font-mono text-slate-900 text-sm font-bold"
                               />
                             </div>
                           )}
 
-                          <div className="text-center font-mono text-xs font-bold text-[#5148D8] bg-[#EEF0FF] py-1 rounded-lg">
+                          <div className="text-center font-mono text-xs font-bold text-info bg-info-bg py-1 rounded-lg">
                             إجمالي الكمية: {purchase.totalUnits} {baseUnit}
                           </div>
 
                           <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3">
                             <div>
-                              <label className="block text-[11px] font-bold text-[#69738D] mb-1">
+                              <label className="block text-[11px] font-bold text-text-muted mb-1">
                                 {isCartonMode ? 'سعر الكرتونة (ج)' : 'سعر القطعة (ج)'}
                               </label>
                               <input
@@ -1084,10 +1084,10 @@ export const StockInPage: React.FC = () => {
                                       : { piecePrice: Math.max(0, Number(e.target.value)) }
                                   )
                                 }
-                                className="w-full h-11 px-2.5 bg-white rounded-xl border border-[#DDE3F0] font-mono font-bold text-slate-900 text-sm"
+                                className="w-full h-11 px-2.5 bg-white rounded-xl border border-border-default font-mono font-bold text-slate-900 text-sm"
                               />
                               {isCartonMode && (
-                                <p className="mt-1 text-[10px] text-[#69738D] font-mono">
+                                <p className="mt-1 text-[10px] text-text-muted font-mono">
                                   {purchase.unitCost > 0
                                     ? `سعر القطعة = ${purchase.cartonPrice.toFixed(2)} ÷ ${
                                         row.piecesPerCarton || 0
@@ -1097,7 +1097,7 @@ export const StockInPage: React.FC = () => {
                               )}
                             </div>
 
-                            <label className="min-w-0 text-[11px] font-bold text-[#69738D]">
+                            <label className="min-w-0 text-[11px] font-bold text-text-muted">
                               سعر البيع للقطعة (ج) <span className="font-normal">(اختياري)</span>
                               <input
                                 type="number"
@@ -1109,12 +1109,12 @@ export const StockInPage: React.FC = () => {
                                     catalogSalePrice: event.target.value === '' ? '' : Math.max(0, Number(event.target.value)),
                                   })
                                 }
-                                className="mt-1 block h-11 w-full min-w-0 rounded-xl border border-[#DDE3F0] bg-white px-2.5 font-mono text-sm font-bold text-slate-900"
+                                className="mt-1 block h-11 w-full min-w-0 rounded-xl border border-border-default bg-white px-2.5 font-mono text-sm font-bold text-slate-900"
                               />
                             </label>
 
                             <div>
-                              <label className="block text-[11px] font-bold text-[#69738D] mb-1">الخصم</label>
+                              <label className="block text-[11px] font-bold text-text-muted mb-1">الخصم</label>
                               <DiscountInput
                                 value={row.lineDiscountValue || ''}
                                 type={row.lineDiscountType === 'PERCENT' ? 'percentage' : 'fixed'}
@@ -1136,16 +1136,16 @@ export const StockInPage: React.FC = () => {
                     </div>
 
                     {/* Financial Summary Pill */}
-                    <div className="p-2.5 bg-[#F5F6FA] rounded-xl flex items-center justify-between text-xs font-bold border border-[#DDE3F0]">
+                    <div className="p-2.5 bg-surface-muted rounded-xl flex items-center justify-between text-xs font-bold border border-border-default">
                       <div>
-                        <span className="text-[#69738D] block text-[10px]">صافي تكلفة الوحدة:</span>
+                        <span className="text-text-muted block text-[10px]">صافي تكلفة الوحدة:</span>
                         <span className="font-mono text-emerald-700">
                           {netUnitCost > 0 ? `${netUnitCost.toFixed(2)} ج` : '—'}
                         </span>
                       </div>
-                      <div className="text-left">
-                        <span className="text-[#69738D] block text-[10px]">إجمالي السطر:</span>
-                        <span className="font-mono text-[#151D3B] text-sm">
+                      <div className="text-end">
+                        <span className="text-text-muted block text-[10px]">إجمالي السطر:</span>
+                        <span className="font-mono text-text-heading text-sm">
                           {lineTotal.toLocaleString(undefined, {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
@@ -1177,7 +1177,7 @@ export const StockInPage: React.FC = () => {
               {/* Right: Financial Breakdown */}
               <div className="min-w-0 space-y-2">
                 <div className="flex items-center flex-wrap gap-3 sm:gap-5 text-xs font-medium">
-                  <div className="text-right">
+                  <div className="text-start">
                     <span className="block text-[10px] text-slate-500">الإجمالي قبل الخصم</span>
                     <span className="font-mono font-bold text-slate-800 tabular-nums text-sm">
                       {invoiceCalculation.grossTotal.toLocaleString(undefined, {
@@ -1188,7 +1188,7 @@ export const StockInPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="text-right">
+                  <div className="text-start">
                     <span className="block text-[10px] text-slate-500">خصم عام</span>
                     <div className="mt-0.5 w-32">
                       <DiscountInput
@@ -1206,7 +1206,7 @@ export const StockInPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="text-right border-r border-slate-200 pr-3 sm:pr-4">
+                  <div className="text-start border-s border-slate-200 ps-3 sm:ps-4">
                     <span className="block text-[10px] text-indigo-600 font-bold">صافي المستحق للمورد</span>
                     <span className="font-mono text-xl sm:text-2xl font-bold text-indigo-950 tabular-nums">
                       {invoiceCalculation.finalNetTotal.toLocaleString(undefined, {
@@ -1318,23 +1318,23 @@ export const StockInPage: React.FC = () => {
       {activeTab === 'history' && (
         <div className="space-y-4">
           {/* Controls Bar */}
-          <div className="bg-white p-4 rounded-2xl border border-[#DDE3F0] shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="bg-white p-4 rounded-2xl border border-border-default shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3 w-full sm:w-auto">
               <div className="relative flex-1 sm:w-72">
-                <Search className="w-4 h-4 text-[#69738D] absolute right-3 top-3" />
+                <Search className="w-4 h-4 text-text-muted absolute start-3 top-3" />
                 <input
                   type="text"
                   placeholder="ابحث برقم الفاتورة، اسم الشركة، أو الصنف..."
                   value={historySearch}
                   onChange={e => setHistorySearch(e.target.value)}
-                  className="w-full pl-3 pr-9 py-2 bg-[#F5F6FA] rounded-xl border border-[#DDE3F0] text-xs font-medium text-[#151D3B] focus:bg-white focus:border-[#5148D8] focus:outline-hidden"
+                  className="w-full pe-3 ps-9 py-2 bg-surface-muted rounded-xl border border-border-default text-xs font-medium text-text-heading focus:bg-white focus:border-info focus:outline-hidden"
                 />
               </div>
 
               <select
                 value={historyCompanyFilter}
                 onChange={e => setHistoryCompanyFilter(e.target.value)}
-                className="px-3 py-2 bg-[#F5F6FA] rounded-xl border border-[#DDE3F0] text-xs font-medium text-[#151D3B] focus:bg-white focus:border-[#5148D8] focus:outline-hidden"
+                className="px-3 py-2 bg-surface-muted rounded-xl border border-border-default text-xs font-medium text-text-heading focus:bg-white focus:border-info focus:outline-hidden"
               >
                 <option value="">جميع الشركات</option>
                 {companies.map(c => (
@@ -1351,7 +1351,7 @@ export const StockInPage: React.FC = () => {
                 onClick={handleExportHistoryPdf}
                 disabled={isExportingPdf || filteredInvoices.length === 0}
                 title="تصدير سجل فواتير الاستلام كملف PDF جاهز للطباعة"
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#F5F6FA] text-[#DC5252] border border-[#DDE3F0] rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-surface-muted text-danger-text border border-border-default rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Download className={`w-3.5 h-3.5 ${isExportingPdf ? 'animate-bounce' : ''}`} />
                 <span>{isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF'}</span>
@@ -1360,16 +1360,16 @@ export const StockInPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleExportHistoryExcel}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#F5F6FA] text-[#151D3B] border border-[#DDE3F0] rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-surface-muted text-text-heading border border-border-default rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[#159B62]" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-success-text" />
                 <span>تصدير Excel</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('new_receipt')}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#5148D8] hover:bg-[#433BBF] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-info hover:bg-info-text text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>+ إنشاء فاتورة جديدة</span>
@@ -1378,12 +1378,12 @@ export const StockInPage: React.FC = () => {
           </div>
 
           {/* History Invoices Table */}
-          <div className="bg-white rounded-2xl border border-[#DDE3F0] shadow-xs overflow-hidden">
+          <div className="bg-white rounded-2xl border border-border-default shadow-xs overflow-hidden">
             {filteredInvoices.length === 0 ? (
-              <div className="text-center py-16 text-[#69738D]">
+              <div className="text-center py-16 text-text-muted">
                 <Boxes className="w-10 h-10 mx-auto mb-2.5 text-slate-300 stroke-1" />
-                <p className="font-bold text-sm text-[#151D3B]">لا توجد فواتير استلام مطابقة</p>
-                <p className="text-xs text-[#69738D] mt-1">
+                <p className="font-bold text-sm text-text-heading">لا توجد فواتير استلام مطابقة</p>
+                <p className="text-xs text-text-muted mt-1">
                   اضغط على «+ إنشاء فاتورة استلام» لتسجيل أول فاتورة توريد منفصلة
                 </p>
               </div>
@@ -1391,57 +1391,57 @@ export const StockInPage: React.FC = () => {
               <>
                 {/* Desktop History Table */}
                 <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-right text-xs">
+                  <table className="w-full text-start text-xs">
                     <thead>
-                      <tr className="border-b border-[#DDE3F0] bg-[#F5F6FA] text-[#69738D] font-bold">
+                      <tr className="border-b border-border-default bg-surface-muted text-text-muted font-bold">
                         <th className="py-3 px-4">رقم الفاتورة</th>
                         <th className="py-3 px-4">تاريخ الاستلام</th>
                         <th className="py-3 px-4">الشركة الموردة</th>
                         <th className="py-3 px-4 text-center">عدد الأصناف</th>
                         <th className="py-3 px-4 text-center">إجمالي القطع</th>
                         <th className="py-3 px-4">الإجمالي قبل الخصم</th>
-                        <th className="py-3 px-4 font-bold text-[#159B62]">الخصومات المكتسبة</th>
-                        <th className="py-3 px-4 font-bold text-[#151D3B]">الصافي النهائي</th>
+                        <th className="py-3 px-4 font-bold text-success-text">الخصومات المكتسبة</th>
+                        <th className="py-3 px-4 font-bold text-text-heading">الصافي النهائي</th>
                         <th className="py-3 px-4">حالة السداد</th>
                         <th className="py-3 px-4 text-center">الإجراءات</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#DDE3F0]">
+                    <tbody className="divide-y divide-border-default">
                       {filteredInvoices.map(inv => (
-                        <tr key={inv.id} className="hover:bg-[#F5F6FA]/50 transition-colors">
-                          <td className="py-3.5 px-4 font-mono font-bold text-[#5148D8]">
+                        <tr key={inv.id} className="hover:bg-surface-muted/50 transition-colors">
+                          <td className="py-3.5 px-4 font-mono font-bold text-info">
                             {inv.invoiceNumber}
                           </td>
-                          <td className="py-3.5 px-4 font-mono text-[#69738D]">
+                          <td className="py-3.5 px-4 font-mono text-text-muted">
                             {inv.date?.slice(0, 10)}
                           </td>
-                          <td className="py-3.5 px-4 font-bold text-[#151D3B] flex items-center gap-1.5">
-                            <Building2 className="w-3.5 h-3.5 text-[#69738D]" />
+                          <td className="py-3.5 px-4 font-bold text-text-heading flex items-center gap-1.5">
+                            <Building2 className="w-3.5 h-3.5 text-text-muted" />
                             <span>{inv.supplierName}</span>
                           </td>
-                          <td className="py-3.5 px-4 text-center font-bold text-[#151D3B]">
+                          <td className="py-3.5 px-4 text-center font-bold text-text-heading">
                             {inv.itemsCount || inv.items.length} صنف
                           </td>
-                          <td className="py-3.5 px-4 text-center font-mono text-[#69738D]">
+                          <td className="py-3.5 px-4 text-center font-mono text-text-muted">
                             {inv.totalPieces} قطعة
                           </td>
-                          <td className="py-3.5 px-4 font-mono text-[#69738D]">
+                          <td className="py-3.5 px-4 font-mono text-text-muted">
                             {(inv.totalGross || 0).toLocaleString('en-US')} ج
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-[#159B62]">
+                          <td className="py-3.5 px-4 font-mono font-bold text-success-text">
                             -{(inv.totalDiscounts || 0).toLocaleString('en-US')} ج
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-[#151D3B] text-sm">
+                          <td className="py-3.5 px-4 font-mono font-bold text-text-heading text-sm">
                             {(inv.netTotal || 0).toLocaleString('en-US')} ج
                           </td>
                           <td className="py-3.5 px-4">
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                 inv.paymentStatus === 'paid'
-                                  ? 'bg-[#EAF7EE] text-[#159B62]'
+                                  ? 'bg-success-bg text-success-text'
                                   : inv.paymentStatus === 'credit'
-                                  ? 'bg-[#FDF6E9] text-[#D99A35]'
-                                  : 'bg-[#EEF0FF] text-[#5148D8]'
+                                  ? 'bg-warning-bg text-warning-text'
+                                  : 'bg-info-bg text-info'
                               }`}
                             >
                               {inv.paymentStatus === 'paid'
@@ -1455,7 +1455,7 @@ export const StockInPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setViewingInvoice(inv)}
-                              className="px-2.5 py-1.5 bg-[#EEF0FF] hover:bg-[#EEF0FF]/80 text-[#5148D8] rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                              className="px-2.5 py-1.5 bg-info-bg hover:bg-info-bg/80 text-info rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>عرض الإيصال</span>
@@ -1468,23 +1468,23 @@ export const StockInPage: React.FC = () => {
                 </div>
 
                 {/* Mobile History Cards */}
-                <div className="md:hidden divide-y divide-[#DDE3F0] p-3 space-y-3">
+                <div className="md:hidden divide-y divide-border-default p-3 space-y-3">
                   {filteredInvoices.map(inv => (
                     <div
                       key={inv.id}
-                      className="p-3.5 bg-white rounded-2xl border border-[#DDE3F0] shadow-xs space-y-2.5"
+                      className="p-3.5 bg-white rounded-2xl border border-border-default shadow-xs space-y-2.5"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-[#5148D8] text-xs">
+                        <span className="font-mono font-bold text-info text-xs">
                           {inv.invoiceNumber}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             inv.paymentStatus === 'paid'
-                              ? 'bg-[#EAF7EE] text-[#159B62]'
+                              ? 'bg-success-bg text-success-text'
                               : inv.paymentStatus === 'credit'
-                              ? 'bg-[#FDF6E9] text-[#D99A35]'
-                              : 'bg-[#EEF0FF] text-[#5148D8]'
+                              ? 'bg-warning-bg text-warning-text'
+                              : 'bg-info-bg text-info'
                           }`}
                         >
                           {inv.paymentStatus === 'paid'
@@ -1496,25 +1496,25 @@ export const StockInPage: React.FC = () => {
                       </div>
 
                       <div className="flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-1.5 font-bold text-[#151D3B]">
-                          <Building2 className="w-3.5 h-3.5 text-[#69738D]" />
+                        <div className="flex items-center gap-1.5 font-bold text-text-heading">
+                          <Building2 className="w-3.5 h-3.5 text-text-muted" />
                           <span>{inv.supplierName}</span>
                         </div>
-                        <span className="font-mono text-[11px] text-[#69738D]">
+                        <span className="font-mono text-[11px] text-text-muted">
                           {inv.date?.slice(0, 10)}
                         </span>
                       </div>
 
-                      <div className="p-2.5 bg-[#F5F6FA] rounded-xl flex items-center justify-between text-xs">
+                      <div className="p-2.5 bg-surface-muted rounded-xl flex items-center justify-between text-xs">
                         <div>
-                          <span className="text-[10px] text-[#69738D] block">الأصناف والقطع:</span>
-                          <span className="font-bold text-[#151D3B]">
+                          <span className="text-[10px] text-text-muted block">الأصناف والقطع:</span>
+                          <span className="font-bold text-text-heading">
                             {inv.itemsCount || inv.items.length} صنف · {inv.totalPieces} قطعة
                           </span>
                         </div>
-                        <div className="text-left">
-                          <span className="text-[10px] text-[#69738D] block">الصافي النهائي:</span>
-                          <span className="font-mono font-bold text-[#5148D8] text-sm">
+                        <div className="text-end">
+                          <span className="text-[10px] text-text-muted block">الصافي النهائي:</span>
+                          <span className="font-mono font-bold text-info text-sm">
                             {(inv.netTotal || 0).toLocaleString('en-US')} ج.م
                           </span>
                         </div>
@@ -1523,7 +1523,7 @@ export const StockInPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setViewingInvoice(inv)}
-                        className="w-full py-2 bg-[#EEF0FF] hover:bg-[#EEF0FF]/80 text-[#5148D8] rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 min-h-[38px]"
+                        className="w-full py-2 bg-info-bg hover:bg-info-bg/80 text-info rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 min-h-[38px]"
                       >
                         <Eye className="w-4 h-4" />
                         <span>عرض الإيصال الكامل وتفاصيل الأصناف</span>
@@ -1542,17 +1542,17 @@ export const StockInPage: React.FC = () => {
       {/* ========================================================= */}
       {viewingInvoice && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl border border-[#DDE3F0] space-y-5 text-right">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl border border-border-default space-y-5 text-start">
             {/* Header */}
-            <div className="flex items-start justify-between pb-3 border-b border-[#DDE3F0]">
+            <div className="flex items-start justify-between pb-3 border-b border-border-default">
               <div>
-                <span className="text-[10px] font-bold text-[#5148D8] bg-[#EEF0FF] px-2 py-0.5 rounded-md">
+                <span className="text-[10px] font-bold text-info bg-info-bg px-2 py-0.5 rounded-md">
                   إيصال استلام وتوريد رسمي
                 </span>
-                <h3 className="text-lg font-bold text-[#151D3B] mt-1">
+                <h3 className="text-lg font-bold text-text-heading mt-1">
                   فاتورة استلام رقم {viewingInvoice.invoiceNumber}
                 </h3>
-                <p className="text-xs text-[#69738D] font-mono mt-0.5">
+                <p className="text-xs text-text-muted font-mono mt-0.5">
                   تاريخ الاستلام: {viewingInvoice.date?.slice(0, 10)} • الشركة:{' '}
                   {viewingInvoice.supplierName}
                 </p>
@@ -1561,30 +1561,30 @@ export const StockInPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setViewingInvoice(null)}
-                className="p-1.5 text-[#69738D] hover:text-[#151D3B] hover:bg-[#F5F6FA] rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 text-text-muted hover:text-text-heading hover:bg-surface-muted rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Items Table */}
-            <div className="border border-[#DDE3F0] rounded-xl overflow-hidden">
-              <table className="w-full text-right text-xs">
+            <div className="border border-border-default rounded-xl overflow-hidden">
+              <table className="w-full text-start text-xs">
                 <thead>
-                  <tr className="bg-[#F5F6FA] border-b border-[#DDE3F0] text-[#69738D] font-bold">
+                  <tr className="bg-surface-muted border-b border-border-default text-text-muted font-bold">
                     <th className="py-2 px-3">#</th>
                     <th className="py-2 px-3">اسم الصنف المستلم</th>
                     <th className="py-2 px-3 text-center">الكمية</th>
                     <th className="py-2 px-3">سعر الشراء</th>
                     <th className="py-2 px-3">الخصم</th>
-                    <th className="py-2 px-3 text-[#159B62] font-bold">الصافي</th>
+                    <th className="py-2 px-3 text-success-text font-bold">الصافي</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DDE3F0]">
+                <tbody className="divide-y divide-border-default">
                   {viewingInvoice.items.map((it, idx) => (
                     <tr key={it.id || idx}>
-                      <td className="py-2 px-3 font-mono text-[#69738D]">{idx + 1}</td>
-                      <td className="py-2 px-3 font-bold text-[#151D3B]">{it.productName}</td>
+                      <td className="py-2 px-3 font-mono text-text-muted">{idx + 1}</td>
+                      <td className="py-2 px-3 font-bold text-text-heading">{it.productName}</td>
                       <td className="py-2 px-3 text-center font-mono">
                         {it.quantityMode === 'cartons' && it.cartons > 0 ? (
                           <>
@@ -1593,7 +1593,7 @@ export const StockInPage: React.FC = () => {
                               {it.unit || 'قطعة'}
                             </span>
                             {it.cartonPrice ? (
-                              <span className="block text-[9px] text-[#69738D]">
+                              <span className="block text-[9px] text-text-muted">
                                 سعر الكرتونة: {Number(it.cartonPrice || 0).toFixed(2)} ج
                               </span>
                             ) : null}
@@ -1605,10 +1605,10 @@ export const StockInPage: React.FC = () => {
                         )}
                       </td>
                       <td className="py-2 px-3 font-mono">{Number(it.unitCost || 0).toFixed(2)} ج</td>
-                      <td className="py-2 px-3 font-mono text-[#159B62]">
+                      <td className="py-2 px-3 font-mono text-success-text">
                         {it.discountValue || 0}%
                       </td>
-                      <td className="py-2 px-3 font-mono font-bold text-[#151D3B]">
+                      <td className="py-2 px-3 font-mono font-bold text-text-heading">
                         {Number(
                           it.subtotalNet || Number(it.pieces || 0) * Number(it.unitCost || 0)
                         ).toFixed(2)}{' '}
@@ -1621,22 +1621,22 @@ export const StockInPage: React.FC = () => {
             </div>
 
             {/* Financial Summary */}
-            <div className="bg-[#F5F6FA] p-3.5 rounded-xl border border-[#DDE3F0] space-y-1.5 text-xs">
-              <div className="flex justify-between text-[#69738D]">
+            <div className="bg-surface-muted p-3.5 rounded-xl border border-border-default space-y-1.5 text-xs">
+              <div className="flex justify-between text-text-muted">
                 <span>الإجمالي قبل الخصومات:</span>
-                <span className="font-mono font-bold text-[#151D3B]">
+                <span className="font-mono font-bold text-text-heading">
                   {(viewingInvoice.totalGross || 0).toLocaleString('en-US')} ج
                 </span>
               </div>
-              <div className="flex justify-between text-[#159B62] font-bold">
+              <div className="flex justify-between text-success-text font-bold">
                 <span>إجمالي الخصومات المكتسبة:</span>
                 <span className="font-mono">
                   -{(viewingInvoice.totalDiscounts || 0).toLocaleString('en-US')} ج
                 </span>
               </div>
-              <div className="pt-2 border-t border-[#DDE3F0] flex justify-between text-sm font-bold text-[#151D3B]">
+              <div className="pt-2 border-t border-border-default flex justify-between text-sm font-bold text-text-heading">
                 <span>الصافي النهائي المطلوب سداده:</span>
-                <span className="font-mono text-[#5148D8]">
+                <span className="font-mono text-info">
                   {(viewingInvoice.netTotal || 0).toLocaleString('en-US')} ج.م
                 </span>
               </div>
@@ -1649,7 +1649,7 @@ export const StockInPage: React.FC = () => {
                 onClick={() => handleExportInvoicePdf(viewingInvoice)}
                 disabled={isExportingPdf}
                 title="تصدير الفاتورة كملف PDF جاهز للطباعة"
-                className="flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-[#F5F6FA] text-[#DC5252] border border-[#DDE3F0] rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-surface-muted text-danger-text border border-border-default rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <Download className={`w-3.5 h-3.5 ${isExportingPdf ? 'animate-bounce' : ''}`} />
                 <span>{isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF'}</span>
@@ -1663,7 +1663,7 @@ export const StockInPage: React.FC = () => {
                     { profile: 'STANDARD_WIDE' }
                   )
                 }
-                className="flex items-center gap-1.5 px-4 py-2 bg-[#151D3B] hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-2 bg-surface-sidebar hover:bg-surface-sidebar-hover text-text-on-dark rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>طباعة الإيصال الرسمي</span>
@@ -1672,7 +1672,7 @@ export const StockInPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setViewingInvoice(null)}
-                className="px-4 py-2 bg-[#F5F6FA] hover:bg-slate-200 text-[#151D3B] rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="px-4 py-2 bg-surface-muted hover:bg-slate-200 text-text-heading rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
                 إغلاق
               </button>

@@ -1055,7 +1055,7 @@ export const CompaniesHubPage: React.FC = () => {
                 {/* Rows Table */}
                 <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3">
                   <div className="overflow-x-auto">
-                    <table className="w-full text-right text-xs">
+                    <table className="w-full text-start text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-700 font-extrabold pb-2 bg-slate-100/70 rounded-xl">
                           <th className="py-3 px-2 w-8 text-center">#</th>
@@ -1103,7 +1103,7 @@ export const CompaniesHubPage: React.FC = () => {
                                     onClick={() => handleToggleEditPurchaseMode(row.id, 'cartons')}
                                     className={`px-3 py-1.5 text-[10px] font-black transition-colors cursor-pointer ${
                                       row.purchaseMode === 'cartons'
-                                        ? 'bg-[#5148D8] text-white shadow-xs'
+                                        ? 'bg-info text-white shadow-xs'
                                         : 'text-slate-600 hover:bg-white'
                                     }`}
                                   >
@@ -1114,7 +1114,7 @@ export const CompaniesHubPage: React.FC = () => {
                                     onClick={() => handleToggleEditPurchaseMode(row.id, 'pieces')}
                                     className={`px-3 py-1.5 text-[10px] font-black transition-colors cursor-pointer ${
                                       row.purchaseMode === 'pieces'
-                                        ? 'bg-[#5148D8] text-white shadow-xs'
+                                        ? 'bg-info text-white shadow-xs'
                                         : 'text-slate-600 hover:bg-white'
                                     }`}
                                   >
@@ -1432,7 +1432,7 @@ export const CompaniesHubPage: React.FC = () => {
                   </div>
     
                   <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                    <table className="w-full text-right text-xs">
+                    <table className="w-full text-start text-xs">
                       <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                         <tr>
                           <th className="py-2.5 px-3">#</th>
@@ -1508,26 +1508,26 @@ export const CompaniesHubPage: React.FC = () => {
     return (
       <PageContainer>
         {/* Top Navigation & Workspace Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-[#DDE3F0] shadow-xs">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-border-default shadow-xs">
           <div className="flex items-center gap-3">
             <button
               onClick={() => navigate('/companies')}
-              className="p-2.5 rounded-xl bg-[#F5F6FA] hover:bg-[#DDE3F0] text-[#69738D] hover:text-[#151D3B] transition-colors cursor-pointer border border-[#DDE3F0]"
+              className="p-2.5 rounded-xl bg-surface-muted hover:bg-border-default text-text-muted hover:text-text-heading transition-colors cursor-pointer border border-border-default"
               title="العودة لقائمة الشركات"
             >
               <ArrowLeft className="w-5 h-5 rotate-180" />
             </button>
-            <div className="w-11 h-11 rounded-xl bg-[#EEF0FF] border border-[#5148D8]/20 flex items-center justify-center text-[#5148D8] font-bold text-lg">
+            <div className="w-11 h-11 rounded-xl bg-info-bg border border-info/20 flex items-center justify-center text-info font-bold text-lg">
               <Building2 className="w-6 h-6 stroke-[1.75]" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold text-[#151D3B]">{activeCompany.name}</h1>
-                <span className="text-[11px] px-2 py-0.5 bg-[#EEF0FF] text-[#5148D8] font-bold rounded-lg border border-[#5148D8]/15">
+                <h1 className="text-xl font-bold text-text-heading">{activeCompany.name}</h1>
+                <span className="text-[11px] px-2 py-0.5 bg-info-bg text-info font-bold rounded-lg border border-info/15">
                   مساحة عمل معزولة
                 </span>
               </div>
-              <p className="text-xs text-[#69738D] mt-0.5">
+              <p className="text-xs text-text-muted mt-0.5">
                 {activeCompany.contactPerson ? `المندوب: ${activeCompany.contactPerson}` : 'شركة توريد مسجلة'}{' '}
                 {activeCompany.phone && `• الهاتف: ${activeCompany.phone}`}
               </p>
@@ -1612,7 +1612,7 @@ export const CompaniesHubPage: React.FC = () => {
               </span>
             </div>
 
-            <button type="button" onClick={() => navigate('/accounts')} className="p-4 text-right bg-white rounded-3xl border border-slate-200 shadow-2xs hover:border-indigo-300">
+            <button type="button" onClick={() => navigate('/accounts')} className="p-4 text-start bg-white rounded-3xl border border-slate-200 shadow-2xs hover:border-indigo-300">
               <span className={`flex items-center gap-1.5 text-xs font-bold mb-1 ${companyFinancials.creditBalance > 0 ? 'text-indigo-700' : (companyFinancials.remainingBalance ?? 0) > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
                 <DollarSign className="w-4 h-4" />
                 {companyFinancials.creditBalance > 0 ? 'لنا فلوس عند الشركة' : (companyFinancials.remainingBalance ?? 0) > 0 ? 'المتبقي للشركة (آجل)' : 'الحساب خالص بالكامل'}
@@ -1679,7 +1679,7 @@ export const CompaniesHubPage: React.FC = () => {
                 <>
                   {/* Desktop Invoices Table */}
                   <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-right text-xs">
+                    <table className="w-full text-start text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500 font-extrabold pb-2">
                           <th className="py-3 px-3">رقم الفاتورة</th>
@@ -1785,7 +1785,7 @@ export const CompaniesHubPage: React.FC = () => {
                               -{(inv.totalDiscounts || 0).toLocaleString('en-US')} ج
                             </span>
                           </div>
-                          <div className="text-left">
+                          <div className="text-end">
                             <span className="text-[10px] text-slate-400 block">الصافي:</span>
                             <span className="font-mono font-black text-indigo-900 text-sm">
                               {(inv.netTotal || 0).toLocaleString('en-US')} ج
@@ -1847,7 +1847,7 @@ export const CompaniesHubPage: React.FC = () => {
                 <>
                   {/* Desktop Products Table */}
                   <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-right text-xs">
+                    <table className="w-full text-start text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500 font-extrabold pb-2">
                           <th className="py-3 px-3">اسم الصنف</th>
@@ -1962,7 +1962,7 @@ export const CompaniesHubPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-right text-xs">
+                  <table className="w-full text-start text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-slate-500 font-extrabold pb-2">
                         <th className="py-3 px-3">رقم المرتجع</th>
@@ -2070,7 +2070,7 @@ export const CompaniesHubPage: React.FC = () => {
               <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-3 min-h-0">
                 {/* Desktop Table View */}
                 <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-right text-xs">
+                  <table className="w-full text-start text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-slate-700 font-extrabold pb-2 bg-slate-100/70 rounded-xl">
                         <th className="py-2.5 px-2 w-8 text-center">#</th>
@@ -2462,7 +2462,7 @@ export const CompaniesHubPage: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 border-r border-slate-200 pr-3">
+                    <div className="flex items-center gap-1.5 border-s border-slate-200 ps-3">
                       <select
                         value={paymentStatus}
                         onChange={e => {
@@ -2566,9 +2566,9 @@ export const CompaniesHubPage: React.FC = () => {
           placeholder="ابحث عن شركة، مصنع، أو مندوب..."
           value={searchTerm}
           onChange={e => setSearchTerm(e.target.value)}
-          className="w-full pr-10 pl-4 py-2.5 bg-white rounded-xl border border-[#DDE3F0] text-xs font-medium text-[#151D3B] placeholder-[#69738D]/60 focus:outline-none focus:border-[#5148D8] focus:ring-1 focus:ring-[#5148D8] shadow-2xs"
+          className="w-full ps-10 pe-4 py-2.5 bg-surface-card rounded-xl border border-border-default text-xs font-medium text-text-heading placeholder:text-text-subtle focus:outline-none focus:border-info focus:ring-1 focus:ring-info shadow-2xs"
         />
-        <Search className="w-4 h-4 text-[#69738D] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-4 h-4 text-text-muted absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
       </div>
 
       {/* Companies Grid */}

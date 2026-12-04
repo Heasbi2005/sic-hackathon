@@ -32,6 +32,7 @@
   --color-surface-dark: var(--color-dark);
   --color-surface-sunken: var(--color-black);
   --color-surface-band: var(--color-tint-blue);
+  --color-surface-topbar: #F6F7FB;
   --color-surface-muted: var(--color-surface-subtle);
 
   /* ── Semantic Text ───────────────────────────────────────── */

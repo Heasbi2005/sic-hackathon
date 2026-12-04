@@ -661,7 +661,7 @@ export const QuickSellPage: React.FC = () => {
               type="button"
               onClick={() => setShowExpiryRadar(prev => !prev)}
             >
-              <Clock className="w-4 h-4 text-[#D99A35]" />
+              <Clock className="w-4 h-4 text-warning-text" />
               <span>رادار الصلاحية ({expiringProducts.length})</span>
             </Button>
           ) : undefined
@@ -732,18 +732,18 @@ export const QuickSellPage: React.FC = () => {
 
       {/* Expiry Radar Drawer / Alert Banner */}
       {showExpiryRadar && expiringProducts.length > 0 && (
-        <div className="bg-[#FDF6E9]/60 border border-[#D99A35]/30 rounded-2xl p-4 shadow-xs animate-in fade-in">
-          <div className="flex items-center justify-between pb-3 border-b border-[#D99A35]/20 mb-3">
+        <div className="bg-warning-bg/60 border border-warning/30 rounded-2xl p-4 shadow-xs animate-in fade-in">
+          <div className="flex items-center justify-between pb-3 border-b border-warning/20 mb-3">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-[#D99A35]" />
-              <span className="font-bold text-xs text-[#151D3B]">
+              <AlertTriangle className="w-5 h-5 text-warning-text" />
+              <span className="font-bold text-xs text-text-heading">
                 أصناف قريبة من نهاية الصلاحية — اقترح بيعها وصرفها فوراً للحد من الهالك:
               </span>
             </div>
             <button
               type="button"
               onClick={() => setShowExpiryRadar(false)}
-              className="text-xs font-bold text-[#69738D] hover:text-[#151D3B] cursor-pointer"
+              className="text-xs font-bold text-text-muted hover:text-text-heading cursor-pointer"
             >
               إخفاء الرادار ✕
             </button>
@@ -753,11 +753,11 @@ export const QuickSellPage: React.FC = () => {
             {expiringProducts.map(({ product, batch, shelfLife }, i) => (
               <div
                 key={`${product.id}-${batch?.id || i}`}
-                className="bg-white p-3 rounded-xl border border-[#DDE3F0] flex items-center justify-between gap-2 shadow-xs"
+                className="bg-white p-3 rounded-xl border border-border-default flex items-center justify-between gap-2 shadow-xs"
               >
                 <div className="min-w-0">
-                  <span className="font-bold text-xs text-[#151D3B] block truncate">{product.name}</span>
-                  <div className="flex items-center gap-2 text-[10px] text-[#69738D] font-mono mt-0.5">
+                  <span className="font-bold text-xs text-text-heading block truncate">{product.name}</span>
+                  <div className="flex items-center gap-2 text-[10px] text-text-muted font-mono mt-0.5">
                     <span>رصيد: {batch?.remainingQuantity ?? product.quantity} ق</span>
                     <span>·</span>
                     <span className={shelfLife.textClass}>{shelfLife.label}</span>
@@ -766,7 +766,7 @@ export const QuickSellPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleAddExpiringItem(product, batch)}
-                  className="px-2.5 py-1.5 bg-[#D99A35] hover:bg-[#c48729] text-white rounded-lg text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
+                  className="px-2.5 py-1.5 bg-warning hover:bg-warning-text text-white rounded-lg text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
                 >
                   + بيع الآن
                 </button>
@@ -777,11 +777,11 @@ export const QuickSellPage: React.FC = () => {
       )}
 
       {/* Sales Items Grid with High-Density Layout & FEFO Batch Controls */}
-      <div className="bg-white rounded-2xl border border-[#DDE3F0] shadow-xs overflow-hidden">
-        <div className="p-3.5 bg-[#F5F6FA] border-b border-[#DDE3F0] flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-border-default shadow-xs overflow-hidden">
+        <div className="p-3.5 bg-surface-muted border-b border-border-default flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#5148D8] inline-block" />
-            <span className="font-bold text-xs text-[#151D3B]">
+            <span className="w-2 h-2 rounded-full bg-info inline-block" />
+            <span className="font-bold text-xs text-text-heading">
               قائمة أصناف الصرف (حساب الهامش الربحي والتكلفة الصافية لحظياً)
             </span>
           </div>
@@ -817,19 +817,19 @@ export const QuickSellPage: React.FC = () => {
                 data-sale-row={row.id}
                 className={`p-3.5 bg-white rounded-2xl border transition-all shadow-xs space-y-3 ${
                   calc.guardrailStatus === 'loss'
-                    ? 'border-[#DC5252]/50 bg-[#FDF0F0]/30'
+                    ? 'border-danger/50 bg-danger-bg/30'
                     : calc.guardrailStatus === 'supplier_discount_dependent'
-                    ? 'border-[#D99A35]/50 bg-[#FDF6E9]/30'
-                    : 'border-[#DDE3F0]'
+                    ? 'border-warning/50 bg-warning-bg/30'
+                    : 'border-border-default'
                 }`}
               >
                 {/* Card Header: Item Number, Profit Pill, Delete Button */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#DDE3F0]/60">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border-default/60">
                   <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#5148D8]/10 text-[#5148D8] text-xs font-bold font-mono flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-info/10 text-info text-xs font-bold font-mono flex items-center justify-center">
                       {idx + 1}
                     </span>
-                    <span className="text-xs font-bold text-[#151D3B] wrap-anywhere">
+                    <span className="text-xs font-bold text-text-heading wrap-anywhere">
                       {selectedProd ? selectedProd.name : `سطر صنف #${idx + 1}`}
                     </span>
                   </div>
@@ -853,7 +853,7 @@ export const QuickSellPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => removeRow(row.id)}
-                      className="p-2 text-[#69738D] hover:text-[#DC5252] hover:bg-rose-50 rounded-lg min-w-[36px] min-h-[36px] flex items-center justify-center transition-colors cursor-pointer"
+                      className="p-2 text-text-muted hover:text-danger-text hover:bg-rose-50 rounded-lg min-w-[36px] min-h-[36px] flex items-center justify-center transition-colors cursor-pointer"
                       title="حذف السطر"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -879,7 +879,7 @@ export const QuickSellPage: React.FC = () => {
                       type="text"
                       aria-label="باركود الصنف"
                       placeholder="اكتب أو امسح الباركود..."
-                      className="w-full min-w-0 rounded-xl border border-[#DDE3F0] bg-[#F8F9FD] px-3 py-2 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-border-default bg-surface-muted px-3 py-2 text-xs"
                       onKeyDown={event => {
                         if (event.key !== 'Enter') return;
                         event.preventDefault();
@@ -891,21 +891,21 @@ export const QuickSellPage: React.FC = () => {
 
                     {/* Stock, Buy Price & WAC Snapshot */}
                     {selectedProd && (
-                      <div className="mt-2 p-2 bg-[#F5F6FA] rounded-xl text-[11px] space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-1 text-[#69738D]">
-                          <span>المتاح: <strong className="text-[#151D3B]">{selectedProd.quantity} ق</strong></span>
-                          <span>شراء: <strong className="text-[#151D3B]">{(row.baseBuyPrice || selectedProd.costPrice).toFixed(2)} ج</strong></span>
-                          <span>متوسط التكلفة: <strong className="text-[#5148D8]">{row.unitCostWAC.toFixed(2)} ج</strong></span>
+                      <div className="mt-2 p-2 bg-surface-muted rounded-xl text-[11px] space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-text-muted">
+                          <span>المتاح: <strong className="text-text-heading">{selectedProd.quantity} ق</strong></span>
+                          <span>شراء: <strong className="text-text-heading">{(row.baseBuyPrice || selectedProd.costPrice).toFixed(2)} ج</strong></span>
+                          <span>متوسط التكلفة: <strong className="text-info">{row.unitCostWAC.toFixed(2)} ج</strong></span>
                         </div>
 
                         {/* FEFO Batch Dropdown */}
                         {selectedProd.batches && selectedProd.batches.length > 0 && (
-                          <div className="pt-1.5 border-t border-[#DDE3F0] flex items-center justify-between flex-wrap gap-1">
-                            <span className="text-[#69738D] font-bold text-[10px]">التشغيلة:</span>
+                          <div className="pt-1.5 border-t border-border-default flex items-center justify-between flex-wrap gap-1">
+                            <span className="text-text-muted font-bold text-[10px]">التشغيلة:</span>
                             <select
                               value={row.selectedBatchId || ''}
                               onChange={e => handleSelectProduct(row.id, selectedProd.id, e.target.value)}
-                              className="flex-1 min-w-0 max-w-full px-2 py-1 bg-white rounded-lg border border-[#DDE3F0] font-mono text-[#151D3B] text-xs"
+                              className="flex-1 min-w-0 max-w-full px-2 py-1 bg-white rounded-lg border border-border-default font-mono text-text-heading text-xs"
                             >
                               {selectedProd.batches
                                 .filter(b => b.remainingQuantity > 0)
@@ -931,8 +931,8 @@ export const QuickSellPage: React.FC = () => {
                     {/* Quantity Steppers (Cartons & Loose Pieces) */}
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       {/* Cartons Stepper */}
-                      <div className="p-2 bg-[#F5F6FA] rounded-xl border border-[#DDE3F0]">
-                        <span className="block text-[11px] font-bold text-[#69738D] text-center mb-1">
+                      <div className="p-2 bg-surface-muted rounded-xl border border-border-default">
+                        <span className="block text-[11px] font-bold text-text-muted text-center mb-1">
                           كرتونة
                         </span>
                         <div className="flex items-center">
@@ -943,7 +943,7 @@ export const QuickSellPage: React.FC = () => {
                                 cartonsCount: Math.max(0, (row.cartonsCount || 0) - 1),
                               })
                             }
-                            className="w-7 shrink-0 sm:w-10 h-10 bg-white hover:bg-slate-200 text-[#151D3B] rounded-r-lg text-lg font-bold flex items-center justify-center border border-[#DDE3F0] cursor-pointer"
+                            className="w-7 shrink-0 sm:w-10 h-10 bg-white hover:bg-slate-200 text-text-heading rounded-s-lg text-lg font-bold flex items-center justify-center border border-border-default cursor-pointer"
                           >
                             -
                           </button>
@@ -953,7 +953,7 @@ export const QuickSellPage: React.FC = () => {
                             placeholder="0"
                             value={row.cartonsCount || ''}
                             onChange={e => updateRow(row.id, { cartonsCount: Number(e.target.value) })}
-                            className="w-full min-w-0 h-10 text-center bg-white border-y border-[#DDE3F0] font-mono text-[#151D3B] text-sm font-bold"
+                            className="w-full min-w-0 h-10 text-center bg-white border-y border-border-default font-mono text-text-heading text-sm font-bold"
                           />
                           <button
                             type="button"
@@ -962,7 +962,7 @@ export const QuickSellPage: React.FC = () => {
                                 cartonsCount: (row.cartonsCount || 0) + 1,
                               })
                             }
-                            className="w-7 shrink-0 sm:w-10 h-10 bg-white hover:bg-slate-200 text-[#151D3B] rounded-l-lg text-lg font-bold flex items-center justify-center border border-[#DDE3F0] cursor-pointer"
+                            className="w-7 shrink-0 sm:w-10 h-10 bg-white hover:bg-slate-200 text-text-heading rounded-e-lg text-lg font-bold flex items-center justify-center border border-border-default cursor-pointer"
                           >
                             +
                           </button>
@@ -970,8 +970,8 @@ export const QuickSellPage: React.FC = () => {
                       </div>
 
                       {/* Loose Pieces Stepper */}
-                      <div className="p-2 bg-[#F5F6FA] rounded-xl border border-[#DDE3F0]">
-                        <span className="block text-[11px] font-bold text-[#69738D] text-center mb-1">
+                      <div className="p-2 bg-surface-muted rounded-xl border border-border-default">
+                        <span className="block text-[11px] font-bold text-text-muted text-center mb-1">
                           قطع فردية
                         </span>
                         <div className="flex items-center">
@@ -982,7 +982,7 @@ export const QuickSellPage: React.FC = () => {
                                 loosePiecesCount: Math.max(0, (row.loosePiecesCount || 0) - 1),
                               })
                             }
-                            className="w-7 shrink-0 sm:w-10 h-10 bg-white hover:bg-slate-200 text-[#151D3B] rounded-r-lg text-lg font-bold flex items-center justify-center border border-[#DDE3F0] cursor-pointer"
+                            className="w-7 shrink-0 sm:w-10 h-10 bg-white hover:bg-slate-200 text-text-heading rounded-s-lg text-lg font-bold flex items-center justify-center border border-border-default cursor-pointer"
                           >
                             -
                           </button>
@@ -992,7 +992,7 @@ export const QuickSellPage: React.FC = () => {
                             placeholder="0"
                             value={row.loosePiecesCount || ''}
                             onChange={e => updateRow(row.id, { loosePiecesCount: Number(e.target.value) })}
-                            className="w-full min-w-0 h-10 text-center bg-white border-y border-[#DDE3F0] font-mono text-[#151D3B] text-sm font-bold"
+                            className="w-full min-w-0 h-10 text-center bg-white border-y border-border-default font-mono text-text-heading text-sm font-bold"
                           />
                           <button
                             type="button"
@@ -1001,7 +1001,7 @@ export const QuickSellPage: React.FC = () => {
                                 loosePiecesCount: (row.loosePiecesCount || 0) + 1,
                               })
                             }
-                            className="w-7 shrink-0 sm:w-10 h-10 bg-white hover:bg-slate-200 text-[#151D3B] rounded-l-lg text-lg font-bold flex items-center justify-center border border-[#DDE3F0] cursor-pointer"
+                            className="w-7 shrink-0 sm:w-10 h-10 bg-white hover:bg-slate-200 text-text-heading rounded-e-lg text-lg font-bold flex items-center justify-center border border-border-default cursor-pointer"
                           >
                             +
                           </button>
@@ -1009,26 +1009,26 @@ export const QuickSellPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="text-center font-mono text-xs font-bold text-[#5148D8] bg-[#EEF0FF] py-1 rounded-lg">
+                    <div className="text-center font-mono text-xs font-bold text-info bg-info-bg py-1 rounded-lg">
                       إجمالي الكمية: {row.totalPieces} قطعة
                     </div>
 
                     {/* Price & Discount Inputs */}
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[11px] font-bold text-[#69738D] mb-1">سعر البيع للقطعة</label>
+                        <label className="block text-[11px] font-bold text-text-muted mb-1">سعر البيع للقطعة</label>
                         <input
                           type="number"
                           min="0"
                           step="0.1"
                           value={row.baseSellPrice || ''}
                           onChange={e => updateRow(row.id, { baseSellPrice: Number(e.target.value) })}
-                          className="w-full h-11 px-2.5 bg-white rounded-xl border border-[#DDE3F0] font-mono font-bold text-[#151D3B] text-sm"
+                          className="w-full h-11 px-2.5 bg-white rounded-xl border border-border-default font-mono font-bold text-text-heading text-sm"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-[#69738D] mb-1">الخصم</label>
+                        <label className="block text-[11px] font-bold text-text-muted mb-1">الخصم</label>
                         <DiscountInput
                           value={row.lineDiscountValue || ''}
                           type={row.lineDiscountType === 'PERCENT' ? 'percentage' : 'fixed'}
@@ -1050,35 +1050,35 @@ export const QuickSellPage: React.FC = () => {
                 </div>
 
                 {/* Row Financial Totals */}
-                <div className="p-2.5 bg-[#F5F6FA] rounded-xl flex items-center justify-between text-xs font-bold border border-[#DDE3F0]">
+                <div className="p-2.5 bg-surface-muted rounded-xl flex items-center justify-between text-xs font-bold border border-border-default">
                   <div>
-                    <span className="text-[#69738D] block text-[10px]">صافي بيع القطعة:</span>
-                    <span className="font-mono text-[#151D3B]">{calc.finalNetUnitPrice.toFixed(2)} ج.م</span>
+                    <span className="text-text-muted block text-[10px]">صافي بيع القطعة:</span>
+                    <span className="font-mono text-text-heading">{calc.finalNetUnitPrice.toFixed(2)} ج.م</span>
                   </div>
-                  <div className="text-left">
-                    <span className="text-[#69738D] block text-[10px]">إجمالي السطر:</span>
-                    <span className="font-mono text-[#5148D8] text-sm">{calc.finalNetLineTotal.toLocaleString('en-US')} ج.م</span>
+                  <div className="text-end">
+                    <span className="text-text-muted block text-[10px]">إجمالي السطر:</span>
+                    <span className="font-mono text-info text-sm">{calc.finalNetLineTotal.toLocaleString('en-US')} ج.م</span>
                   </div>
                 </div>
 
                 {/* Anti-Loss Guardrail Alert */}
                 {calc.guardrailStatus === 'loss' && (
-                  <div className="p-2.5 bg-[#FDF0F0] border border-[#DC5252]/30 rounded-xl text-[#DC5252] text-xs flex items-start gap-2">
+                  <div className="p-2.5 bg-danger-bg border border-danger/30 rounded-xl text-danger-text text-xs flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
                       <strong className="block">تحذير: أقل من التكلفة ({calc.lineProfit.toFixed(2)} ج.م)</strong>
-                      <span className="text-[11px] text-[#DC5252]/80">
+                      <span className="text-[11px] text-danger-text/80">
                         سعر البيع ({calc.finalNetUnitPrice.toFixed(2)}) أقل من متوسط التكلفة ({calc.unitCostWAC.toFixed(2)})
                       </span>
                     </div>
                   </div>
                 )}
                 {calc.guardrailStatus === 'supplier_discount_dependent' && (
-                  <div className="p-2.5 bg-[#FDF6E9] border border-[#D99A35]/30 rounded-xl text-[#D99A35] text-xs flex items-start gap-2">
+                  <div className="p-2.5 bg-warning-bg border border-warning/30 rounded-xl text-warning-text text-xs flex items-start gap-2">
                     <Info className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
                       <strong className="block">صافي الربح المتوقع (+{calc.lineProfit.toFixed(2)} ج)</strong>
-                      <span className="text-[11px] text-[#D99A35]/80">
+                      <span className="text-[11px] text-warning-text/80">
                         هامش الربح الصافي: {calc.profitMarginPercent.toFixed(1)}%
                       </span>
                     </div>
@@ -1108,14 +1108,14 @@ export const QuickSellPage: React.FC = () => {
           {/* Right: Quick Financial Breakdown */}
           <div className="min-w-0 space-y-2">
             <div className="flex items-center flex-wrap gap-3 sm:gap-5 text-xs font-medium">
-              <div className="text-right">
+              <div className="text-start">
                 <span className="block text-[10px] text-slate-500">الإجمالي قبل الخصم</span>
                 <span className="font-mono font-bold text-slate-800 tabular-nums text-sm">
                   {invoiceSummary.grossTotal.toLocaleString('en-US')} ج.م
                 </span>
               </div>
 
-              <div className="text-right">
+              <div className="text-start">
                 <span className="block text-[10px] text-slate-500">خصم إضافي</span>
                 <div className="mt-0.5 w-32">
                   <DiscountInput
@@ -1129,7 +1129,7 @@ export const QuickSellPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="text-right">
+              <div className="text-start">
                 <span className="block text-[10px] text-slate-500">متوسط الربح</span>
                 <span
                   className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold tabular-nums mt-0.5 ${
@@ -1142,7 +1142,7 @@ export const QuickSellPage: React.FC = () => {
                 </span>
               </div>
 
-              <div className="text-right border-r border-slate-200 pr-3 sm:pr-4">
+              <div className="text-start border-s border-slate-200 ps-3 sm:ps-4">
                 <span className="block text-[10px] text-indigo-600 font-bold">الصافي النهائي للدفع</span>
                 <span className="font-mono text-xl sm:text-2xl font-bold text-indigo-950 tabular-nums">
                   {invoiceSummary.finalNetTotal.toLocaleString('en-US')}{' '}
@@ -1241,21 +1241,21 @@ export const QuickSellPage: React.FC = () => {
       {/* Dual printable receipt modal (legal landscape & 80mm POS thermal) */}
       {printedInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in overflow-y-auto">
-          <div className="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-[#DDE3F0] p-6 space-y-4 my-8" dir="rtl">
+          <div className="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-border-default p-6 space-y-4 my-8" dir="rtl">
             {/* Header with Format Toggle */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#DDE3F0] no-print">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-border-default no-print">
               <div className="flex items-center gap-2">
-                <Receipt className="w-5 h-5 text-[#5148D8]" />
-                <span className="font-bold text-sm text-[#151D3B]">معاينة وطباعة الفاتورة</span>
+                <Receipt className="w-5 h-5 text-info" />
+                <span className="font-bold text-sm text-text-heading">معاينة وطباعة الفاتورة</span>
               </div>
 
               {/* Format Switcher */}
-              <div className="flex items-center gap-1 p-1 bg-[#F5F6FA] rounded-xl border border-[#DDE3F0] text-xs font-bold w-full sm:w-auto">
+              <div className="flex items-center gap-1 p-1 bg-surface-muted rounded-xl border border-border-default text-xs font-bold w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setPrintProfile('THERMAL_80')}
                   className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                    printProfile === 'THERMAL_80' ? 'bg-white text-[#151D3B] shadow-xs border border-[#DDE3F0]' : 'text-[#69738D]'
+                    printProfile === 'THERMAL_80' ? 'bg-white text-text-heading shadow-xs border border-border-default' : 'text-text-muted'
                   }`}
                 >
                   إيصال كاشير حراري (80mm)
@@ -1264,7 +1264,7 @@ export const QuickSellPage: React.FC = () => {
                   type="button"
                   onClick={() => setPrintProfile('STANDARD_WIDE')}
                   className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                    printProfile === 'STANDARD_WIDE' ? 'bg-white text-[#151D3B] shadow-xs border border-[#DDE3F0]' : 'text-[#69738D]'
+                    printProfile === 'STANDARD_WIDE' ? 'bg-white text-text-heading shadow-xs border border-border-default' : 'text-text-muted'
                   }`}
                 >
                   فاتورة رسمية عريضة
@@ -1294,13 +1294,13 @@ export const QuickSellPage: React.FC = () => {
                   <div className="py-2.5 border-b border-dashed border-slate-300 divide-y divide-dashed divide-slate-200">
                     {printedInvoice.items.map((it: any, idx: number) => (
                       <div key={idx} className="py-1.5 flex justify-between items-start">
-                        <div className="text-right max-w-[190px]">
+                        <div className="text-start max-w-[190px]">
                           <span className="font-bold font-sans block text-xs">{it.productName}</span>
                           <span className="text-[10px] text-slate-500">
                             {it.pieces} ق × {it.netUnitPrice.toFixed(2)} ج.م
                           </span>
                         </div>
-                        <span className="font-bold text-left">{it.lineNetTotal.toFixed(2)}</span>
+                        <span className="font-bold text-end">{it.lineNetTotal.toFixed(2)}</span>
                       </div>
                     ))}
                   </div>
@@ -1344,7 +1344,7 @@ export const QuickSellPage: React.FC = () => {
                         <p className="text-[10px] text-slate-400 font-mono">سجل تجاري / ترخيص مستودعات استهلاكية فائقة الدقة</p>
                       </div>
                     </div>
-                    <div className="text-left font-mono">
+                    <div className="text-end font-mono">
                       <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-1 rounded-md block">
                         فاتورة صرف بضاعة رسمية
                       </span>
@@ -1374,7 +1374,7 @@ export const QuickSellPage: React.FC = () => {
                   </div>
 
                   {/* Items Table */}
-                  <table className="w-full text-right text-xs border border-slate-200 rounded-lg overflow-hidden">
+                  <table className="w-full text-start text-xs border border-slate-200 rounded-lg overflow-hidden">
                     <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                       <tr>
                         <th className="p-2 w-8 text-center">#</th>
@@ -1383,7 +1383,7 @@ export const QuickSellPage: React.FC = () => {
                         <th className="p-2 text-center">الكمية</th>
                         <th className="p-2 text-center">سعر القطعة</th>
                         <th className="p-2 text-center">الخصم</th>
-                        <th className="p-2 text-left">إجمالي الصافي</th>
+                        <th className="p-2 text-end">إجمالي الصافي</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1399,7 +1399,7 @@ export const QuickSellPage: React.FC = () => {
                           <td className="p-2 text-center font-mono text-rose-600">
                             {it.discountAmount > 0 ? `-${it.discountAmount.toFixed(2)} ج` : '0'}
                           </td>
-                          <td className="p-2 text-left font-mono font-bold text-slate-900">
+                          <td className="p-2 text-end font-mono font-bold text-slate-900">
                             {it.lineNetTotal.toLocaleString('en-US')} ج.م
                           </td>
                         </tr>
@@ -1441,19 +1441,19 @@ export const QuickSellPage: React.FC = () => {
             </div>
 
             {/* Modal Actions */}
-            <div className="pt-4 flex flex-wrap items-center justify-between gap-3 no-print border-t border-[#DDE3F0]">
+            <div className="pt-4 flex flex-wrap items-center justify-between gap-3 no-print border-t border-border-default">
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleExportPdf}
                   disabled={isExportingPdf}
-                  className="px-5 py-2.5 bg-[#5148D8] hover:bg-[#433BBF] text-white rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs transition-colors disabled:opacity-50"
+                  className="px-5 py-2.5 bg-info hover:bg-info-text text-white rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs transition-colors disabled:opacity-50"
                 >
                   <Download className={`w-3.5 h-3.5 ${isExportingPdf ? 'animate-bounce' : ''}`} />
                   <span>{isExportingPdf ? 'جاري التصدير...' : 'تصدير كملف PDF'}</span>
                 </button>
                 <button
                   onClick={handlePrintInvoice}
-                  className="px-5 py-2.5 bg-[#151D3B] hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
+                  className="px-5 py-2.5 bg-surface-sidebar hover:bg-surface-sidebar-hover text-text-on-dark rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>طباعة الفاتورة</span>
@@ -1461,7 +1461,7 @@ export const QuickSellPage: React.FC = () => {
               </div>
               <button
                 onClick={() => setPrintedInvoice(null)}
-                className="px-5 py-2.5 bg-[#F5F6FA] hover:bg-slate-200 text-[#151D3B] border border-[#DDE3F0] rounded-xl text-xs font-bold cursor-pointer transition-colors"
+                className="px-5 py-2.5 bg-surface-muted hover:bg-slate-200 text-text-heading border border-border-default rounded-xl text-xs font-bold cursor-pointer transition-colors"
               >
                 إغلاق
               </button>

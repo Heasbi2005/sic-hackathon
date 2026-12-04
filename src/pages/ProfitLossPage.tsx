@@ -409,7 +409,7 @@ export const ProfitLossPage: React.FC = () => {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] text-right text-xs">
+                <table className="w-full min-w-[820px] text-start text-xs">
                   <thead className="bg-slate-50/90 backdrop-blur sticky top-0 z-10 border-b border-slate-200 text-slate-600 font-bold">
                     <tr>
                       <th className="py-3 px-4">الرقم</th>
@@ -498,7 +498,7 @@ const InvoiceBalancesTable: React.FC<{
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[780px] text-right text-xs">
+      <table className="w-full min-w-[780px] text-start text-xs">
         <thead className="bg-slate-50/90 backdrop-blur sticky top-0 z-10 border-b border-slate-200 text-slate-600 font-bold">
           <tr>
             <th className="py-3 px-4">الطرف</th>
@@ -560,7 +560,7 @@ const PartyCreditsTable: React.FC<{
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[620px] text-right text-xs">
+      <table className="w-full min-w-[620px] text-start text-xs">
         <thead className="bg-slate-50/90 backdrop-blur sticky top-0 z-10 border-b border-slate-200 text-slate-600 font-bold">
           <tr>
             <th className="py-3 px-4">الطرف</th>

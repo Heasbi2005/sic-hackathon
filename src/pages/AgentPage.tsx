@@ -65,7 +65,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({ initialApprovals = false }
             </p>
           </div>
         </div>
-        <div className="mr-auto flex gap-1.5" role="tablist" aria-label="أقسام المساعد">
+        <div className="ms-auto flex gap-1.5" role="tablist" aria-label="أقسام المساعد">
           <button
             type="button"
             role="tab"

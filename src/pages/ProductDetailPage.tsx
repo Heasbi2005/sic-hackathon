@@ -584,7 +584,7 @@ export const ProductDetailPage: React.FC = () => {
           <>
             {/* Desktop Batches Table */}
             <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-right text-xs">
+              <table className="w-full text-start text-xs">
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
                     <th className="py-3 px-4 font-bold">رقم التشغيلة (Lot)</th>
@@ -737,7 +737,7 @@ export const ProductDetailPage: React.FC = () => {
           <>
             {/* Desktop Movements Table */}
             <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-right text-xs">
+              <table className="w-full text-start text-xs">
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
                     <th className="py-3 px-4 font-bold">نوع الحركة</th>
@@ -809,7 +809,7 @@ export const ProductDetailPage: React.FC = () => {
                           {isPositive ? `+${m.quantity}` : m.quantity} {product.unit}
                         </span>
                       </div>
-                      <div className="text-left">
+                      <div className="text-end">
                         <span className="text-[10px] text-slate-400 block">الرصيد بعد الحركة:</span>
                         <span className="font-mono font-bold text-slate-900 text-sm">
                           {m.newStock} {product.unit}

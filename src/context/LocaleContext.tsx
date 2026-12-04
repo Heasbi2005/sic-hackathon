@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Locale, MessageKey, messages } from '../i18n/dictionary';
+import { DEFAULT_LOCALE } from '../i18n/defaultLocale';
+import { apiFetch } from '../services/api';
 
 const STORAGE_KEY = 'vinventory_locale';
 
@@ -7,7 +9,7 @@ interface LocaleContextValue {
   locale: Locale;
   dir: 'rtl' | 'ltr';
   isRtl: boolean;
-  setLocale: (locale: Locale) => void;
+  setLocale: (locale: Locale, options?: { persist?: boolean }) => void;
   toggleLocale: () => void;
   t: (key: MessageKey | (string & {}), fallback?: string) => string;
 }
@@ -15,14 +17,14 @@ interface LocaleContextValue {
 const LocaleContext = createContext<LocaleContextValue | undefined>(undefined);
 
 function readInitialLocale(): Locale {
-  if (typeof window === 'undefined') return 'ar';
+  if (typeof window === 'undefined') return DEFAULT_LOCALE;
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === 'en' || saved === 'ar') return saved;
   } catch {
     // Ignore storage errors in restricted environments
   }
-  return 'ar';
+  return DEFAULT_LOCALE;
 }
 
 export const LocaleProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -41,8 +43,14 @@ export const LocaleProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [locale, dir]);
 
-  const setLocale = useCallback((next: Locale) => {
+  const setLocale = useCallback((next: Locale, options?: { persist?: boolean }) => {
     setLocaleState(next);
+    if (options?.persist === false) return;
+    void apiFetch('/api/account/locale', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ locale: next }),
+    }).catch(() => undefined);
   }, []);
 
   const toggleLocale = useCallback(() => {

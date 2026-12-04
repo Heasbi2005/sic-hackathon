@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { getPlanByKey } from '../../config/plans';
+import { rememberInviteNext } from '../../utils/inviteIntent';
 import { AuthLayout, PasswordStrengthHint, useAuthErrorMessage } from './AuthLayout';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -36,6 +37,7 @@ export const SignupPage: React.FC = () => {
   const errorText = useAuthErrorMessage();
 
   const selectedPlan = getPlanByKey(params.plan);
+  const inviteMode = params.intent === 'invite' || (params.next || '').startsWith('/invite');
 
   const [storeName, setStoreName] = useState('');
   const [fullName, setFullName] = useState('');
@@ -68,11 +70,12 @@ export const SignupPage: React.FC = () => {
     const trimmedStore = storeName.trim();
     const trimmedEmail = email.trim().toLowerCase();
 
-    if (!trimmedStore || trimmedStore.length > 150) {
+    if (!inviteMode && (!trimmedStore || trimmedStore.length > 150)) {
       setStoreError(t('auth.validation.storeRequired'));
       storeRef.current?.focus();
       return;
     }
+    if (inviteMode) rememberInviteNext(params.next);
     if (!EMAIL_RE.test(trimmedEmail)) {
       setEmailError(t('auth.validation.emailRequired'));
       emailRef.current?.focus();
@@ -92,12 +95,13 @@ export const SignupPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       const result = await signup({
-        storeName: trimmedStore,
+        storeName: inviteMode ? '' : trimmedStore,
         fullName: fullName.trim() || undefined,
         email: trimmedEmail,
         password,
         acceptTerms,
         locale,
+        intent: inviteMode ? 'invite' : undefined,
       });
 
       if (!result.success) {
@@ -152,6 +156,7 @@ export const SignupPage: React.FC = () => {
         )}
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {!inviteMode && (
           <Input
             ref={storeRef}
             type="text"
@@ -164,6 +169,7 @@ export const SignupPage: React.FC = () => {
             error={storeError}
             required
           />
+          )}
 
           <Input
             type="text"

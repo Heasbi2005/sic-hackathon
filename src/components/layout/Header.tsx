@@ -12,6 +12,7 @@ import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { brandConfig } from '../../config/brand';
 import { Avatar } from '../ui/Avatar';
+import { WorkspaceSwitcher } from '../team/WorkspaceSwitcher';
 import { QuickCalculatorModal } from '../calculator/QuickCalculatorModal';
 import type { ExpiryAlert } from '../../utils/expiry';
 import {
@@ -581,7 +582,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     <>
       <header
         dir={dir}
-        className="sticky top-0 z-30 h-[var(--topbar-height)] bg-surface-card border-b border-border-default px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4"
+        className="sticky top-0 z-30 h-[var(--topbar-height)] bg-surface-topbar border-b border-border-default px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4"
       >
         {/* Start side: mobile menu toggle + red "+" quick create + history + pill search */}
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
@@ -671,6 +672,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
 
         {/* End side: Store dropdown + Locale toggle + Bell + Settings + Help + Avatar */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <WorkspaceSwitcher />
           {/* Store / Company Dropdown */}
           <div ref={storeMenuRef} className="relative">
             <button
