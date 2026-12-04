@@ -16,6 +16,11 @@ export interface BrandConfig {
     ar: string;
     en: string;
   };
+  contact: {
+    email: string | null;
+    whatsapp: string | null;
+    isPlaceholder: boolean;
+  };
   logoSrc: string | null;
   avatarPlaceholderSrc: string;
   colors: {
@@ -39,6 +44,11 @@ export const brandConfig: BrandConfig = {
   vendor: {
     ar: 'تطوير AI Village',
     en: 'Powered by AI Village',
+  },
+  contact: {
+    email: 'sales@vinventory.example',
+    whatsapp: null,
+    isPlaceholder: true,
   },
   logoSrc: null,
   avatarPlaceholderSrc: '/assets/profile-avatar-cartoon.png',
