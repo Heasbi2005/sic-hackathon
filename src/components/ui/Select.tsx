@@ -1,31 +1,68 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
+  label?: string;
+  hint?: string;
+  error?: string;
   icon?: React.ReactNode;
 }
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ icon, children, className = '', ...props }, ref) => {
-    return (
+  ({ label, hint, error, icon, children, className = '', id, ...props }, ref) => {
+    const generatedId = useId();
+    const selectId = id || generatedId;
+    const errorId = error ? `${selectId}-error` : undefined;
+    const hintId = hint ? `${selectId}-hint` : undefined;
+    const describedBy = [errorId, hintId].filter(Boolean).join(' ') || undefined;
+
+    const selectEl = (
       <div className="relative w-full">
         {icon && (
-          <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
+          <div className="absolute inset-y-0 start-3 flex items-center text-text-muted pointer-events-none">
             {icon}
           </div>
         )}
         <select
           ref={ref}
-          className={`w-full h-12 appearance-none bg-slate-50/60 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-900 transition-all duration-200 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 py-2 pl-10 pr-3.5 cursor-pointer ${
-            icon ? 'pr-10' : 'pr-3.5'
-          } ${className}`}
+          id={selectId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          className={`w-full h-10 appearance-none bg-surface-card border rounded-md text-sm font-medium text-text-heading text-start transition-colors duration-150 focus:outline-none focus:ring-3 disabled:bg-surface-muted disabled:text-text-subtle disabled:cursor-not-allowed py-2 pe-9 cursor-pointer ${
+            error
+              ? 'border-danger focus:border-danger focus:ring-danger/15'
+              : 'border-border-input hover:border-border-strong focus:border-brand-600 focus:ring-brand-600/15'
+          } ${icon ? 'ps-10' : 'ps-3'} ${className}`}
           {...props}
         >
           {children}
         </select>
-        <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
-          <ChevronDown className="w-4 h-4 stroke-[2]" />
+        <div className="absolute inset-y-0 end-3 flex items-center text-text-muted pointer-events-none">
+          <ChevronDown className="size-4 stroke-[2]" aria-hidden="true" />
         </div>
+      </div>
+    );
+
+    if (!label && !hint && !error) return selectEl;
+
+    return (
+      <div className="flex flex-col gap-1.5 w-full text-start">
+        {label && (
+          <label htmlFor={selectId} className="text-xs font-semibold text-text-body">
+            {label}
+          </label>
+        )}
+        {selectEl}
+        {error && (
+          <p id={errorId} className="text-xs font-medium text-danger-text">
+            {error}
+          </p>
+        )}
+        {!error && hint && (
+          <p id={hintId} className="text-xs text-text-muted">
+            {hint}
+          </p>
+        )}
       </div>
     );
   }

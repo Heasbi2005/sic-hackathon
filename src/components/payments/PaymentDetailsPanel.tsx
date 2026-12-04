@@ -3,6 +3,7 @@ import { Banknote, CheckCircle2, Clock3, CreditCard, Landmark, WalletCards } fro
 import { PaymentMethod } from '../../types/inventory';
 import { calculatePaymentStatus } from '../../utils/accounting';
 import { roundMoney } from '../../utils/financialEngine';
+import { Button, Card, Input, Select } from '../ui';
 
 interface PaymentDetailsPanelProps {
   netTotal: number;
@@ -32,88 +33,145 @@ export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
   const paid = typeof paidAmount === 'number' ? Math.max(0, paidAmount) : 0;
   const remaining = roundMoney(netTotal - paid);
   const status = calculatePaymentStatus(netTotal, paid);
-  const statusView = status === 'paid'
-    ? { label: 'خالص - تم السداد بالكامل', className: 'bg-[#EAF7EE] text-[#159B62] border-[#159B62]/25', icon: CheckCircle2 }
-    : status === 'partial'
-      ? { label: `خالص جزئي - متبقي ${remaining.toFixed(2)} ج`, className: 'bg-[#FDF6E9] text-[#B97F22] border-[#D99A35]/25', icon: Clock3 }
-      : status === 'overpaid'
-        ? { label: `فلوس زيادة للطرف ${Math.abs(remaining).toFixed(2)} ج`, className: 'bg-[#EEF0FF] text-[#5148D8] border-[#5148D8]/25', icon: WalletCards }
-        : { label: `لم يسدد (آجل) - مستحق ${remaining.toFixed(2)} ج`, className: 'bg-[#FDF0F0] text-[#DC5252] border-[#DC5252]/25', icon: CreditCard };
+  const statusView =
+    status === 'paid'
+      ? {
+          label: 'خالص - تم السداد بالكامل',
+          className: 'bg-success-bg text-success-text border-success/25',
+          icon: CheckCircle2,
+        }
+      : status === 'partial'
+        ? {
+            label: `خالص جزئي - متبقي ${remaining.toFixed(2)} ج`,
+            className: 'bg-warning-bg text-warning-text border-warning/40',
+            icon: Clock3,
+          }
+        : status === 'overpaid'
+          ? {
+              label: `فلوس زيادة للطرف ${Math.abs(remaining).toFixed(2)} ج`,
+              className: 'bg-info-bg text-info-text border-info/25',
+              icon: WalletCards,
+            }
+          : {
+              label: `لم يسدد (آجل) - مستحق ${remaining.toFixed(2)} ج`,
+              className: 'bg-danger-bg text-danger-text border-danger/25',
+              icon: CreditCard,
+            };
   const StatusIcon = statusView.icon;
 
   return (
-    <section className="rounded-2xl border border-[#DDE3F0] bg-white p-4 sm:p-5 shadow-xs space-y-4">
-      <div className="flex flex-col gap-2 border-b border-[#DDE3F0] pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="text-sm font-bold text-[#151D3B]">تفاصيل السداد والموقف المالي</h3>
-          <p className="mt-0.5 text-[11px] text-[#69738D]">يُحفظ المدفوع الفعلي والمتبقي ويظهران في كشف حساب {counterpartyLabel}</p>
+    <Card className="space-y-4">
+      <div className="flex flex-col gap-2 border-b border-border-default pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-start">
+          <h3 className="text-sm font-bold text-text-heading">تفاصيل السداد والموقف المالي</h3>
+          <p className="mt-0.5 text-xs text-text-muted">
+            يُحفظ المدفوع الفعلي والمتبقي ويظهران في كشف حساب {counterpartyLabel}
+          </p>
         </div>
-        <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${statusView.className}`}>
-          <StatusIcon className="h-3.5 w-3.5" />
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-bold ${statusView.className}`}
+        >
+          <StatusIcon className="size-3.5" aria-hidden="true" />
           {statusView.label}
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-        <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3">
-          <span className="block text-[10px] font-semibold text-[#69738D]">الصافي المطلوب سداده</span>
-          <strong className="mt-1 block font-mono text-lg text-[#151D3B]">{netTotal.toFixed(2)} ج</strong>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-4 items-end">
+        <div className="rounded-md border border-border-default bg-surface-muted p-3 text-start">
+          <span className="block text-[11px] font-semibold text-text-muted">
+            الصافي المطلوب سداده
+          </span>
+          <strong className="mt-1 block text-lg text-text-heading tabular-nums ltr-isolate">
+            {netTotal.toFixed(2)} ج
+          </strong>
         </div>
 
-        <div className="md:col-span-1">
-          <label className="mb-1 block text-[11px] font-bold text-[#151D3B]">المبلغ المدفوع الآن</label>
-          <div className="relative">
-            <Banknote className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#69738D]" />
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              aria-label="المبلغ المدفوع الآن" value={paidAmount}
-              onChange={event => onPaidAmountChange(event.target.value === '' ? '' : Math.max(0, Number(event.target.value)))}
-              className="w-full rounded-xl border border-[#DDE3F0] bg-white py-2.5 pl-3 pr-9 font-mono text-sm font-bold text-[#151D3B] focus:border-[#5148D8] focus:outline-hidden"
-              placeholder="0.00"
-            />
-          </div>
-        </div>
+        <Input
+          label="المبلغ المدفوع الآن"
+          aria-label="المبلغ المدفوع الآن"
+          type="number"
+          min="0"
+          step="0.01"
+          icon={<Banknote className="size-4" />}
+          iconPosition="start"
+          value={paidAmount}
+          onChange={event =>
+            onPaidAmountChange(
+              event.target.value === '' ? '' : Math.max(0, Number(event.target.value))
+            )
+          }
+          placeholder="0.00"
+        />
 
-        <div>
-          <label className="mb-1 block text-[11px] font-bold text-[#151D3B]">طريقة الدفع</label>
-          <div className="relative">
-            <Landmark className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#69738D]" />
-            <select
-              aria-label="طريقة الدفع" value={paymentMethod}
-              onChange={event => {const method=event.target.value as PaymentMethod;onPaymentMethodChange(method);if(method==='credit')onPaidAmountChange(0);}}
-              className="w-full appearance-none rounded-xl border border-[#DDE3F0] bg-white py-2.5 pl-3 pr-9 text-xs font-semibold text-[#151D3B] focus:border-[#5148D8] focus:outline-hidden"
-            >
-              {paymentMethodOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </div>
-        </div>
+        <Select
+          label="طريقة الدفع"
+          aria-label="طريقة الدفع"
+          icon={<Landmark className="size-4" />}
+          value={paymentMethod}
+          onChange={event => {
+            const method = event.target.value as PaymentMethod;
+            onPaymentMethodChange(method);
+            if (method === 'credit') onPaidAmountChange(0);
+          }}
+        >
+          {paymentMethodOptions.map(option => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
 
-        <div className={`rounded-xl border p-3 ${remaining > 0 ? 'border-[#D99A35]/30 bg-[#FDF6E9]' : remaining < 0 ? 'border-[#5148D8]/25 bg-[#EEF0FF]' : 'border-[#159B62]/25 bg-[#EAF7EE]'}`}>
-          <span className="block text-[10px] font-semibold text-[#69738D]">{remaining < 0 ? 'فلوس زيادة للطرف' : 'المبلغ المتبقي'}</span>
-          <strong className={`mt-1 block font-mono text-lg ${remaining > 0 ? 'text-[#B97F22]' : remaining < 0 ? 'text-[#5148D8]' : 'text-[#159B62]'}`}>
+        <div
+          className={`rounded-md border p-3 text-start ${
+            remaining > 0
+              ? 'border-warning/40 bg-warning-bg'
+              : remaining < 0
+                ? 'border-info/25 bg-info-bg'
+                : 'border-success/25 bg-success-bg'
+          }`}
+        >
+          <span className="block text-[11px] font-semibold text-text-muted">
+            {remaining < 0 ? 'فلوس زيادة للطرف' : 'المبلغ المتبقي'}
+          </span>
+          <strong
+            className={`mt-1 block text-lg tabular-nums ltr-isolate ${
+              remaining > 0
+                ? 'text-warning-text'
+                : remaining < 0
+                  ? 'text-info-text'
+                  : 'text-success-text'
+            }`}
+          >
             {Math.abs(remaining).toFixed(2)} ج
           </strong>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button
+        <Button
           type="button"
-          onClick={() => { onPaidAmountChange(netTotal); onPaymentMethodChange('cash'); }}
-          className="rounded-lg bg-[#EAF7EE] px-3 py-1.5 text-[11px] font-bold text-[#159B62] hover:bg-[#D5EFDF]"
+          size="sm"
+          variant="outline"
+          className="bg-success-bg text-success-text border-success/25 hover:bg-success-bg/80"
+          onClick={() => {
+            onPaidAmountChange(netTotal);
+            onPaymentMethodChange('cash');
+          }}
         >
           سداد بالكامل
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          onClick={() => { onPaidAmountChange(0); onPaymentMethodChange('credit'); }}
-          className="rounded-lg bg-[#FDF0F0] px-3 py-1.5 text-[11px] font-bold text-[#DC5252] hover:bg-[#FAE1E1]"
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            onPaidAmountChange(0);
+            onPaymentMethodChange('credit');
+          }}
         >
           آجل بالكامل
-        </button>
+        </Button>
       </div>
-    </section>
+    </Card>
   );
 };

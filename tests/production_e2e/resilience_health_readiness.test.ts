@@ -74,18 +74,18 @@ describe('Phase 3: Production Readiness, Health Probes & Security Guardrails', (
     }
   });
 
-  test('External Integration Probe: Google Sheets health check returns graceful status when disconnected', async () => {
+  test('External Integration Probe: storage health reports Supabase-connected status', async () => {
     const res = await fetch(`${baseUrl}/api/integrations/sheets/health`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
-    // Regardless of whether an actual Google token is configured in the environment,
-    // the system must never throw an unhandled 500 error or crash.
-    assert.ok([200, 503].includes(res.status));
+    assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.success, true);
     assert.ok(data.health);
+    assert.equal(data.health.status, 'connected');
+    assert.equal(data.health.connected, true);
     assert.ok(data.health.lastCheck);
-    assert.ok(typeof data.health.connected === 'boolean');
+    assert.match(String(data.health.message || ''), /Supabase/i);
   });
 
   test('Security Guardrails: Enforces security headers across responses', async () => {

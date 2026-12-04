@@ -1,9 +1,7 @@
 # V-Inventory — Intelligent Inventory & Distribution Management System
 
 **Version:** V2.0 · **Owner/Manager:** Eng. Wael Bahansi · **Built by:** AI Village (all rights reserved, 2026) · **Grade:** FMCG Enterprise  
-**Production:** https://v-inventory-sys-v2.sayedtag01000.workers.dev
-
-V-Inventory is an advanced, full-stack inventory, supply-chain, point-of-sale and profitability platform built for **FMCG (Fast-Moving Consumer Goods)** wholesalers and distributors in the Egyptian/Arab market. It combines a fast, RTL Arabic React interface with a strict financial/math engine (penny-precise), FEFO batch tracking, an anti-loss sales guardrail, discount-locked returns, and a hybrid storage layer (local JSON/Excel + Google Sheets/Drive).
+V-Inventory is an advanced, full-stack inventory, supply-chain, point-of-sale and profitability platform built for **FMCG (Fast-Moving Consumer Goods)** wholesalers and distributors in the Egyptian/Arab market. It combines a fast, RTL Arabic React interface with a strict financial/math engine (penny-precise), FEFO batch tracking, an anti-loss sales guardrail, discount-locked returns, and **Supabase** (Postgres + Storage) as the primary data layer.
 
 ---
 
@@ -26,7 +24,7 @@ Open the app, choose **حساب ومتجر جديد**, enter a store name, email
 
 **AI actions** wait for a person: `POST /api/ai/pending-actions` stores an action prepared by the AI, `POST /api/ai/pending-actions/:id/approve` runs it through the same deterministic engine as the screens, `/reject` discards it.
 
-Code: `server/supabase/api.ts` (all routes), `server/supabase/store.ts` (load/save per store), `server/dev.ts` (local), `server/vercel-handler.ts` + `scripts/build-vercel.mjs` (Vercel). The older Cloudflare Worker (`npm run dev:worker`) is kept untouched for reference.
+Code: `server/supabase/api.ts` (all routes), `server/supabase/store.ts` (load/save per store), `server/dev.ts` (local), `server/vercel-handler.ts` + `scripts/build-vercel.mjs` (Vercel). Legacy Express + JSON (`server/main.ts`) remains for automated regression tests only.
 
 ---
 
@@ -454,24 +452,15 @@ npm run deploy -- --keep-vars
 npm run verify:production
 ```
 
-- `npm test` runs legacy regression suites in a disposable directory, then runs the Worker under workerd with controlled Google API responses. Never resets workspace data files. Worker suite covers OAuth signatures/audience/state/replay/authorization, cookie logout, CSRF, concurrent stock deductions, retry idempotency, ambiguous-write recovery, normalized purchase/sale items, uploads, page-route fallback.
-- `npm run verify:production` checks the real deployment's HTTP boundaries without credentials.
-- Cloudflare connected to repository `main`; Wrangler config deploys Worker + frontend together; GitHub Actions verifies the application.
-- Local dev: copy `.env.example` to `.dev.vars`, configure a dev Google OAuth client with localhost callback, use separate dev Sheets/Drive resources. Run `npm run dev` for the same Worker runtime locally.
+- `npm test` runs legacy regression suites in a disposable directory, then Supabase API tests and agent tests.
+- `npm run verify:production` checks a deployment's HTTP boundaries without credentials (pass the base URL as the first argument).
+- Local dev: copy `.env.example` to `.env.local`, fill Supabase API keys, run `npm run dev` on port 3000.
 
 ---
 
 ## Migration & backup
 
-```sh
-npx tsx scripts/prepare-google-migration.ts
-```
-
-Validates existing JSON data and produces ignored `data/migration-inventory.json` without changing source. Administrator imports it from Settings into an empty production database. Repeated migration cannot overwrite active inventory. Existing identifiers preserved; new identifiers use UUIDs.
-
-Initial migration preserved: 16 products, 13 movements, 6 returns, 5 suppliers, 10 companies, 5 delegates, 4 purchase invoices. Subsequent production verification used separately marked temporary records.
-
-Settings supports current-data JSON/Excel exports, private Drive attachments, and Drive backups. Old workbook retained under `data/`, not exposed as unauthenticated static download. Moving an uploaded attachment to Drive Trash preserves its metadata history.
+Settings supports current-data JSON/Excel exports, Storage-backed attachments, and JSON backups in the `documents` bucket. Legacy JSON under `data/` may remain for local fixtures; it is not served as a public static download.
 
 ---
 

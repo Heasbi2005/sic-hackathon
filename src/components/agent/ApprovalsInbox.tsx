@@ -86,13 +86,13 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
             onClick={() => setFilter(f.id)}
             className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
               filter === f.id
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                ? 'bg-brand-600 text-text-on-brand shadow-xs'
+                : 'bg-surface-card text-text-body hover:bg-surface-muted border border-border-default'
             }`}
           >
             {f.label}
             {f.id === 'pending_approval' && pendingCount > 0 && (
-              <span className="mr-1 rounded-full bg-rose-500 px-1.5 text-[10px] text-white">
+              <span className="ms-1 rounded-full bg-brand-500 px-1.5 text-[10px] text-text-on-brand ltr-isolate">
                 {pendingCount}
               </span>
             )}
@@ -101,7 +101,7 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
         <button
           type="button"
           onClick={() => void reload()}
-          className="mr-auto cursor-pointer rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+          className="ms-auto cursor-pointer rounded-full border border-border-default bg-surface-card px-3 py-1 text-[11px] font-bold text-text-body hover:bg-surface-muted"
           aria-label="تحديث القائمة"
         >
           ⟳ تحديث

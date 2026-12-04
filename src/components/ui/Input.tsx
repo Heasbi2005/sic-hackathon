@@ -1,30 +1,91 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  label?: string;
+  hint?: string;
+  error?: string;
   icon?: React.ReactNode;
   iconPosition?: 'start' | 'end';
+  endAdornment?: React.ReactNode;
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ icon, iconPosition = 'end', className = '', ...props }, ref) => {
-    return (
+  (
+    {
+      label,
+      hint,
+      error,
+      icon,
+      iconPosition = 'end',
+      endAdornment,
+      className = '',
+      id,
+      ...props
+    },
+    ref
+  ) => {
+    const generatedId = useId();
+    const inputId = id || generatedId;
+    const errorId = error ? `${inputId}-error` : undefined;
+    const hintId = hint ? `${inputId}-hint` : undefined;
+    const describedBy = [errorId, hintId].filter(Boolean).join(' ') || undefined;
+
+    const hasStartIcon = Boolean(icon && iconPosition === 'start');
+    const hasEndContent = Boolean((icon && iconPosition === 'end') || endAdornment);
+
+    const inputElement = (
       <div className="relative w-full">
-        {icon && iconPosition === 'start' && (
-          <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
+        {hasStartIcon && (
+          <div className="absolute inset-y-0 start-3 flex items-center text-text-muted pointer-events-none">
             {icon}
           </div>
         )}
         <input
           ref={ref}
-          className={`w-full h-12 bg-slate-50/60 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 transition-all duration-200 px-3.5 ${
-            icon && iconPosition === 'start' ? 'pr-10' : ''
-          } ${icon && iconPosition === 'end' ? 'pl-10' : ''} ${className}`}
+          id={inputId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          className={`w-full h-10 bg-surface-card border rounded-md text-sm text-text-heading text-start placeholder:text-text-subtle transition-colors duration-150 focus:outline-none focus:ring-3 disabled:bg-surface-muted disabled:text-text-subtle disabled:cursor-not-allowed px-3 ${
+            error
+              ? 'border-danger focus:border-danger focus:ring-danger/15'
+              : 'border-border-input hover:border-border-strong focus:border-brand-600 focus:ring-brand-600/15'
+          } ${hasStartIcon ? 'ps-10' : ''} ${hasEndContent ? 'pe-10' : ''} ${className}`}
           {...props}
         />
-        {icon && iconPosition === 'end' && (
-          <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
+        {icon && iconPosition === 'end' && !endAdornment && (
+          <div className="absolute inset-y-0 end-3 flex items-center text-text-muted pointer-events-none">
             {icon}
           </div>
+        )}
+        {endAdornment && (
+          <div className="absolute inset-y-0 end-2 flex items-center">
+            {endAdornment}
+          </div>
+        )}
+      </div>
+    );
+
+    if (!label && !hint && !error) {
+      return inputElement;
+    }
+
+    return (
+      <div className="flex flex-col gap-1.5 w-full text-start">
+        {label && (
+          <label htmlFor={inputId} className="text-xs font-semibold text-text-body">
+            {label}
+          </label>
+        )}
+        {inputElement}
+        {error && (
+          <p id={errorId} className="text-xs font-medium text-danger-text">
+            {error}
+          </p>
+        )}
+        {!error && hint && (
+          <p id={hintId} className="text-xs text-text-muted">
+            {hint}
+          </p>
         )}
       </div>
     );

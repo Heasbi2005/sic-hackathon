@@ -1,153 +1,92 @@
 @import "tailwindcss";
 @import "./styles/fonts.css";
+@import "./styles/tokens.css";
 @import "./styles/print.css";
 
-@theme {
-  /* ── Typography ───────────────────────────────────────────── */
-  --font-sans: "Outfit", "Somar Rounded", system-ui, sans-serif;
-  --font-mono: "Outfit", "Somar Rounded", system-ui, sans-serif;
+@theme inline {
+  /* Fonts */
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
 
-  /* ── Semantic tokens (single source of truth) ─────────────── */
-  --color-app-bg: #F5F6FA;
-  --color-app-surface: #FFFFFF;
-  --color-app-text: #151D3B;
-  --color-app-muted: #69738D;
-  --color-app-border: #DDE3F0;
+  /* Brand Colors */
+  --color-brand-50: var(--color-brand-50);
+  --color-brand-500: var(--color-brand-500);
+  --color-brand-600: var(--color-brand-600);
+  --color-brand-700: var(--color-brand-700);
 
-  --color-brand: #5148D8;
-  --color-brand-hover: #433BBF;
-  --color-brand-subtle: #EEF0FF;
+  /* Surface Colors */
+  --color-cream: var(--color-cream);
+  --color-navy: var(--color-navy);
+  --color-dark: var(--color-dark);
+  --color-surface-page: var(--color-surface-page);
+  --color-surface-card: var(--color-surface-card);
+  --color-surface-cream: var(--color-surface-cream);
+  --color-surface-sidebar: var(--color-surface-sidebar);
+  --color-surface-sidebar-hover: var(--color-surface-sidebar-hover);
+  --color-surface-dark: var(--color-surface-dark);
+  --color-surface-sunken: var(--color-surface-sunken);
+  --color-surface-band: var(--color-surface-band);
+  --color-surface-muted: var(--color-surface-muted);
 
-  --color-status-success: #159B62;
-  --color-status-success-bg: #EAF7EE;
-  --color-status-warning: #D99A35;
-  --color-status-warning-bg: #FDF6E9;
-  --color-status-error: #DC5252;
-  --color-status-error-bg: #FDF0F0;
-  --color-status-info: #5148D8;
-  --color-status-info-bg: #EEF0FF;
+  /* Text Colors */
+  --color-text-heading: var(--color-text-heading);
+  --color-text-body: var(--color-text-body);
+  --color-text-muted: var(--color-text-muted);
+  --color-text-subtle: var(--color-text-subtle);
+  --color-text-on-dark: var(--color-text-on-dark);
+  --color-text-on-dark-muted: var(--color-text-on-dark-muted);
+  --color-text-on-brand: var(--color-text-on-brand);
 
-  /* ── Legacy palette scales remapped onto the brand palette ────
-     Pages written against raw Tailwind colours (slate / indigo /
-     emerald / rose / amber / blue / purple / red) inherit the
-     design system automatically, so no screen can drift off-palette. */
-  --color-slate-50: #F7F8FC;
-  --color-slate-100: #F0F2F8;
-  --color-slate-200: #DDE3F0;
-  --color-slate-300: #C6CEE0;
-  --color-slate-400: #8690A8;
-  --color-slate-500: #69738D;
-  --color-slate-600: #4F5873;
-  --color-slate-700: #363E5A;
-  --color-slate-800: #232B48;
-  --color-slate-900: #151D3B;
-  --color-slate-950: #0E1430;
+  /* Border Colors */
+  --color-border-default: var(--color-border-default);
+  --color-border-input: var(--color-border-input);
+  --color-border-strong: var(--color-border-strong);
+  --color-border-dark: var(--color-border-dark);
+  --color-border-dark-subtle: var(--color-border-dark-subtle);
+  --color-border-brand: var(--color-border-brand);
 
-  --color-indigo-50: #EEF0FF;
-  --color-indigo-100: #E1E4FF;
-  --color-indigo-200: #C9CDFA;
-  --color-indigo-300: #A9AEF4;
-  --color-indigo-400: #8379E8;
-  --color-indigo-500: #6A62E0;
-  --color-indigo-600: #5148D8;
-  --color-indigo-700: #433BBF;
-  --color-indigo-800: #372F9C;
-  --color-indigo-900: #2B2679;
-  --color-indigo-950: #1D1A52;
+  /* Accent & Semantic Colors */
+  --color-accent-yellow: var(--color-accent-yellow);
+  --color-info: var(--color-info);
+  --color-info-text: var(--color-info-text);
+  --color-info-bg: var(--color-info-bg);
+  --color-success: var(--color-success);
+  --color-success-text: var(--color-success-text);
+  --color-success-bg: var(--color-success-bg);
+  --color-warning: var(--color-warning);
+  --color-warning-text: var(--color-warning-text);
+  --color-warning-bg: var(--color-warning-bg);
+  --color-danger: var(--color-danger);
+  --color-danger-text: var(--color-danger-text);
+  --color-danger-bg: var(--color-danger-bg);
 
-  --color-blue-50: #EEF0FF;
-  --color-blue-100: #E1E4FF;
-  --color-blue-200: #C9CDFA;
-  --color-blue-300: #A9AEF4;
-  --color-blue-400: #8379E8;
-  --color-blue-500: #6A62E0;
-  --color-blue-600: #5148D8;
-  --color-blue-700: #433BBF;
-  --color-blue-800: #372F9C;
-  --color-blue-900: #2B2679;
-  --color-purple-50: #EEF0FF;
-  --color-purple-100: #E1E4FF;
-  --color-purple-200: #C9CDFA;
-  --color-purple-300: #A9AEF4;
-  --color-purple-400: #8379E8;
-  --color-purple-500: #6A62E0;
-  --color-purple-600: #5148D8;
-  --color-purple-700: #433BBF;
-  --color-purple-800: #372F9C;
-  --color-purple-900: #2B2679;
+  /* Radius */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-full: var(--radius-full);
 
-  --color-emerald-50: #EAF7EE;
-  --color-emerald-100: #D5EFDF;
-  --color-emerald-200: #AEE0C4;
-  --color-emerald-300: #7DCBA3;
-  --color-emerald-400: #45B484;
-  --color-emerald-500: #159B62;
-  --color-emerald-600: #128A56;
-  --color-emerald-700: #0F7048;
-  --color-emerald-800: #0C5A3A;
-  --color-emerald-900: #094830;
-  --color-emerald-950: #052B1D;
+  /* Shadows */
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
 
-  --color-amber-50: #FDF6E9;
-  --color-amber-100: #FAEACB;
-  --color-amber-200: #F3D6A0;
-  --color-amber-300: #EBBF70;
-  --color-amber-400: #E2AA4D;
-  --color-amber-500: #D99A35;
-  --color-amber-600: #B97F22;
-  --color-amber-700: #946619;
-  --color-amber-800: #735014;
-  --color-amber-900: #5C4010;
-
-  --color-rose-50: #FDF0F0;
-  --color-rose-100: #FAE1E1;
-  --color-rose-200: #F4C2C2;
-  --color-rose-300: #EC9C9C;
-  --color-rose-400: #E57777;
-  --color-rose-500: #DC5252;
-  --color-rose-600: #C94242;
-  --color-rose-700: #A83535;
-  --color-rose-800: #862C2C;
-  --color-rose-900: #6B2424;
-  --color-red-50: #FDF0F0;
-  --color-red-100: #FAE1E1;
-  --color-red-200: #F4C2C2;
-  --color-red-300: #EC9C9C;
-  --color-red-400: #E57777;
-  --color-red-500: #DC5252;
-  --color-red-600: #C94242;
-  --color-red-700: #A83535;
-  --color-red-800: #862C2C;
-  --color-red-900: #6B2424;
-
-  /* ── Radius: 8px controls, 12px surfaces — nothing rounder ── */
-  --radius-xl: 0.75rem;
-  --radius-2xl: 0.75rem;
-  --radius-3xl: 0.75rem;
-
-  /* ── Elevation: borders do the work, shadows stay subtle ──── */
-  --shadow-2xs: 0 1px 1px rgb(21 29 59 / 0.03);
-  --shadow-xs: 0 1px 2px rgb(21 29 59 / 0.05);
-  --shadow-sm: 0 1px 3px rgb(21 29 59 / 0.08);
-  --shadow-md: 0 4px 12px rgb(21 29 59 / 0.08);
-  --shadow-lg: 0 8px 20px rgb(21 29 59 / 0.10);
-  --shadow-xl: 0 12px 28px rgb(21 29 59 / 0.12);
-  --shadow-2xl: 0 16px 36px rgb(21 29 59 / 0.14);
+  /* Breakpoints */
+  --breakpoint-xs: 480px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 992px;
+  --breakpoint-xl: 1200px;
+  --breakpoint-2xl: 1400px;
 }
 
 :root {
-  --bg-page: #F5F6FA;
-  --surface-card: #FFFFFF;
-  --text-primary: #151D3B;
-  --text-secondary: #69738D;
-  --border-subtle: #DDE3F0;
-  --brand-primary: #5148D8;
-  --brand-hover: #433BBF;
-  --brand-subtle: #EEF0FF;
-
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: var(--text-app-base);
   line-height: 1.5;
+  color: var(--color-text-body);
+  background-color: var(--color-surface-page);
   font-feature-settings: "locl" 0;
 }
 
@@ -159,16 +98,16 @@ body {
 
 body {
   font-family: var(--font-sans);
-  background-color: #F5F6FA;
-  color: #151D3B;
+  background-color: var(--color-surface-page);
+  color: var(--color-text-body);
   min-height: 100vh;
-  font-size: 0.925rem;
+  font-size: var(--text-app-base);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-feature-settings: "locl" 0;
 }
 
-/* Tabular figures for numbers in tables and dashboards with guaranteed English/Western digits */
+/* Tabular figures for numbers in tables and dashboards */
 .tabular-nums,
 .font-mono,
 td,
@@ -177,23 +116,30 @@ th {
   font-feature-settings: "locl" 0;
 }
 
-/* Identifiers (invoice / movement numbers, SKUs, barcodes) must keep their
-   internal Latin order inside RTL text. */
+/* Isolated LTR utility for numbers, emails, SKUs, and barcodes */
+.ltr-isolate,
 .ltr-id {
   direction: ltr;
   unicode-bidi: isolate;
-  display: inline-block;
-  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-/* One consistent, always-visible keyboard focus ring */
+.ltr-id {
+  display: inline-block;
+}
+
+/* Flip directional icons (arrows, chevrons) automatically in RTL */
+[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
+}
+
+/* Always-visible keyboard focus ring */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid #5148D8;
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
-/* Respect users who ask for less motion */
+/* Respect reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -208,14 +154,14 @@ th {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #F5F6FA;
+  background: var(--color-surface-page);
 }
 ::-webkit-scrollbar-thumb {
-  background: #C6CEE0;
-  border-radius: 9999px;
+  background: var(--color-border-strong);
+  border-radius: var(--radius-full);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #8690A8;
+  background: var(--color-text-muted);
 }
 
 @keyframes scannerSweep {
@@ -232,4 +178,3 @@ th {
     opacity: 0.2;
   }
 }
-

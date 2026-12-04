@@ -59,14 +59,14 @@ The repository currently contains two complementary PostgreSQL layers:
 | `server/dev.ts` | Local dev server | Node HTTP + Vite middleware (`tsx server/dev.ts`) | Routes `/api/*`, `/health`, `/ready` through `toWebRequest` / `sendWebResponse` (`server/supabase/node-adapter.ts`). |
 | `server/vercel-handler.ts` | Production Vercel serverless handler | Bundled by `scripts/build-vercel.mjs` via `esbuild` (`node22`, ESM) | Rewrites `/api?__path=...` and delegates to `handleApi` via `node-adapter.ts`. |
 | `server/main.ts` | Legacy Express + JSON file / Google Workspace server | Express (`npm test` legacy tests) | Exports `{ app, bootstrapServer }`; guarded by `!isTest`. Remain intact for regression tests. |
-| `server/worker.ts` | Legacy Cloudflare Worker + Durable Object | `wrangler` / Miniflare (`tsconfig.worker.json`) | Tested via `tests/worker-runtime.test.ts`. Remain intact for regression tests. |
+| `server/main.ts` | Legacy Express + JSON (test harness) | `npm test` integration/E2E | Google Sheets / Worker stack removed; Supabase is production. |
 
 ---
 
 ## 4. Client / Server Bundle Boundaries
 
 - **Path Alias (`vite.config.ts:10-14`, `tsconfig.json:21-25`)**: `@/*` maps to project root `.` for both Vite and TypeScript.
-- **TypeScript Scope (`tsconfig.json:29-39`)**: Checks both `src/` and `server/` (excluding `dist`, `tests`, `**/*.test.ts`, `server/worker.ts`, `server/cloudflare.d.ts`). `tsconfig.worker.json` checks `server/worker.ts`.
+- **TypeScript Scope (`tsconfig.json`)**: Checks both `src/` and `server/` (excluding `dist`, `tests`, `**/*.test.ts`).
 - **Bundle Isolation Rules**:
   - Client code in `src/` (including future `src/components/agent/*`) must NEVER import `server/*`, `src/agent/*` (which uses `node:crypto`, `@electric-sql/pglite`, worker/DB code), or `src/api/agent/*`.
   - `@electric-sql/pglite` lives strictly in `devDependencies` and is never statically imported by `src/` or `server/vercel-handler.ts`, keeping both the Vite `dist/` bundle and Vercel `api.func` bundle clean.

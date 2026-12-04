@@ -172,17 +172,17 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
             <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
               <Receipt className="w-3.5 h-3.5 text-indigo-600" />
             </div>
-            <div className="min-w-0 flex-1 truncate text-right">
+            <div className="min-w-0 flex-1 truncate text-start">
               <div className="flex items-center gap-2 truncate">
-                <span className="font-extrabold text-xs text-slate-900 truncate">
+                <span className="font-extrabold text-xs text-text-heading truncate">
                   فاتورة رقم #{selectedInvoice.invoiceNumber}
                 </span>
-                <span className="text-slate-400">•</span>
-                <span className="text-xs text-slate-600 truncate font-medium">
+                <span className="text-text-muted">•</span>
+                <span className="text-xs text-text-body truncate font-medium">
                   {selectedInvoice.partyName}
                 </span>
                 {selectedInvoice.remainingPieces !== undefined && (
-                  <span className="hidden sm:inline-block text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
+                  <span className="hidden sm:inline-block text-[11px] font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">
                     متبقي: {selectedInvoice.remainingPieces} قطعة
                   </span>
                 )}
@@ -216,9 +216,8 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
         /* Active Search & Combobox Input: Fixed 48px (h-12) */
         <div className="relative">
           <div className="relative flex items-center">
-            {/* Search Icon at Start (right in RTL) */}
-            <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
-              <Search className="w-4 h-4 text-indigo-500" />
+            <div className="absolute inset-y-0 start-3.5 flex items-center text-text-muted pointer-events-none">
+              <Search className="size-4 text-brand-600" />
             </div>
 
             <input
@@ -233,21 +232,21 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
               onFocus={() => setIsOpen(true)}
               onKeyDown={handleKeyDown}
               placeholder={placeholder}
-              className="w-full h-12 pr-10 pl-10 text-xs font-medium text-slate-900 placeholder:text-slate-400 border border-slate-200 bg-slate-50/60 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all duration-200 shadow-2xs"
+              className="w-full h-11 ps-10 pe-10 text-xs font-medium text-text-heading text-start placeholder:text-text-subtle border border-border-input bg-surface-card rounded-md focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-hidden transition-all duration-200 shadow-xs"
               role="combobox"
               aria-expanded={isOpen}
               aria-autocomplete="list"
             />
 
-            {/* Clear button at End (left in RTL) */}
+            {/* Clear button at End */}
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer"
+                className="absolute inset-y-0 end-3.5 flex items-center p-1 text-text-muted hover:text-text-heading rounded-md cursor-pointer"
                 aria-label="مسح نص البحث"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="size-3.5" />
               </button>
             )}
           </div>
@@ -327,7 +326,7 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
                       }`}
                     >
                       {/* Right side: Invoice number (bold) + customer / company name + remaining returnable pieces */}
-                      <div className="min-w-0 flex-1 truncate pe-3 text-right">
+                      <div className="min-w-0 flex-1 truncate pe-3 text-start">
                         <div className="flex items-center gap-2 truncate">
                           <span className="font-extrabold text-xs text-slate-900 truncate">
                             فاتورة رقم #{inv.invoiceNumber}

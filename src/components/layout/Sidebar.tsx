@@ -5,8 +5,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useInventory } from '../../context/InventoryContext';
+import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { getDocumentLabel } from '../../domain/documentRegistry';
+import { BrandLogo } from '../brand/BrandLogo';
 import {
   LayoutDashboard,
   LogOut,
@@ -23,6 +25,7 @@ import {
   FileText,
   WalletCards,
   Bot,
+  ChevronRight,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -35,20 +38,24 @@ interface NavItem {
   label: string;
   icon: React.ReactNode;
   badge?: number;
-  badgeColor?: string;
+  badgeTone?: 'warning' | 'danger';
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const { stats, returns, logout, currentUser } = useInventory();
+  const { dir, locale, t } = useLocale();
   const { path, navigate } = useRouter();
   const asideRef = useRef<HTMLElement>(null);
-  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
+  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia('(min-width: 992px)').matches);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
   useEffect(() => {
-    const media = window.matchMedia('(min-width: 1024px)');
+    const media = window.matchMedia('(min-width: 992px)');
     const update = () => setIsDesktop(media.matches);
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
+
   useEffect(() => {
     if (!isOpen || isDesktop) return;
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -61,93 +68,97 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     };
   }, [isOpen, isDesktop]);
 
-  const navGroups: Array<{ title: string; items: NavItem[] }> = [
+  const navGroups: Array<{ id: string; title: string; items: NavItem[] }> = [
     {
-      title: 'نظرة عامة',
+      id: 'overview',
+      title: t('nav.overview', 'نظرة عامة'),
       items: [
         {
           path: '/dashboard',
-          label: 'لوحة التحكم',
-          icon: <LayoutDashboard className="w-5 h-5" />,
+          label: t('nav.dashboard', 'لوحة التحكم'),
+          icon: <LayoutDashboard className="size-4.5" />,
         },
         {
           path: '/companies',
-          label: 'الشركات والمخازن',
-          icon: <Building2 className="w-5 h-5" />,
+          label: t('nav.companies', 'الشركات والمخازن'),
+          icon: <Building2 className="size-4.5" />,
         },
         {
           path: '/agent',
-          label: 'المساعد الذكي',
-          icon: <Bot className="w-5 h-5" />,
+          label: t('nav.agent', 'المساعد الذكي'),
+          icon: <Bot className="size-4.5" />,
         },
       ],
     },
     {
-      title: 'العمليات اليومية',
+      id: 'daily-ops',
+      title: t('nav.dailyOps', 'العمليات اليومية'),
       items: [
         {
           path: '/stock-in',
-          label: 'استلام بضاعة',
-          icon: <PackagePlus className="w-5 h-5" />,
+          label: t('nav.stockIn', 'استلام بضاعة'),
+          icon: <PackagePlus className="size-4.5" />,
         },
         {
           path: '/quick-sell',
-          label: 'بيع بضاعة',
-          icon: <ShoppingCart className="w-5 h-5" />,
+          label: t('nav.quickSell', 'بيع بضاعة'),
+          icon: <ShoppingCart className="size-4.5" />,
         },
         {
           path: '/invoices',
-          label: 'الفواتير',
-          icon: <FileText className="w-5 h-5" />,
+          label: t('nav.invoices', 'الفواتير'),
+          icon: <FileText className="size-4.5" />,
         },
         {
           path: '/inventory-audit',
-          label: getDocumentLabel('stock_count'),
-          icon: <ClipboardCheck className="w-5 h-5" />,
+          label: locale === 'en' ? t('nav.stockCount', 'Stock Count') : getDocumentLabel('stock_count'),
+          icon: <ClipboardCheck className="size-4.5" />,
         },
         {
           path: '/smart-returns',
-          label: 'مرتجعات المبيعات والمشتريات',
-          icon: <RotateCcw className="w-5 h-5" />,
+          label: t('nav.returns', 'مرتجعات المبيعات والمشتريات'),
+          icon: <RotateCcw className="size-4.5" />,
           badge: returns.length > 0 ? returns.length : undefined,
-          badgeColor: 'bg-amber-100 text-amber-800',
+          badgeTone: 'warning',
         },
       ],
     },
     {
-      title: 'المخزون والتحليل',
+      id: 'inventory-analytics',
+      title: t('nav.inventoryAnalytics', 'المخزون والتحليل'),
       items: [
         {
           path: '/inventory',
-          label: 'الأصناف والمخزون',
-          icon: <Boxes className="w-5 h-5" />,
+          label: t('nav.inventory', 'الأصناف والمخزون'),
+          icon: <Boxes className="size-4.5" />,
           badge: stats.lowStockCount > 0 ? stats.lowStockCount : undefined,
-          badgeColor: 'bg-amber-500 text-white',
+          badgeTone: 'danger',
         },
         {
           path: '/movements',
-          label: getDocumentLabel('stock_ledger'),
-          icon: <History className="w-5 h-5" />,
+          label: locale === 'en' ? t('nav.movements', 'Stock Ledger') : getDocumentLabel('stock_ledger'),
+          icon: <History className="size-4.5" />,
         },
         {
           path: '/profit-loss',
-          label: 'الخلاصة المالية',
-          icon: <TrendingUp className="w-5 h-5" />,
+          label: t('nav.profitLoss', 'الخلاصة المالية'),
+          icon: <TrendingUp className="size-4.5" />,
         },
         {
           path: '/accounts',
-          label: 'الخزينة وحسابات الأطراف',
-          icon: <WalletCards className="w-5 h-5" />,
+          label: t('nav.accounts', 'الخزينة وحسابات الأطراف'),
+          icon: <WalletCards className="size-4.5" />,
         },
       ],
     },
     {
-      title: 'الإدارة',
+      id: 'admin',
+      title: t('nav.admin', 'الإدارة'),
       items: [
         {
           path: '/settings',
-          label: 'الإعدادات',
-          icon: <Settings className="w-5 h-5" />,
+          label: t('nav.settings', 'الإعدادات'),
+          icon: <Settings className="size-4.5" />,
         },
       ],
     },
@@ -155,7 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   const handleNavClick = (itemPath: string) => {
     navigate(itemPath);
-    if (window.innerWidth < 1024) {
+    if (window.innerWidth < 992) {
       onClose();
     }
   };
@@ -165,6 +176,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       return path === '/' || path === '/dashboard';
     }
     return path.startsWith(itemPath);
+  };
+
+  const toggleGroup = (groupId: string) => {
+    setCollapsedGroups(prev => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
   const handleLogout = async () => {
@@ -178,10 +193,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   return (
     <>
-      {/* Mobile backdrop */}
+      {/* Mobile drawer backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs lg:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
@@ -189,6 +204,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
       <aside
         ref={asideRef}
+        dir={dir}
         inert={!isDesktop && !isOpen}
         aria-hidden={!isDesktop && !isOpen ? true : undefined}
         role={!isDesktop && isOpen ? 'dialog' : undefined}
@@ -197,116 +213,148 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           if (isDesktop) return;
           if (event.key === 'Escape') onClose();
           if (event.key !== 'Tab') return;
-          const buttons = Array.from(asideRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []);
+          const buttons = Array.from(
+            asideRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []
+          );
           const first = buttons[0];
           const last = buttons[buttons.length - 1];
-          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last?.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+          }
         }}
-        className={`fixed inset-y-0 right-0 z-50 flex h-full w-72 shrink-0 flex-col border-l border-[#DDE3F0] bg-white transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
-          isOpen ? 'translate-x-0' : 'translate-x-full'
+        className={`fixed inset-y-0 start-0 z-50 flex h-full w-[var(--sidebar-width)] shrink-0 flex-col border-e border-border-dark-subtle bg-surface-sidebar text-text-on-dark transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
+          isOpen ? 'translate-x-0' : 'rtl:translate-x-full ltr:-translate-x-full'
         }`}
         aria-label="القائمة الجانبية"
       >
-        {/* Brand */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#DDE3F0] px-4 py-4">
+        {/* Brand Header */}
+        <div className="flex h-14 items-center justify-between gap-2 border-b border-border-dark-subtle px-4 shrink-0">
           <button
             type="button"
-            className="flex min-w-0 items-center gap-3 text-right cursor-pointer"
+            className="flex min-w-0 items-center text-start cursor-pointer"
             onClick={() => handleNavClick('/dashboard')}
           >
-            <img
-              src="/assets/aistudio/vhublogoBG_7454c07d.png"
-              alt=""
-              className="h-10 w-10 shrink-0 rounded-xl border border-[#DDE3F0] bg-white object-contain p-0.5"
-            />
-            <span className="min-w-0">
-              <span className="block text-base font-bold leading-tight text-[#151D3B]">
-                V-Inventory
-              </span>
-              <span className="mt-0.5 block truncate text-[11px] font-medium text-[#69738D]">
-                إدارة مخازن التوزيع
-              </span>
-            </span>
+            <BrandLogo variant="dark-bg" size="sm" showTagline={false} />
           </button>
 
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-xl p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#69738D] transition-colors hover:bg-[#F5F6FA] hover:text-[#151D3B] lg:hidden cursor-pointer"
-            aria-label="إغلاق القائمة"
+            className="rounded-md p-2 min-h-9 min-w-9 flex items-center justify-center text-text-on-dark-muted transition-colors hover:bg-surface-sidebar-hover hover:text-text-on-dark lg:hidden cursor-pointer"
+            aria-label={t('common.close', 'إغلاق')}
           >
-            <X className="w-5 h-5" />
+            <X className="size-4.5" />
           </button>
         </div>
 
         {/* Navigation */}
-        <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3" aria-label="التنقل الرئيسي">
-          {navGroups.map(group => (
-            <div key={group.title}>
-              <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-wide text-[#8690A8]">
-                {group.title}
-              </p>
-              <div className="space-y-1">
-                {group.items.filter(item => currentUser?.role !== 'viewer' || !['/stock-in', '/quick-sell', '/smart-returns'].includes(item.path)).map(item => {
-                  const active = isItemActive(item.path);
-                  return (
-                    <button
-                      key={item.path}
-                      onClick={() => handleNavClick(item.path)}
-                      aria-current={active ? 'page' : undefined}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 min-h-[44px] text-sm transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#EEF0FF] font-bold text-[#433BBF]'
-                          : 'font-medium text-[#4F5873] hover:bg-[#F5F6FA] hover:text-[#151D3B]'
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <span className={active ? 'text-[#5148D8]' : 'text-[#8690A8]'}>
-                          {item.icon}
-                        </span>
-                        <span className="truncate">{item.label}</span>
-                      </span>
+        <nav className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2.5 py-3" aria-label="التنقل الرئيسي">
+          {navGroups.map(group => {
+            const visibleItems = group.items.filter(
+              item =>
+                currentUser?.role !== 'viewer' ||
+                !['/stock-in', '/quick-sell', '/smart-returns'].includes(item.path)
+            );
+            if (visibleItems.length === 0) return null;
+            const isCollapsed = Boolean(collapsedGroups[group.id]);
 
-                      {item.badge !== undefined && (
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+            return (
+              <div key={group.id}>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.id)}
+                  aria-expanded={!isCollapsed}
+                  className="mb-1 flex w-full items-center justify-between px-2.5 py-1 text-[11px] font-bold text-text-on-dark-muted/80 hover:text-text-on-dark transition-colors cursor-pointer"
+                >
+                  <span className="truncate">{group.title}</span>
+                  <ChevronRight
+                    className={`size-3.5 shrink-0 transition-transform duration-150 ${
+                      isCollapsed ? 'rtl-flip' : 'rotate-90'
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {!isCollapsed && (
+                  <div className="space-y-0.5">
+                    {visibleItems.map(item => {
+                      const active = isItemActive(item.path);
+                      return (
+                        <button
+                          key={item.path}
+                          type="button"
+                          onClick={() => handleNavClick(item.path)}
+                          aria-current={active ? 'page' : undefined}
+                          className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 min-h-10 text-sm transition-colors cursor-pointer text-start ${
                             active
-                              ? 'bg-[#5148D8] text-white'
-                              : item.badgeColor || 'bg-[#F5F6FA] text-[#69738D]'
+                              ? 'bg-brand-600 font-semibold text-text-on-brand shadow-xs'
+                              : 'font-medium text-text-on-dark-muted hover:bg-surface-sidebar-hover hover:text-text-on-dark'
                           }`}
                         >
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={`shrink-0 ${
+                                active ? 'text-text-on-brand' : 'text-text-on-dark-muted'
+                              }`}
+                            >
+                              {item.icon}
+                            </span>
+                            <span className="truncate">{item.label}</span>
+                          </span>
+
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            {item.badge !== undefined && (
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ltr-isolate ${
+                                  active
+                                    ? 'bg-surface-card text-brand-600'
+                                    : item.badgeTone === 'danger'
+                                      ? 'bg-brand-600 text-text-on-brand'
+                                      : 'bg-accent-yellow text-text-heading'
+                                }`}
+                              >
+                                {item.badge}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </nav>
 
         {/* Footer: compact inventory summary + logout */}
-        <div className="space-y-2 border-t border-[#DDE3F0] p-3">
-          <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3 py-2.5">
-            <div className="flex items-center justify-between text-[11px] text-[#69738D]">
+        <div className="space-y-2 border-t border-border-dark-subtle p-3 shrink-0">
+          <div className="rounded-md border border-border-dark-subtle bg-surface-sidebar-hover/60 px-3 py-2">
+            <div className="flex items-center justify-between text-xs text-text-on-dark-muted">
               <span>الأصناف المسجلة</span>
-              <span className="font-bold tabular-nums text-[#151D3B]">{stats.totalProducts}</span>
+              <span className="font-bold tabular-nums ltr-isolate text-text-on-dark">
+                {stats.totalProducts}
+              </span>
             </div>
-            <div className="mt-1 flex items-center justify-between text-[11px] text-[#69738D]">
+            <div className="mt-1 flex items-center justify-between text-xs text-text-on-dark-muted">
               <span>إجمالي الرصيد</span>
-              <span className="font-bold tabular-nums text-[#151D3B]">
-                {stats.totalQuantity.toLocaleString('ar-EG-u-nu-latn')}
+              <span className="font-bold tabular-nums ltr-isolate text-text-on-dark">
+                {stats.totalQuantity.toLocaleString('en-US')}
               </span>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={handleLogout}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#F9D6D6] bg-[#FDF0F0] px-3 py-2.5 text-sm font-semibold text-[#C94242] transition-colors hover:bg-[#FAE1E1] cursor-pointer"
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-border-dark-subtle bg-transparent px-3 py-2 text-xs font-semibold text-text-on-dark-muted transition-colors hover:bg-brand-600 hover:border-brand-600 hover:text-text-on-brand cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
-            <span>تسجيل الخروج</span>
+            <LogOut className="size-4 rtl-flip" aria-hidden="true" />
+            <span>{t('nav.logout', 'تسجيل الخروج')}</span>
           </button>
         </div>
       </aside>

@@ -168,11 +168,11 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
               : 'border-slate-200 hover:border-indigo-400'
         }`}
       >
-        <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
+        <div className="absolute inset-y-0 start-3.5 flex items-center text-text-muted pointer-events-none">
           {isOpen ? (
-            <Search className="w-4 h-4 text-indigo-500" />
+            <Search className="size-4 text-brand-600" />
           ) : (
-            <Building2 className="w-4 h-4 text-slate-400" />
+            <Building2 className="size-4 text-text-muted" />
           )}
         </div>
 
@@ -191,14 +191,14 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
             if (!isOpen) setIsOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          className="w-full h-full pr-10 pl-16 text-xs font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal bg-transparent focus:outline-hidden"
+          className="w-full h-full ps-10 pe-16 text-xs font-bold text-text-heading placeholder:text-text-subtle placeholder:font-normal bg-transparent focus:outline-hidden text-start"
           role="combobox"
           aria-expanded={isOpen}
           aria-autocomplete="list"
           autoComplete="off"
         />
 
-        <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+        <div className="absolute inset-y-0 end-3.5 flex items-center gap-1">
           {isOpen && searchQuery && (
             <button
               type="button"
@@ -277,28 +277,28 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
                     onClick={() => handleSelect(company)}
                     className={`px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                       isHighlighted
-                        ? 'bg-[#EEF0FF]'
+                        ? 'bg-brand-50'
                         : isSelected
-                          ? 'bg-[#F8FAFC]'
-                          : 'hover:bg-slate-50'
+                          ? 'bg-surface-muted'
+                          : 'hover:bg-surface-muted/60'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                        className={`size-7 rounded-md flex items-center justify-center shrink-0 ${
                           isSelected
-                            ? 'bg-[#5148D8] text-white font-bold'
-                            : 'bg-slate-100 text-slate-600'
+                            ? 'bg-brand-600 text-text-on-brand font-bold'
+                            : 'bg-surface-muted text-text-body'
                         }`}
                       >
-                        <Building2 className="w-3.5 h-3.5" />
+                        <Building2 className="size-3.5" />
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#151D3B] truncate">
+                      <div className="min-w-0 text-start">
+                        <div className="text-xs font-bold text-text-heading truncate">
                           {company.name}
                         </div>
                         {company.category && (
-                          <div className="text-[10px] text-slate-500 truncate">
+                          <div className="text-[10px] text-text-muted truncate">
                             {company.category}
                           </div>
                         )}
@@ -307,8 +307,8 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
 
                     <div className="flex items-center gap-2 shrink-0">
                       {isSelected && (
-                        <span className="w-5 h-5 rounded-full bg-[#5148D8]/10 text-[#5148D8] flex items-center justify-center">
-                          <Check className="w-3.5 h-3.5" />
+                        <span className="size-5 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center">
+                          <Check className="size-3.5" />
                         </span>
                       )}
                     </div>
@@ -316,7 +316,7 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
                 );
               })
             ) : (
-              <li className="px-4 py-6 text-center text-xs text-slate-500 space-y-2">
+              <li className="px-4 py-6 text-center text-xs text-text-muted space-y-2">
                 <p>لا توجد شركة مطابقة لـ «{searchQuery}»</p>
                 {onAddNewCompany && (
                   <button
@@ -325,9 +325,9 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
                       setIsOpen(false);
                       onAddNewCompany(searchQuery.trim());
                     }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#5148D8] hover:bg-[#433BBF] text-white text-xs font-bold rounded-lg cursor-pointer transition-colors shadow-xs"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-text-on-brand text-xs font-bold rounded-md cursor-pointer transition-colors shadow-xs"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="size-3.5" />
                     <span>إضافة «{searchQuery}» كشركة جديدة</span>
                   </button>
                 )}

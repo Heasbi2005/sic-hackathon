@@ -28,7 +28,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
     loadingText={loadingText}
     description={<>
       <p>{description || `هل تريد حذف ${itemTypeLabel}${itemName || entityName ? ` «${itemName || entityName}»` : ''}؟ لا يمكن التراجع عن هذا الإجراء.`}</p>
-      {warningMessage && <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">{warningMessage}</p>}
+      {warningMessage && <p className="mt-3 rounded-md border border-warning/40 bg-warning-bg p-3 text-warning-text">{warningMessage}</p>}
     </>}
   />
 );

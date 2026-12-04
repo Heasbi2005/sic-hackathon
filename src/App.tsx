@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { InventoryProvider, useInventory } from './context/InventoryContext';
+import { LocaleProvider, useLocale } from './context/LocaleContext';
 import { RouterProvider, useRouter } from './router/Router';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -33,11 +34,15 @@ const AccountsPage = lazy(() => import('./pages/AccountsPage').then(module => ({
 const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then(module => ({default: module.MaintenancePage})));
 const AgentPage = lazy(() => import('./pages/AgentPage').then(module => ({default: module.AgentPage})));
 import { FloatingQuickCalculator } from './components/calculator/FloatingQuickCalculator';
+import { BrandLogo } from './components/brand/BrandLogo';
+import { Button, Skeleton, Spinner } from './components/ui';
+import { brandConfig } from './config/brand';
 import { ShieldAlert } from 'lucide-react';
 
 const AppRouter: React.FC = () => {
   const { path, navigate, params } = useRouter();
   const { currentUser, isLoading } = useInventory();
+  const { locale, dir, t } = useLocale();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Auth Protection: If user not logged in and not on /login, redirect to /login
@@ -53,10 +58,12 @@ const AppRouter: React.FC = () => {
   // Loading state
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center" dir="rtl">
-        <div className="text-center p-6">
-          <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-sm font-bold text-slate-700">جاري تحميل منصة المخازن...</p>
+      <div className="min-h-screen bg-surface-page flex items-center justify-center" dir={dir}>
+        <div className="text-center p-6 flex flex-col items-center gap-4">
+          <Spinner size="lg" tone="brand" label={t('app.loading', 'جاري تحميل منصة المخازن...')} />
+          <p className="text-sm font-bold text-text-heading">
+            {t('app.loading', 'جاري تحميل منصة المخازن...')}
+          </p>
         </div>
       </div>
     );
@@ -86,22 +93,19 @@ const AppRouter: React.FC = () => {
         path.startsWith('/returns')
       ) {
         return (
-          <div className="bg-white rounded-3xl p-8 border border-slate-200 text-center max-w-lg mx-auto mt-12 shadow-sm animate-in fade-in">
-            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-4">
-              <ShieldAlert className="w-7 h-7" />
+          <div className="bg-surface-card rounded-xl p-8 border border-border-default text-center max-w-lg mx-auto mt-12 shadow-sm animate-in fade-in">
+            <div className="size-14 rounded-xl bg-warning-bg text-warning-text flex items-center justify-center mx-auto mb-4">
+              <ShieldAlert className="size-7" />
             </div>
-            <h2 className="text-xl font-bold text-slate-900 mb-2">
+            <h2 className="text-xl font-bold text-text-heading mb-2">
               صلاحية قراءة فقط
             </h2>
-            <p className="text-xs text-slate-600 leading-relaxed mb-6">
+            <p className="text-xs text-text-muted leading-relaxed mb-6">
               حسابك الحالي مسجل بصلاحية «مشاهد»، ولا يملك صلاحية إضافة أصناف جديدة أو استلام أو صرف شحنات أو تعديل بيانات المستودع.
             </p>
-            <button
-              onClick={() => navigate('/inventory')}
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer"
-            >
+            <Button variant="primary" size="md" onClick={() => navigate('/inventory')}>
               الرجوع إلى استعراض المخزون
-            </button>
+            </Button>
           </div>
         );
       }
@@ -177,10 +181,10 @@ const AppRouter: React.FC = () => {
     }
     if (path === '/owner/production-maintenance') {
       return currentUser?.role === 'admin' ? <MaintenancePage /> : (
-        <div className="mx-auto mt-12 max-w-lg rounded-3xl border border-rose-200 bg-white p-8 text-center">
-          <ShieldAlert className="mx-auto mb-4 h-10 w-10 text-rose-700" />
-          <h2 className="text-lg font-black text-slate-900">غير مصرح بفتح صفحة الصيانة</h2>
-          <p className="mt-2 text-sm text-slate-600">الصفحة متاحة لحساب المالك المدير فقط.</p>
+        <div className="mx-auto mt-12 max-w-lg rounded-xl border border-danger/25 bg-surface-card p-8 text-center shadow-sm">
+          <ShieldAlert className="mx-auto mb-4 size-10 text-danger" />
+          <h2 className="text-lg font-bold text-text-heading">غير مصرح بفتح صفحة الصيانة</h2>
+          <p className="mt-2 text-sm text-text-muted">الصفحة متاحة لحساب المالك المدير فقط.</p>
         </div>
       );
     }
@@ -188,7 +192,7 @@ const AppRouter: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-row overflow-x-hidden font-sans" dir="rtl">
+    <div className="min-h-screen bg-surface-page flex flex-row overflow-x-hidden font-sans" dir={dir}>
       {/* 1. Sidebar on Right (RTL) */}
       <Sidebar
         isOpen={isSidebarOpen}
@@ -199,28 +203,32 @@ const AppRouter: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         <Header onToggleSidebar={() => setIsSidebarOpen(prev => !prev)} />
 
-        <main className="flex-1 p-3 md:p-4 lg:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
-          <Suspense fallback={<div role="status" aria-label="جارٍ تحميل الصفحة" className="space-y-4"><div className="h-8 w-48 animate-pulse rounded-lg bg-slate-200"/><div className="h-52 animate-pulse rounded-xl bg-slate-100"/></div>}>{renderPage()}</Suspense>
+        <main className="flex-1 p-3 md:p-4 lg:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+          <Suspense
+            fallback={
+              <div role="status" aria-label="جارٍ تحميل الصفحة" className="space-y-4">
+                <Skeleton className="h-8 w-48" />
+                <Skeleton className="h-52 w-full" />
+              </div>
+            }
+          >
+            {renderPage()}
+          </Suspense>
         </main>
 
         {/* Compact global footer */}
-        <footer className="mt-auto mb-16 lg:mb-0 border-t border-[#DDE3F0] bg-white/70 px-4 py-3 sm:px-6">
-          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 text-[11px] text-[#69738D] sm:flex-row">
+        <footer className="mt-auto mb-16 lg:mb-0 border-t border-border-default bg-surface-card px-4 py-3 sm:px-6">
+          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 text-xs text-text-muted sm:flex-row">
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <img
-                src="/assets/aistudio/vhublogoBG_7454c07d.png"
-                alt=""
-                className="h-5 w-5 rounded border border-[#DDE3F0] bg-white object-contain p-0.5"
-              />
-              <span className="font-semibold text-[#151D3B]">نظام V-Inventory لإدارة المخازن</span>
-              <span className="text-[#C6CEE0]">•</span>
-              <span>إدارة المهندس وائل بهنسي</span>
+              <BrandLogo variant="light-bg" size="sm" showTagline={false} />
+              <span className="text-border-strong">•</span>
+              <span>{brandConfig.owner[locale]}</span>
             </div>
 
             <div className="flex items-center gap-2">
-              <span>تطوير AI Village</span>
-              <span className="text-[#C6CEE0]">•</span>
-              <span dir="ltr">© 2026</span>
+              <span>{brandConfig.vendor[locale]}</span>
+              <span className="text-border-strong">•</span>
+              <span className="ltr-isolate">© 2026</span>
             </div>
           </div>
         </footer>
@@ -240,10 +248,12 @@ const AppRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <RouterProvider>
-      <InventoryProvider>
-        <AppRouter />
-      </InventoryProvider>
-    </RouterProvider>
+    <LocaleProvider>
+      <RouterProvider>
+        <InventoryProvider>
+          <AppRouter />
+        </InventoryProvider>
+      </RouterProvider>
+    </LocaleProvider>
   );
 }

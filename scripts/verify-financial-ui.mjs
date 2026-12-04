@@ -20,7 +20,7 @@ try {
    const body=route.request().postDataJSON();assert.equal(body.kind,'expense');assert.equal(body.amount,12.5);
    entries=[{...body,id:'fixture-entry'}];summary.expenseTotal=12.5;summary.cashMovement=-12.5;response={success:true};
   }
-  else if(pathname==='/api/workspace/status')response={connected:false,storageMode:'local_json',message:'Isolated fixture'};
+  else if(pathname==='/api/workspace/status')response={connected:true,storageMode:'supabase',message:'Isolated fixture'};
   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(response)});
  });
  await page.goto('http://127.0.0.1:4182/profit-loss');

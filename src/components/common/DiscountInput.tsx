@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLocale } from '../../context/LocaleContext';
 
 export type DiscountInputType = 'percentage' | 'fixed';
 
@@ -52,6 +53,7 @@ export const DiscountInput: React.FC<DiscountInputProps> = ({
   ariaLabel = 'قيمة الخصم',
   title = 'تبديل نوع الخصم بين نسبة مئوية ومبلغ ثابت',
 }) => {
+  const { dir } = useLocale();
   const isPercentage = type === 'percentage';
   const heightClass = size === 'lg' ? 'h-11' : size === 'xl' ? 'h-12' : 'h-9';
   const textClass = size === 'md' ? 'text-xs' : 'text-sm';
@@ -59,8 +61,8 @@ export const DiscountInput: React.FC<DiscountInputProps> = ({
 
   return (
     <div
-      dir="rtl"
-      className={`flex ${widthClass} items-center overflow-hidden rounded-lg border border-slate-200 bg-white transition-colors focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500 ${heightClass} ${
+      dir={dir}
+      className={`flex ${widthClass} items-center overflow-hidden rounded-md border border-border-input bg-surface-card transition-colors focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20 ${heightClass} ${
         disabled ? 'opacity-60' : ''
       } ${className}`}
     >
@@ -76,7 +78,7 @@ export const DiscountInput: React.FC<DiscountInputProps> = ({
         placeholder={placeholder}
         disabled={disabled}
         aria-label={ariaLabel}
-        className={`h-full min-w-0 flex-1 border-0 bg-transparent px-2 text-center font-bold font-mono tabular-nums text-slate-900 outline-none placeholder:text-slate-400 ${textClass} ${inputClassName}`}
+        className={`h-full min-w-0 flex-1 border-0 bg-transparent px-2 text-center font-bold tabular-nums ltr-isolate text-text-heading outline-none placeholder:text-text-subtle ${textClass} ${inputClassName}`}
       />
       <button
         type="button"
@@ -87,8 +89,8 @@ export const DiscountInput: React.FC<DiscountInputProps> = ({
         title={title}
         className={`h-full shrink-0 cursor-pointer border-0 px-2 font-bold transition-colors duration-200 ${textClass} ${
           isPercentage
-            ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'
+            ? 'bg-surface-muted text-text-body hover:bg-border-default'
+            : 'bg-brand-50 text-brand-700 hover:bg-brand-50/80'
         } ${disabled ? 'cursor-not-allowed' : ''}`}
       >
         {isPercentage ? '%' : fixedLabel}

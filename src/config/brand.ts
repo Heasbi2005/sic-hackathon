@@ -1,0 +1,51 @@
+/**
+ * Single source of truth for product brand identity and visual placeholders.
+ * Swap name, logo assets, or semantic token bindings here without touching layout components.
+ */
+export interface BrandConfig {
+  name: string;
+  tagline: {
+    ar: string;
+    en: string;
+  };
+  owner: {
+    ar: string;
+    en: string;
+  };
+  vendor: {
+    ar: string;
+    en: string;
+  };
+  logoSrc: string | null;
+  avatarPlaceholderSrc: string;
+  colors: {
+    primary: string;
+    accent: string;
+    sidebarBg: string;
+    onBrand: string;
+  };
+}
+
+export const brandConfig: BrandConfig = {
+  name: 'V-Inventory',
+  tagline: {
+    ar: 'إدارة مخازن التوزيع',
+    en: 'Inventory & Distribution',
+  },
+  owner: {
+    ar: 'إدارة المهندس وائل بهنسي',
+    en: 'Managed by Eng. Wael Bahnasy',
+  },
+  vendor: {
+    ar: 'تطوير AI Village',
+    en: 'Powered by AI Village',
+  },
+  logoSrc: null,
+  avatarPlaceholderSrc: '/assets/profile-avatar-cartoon.png',
+  colors: {
+    primary: 'var(--color-brand-600)',
+    accent: 'var(--color-brand-500)',
+    sidebarBg: 'var(--color-surface-sidebar)',
+    onBrand: 'var(--color-text-on-brand)',
+  },
+};

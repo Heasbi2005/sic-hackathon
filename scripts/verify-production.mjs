@@ -19,8 +19,9 @@ for (const [route, method, status, type] of cases) {
 const csrf = await fetch(base + '/api/auth/logout', { method: 'POST', headers: { Origin: 'https://invalid.example' } });
 if (csrf.status !== 403) throw new Error('Cross-origin write was not rejected');
 console.log('PASS cross-origin mutation rejected: 403');
-const oauth = await fetch(base + '/api/auth/google', { redirect: 'manual' });
-if (oauth.status !== 302 || new URL(oauth.headers.get('location')).origin !== 'https://accounts.google.com' || !oauth.headers.get('set-cookie')?.includes('HttpOnly')) {
-  throw new Error('OAuth start is not correctly configured');
+const legacyGoogle = await fetch(base + '/api/auth/google', { redirect: 'manual' });
+const location = legacyGoogle.headers.get('location') || '';
+if (legacyGoogle.status !== 302 || !location.includes('/login')) {
+  throw new Error('Legacy /api/auth/google should redirect to login, got ' + legacyGoogle.status + ' ' + location);
 }
-console.log('PASS Google OAuth redirect and HttpOnly state cookie');
+console.log('PASS legacy Google auth route redirects to login');

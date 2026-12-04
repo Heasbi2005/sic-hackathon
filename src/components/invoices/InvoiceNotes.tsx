@@ -1,7 +1,39 @@
 import React from 'react';
-export function InvoiceNotesField({value,onChange}:{value:string;onChange:(value:string)=>void}){
- return <label className="block text-xs font-bold text-[#151D3B]">ملاحظات <span className="font-normal text-[#69738D]">(اختياري)</span><textarea aria-label="ملاحظات" value={value} onChange={event=>onChange(event.target.value)} rows={3} dir="rtl" className="mt-2 block w-full min-h-24 resize-y rounded-xl border border-[#DDE3F0] bg-white p-3 font-normal leading-6 whitespace-pre-wrap break-words" /></label>;
+import { useLocale } from '../../context/LocaleContext';
+import { Textarea } from '../ui';
+
+export function InvoiceNotesField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5 text-start">
+      <label className="text-xs font-bold text-text-heading">
+        ملاحظات <span className="font-normal text-text-muted">(اختياري)</span>
+      </label>
+      <Textarea
+        aria-label="ملاحظات"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        rows={3}
+        className="min-h-24 resize-y leading-6 whitespace-pre-wrap break-words"
+      />
+    </div>
+  );
 }
-export function InvoiceNotes({notes}:{notes?:string}){
- return notes?.trim()?<section className="invoice-notes whitespace-pre-wrap [overflow-wrap:anywhere] text-xs leading-6" dir="rtl"><strong className="block">ملاحظات</strong>{notes}</section>:null;
+
+export function InvoiceNotes({ notes }: { notes?: string }) {
+  const { dir } = useLocale();
+  return notes?.trim() ? (
+    <section
+      className="invoice-notes whitespace-pre-wrap [overflow-wrap:anywhere] text-xs leading-6 text-text-body"
+      dir={dir}
+    >
+      <strong className="block text-text-heading">ملاحظات</strong>
+      {notes}
+    </section>
+  ) : null;
 }

@@ -450,7 +450,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                 <div className="absolute bottom-0 right-0 w-4 h-4 border-b-4 border-r-4 border-emerald-400 rounded-br-lg" />
 
                 {/* Animated laser scanner line */}
-                <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_8px_#34d399] animate-[scannerSweep_2s_ease-in-out_infinite]" />
+                <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-success to-transparent animate-[scannerSweep_2s_ease-in-out_infinite]" />
               </div>
 
               <div className="absolute bottom-3 text-center bg-black/60 backdrop-blur-xs text-white/90 text-[11px] font-medium px-3 py-1 rounded-full border border-white/10">

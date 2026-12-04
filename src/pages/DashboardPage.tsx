@@ -32,7 +32,6 @@ export const DashboardPage: React.FC = () => {
     financialEntries,
     movements,
     currentUser,
-    workspaceStatus,
   } = useInventory();
   const { navigate } = useRouter();
   const [period, setPeriod] = useState<DashboardPeriod>('7days');

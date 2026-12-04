@@ -344,7 +344,7 @@ export const ApprovalCard: React.FC<ApprovalCardProps> = ({ item, onDecided, foo
         <div className="mt-3 rounded-xl bg-emerald-50 p-2 text-[11px] font-bold text-emerald-700">
           ✓ نُفّذ الأمر {item.executed_at ? `بتاريخ ${new Date(item.executed_at).toLocaleString('ar-EG-u-nu-latn')}` : ''}
           {item.result && (
-            <span className="mr-2 font-normal text-emerald-600">
+            <span className="ms-2 font-normal text-success-text">
               الرصيد بعد التنفيذ: {formatDecimalText((item.result as Record<string, unknown>).balance_after)}{' '}
               {String((item.result as Record<string, unknown>).unit ?? '')}
             </span>

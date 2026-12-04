@@ -15,8 +15,7 @@ import {
   InventoryStats,
   CompanyRecord,
   AppUser,
-  SheetsHealthStatus,
-  GoogleWorkspaceStatus,
+  StorageStatus,
   UserStatus,
   ReorderAlert,
   SalesDelegate,
@@ -58,7 +57,6 @@ interface InventoryContextType {
   suppliers: Supplier[];
   companies: CompanyRecord[];
   users: AppUser[];
-  sheetsHealth: SheetsHealthStatus | null;
   storeName: string;
   setStoreName: (name: string) => void;
   currency: string;
@@ -267,15 +265,9 @@ interface InventoryContextType {
   setUserStatus: (userId: string, status: UserStatus) => Promise<{ success: boolean; error?: string }>;
   deleteUser: (userId: string) => Promise<{ success: boolean; error?: string }>;
 
-  // Google Sheets Integration (Phase 4)
-  fetchSheetsHealth: () => Promise<SheetsHealthStatus | null>;
-  testSheetsSync: () => Promise<{ success: boolean; message: string; details: string }>;
-
-  // Google Workspace & Drive Persistent Storage
-  workspaceStatus: GoogleWorkspaceStatus | null;
-  googleConnectionError: string | null;
-  connectGoogleWorkspace: () => Promise<boolean>;
-  fetchWorkspaceStatus: () => Promise<GoogleWorkspaceStatus | null>;
+  // Cloud storage (Supabase database + Storage)
+  workspaceStatus: StorageStatus | null;
+  fetchWorkspaceStatus: () => Promise<StorageStatus | null>;
   syncGoogleWorkspace: () => Promise<{ success: boolean; message?: string; error?: string }>;
   createDriveBackup: (notes?: string) => Promise<{ success: boolean; backupUrl?: string; backupName?: string; error?: string }>;
   uploadReportToDrive: (fileName: string, mimeType: string, content: string | Blob, folderName?: string) => Promise<{ success: boolean; url?: string; error?: string }>;
@@ -314,11 +306,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const [paymentVouchers, setPaymentVouchers] = useState<PaymentVoucher[]>([]);
   const [inventoryAudits, setInventoryAudits] = useState<InventoryAuditRecord[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
-  const [sheetsHealth, setSheetsHealth] = useState<SheetsHealthStatus | null>(null);
-
-  // Google Workspace & Drive Storage State
-  const [googleConnectionError, setGoogleConnectionError] = useState<string | null>(null);
-  const [workspaceStatus, setWorkspaceStatus] = useState<GoogleWorkspaceStatus | null>(null);
+  const [workspaceStatus, setWorkspaceStatus] = useState<StorageStatus | null>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
   const [storeName, setStoreName] = useState('مخازن V-Inventory — إدارة م/ وائل بهنسي');
@@ -448,8 +436,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
 
   const authFetch = (input: RequestInfo | URL, init?: RequestInit) => apiFetch(input,init,currentUser?.id);
 
-  // Google Workspace Methods
-  const fetchWorkspaceStatus = async (): Promise<GoogleWorkspaceStatus | null> => {
+  const fetchWorkspaceStatus = async (): Promise<StorageStatus | null> => {
     try {
       const res = await authFetch('/api/workspace/status');
       if (res.ok) {
@@ -465,17 +452,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     return null;
   };
 
-  const connectGoogleWorkspace = async (): Promise<boolean> => {
-    if (workspaceStatus?.connected) { await fetchWorkspaceStatus(); return true; }
-    window.location.assign('/api/auth/google?setup=1');
-    return false;
-  };
-
   const syncGoogleWorkspace = async (): Promise<{ success: boolean; message?: string; error?: string }> => {
-    if (!workspaceStatus?.connected) {
-      showToast('انتهت جلسة Google. اضغط «إعادة الربط» ثم أعد المحاولة.', 'error');
-      return { success: false, error: 'Google session expired' };
-    }
     try {
       const res = await authFetch('/api/workspace/sync', {
         method: 'POST',
@@ -484,26 +461,22 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || 'فشل مزامنة البيانات مع Google Sheets', 'error');
+        showToast(data.error || 'تعذرت مزامنة البيانات مع Supabase', 'error');
         return { success: false, error: data.error };
       }
 
       if (data.status) setWorkspaceStatus(data.status);
-      showToast(data.message || 'تمت مزامنة كافة البيانات مع Google Sheets بنجاح!');
+      showToast(data.message || 'البيانات محفوظة في Supabase');
       await refreshData();
       await fetchAuditLogs();
       return { success: true, message: data.message };
     } catch (err: any) {
-      showToast('خطأ في الاتصال أثناء المزامنة السحابية', 'error');
+      showToast('خطأ في الاتصال أثناء المزامنة', 'error');
       return { success: false, error: err.message };
     }
   };
 
   const createDriveBackup = async (notes?: string): Promise<{ success: boolean; backupUrl?: string; backupName?: string; error?: string }> => {
-    if (!workspaceStatus?.connected) {
-      showToast('انتهت جلسة Google. اضغط «إعادة الربط» ثم أعد المحاولة.', 'error');
-      return { success: false, error: 'Google session expired' };
-    }
     try {
       const res = await authFetch('/api/workspace/backup', {
         method: 'POST',
@@ -514,14 +487,12 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || 'فشل إنشاء النسخة الاحتياطية على Google Drive', 'error');
+        showToast(data.error || 'فشل إنشاء النسخة الاحتياطية', 'error');
         return { success: false, error: data.error };
       }
 
-      if (data.status) {
-        if (data.status) setWorkspaceStatus(data.status);
-      }
-      showToast(`تم إنشاء النسخة الاحتياطية بنجاح على Google Drive: ${data.backupName || ''}`);
+      if (data.status) setWorkspaceStatus(data.status);
+      showToast(`تم إنشاء النسخة الاحتياطية بنجاح: ${data.backupName || ''}`);
       await fetchAuditLogs();
       return { success: true, backupUrl: data.backupUrl, backupName: data.backupName };
     } catch (err: any) {
@@ -536,10 +507,6 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     content: string | Blob,
     folderName: string = 'Reports'
   ): Promise<{ success: boolean; url?: string; error?: string }> => {
-    if (!workspaceStatus?.connected) {
-      showToast('انتهت جلسة Google. اضغط «إعادة الربط» ثم أعد المحاولة.', 'error');
-      return { success: false, error: 'Google session expired' };
-    }
     try {
       const fileData =
         content instanceof Blob
@@ -562,15 +529,15 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || 'فشل حفظ الملف في Google Drive', 'error');
+        showToast(data.error || 'فشل حفظ الملف في التخزين السحابي', 'error');
         return { success: false, error: data.error };
       }
 
-      showToast(`تم حفظ الملف «${fileName}» بنجاح في مجلد ${folderName} على Google Drive!`);
+      showToast(`تم حفظ الملف «${fileName}» بنجاح في التخزين السحابي`);
       await fetchAuditLogs();
       return { success: true, url: data.url };
     } catch (err: any) {
-      showToast('خطأ في الاتصال أثناء حفظ الملف على Drive', 'error');
+      showToast('خطأ في الاتصال أثناء حفظ الملف', 'error');
       return { success: false, error: err.message };
     }
   };
@@ -664,36 +631,6 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       }
     } catch (err) {
       console.error('Failed fetching users:', err);
-    }
-  };
-
-  const fetchSheetsHealth = async (): Promise<SheetsHealthStatus | null> => {
-    try {
-      const res = await authFetch('/api/integrations/sheets/health');
-      if (res.ok) {
-        const data: SheetsHealthStatus = await res.json();
-        setSheetsHealth(data);
-        return data;
-      }
-    } catch (err) {
-      console.error('Failed fetching sheets health:', err);
-    }
-    return null;
-  };
-
-  const testSheetsSync = async () => {
-    try {
-      const res = await authFetch('/api/integrations/sheets/test-sync', {
-        method: 'POST',
-      });
-      const data = await res.json();
-      if (res.ok) {
-        await fetchSheetsHealth();
-        return data;
-      }
-      return { success: false, message: data.error || 'فشل الفحص التجريبي', details: '' };
-    } catch (err: any) {
-      return { success: false, message: 'حدث خطأ في الاتصال بالخادم', details: err?.message || '' };
     }
   };
 
@@ -1803,7 +1740,6 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         suppliers,
         companies,
         users,
-        sheetsHealth,
         storeName,
         setStoreName,
         currency,
@@ -1876,11 +1812,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         inviteUser,
         setUserStatus,
         deleteUser,
-        fetchSheetsHealth,
-        testSheetsSync,
         workspaceStatus,
-        googleConnectionError,
-        connectGoogleWorkspace,
         fetchWorkspaceStatus,
         syncGoogleWorkspace,
         createDriveBackup,

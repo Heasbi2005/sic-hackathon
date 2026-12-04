@@ -439,7 +439,7 @@ export interface WorkspaceSheetInfo {
   lastUpdated?: string;
 }
 
-export interface GoogleWorkspaceStatus {
+export interface StorageStatus {
   lastSyncError?: string;
   syncInProgress?: boolean;
   /** Drive is configured AND the current Google session can still call the API. */
@@ -466,10 +466,15 @@ export interface GoogleWorkspaceStatus {
   lastBackupId?: string;
   lastBackupName?: string;
   lastBackupUrl?: string;
-  storageMode: 'google_workspace' | 'local_json' | 'hybrid';
+  storageMode: 'supabase' | 'google_workspace' | 'local_json' | 'hybrid';
   message?: string;
   details?: string[];
+  tenantId?: string;
+  tenantName?: string;
 }
+
+/** @deprecated Use StorageStatus */
+export type GoogleWorkspaceStatus = StorageStatus;
 
 export interface InventoryStats {
   totalProducts: number;
