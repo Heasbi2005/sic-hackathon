@@ -5,7 +5,6 @@ const ROOT = process.cwd();
 
 const PHASE_3_DEBT_ALLOWLIST = new Set([
   'src/pages/ReportsPage.tsx',
-  'src/pages/SettingsPage.tsx',
   'src/pages/StockOutPage.tsx',
   // Standalone HTML templates rendered outside React CSS root:
   'src/components/reports/VisualReportModal.tsx',
