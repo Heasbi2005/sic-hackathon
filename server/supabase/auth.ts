@@ -157,7 +157,32 @@ export function isGoogleEnabled(env: ApiEnv): boolean {
   return env.AUTH_GOOGLE_ENABLED === 'true';
 }
 
-export type AuthOperation = 'login' | 'signup' | 'verify' | 'reset-password' | 'resend' | 'forgot-password';
+export type AuthOperation = 'login' | 'signup' | 'verify' | 'reset-password' | 'resend' | 'forgot-password' | 'set-password';
+
+async function setUserPassword(
+  ctx: Ctx,
+  accessToken: string,
+  password: string,
+  operation: AuthOperation = 'set-password',
+): Promise<Response | null> {
+  const res = await fetch(`${ctx.env.SUPABASE_URL!.replace(/\/+$/, '')}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      apikey: ctx.env.SUPABASE_PUBLISHABLE_KEY!,
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ password }),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    return authFailureResponse(
+      { code: errBody?.error_code || errBody?.code, message: errBody?.msg || errBody?.message, status: res.status },
+      operation,
+    );
+  }
+  return null;
+}
 
 export function mapSupabaseAuthError(
   error: { message?: string; code?: string; status?: number } | null | undefined,
@@ -668,22 +693,8 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (!validatePasswordPolicy(password)) {
       return authErrorResponse('weak_password', 400);
     }
-    const res = await fetch(`${ctx.env.SUPABASE_URL!.replace(/\/+$/, '')}/auth/v1/user`, {
-      method: 'PUT',
-      headers: {
-        apikey: ctx.env.SUPABASE_PUBLISHABLE_KEY!,
-        Authorization: `Bearer ${resolved.accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ password }),
-    });
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      return authFailureResponse(
-        { code: errBody?.error_code || errBody?.code, message: errBody?.msg || errBody?.message, status: res.status },
-        'reset-password',
-      );
-    }
+    const passwordError = await setUserPassword(ctx, resolved.accessToken, password, 'reset-password');
+    if (passwordError) return passwordError;
     try {
       await fetch(`${ctx.env.SUPABASE_URL!.replace(/\/+$/, '')}/auth/v1/logout?scope=others`, {
         method: 'POST',
@@ -707,8 +718,13 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (body instanceof Response) return body;
     const storeName = String(body.storeName || '').trim();
     const currency = String(body.currency || 'EGP').trim().slice(0, 20) || 'EGP';
+    const password = String(body.password || '');
     if (!storeName || storeName.length > 150) {
       return authErrorResponse('invalid_input', 400);
+    }
+    // OAuth / first-time users must set a primary password so email+password login works later.
+    if (!validatePasswordPolicy(password)) {
+      return authErrorResponse('weak_password', 400);
     }
 
     const db = userClient(ctx.env, resolved.accessToken);
@@ -716,6 +732,9 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (existing.length > 0) {
       return authErrorResponse('forbidden', 409);
     }
+
+    const passwordError = await setUserPassword(ctx, resolved.accessToken, password, 'set-password');
+    if (passwordError) return passwordError;
 
     const { error } = await db.rpc('create_tenant', { p_name: storeName, p_currency: currency });
     if (error) throw error;

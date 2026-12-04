@@ -50,6 +50,7 @@ export interface SignupInput {
 export interface OnboardingInput {
   storeName: string;
   currency?: string;
+  password: string;
 }
 
 interface AuthContextValue {

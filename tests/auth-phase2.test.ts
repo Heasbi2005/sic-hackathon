@@ -337,13 +337,38 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
     assert.equal(meBefore.body.authenticated, true);
     assert.equal(meBefore.body.needsOnboarding, true);
 
-    const onboarded = await oauthBrowser.call('/api/auth/onboarding', 'POST', { storeName: 'متجر OAuth', currency: 'EGP' });
+    const onboardMissingPassword = await oauthBrowser.call('/api/auth/onboarding', 'POST', {
+      storeName: 'متجر OAuth',
+      currency: 'EGP',
+    });
+    assert.equal(onboardMissingPassword.status, 400);
+    assert.equal(onboardMissingPassword.body.error.code, 'weak_password');
+
+    const onboardWeakPassword = await oauthBrowser.call('/api/auth/onboarding', 'POST', {
+      storeName: 'متجر OAuth',
+      currency: 'EGP',
+      password: 'short',
+    });
+    assert.equal(onboardWeakPassword.status, 400);
+    assert.equal(onboardWeakPassword.body.error.code, 'weak_password');
+
+    const onboarded = await oauthBrowser.call('/api/auth/onboarding', 'POST', {
+      storeName: 'متجر OAuth',
+      currency: 'EGP',
+      password: 'PrimaryPass123',
+    });
     assert.equal(onboarded.status, 200);
     assert.equal(onboarded.body.needsOnboarding, false);
     assert.equal(onboarded.body.user.tenantName, 'متجر OAuth');
+    const oauthUser = [...users.values()].find(u => u.email === 'oauth@store.test');
+    assert.ok(oauthUser);
+    assert.equal(oauthUser.password, 'PrimaryPass123');
 
     // Onboarding rejected when membership already exists
-    const onboardAgain = await oauthBrowser.call('/api/auth/onboarding', 'POST', { storeName: 'متجر ثاني' });
+    const onboardAgain = await oauthBrowser.call('/api/auth/onboarding', 'POST', {
+      storeName: 'متجر ثاني',
+      password: 'PrimaryPass123',
+    });
     assert.equal(onboardAgain.status, 409);
     assert.equal(onboardAgain.body.error.code, 'forbidden');
 

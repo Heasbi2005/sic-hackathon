@@ -50,6 +50,8 @@ Replace the default Supabase email bodies with the bilingual HTML templates gene
    ```
    When `AUTH_GOOGLE_ENABLED` is unset or not `'true'`, the UI hides the Google button and `/api/auth/google` redirects safely to `/login?error=oauth_disabled`.
 
+4. First-time Google accounts land on `/onboarding` and must create a **primary password** (plus store name/currency). After that they can sign in with either Continue with Google or email + password.
+
 ---
 
 ## 4. Authentication → Password Requirements
