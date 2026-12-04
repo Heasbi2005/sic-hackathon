@@ -325,8 +325,6 @@ async function handleWorkspace(ctx: AuthedCtx, body: any): Promise<Response | nu
   });
   if (path === '/api/workspace/status' || path === '/api/workspace/init') return json({ success: true, status: status() });
   if (path === '/api/workspace/sync' && method === 'POST') return json({ success: true, message: 'البيانات محفوظة مباشرة في قاعدة بيانات Supabase', repairedTables: 0 });
-  if (path === '/api/integrations/sheets/health') return json({ connected: true, status: 'connected', message: 'متصل بقاعدة بيانات Supabase' });
-  if (path === '/api/integrations/sheets/test-sync') return json({ success: true, message: 'البيانات محفوظة مباشرة في قاعدة بيانات Supabase' });
   if (path === '/api/admin/users' && method === 'GET') {
     const { data, error } = await ctx.db.rpc('list_tenant_members', { p_tenant_id: ctx.tenant.id });
     if (error) throw error;
