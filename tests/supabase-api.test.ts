@@ -156,7 +156,7 @@ test('Supabase API: sign-up, store onboarding, inventory flow, isolation and AI 
   const owner = new Browser();
   assert.equal((await owner.call('/api/auth/me')).status, 401);
 
-  const signup = await owner.call('/api/auth/signup', 'POST', { email: 'owner@store.test', password: 'secret123', storeName: 'متجر النور' });
+  const signup = await owner.call('/api/auth/signup', 'POST', { email: 'owner@store.test', password: 'secret123', storeName: 'متجر النور', acceptTerms: true, locale: 'ar' });
   assert.equal(signup.status, 200, JSON.stringify(signup.body));
   assert.equal(signup.body.user.tenantName, 'متجر النور');
   assert.equal(signup.body.user.tenantRole, 'owner');
@@ -198,7 +198,7 @@ test('Supabase API: sign-up, store onboarding, inventory flow, isolation and AI 
 
   // A second store cannot see the first store's data.
   const other = new Browser();
-  await other.call('/api/auth/signup', 'POST', { email: 'other@store.test', password: 'secret123', storeName: 'متجر آخر' });
+  await other.call('/api/auth/signup', 'POST', { email: 'other@store.test', password: 'secret123', storeName: 'متجر آخر', acceptTerms: true, locale: 'ar' });
   const otherData = (await other.call('/api/inventory/data')).body;
   assert.equal(otherData.storeName, 'متجر آخر');
   assert.deepEqual(otherData.products, []);
@@ -227,11 +227,11 @@ test('Supabase auth failures explain signup errors without leaking provider mess
   const warnings: unknown[][] = [];
   t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args); });
   const cases = [
-    { operation: 'signup', code: 'email_address_not_authorized', status: 400, expected: /SMTP/ },
-    { operation: 'signup', code: 'email_address_invalid', status: 422, expected: /بريد.*صحيح|بريد.*حقيقي/ },
-    { operation: 'signup', code: 'over_email_send_rate_limit', status: 429, expected: /رسائل.*التأكيد/ },
-    { operation: 'login', code: 'invalid_credentials', status: 400, expected: /كلمة المرور غير صحيحة/ },
-    { operation: 'signup', code: 'unexpected_failure', status: 500, expected: /إنشاء الحساب/ },
+    { operation: 'signup', code: 'email_address_not_authorized', status: 400, expectedCode: 'server_error' },
+    { operation: 'signup', code: 'email_address_invalid', status: 422, expectedCode: 'invalid_input' },
+    { operation: 'signup', code: 'over_email_send_rate_limit', status: 429, expectedCode: 'rate_limited' },
+    { operation: 'login', code: 'invalid_credentials', status: 400, expectedCode: 'invalid_credentials' },
+    { operation: 'signup', code: 'unexpected_failure', status: 500, expectedCode: 'server_error' },
   ];
   try {
     for (const scenario of cases) {
@@ -241,10 +241,13 @@ test('Supabase auth failures explain signup errors without leaking provider mess
         warnings.length = 0;
         const browser = new Browser();
         const result = await browser.call(`/api/auth/${scenario.operation}`, 'POST', {
-          email: 'private-user@example.test', password: 'private-password', storeName: 'متجر تجريبي',
+          email: 'private-user@example.test', password: 'private-password', storeName: 'متجر تجريبي', acceptTerms: true, locale: 'ar',
         });
         assert.equal(result.body.success, false);
-        assert.match(result.body.error, scenario.expected);
+        assert.equal(result.body.error?.code, scenario.expectedCode);
+        if (scenario.status === 429) {
+          assert.equal(typeof result.body.error?.retryAfterSeconds, 'number');
+        }
         assert.equal(result.status, scenario.status === 429 ? 429 : scenario.operation === 'signup' ? 400 : 401);
         assert.deepEqual(warnings, [['Supabase auth failed', {
           operation: scenario.operation, code: scenario.status >= 500 ? 'unknown' : scenario.code, status: scenario.status,
@@ -264,7 +267,7 @@ test('missing app storage directs users to the code migration command', async (t
   t.mock.method(console, 'error', () => {});
   const browser = new Browser();
   const signup = await browser.call('/api/auth/signup', 'POST', {
-    email: 'migration@store.test', password: 'secret123', storeName: 'متجر الترحيل',
+    email: 'migration@store.test', password: 'secret123', storeName: 'متجر الترحيل', acceptTerms: true, locale: 'ar',
   });
   assert.equal(signup.status, 200);
   appRecordsMissing = true;
