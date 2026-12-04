@@ -13,6 +13,7 @@ export interface ApiEnv {
   SUPABASE_SECRET_KEY?: string;
   APP_URL?: string;
   AUTH_GOOGLE_ENABLED?: string;
+  PLAN_ENFORCEMENT_ENABLED?: string;
   [key: string]: string | undefined;
 }
 
@@ -376,6 +377,7 @@ export function toAppUser(user: User, tenant: TenantInfo, role: Role) {
     picture: '',
     role: toAppRole(role),
     status: 'active',
+    locale: user.user_metadata?.locale === 'en' ? 'en' : user.user_metadata?.locale === 'ar' ? 'ar' : undefined,
     tenantId: tenant.id,
     tenantName: tenant.name,
     tenantRole: role,
@@ -559,12 +561,13 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (body instanceof Response) return body;
     const email = String(body.email || '').trim().toLowerCase();
     const password = String(body.password || '');
+    const inviteSignup = body.intent === 'invite';
     const storeName = String(body.storeName || '').trim();
     const fullName = String(body.fullName || '').trim().slice(0, 150);
     const acceptTerms = body.acceptTerms === true;
     const locale = body.locale === 'en' ? 'en' : 'ar';
 
-    if (!isValidEmail(email) || !storeName || storeName.length > 150 || !acceptTerms) {
+    if (!isValidEmail(email) || !acceptTerms || (!inviteSignup && (!storeName || storeName.length > 150))) {
       return authErrorResponse('invalid_input', 400);
     }
     if (!validatePasswordPolicy(password)) {
@@ -575,12 +578,19 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
       email,
       password,
       options: {
-        data: {
-          store_name: storeName,
-          full_name: fullName || undefined,
-          locale,
-          terms_accepted_at: new Date().toISOString(),
-        },
+        data: inviteSignup
+          ? {
+              full_name: fullName || undefined,
+              locale,
+              invite_pending: true,
+              terms_accepted_at: new Date().toISOString(),
+            }
+          : {
+              store_name: storeName,
+              full_name: fullName || undefined,
+              locale,
+              terms_accepted_at: new Date().toISOString(),
+            },
         emailRedirectTo: `${appOrigin(ctx)}/auth/confirm`,
       },
     });

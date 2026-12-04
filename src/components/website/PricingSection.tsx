@@ -78,10 +78,6 @@ export const PricingSection: React.FC = () => {
                 val: plan.limits.users === null ? t('web.pricing.unlimited') : formatPlanCount(plan.limits.users, locale),
               },
               {
-                label: t('web.pricing.locations'),
-                val: plan.limits.locations === null ? t('web.pricing.unlimited') : formatPlanCount(plan.limits.locations, locale),
-              },
-              {
                 label: t('web.pricing.invoices'),
                 val: plan.limits.invoicesPerMonth === null ? t('web.pricing.unlimited') : formatPlanCount(plan.limits.invoicesPerMonth, locale),
               },

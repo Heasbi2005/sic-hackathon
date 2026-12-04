@@ -29,6 +29,14 @@ import {
 import { handleAgentRoute } from '../../src/api/agent/routes';
 import { configureAgentBackend } from '../../src/api/agent/db';
 import { computeDashboardAnalytics } from '../analytics/dashboard';
+import {
+  countInvoicesInMonth,
+  decideLimit,
+  isPlanEnforcementEnabled,
+  monthKey,
+  planLimitMessage,
+} from '../entitlements/entitlements';
+import { acceptInvitation, handleSaaS } from '../team/http';
 
 export type { ApiEnv };
 
@@ -146,7 +154,21 @@ async function handleInventory(ctx: AuthedCtx, body: any): Promise<Response> {
 
   const fingerprint = fingerprintOf(`${ctx.user.id}:${method}:${ctx.path}:${JSON.stringify(body)}`);
   const params = { ...body, performedBy: actor, operationId: key };
-  return runMutation(ctx, key, fingerprint, (repo, data) => {
+  const creatingInvoice =
+    method === 'POST' &&
+    !id &&
+    (resource === 'invoices' || resource === 'purchase-invoices' || resource === 'stock-out-invoices');
+  return runMutation(ctx, key, fingerprint, async (repo, data) => {
+    if (creatingInvoice && isPlanEnforcementEnabled(ctx.env)) {
+      const { data: tenantRow } = await ctx.db.from('tenants').select('plan, timezone').eq('id', ctx.tenant.id).maybeSingle();
+      const timeZone = String(tenantRow?.timezone || 'Africa/Cairo');
+      const used = countInvoicesInMonth(data, monthKey(new Date(), timeZone), timeZone);
+      const decision = decideLimit(tenantRow?.plan, 'invoices', used);
+      if (!decision.allowed) {
+        const locale = ctx.user.user_metadata?.locale === 'en' ? 'en' : 'ar';
+        return json({ success: false, code: 'plan_limit_reached', resource: 'invoices', error: planLimitMessage(locale, 'invoices') }, 403);
+      }
+    }
     if (resource === 'legacy-payment' && method === 'PUT') return repo.repairLegacyPayment(id, action, body.paidAmount, body.paymentMethod, actor);
     if (resource === 'document-notes' && method === 'PUT') return repo.updateDocumentNotes(id, action as any, body.notes, actor);
     if (resource === 'financial-entries' && method === 'POST') return repo.recordFinancialEntry({ ...params, operationId: key });
@@ -452,6 +474,10 @@ async function route(ctx: Ctx): Promise<Response> {
   const authResponse = await handleAuth(ctx);
   if (authResponse) return authResponse;
 
+  if (path === '/api/invitations/accept' && method === 'POST') {
+    return acceptInvitation(ctx);
+  }
+
   const authed = await authenticate(ctx);
   if (authed instanceof Response) return authed;
 
@@ -498,6 +524,8 @@ async function route(ctx: Ctx): Promise<Response> {
     if (response) return response;
   }
   if (path.startsWith('/api/inventory/')) return handleInventory(authed, body);
+  const saas = await handleSaaS(authed, body);
+  if (saas) return saas;
   const workspace = await handleWorkspace(authed, body);
   if (workspace) return workspace;
   return json({ error: 'المسار غير موجود.' }, 404);

@@ -35,14 +35,21 @@ import {
   ExternalLink,
   HardDrive,
   Cloud,
+  CreditCard,
   MessageCircle,
   X,
 } from 'lucide-react';
+import { PlanUsagePanel } from '../components/team/PlanUsagePanel';
+import { TeamPanel } from '../components/team/TeamPanel';
+import { useLocale } from '../context/LocaleContext';
+import { useRouter } from '../router/Router';
 
-type SettingsTab = 'general' | 'users' | 'sheets' | 'integrity' | 'backup';
+type SettingsTab = 'general' | 'users' | 'plan' | 'sheets' | 'integrity' | 'backup';
 
 export const SettingsPage: React.FC = () => {
   const { currentUser } = useAuth();
+  const { t } = useLocale();
+  const { navigate } = useRouter();
   const {
     expiryAlertDays,
     setExpiryAlertDays,
@@ -66,7 +73,7 @@ export const SettingsPage: React.FC = () => {
 
   const readTabFromUrl = (): SettingsTab => {
     const tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab === 'sheets' || tab === 'users' || tab === 'integrity' || tab === 'backup') return tab;
+    if (tab === 'sheets' || tab === 'users' || tab === 'plan' || tab === 'integrity' || tab === 'backup') return tab;
     return 'general';
   };
 
@@ -326,6 +333,7 @@ export const SettingsPage: React.FC = () => {
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: 'general', label: 'بيانات المنشأة', icon: <Building2 className="w-4 h-4" /> },
     ...(isAdmin ? [{ id: 'users' as SettingsTab, label: 'المستخدمون والصلاحيات', icon: <Users className="w-4 h-4" /> }] : []),
+    { id: 'plan', label: 'الخطة والاستخدام', icon: <CreditCard className="w-4 h-4" /> },
     { id: 'sheets', label: 'التخزين والنسخ', icon: <Cloud className="w-4 h-4" /> },
     { id: 'integrity', label: 'سلامة البيانات', icon: <ShieldCheck className="w-4 h-4" /> },
     { id: 'backup', label: 'النسخ الاحتياطي', icon: <Database className="w-4 h-4" /> },
@@ -478,171 +486,18 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Users */}
       {activeTab === 'users' && isAdmin && (
-        <Card noPadding>
-          <div className="flex flex-col gap-4 border-b border-border-default p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
-                <Users className="h-5 w-5 text-info" />
-                <span>المستخدمون والصلاحيات</span>
-              </h2>
-              <p className="mt-1 text-xs text-text-muted">
-                هذا النظام مخصص لحساب المالك المعتمد فقط. لا يمكن إضافة حسابات أخرى.
-              </p>
-            </div>
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => navigate('/team')}>
+              {t('nav.team')}
+            </Button>
           </div>
-
-          {/* Desktop Table View */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full min-w-[680px] text-start text-xs">
-              <thead>
-                <tr className="border-b border-border-default bg-surface-muted font-semibold text-text-muted">
-                  <th className="px-4 py-3">المستخدم</th>
-                  <th className="px-4 py-3">البريد الإلكتروني</th>
-                  <th className="px-4 py-3">الصلاحية</th>
-                  <th className="px-4 py-3">الحالة</th>
-                  <th className="px-4 py-3">آخر دخول</th>
-                  <th className="px-4 py-3 text-center">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-default">
-                {users.map(user => (
-                  <tr key={user.id} className="transition-colors hover:bg-surface-muted">
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <div className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold ${
-                          user.role === 'admin' ? 'bg-info-bg text-info' : 'bg-success-bg text-success-text'
-                        }`}>
-                          {user.fullName.split(' ').map(word => word[0]).slice(0, 2).join('')}
-                        </div>
-                        <div>
-                          <p className="font-bold text-text-heading">{user.fullName}</p>
-                          <p className="text-[11px] text-text-subtle">@{user.username}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-[11px] text-text-muted" dir="ltr">{user.email}</td>
-                    <td className="px-4 py-3.5">
-                      <Badge variant={user.role === 'admin' ? 'brand' : 'success'}>
-                        {user.role === 'admin' ? 'مدير النظام' : 'مشاهد'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <Badge variant={user.status === 'active' ? 'success' : 'error'}>
-                        {user.status === 'active' ? 'نشط' : 'معطّل'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3.5 text-[11px] text-text-muted">
-                      {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ar-EG-u-nu-latn') : 'لم يدخل بعد'}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      {user.role === 'admin' ? (
-                        <span className="block text-center text-[11px] text-text-subtle">—</span>
-                      ) : (
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setUserStatus(user.id, user.status === 'active' ? 'deactivated' : 'active')}
-                            aria-label={user.status === 'active' ? `تعطيل حساب ${user.fullName}` : `تنشيط حساب ${user.fullName}`}
-                            title={user.status === 'active' ? 'تعطيل الحساب' : 'تنشيط الحساب'}
-                            className={`rounded-lg border p-1.5 transition-colors cursor-pointer ${
-                              user.status === 'active'
-                                ? 'border-warning/40 bg-warning-bg text-warning-text hover:bg-warning-bg'
-                                : 'border-success/30 bg-success-bg text-success-text hover:bg-success-bg'
-                            }`}
-                          >
-                            <Power className="h-3.5 w-3.5" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setUserToDelete({ id: user.id, fullName: user.fullName })}
-                            aria-label={`حذف حساب ${user.fullName}`}
-                            title="حذف الحساب"
-                            className="rounded-lg border border-danger/30 bg-danger-bg p-1.5 text-danger-text transition-colors hover:bg-danger-bg cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile Users Cards View */}
-          <div className="md:hidden divide-y divide-border-default">
-            {users.map(user => (
-              <div key={user.id} className="p-4 space-y-3 bg-white">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${
-                      user.role === 'admin' ? 'bg-info-bg text-info' : 'bg-success-bg text-success-text'
-                    }`}>
-                      {user.fullName.split(' ').map(word => word[0]).slice(0, 2).join('')}
-                    </div>
-                    <div>
-                      <p className="font-bold text-sm text-text-heading">{user.fullName}</p>
-                      <p className="text-xs text-text-subtle">@{user.username}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Badge variant={user.role === 'admin' ? 'brand' : 'success'}>
-                      {user.role === 'admin' ? 'مدير' : 'مشاهد'}
-                    </Badge>
-                    <Badge variant={user.status === 'active' ? 'success' : 'error'}>
-                      {user.status === 'active' ? 'نشط' : 'معطّل'}
-                    </Badge>
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-border-default bg-surface-muted p-2.5 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-text-muted">البريد:</span>
-                    <span className="font-mono text-text-heading" dir="ltr">{user.email}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-text-muted">آخر دخول:</span>
-                    <span className="text-text-heading">
-                      {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ar-EG-u-nu-latn') : 'لم يدخل بعد'}
-                    </span>
-                  </div>
-                </div>
-
-                {user.role !== 'admin' && (
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setUserStatus(user.id, user.status === 'active' ? 'deactivated' : 'active')}
-                      className={`flex-1 py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] transition-colors ${
-                        user.status === 'active'
-                          ? 'border-warning/40 bg-warning-bg text-warning-text hover:bg-warning-bg'
-                          : 'border-success/30 bg-success-bg text-success-text hover:bg-success-bg'
-                      }`}
-                    >
-                      <Power className="h-4 w-4" />
-                      <span>{user.status === 'active' ? 'تعطيل الحساب' : 'تنشيط الحساب'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setUserToDelete({ id: user.id, fullName: user.fullName })}
-                      className="py-2 px-3 rounded-xl border border-danger/30 bg-danger-bg text-danger-text hover:bg-danger-bg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] transition-colors"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                      <span>حذف</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </Card>
+          <TeamPanel />
+        </div>
       )}
+
+      {activeTab === 'plan' && <PlanUsagePanel />}
 
       {/* Supabase storage */}
       {activeTab === 'sheets' && (
