@@ -12,8 +12,8 @@
 | Step 2 | Dashboard Redesign | **done** | `DashboardPage.tsx` rebuilt on `06-dashboard.png` blocks, backed by `/api/analytics/dashboard`, bilingual, SVG donut, skeletons/empty/error states, removed from `check:tokens` debt allowlist. |
 | Step 3 | Shared Page Patterns (`src/components/patterns/`) | **done** | Built `DataTable`, `DateRangePicker`, `FormSection`, `FormActions`, `EntityDrawer`, `MoneyText`, `QuantityText`, `DateText`, `PermissionGate` + UI re-exports. |
 | Step 4A | Batch A — Inventory | **done** | Removed hex debt & physical CSS from `InventoryPage`, `ProductNewPage`, `ProductDetailPage`, `ProductEditPage`, `MovementsPage`, `InventoryAuditPage`; removed from `check:tokens` debt allowlist. |
-| Step 4B | Batch B — Sales & Returns | **in_progress** | Next: `QuickSellPage`, `UnifiedInvoicePage`, `InvoicesPage`, `SmartReturnsPage`. |
-| Step 4C | Batch C — Purchasing & Parties | pending | `StockInPage`, `SuppliersPage`, `CompaniesHubPage` |
+| Step 4B | Batch B — Sales & Returns | **done** | Migrated `QuickSellPage`, `UnifiedInvoicePage`, `InvoicesPage`, `SmartReturnsPage` to tokens and logical CSS; removed from `check:tokens` debt allowlist. |
+| Step 4C | Batch C — Purchasing & Parties | **in_progress** | Next: `StockInPage`, `SuppliersPage`, `CompaniesHubPage`. |
 | Step 4D | Batch D — Finance & Reports | pending | `AccountsPage`, `ProfitLossPage` |
 | Step 4E | Batch E — Settings & Remaining | pending | `SettingsPage`, `MaintenancePage`, `AgentPage` (tokens only), 404/ErrorBoundary/PermissionDenied |
 | Step 5 | Cleanup & `check:tokens` Hardening | pending | Delete old CSS/unused pages/deps, extend `check:tokens` (logical props + Arabic UI strings), `React.lazy` check. |
@@ -24,4 +24,4 @@
 - Unreferenced legacy pages found: `AnalyticsPage.tsx`, `ReportsPage.tsx`, `ReturnsPage.tsx`, `StockOutPage.tsx` (scheduled for deletion in Step 5).
 
 ## Next Action
-Implement Batch B (Sales & Returns): `QuickSellPage`, `UnifiedInvoicePage`, `InvoicesPage`, `SmartReturnsPage`.
+Implement Batch C (Purchasing & Parties): `StockInPage`, `SuppliersPage`, `CompaniesHubPage`.

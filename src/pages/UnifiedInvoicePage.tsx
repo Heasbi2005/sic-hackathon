@@ -1033,7 +1033,7 @@ export const UnifiedInvoicePage: React.FC = () => {
 
                     {/* Col 4: Line Net Total & Delete (1 col) */}
                     <div className="lg:col-span-1 flex lg:flex-col items-center justify-between lg:justify-center gap-2 pt-2 lg:pt-0">
-                      <div className="text-right lg:text-center">
+                      <div className="text-start lg:text-center">
                         <span className="block text-[10px] text-slate-400 font-bold">الصافي</span>
                         <span className="text-xs font-black text-slate-900 font-mono whitespace-nowrap">
                           {netLine.toFixed(2)} ج

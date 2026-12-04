@@ -1237,7 +1237,7 @@ export const SmartReturnsPage: React.FC = () => {
           <>
             {/* Desktop / Tablet Table View (Sticky header, min-height 52px per row, tabular numbers) */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-right text-xs min-w-[750px]">
+              <table className="w-full text-start text-xs min-w-[750px]">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/90 backdrop-blur sticky top-0 z-10 text-slate-600 font-bold">
                     <th className="py-3 px-4">رقم المرتجع</th>
