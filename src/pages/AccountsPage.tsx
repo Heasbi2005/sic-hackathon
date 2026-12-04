@@ -3,6 +3,7 @@ import { buildPaymentVoucherPdfConfig, exportReportPdf, printCustomReportPdf, ty
 import React, { useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Banknote, Building2, CheckCircle2, Filter, Receipt, Search, Users } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { getDocumentLabel, getPaymentDocumentType } from '../domain/documentRegistry';
 import { buildPartyAccounts, getInvoicePaymentSnapshot } from '../utils/accounting';
@@ -17,6 +18,7 @@ const methodLabels: Record<PaymentMethod, string> = {
 };
 
 export const AccountsPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     companies,
     suppliers,
@@ -28,7 +30,6 @@ export const AccountsPage: React.FC = () => {
     createPaymentVoucher,
     cancelPaymentVoucher,
     updateDocumentNotes,
-    currentUser,
   } = useInventory();
 
   const accounts = useMemo(() => buildPartyAccounts({

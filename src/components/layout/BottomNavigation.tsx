@@ -7,6 +7,8 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { useRouter } from '../../router/Router';
 import { useInventory } from '../../context/InventoryContext';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { useLocale } from '../../context/LocaleContext';
 import {
   LayoutDashboard,
@@ -32,7 +34,9 @@ interface BottomNavigationProps {
 
 export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
   const { path, navigate } = useRouter();
-  const { stats, reorderAlerts, currentUser, logout } = useInventory();
+  const { stats, reorderAlerts } = useInventory();
+  const { currentUser, logout } = useAuth();
+  const { showToast } = useToast();
   const { dir, t } = useLocale();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
 
@@ -73,8 +77,13 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
 
   const handleLogout = async () => {
     setIsMoreOpen(false);
-    await logout();
-    navigate('/login');
+    const result = await logout();
+    if (result.success) {
+      showToast(t('auth.logoutSuccess', 'تم تسجيل الخروج بنجاح.'), 'info');
+      navigate('/login');
+    } else {
+      showToast(t('auth.logoutError', 'تعذر تسجيل الخروج. يرجى المحاولة مرة أخرى.'), 'error');
+    }
   };
 
   const navTabs = [

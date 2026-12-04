@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, DatabaseBackup, ExternalLink, LockKeyhole, RotateCcw } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../services/api';
 
 type Summary = { counts: Record<string,number>; storeName: string; userCount: number };
@@ -13,7 +14,8 @@ const labels: Record<string,string> = {
 };
 
 export const MaintenancePage: React.FC = () => {
-  const { currentUser, refreshData } = useInventory();
+  const { refreshData } = useInventory();
+  const { currentUser } = useAuth();
   const [summary,setSummary]=useState<Summary | null>(null);
   const [confirmation,setConfirmation]=useState('');
   const [busy,setBusy]=useState(false);

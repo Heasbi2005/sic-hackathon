@@ -1,9 +1,11 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {useInventory} from '../../context/InventoryContext';
+import {useAuth} from '../../context/AuthContext';
 import {apiFetch} from '../../services/api';
 import { Card, Button, Select, ConfirmDialog } from '../ui';
 export function DriveAttachments() {
- const {products,currentUser,showToast}=useInventory();
+ const {products,showToast}=useInventory();
+ const {currentUser}=useAuth();
  const [file,setFile]=useState<File|null>(null);
  const [productId,setProductId]=useState('');
  const [uploading,setUploading]=useState(false);

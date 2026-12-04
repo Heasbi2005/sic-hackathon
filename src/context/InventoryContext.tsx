@@ -1,5 +1,7 @@
 import { expiryAlerts as evaluateExpiryAlerts, inventoryDay, type ExpiryAlert } from '../utils/expiry';
 import { apiFetch } from '../services/api';
+import { useAuth } from './AuthContext';
+import { useToast, type ToastItem } from './ToastContext';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -38,12 +40,6 @@ import {
 import { parseBarcode, ParsedBarcodeResult } from '../utils/barcodeParser';
 import { getDocumentLabel } from '../domain/documentRegistry';
 
-export interface ToastItem {
-  id: string;
-  message: string;
-  type: 'success' | 'error' | 'info';
-}
-
 interface InventoryContextType {
   updateDocumentNotes:(type:string,id:string,notes:string)=>Promise<{success:boolean;error?:string}>;
   cancelPaymentVoucher:(id:string,reason?:string)=>Promise<{success:boolean;error?:string}>;
@@ -68,17 +64,12 @@ interface InventoryContextType {
   toasts: ToastItem[];
   searchTerm: string;
   isLoading: boolean;
-  isAuthenticated: boolean;
-  currentUser: AppUser | null;
 
   // Actions
   setSearchTerm: (term: string) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   removeToast: (id: string) => void;
   refreshData: () => Promise<void>;
-
-  // Authentication
-  logout: () => Promise<void>;
 
   // Inventory business operations (Server-Authoritative)
   searchProducts: (query: string, options?: { companyId?: string; limit?: number }) => Promise<Product[]>;
@@ -317,30 +308,10 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const operationalProducts=useMemo(()=>products.filter(product=>!product.isArchived),[products]);
   const expiryAlerts=useMemo(()=>evaluateExpiryAlerts(operationalProducts,expiryAlertDays,expiryDay),[operationalProducts,expiryAlertDays,expiryDay]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const { status: authStatus, currentUser, refresh: refreshAuth } = useAuth();
+  const { toasts, showToast, removeToast } = useToast();
   const refreshRequestVersion = useRef(0);
-
-  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
-    const trimmed = (message ?? '').trim();
-    if (!trimmed) return;
-    setToasts(prev => {
-      if (prev.some(t => t.message === trimmed && t.type === type)) {
-        return prev;
-      }
-      const id = Date.now().toString() + Math.random().toString(36).substring(2, 5);
-      setTimeout(() => {
-        removeToast(id);
-      }, 4500);
-      return [...prev, { id, message: trimmed, type }];
-    });
-  };
-
-  const removeToast = (id: string) => {
-    setToasts(prev => prev.filter(t => t.id !== id));
-  };
 
   // Re-calculate stats
   const stats = useMemo(() => calculateStockMetrics(operationalProducts), [operationalProducts]);
@@ -554,41 +525,14 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Load Auth state
-  const checkAuth = async () => {
-    try {
-      const res = await authFetch('/api/auth/me');
-      const data = await res.json();
-      if (data.authenticated && data.user) {
-        setIsAuthenticated(true);
-        setCurrentUser(data.user);
-        await refreshData();
-      } else {
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('inventory_session_token');
-        }
-        setIsAuthenticated(false);
-        setCurrentUser(null);
-      }
-    } catch (e) {
-      console.warn('Auth check failed:', e);
-      setIsAuthenticated(false);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const refreshData = async () => {
     const requestVersion = ++refreshRequestVersion.current;
+    setIsLoading(true);
     try {
       const res = await authFetch('/api/inventory/data', { cache: 'no-store' });
       if (res.status === 401) {
         if (requestVersion !== refreshRequestVersion.current) return;
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('inventory_session_token');
-        }
-        setIsAuthenticated(false);
-        setCurrentUser(null);
+        await refreshAuth();
         return;
       }
       if (!res.ok) throw new Error('فشل جلب البيانات');
@@ -619,6 +563,10 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       if (requestVersion === refreshRequestVersion.current) {
         showToast('تعذر تحميل بيانات المخزون. يرجى المحاولة مرة أخرى.', 'error');
       }
+    } finally {
+      if (requestVersion === refreshRequestVersion.current) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -635,31 +583,36 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    localStorage.removeItem('inventory_session_token');
-    checkAuth();
-  }, []);
+    if (authStatus === 'authenticated' && currentUser?.id) {
+      void refreshData();
+      return;
+    }
+    if (authStatus !== 'loading') {
+      refreshRequestVersion.current++;
+      setProducts([]);
+      setMovements([]);
+      setReturns([]);
+      setSuppliers([]);
+      setInvoices([]);
+      setStockOutInvoices([]);
+      setPaymentVouchers([]);
+      setInventoryAudits([]);
+      setFinancialEntries([]);
+      setCompanies([]);
+      setDelegates([]);
+      setUsers([]);
+      setAuditLogs([]);
+      setWorkspaceStatus(null);
+      setIsLoading(false);
+    }
+  }, [authStatus, currentUser?.id]);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (authStatus !== 'authenticated' || !currentUser) return;
     const refreshStatus = () => { if (document.visibilityState === 'visible') void fetchWorkspaceStatus(); };
     const timer = window.setInterval(refreshStatus, 30000);
     return () => window.clearInterval(timer);
-  }, [currentUser?.id]);
-
-  // Do not report logout success until the server invalidates the session.
-  const logout = async () => {
-    try {
-      const response = await authFetch('/api/auth/logout', { method: 'POST' });
-      if (!response.ok) throw new Error('logout');
-      refreshRequestVersion.current++;
-      localStorage.removeItem('inventory_session_token');
-      setIsAuthenticated(false); setCurrentUser(null);
-      setProducts([]); setMovements([]); setReturns([]); setSuppliers([]);
-      setInvoices([]); setStockOutInvoices([]); setPaymentVouchers([]); setInventoryAudits([]);
-      setCompanies([]); setDelegates([]); setUsers([]); setAuditLogs([]); setWorkspaceStatus(null);
-      showToast('تم تسجيل الخروج بنجاح.', 'info');
-    } catch { showToast('تعذر تسجيل الخروج. يرجى المحاولة مرة أخرى.', 'error'); }
-  };
+  }, [authStatus, currentUser?.id]);
 
   // Search Products from Live Database
   const searchProducts = async (
@@ -1754,13 +1707,10 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         toasts,
         searchTerm,
         isLoading,
-        isAuthenticated,
-        currentUser,
         setSearchTerm,
         showToast,
         removeToast,
         refreshData,
-        logout,
         searchProducts,
         addProduct,
         updateProduct,

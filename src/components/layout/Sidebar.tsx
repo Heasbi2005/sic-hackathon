@@ -5,6 +5,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useInventory } from '../../context/InventoryContext';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { getDocumentLabel } from '../../domain/documentRegistry';
@@ -42,7 +44,9 @@ interface NavItem {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
-  const { stats, returns, logout, currentUser } = useInventory();
+  const { stats, returns } = useInventory();
+  const { logout, currentUser } = useAuth();
+  const { showToast } = useToast();
   const { dir, locale, t } = useLocale();
   const { path, navigate } = useRouter();
   const asideRef = useRef<HTMLElement>(null);
@@ -183,11 +187,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   };
 
   const handleLogout = async () => {
-    try {
-      await logout();
+    const result = await logout();
+    if (result.success) {
+      showToast(t('auth.logoutSuccess', 'تم تسجيل الخروج بنجاح.'), 'info');
       navigate('/login');
-    } catch (e) {
-      console.error('Logout error:', e);
+    } else {
+      showToast(t('auth.logoutError', 'تعذر تسجيل الخروج. يرجى المحاولة مرة أخرى.'), 'error');
     }
   };
 

@@ -7,6 +7,7 @@ import { apiFetch } from '../services/api';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -41,6 +42,7 @@ import {
 type SettingsTab = 'general' | 'users' | 'sheets' | 'integrity' | 'backup';
 
 export const SettingsPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     expiryAlertDays,
     setExpiryAlertDays,
@@ -49,7 +51,6 @@ export const SettingsPage: React.FC = () => {
     currency,
     setCurrency,
     users,
-    currentUser,
     fetchUsers,
     inviteUser,
     setUserStatus,

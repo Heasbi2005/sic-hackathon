@@ -32,6 +32,7 @@ import { formatEGP, formatDateArabic } from '../../utils/inventory';
 import { PurchaseInvoice, StockOutInvoice, InventoryReturn } from '../../types/inventory';
 import { exportInvoicePdf, printInvoicePdf, PrintableInvoice, PrintProfileName } from '../../utils/pdfExport';
 import { useInventory } from '../../context/InventoryContext';
+import { useAuth } from '../../context/AuthContext';
 import { getInvoicePaymentSnapshot } from '../../utils/accounting';
 
 export type { PrintableInvoice };
@@ -51,7 +52,8 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
 }) => {
   const [printProfile, setPrintProfile] = useState<PrintProfileName>('STANDARD_WIDE');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const { showToast, paymentVouchers, currentUser, refreshData, updateDocumentNotes } = useInventory();
+  const { showToast, paymentVouchers, refreshData, updateDocumentNotes } = useInventory();
+  const { currentUser } = useAuth();
   const [notesDraft,setNotesDraft]=useState('');
   const [savedNotes,setSavedNotes]=useState<string|undefined>(undefined);
   const [legacyPaid,setLegacyPaid]=useState('');

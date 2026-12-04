@@ -4,12 +4,12 @@
  */
 
 import React from 'react';
-import { useInventory } from '../../context/InventoryContext';
+import { useToast } from '../../context/ToastContext';
 import { useLocale } from '../../context/LocaleContext';
 import { Toast } from '../ui/Toast';
 
 export const NotificationToast: React.FC = () => {
-  const { toasts, removeToast } = useInventory();
+  const { toasts, removeToast } = useToast();
   const { dir } = useLocale();
 
   if (toasts.length === 0) return null;

@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import {
@@ -95,6 +96,7 @@ const createEmptyLine = (suffix: number | string): InvoiceLineRow => ({
 });
 
 export const UnifiedInvoicePage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     products,
     companies,
@@ -103,7 +105,6 @@ export const UnifiedInvoicePage: React.FC = () => {
     createStockOutInvoice,
     addCompany,
     showToast,
-    currentUser,
   } = useInventory();
   const { path, navigate } = useRouter();
 

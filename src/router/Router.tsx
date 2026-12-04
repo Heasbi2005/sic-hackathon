@@ -3,11 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+
+interface NavigateOptions {
+  replace?: boolean;
+}
 
 interface RouterContextType {
   path: string;
-  navigate: (to: string) => void;
+  search: string;
+  hash: string;
+  fullPath: string;
+  navigate: (to: string, options?: NavigateOptions) => void;
   params: Record<string, string>;
 }
 
@@ -27,36 +34,89 @@ export function normalizeRouterPath(fullPath: string = (typeof window !== 'undef
   return p;
 }
 
+function readWindowLocation(): { path: string; search: string; hash: string } {
+  if (typeof window === 'undefined') {
+    return { path: '/', search: '', hash: '' };
+  }
+  return {
+    path: normalizeRouterPath(window.location.pathname),
+    search: window.location.search || '',
+    hash: window.location.hash || '',
+  };
+}
+
+function scrollToHashElement(hash: string) {
+  if (typeof window === 'undefined' || !hash) return;
+  const id = decodeURIComponent(hash.replace(/^#/, ''));
+  if (!id) return;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const attemptScroll = (triesLeft: number) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+      return;
+    }
+    if (triesLeft > 0) {
+      window.setTimeout(() => attemptScroll(triesLeft - 1), 60);
+    }
+  };
+  window.requestAnimationFrame(() => attemptScroll(12));
+}
+
 export function RouterProvider({ children }: { children: ReactNode }) {
-  const [currentPath, setCurrentPath] = useState<string>(() => {
-    return typeof window !== 'undefined' ? normalizeRouterPath(window.location.pathname) + window.location.search : '/';
-  });
+  const [loc, setLoc] = useState(readWindowLocation);
 
   useEffect(() => {
     const handlePopState = () => {
-      setCurrentPath(normalizeRouterPath(window.location.pathname) + window.location.search);
+      const nextLoc = readWindowLocation();
+      setLoc(nextLoc);
+      if (nextLoc.hash) {
+        scrollToHashElement(nextLoc.hash);
+      }
     };
 
     window.addEventListener('popstate', handlePopState);
+    if (loc.hash) {
+      scrollToHashElement(loc.hash);
+    }
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const navigate = (to: string) => {
+  const navigate = useCallback((to: string, options?: NavigateOptions) => {
+    if (typeof window === 'undefined') return;
     const internalPath = normalizeRouterPath(to);
     const fullTarget = basePath ? `${basePath}${internalPath}` : internalPath;
     const target = new URL(fullTarget, window.location.origin);
-    if (window.location.pathname !== target.pathname || window.location.search !== target.search) {
-      window.history.pushState({}, '', target.pathname + target.search + target.hash);
-      setCurrentPath(internalPath);
-      window.dispatchEvent(new PopStateEvent('popstate'));
-      window.scrollTo(0, 0);
-    }
-  };
+    const nextPath = normalizeRouterPath(target.pathname);
+    const nextSearch = target.search || '';
+    const nextHash = target.hash || '';
 
-  // Helper to extract path params (e.g., /products/:id)
+    const changedUrl =
+      window.location.pathname !== target.pathname ||
+      window.location.search !== nextSearch ||
+      window.location.hash !== nextHash;
+
+    if (changedUrl) {
+      const targetHref = target.pathname + nextSearch + nextHash;
+      if (options?.replace) {
+        window.history.replaceState({}, '', targetHref);
+      } else {
+        window.history.pushState({}, '', targetHref);
+      }
+      setLoc({ path: nextPath, search: nextSearch, hash: nextHash });
+      if (nextHash) {
+        scrollToHashElement(nextHash);
+      } else {
+        window.scrollTo(0, 0);
+      }
+    } else if (nextHash) {
+      scrollToHashElement(nextHash);
+    }
+  }, []);
+
   const extractParams = (): Record<string, string> => {
-    const segments = currentPath.split('?')[0].split('/').filter(Boolean);
-    const params: Record<string, string> = Object.fromEntries(new URLSearchParams(currentPath.split('?')[1] || ''));
+    const segments = loc.path.split('/').filter(Boolean);
+    const params: Record<string, string> = Object.fromEntries(new URLSearchParams(loc.search));
 
     if (segments[0] === 'products' && segments[1] && segments[1] !== 'new') {
       params.productId = segments[1];
@@ -75,7 +135,10 @@ export function RouterProvider({ children }: { children: ReactNode }) {
   return (
     <RouterContext.Provider
       value={{
-        path: currentPath.split('?')[0],
+        path: loc.path,
+        search: loc.search,
+        hash: loc.hash,
+        fullPath: `${loc.path}${loc.search}`,
         navigate,
         params: extractParams(),
       }}

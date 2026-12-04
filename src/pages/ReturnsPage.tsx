@@ -6,6 +6,7 @@ import { useScannerWorkflow } from '../utils/useScannerWorkflow';
 
 import React, { useState, useMemo } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import { InvoiceViewModal, PrintableInvoice } from '../components/invoices/InvoiceViewModal';
 import {
@@ -41,6 +42,7 @@ import { ReturnDisposition, InventoryReturn } from '../types/inventory';
 import { round2 } from '../utils/invoice';
 
 export const ReturnsPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     products,
     returns,
@@ -50,7 +52,6 @@ export const ReturnsPage: React.FC = () => {
     recordCustomerReturn,
     recordSupplierReturn,
     deleteReturn,
-    currentUser,
     storeName,
     showToast,
     lookupBarcode,

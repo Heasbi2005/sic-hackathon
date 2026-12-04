@@ -7,6 +7,7 @@ import { beginNewScannedProduct } from '../utils/barcodeWorkflow';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
@@ -72,6 +73,7 @@ interface EditableStockOutItem {
 }
 
 export const StockOutPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     products,
     stockOutInvoices,
@@ -79,7 +81,6 @@ export const StockOutPage: React.FC = () => {
     lookupBarcode,
     showToast,
     storeName,
-    currentUser,
   } = useInventory();
   const { navigate, params } = useRouter();
 

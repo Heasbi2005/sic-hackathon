@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../services/api';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import type { FinancialEntry } from '../types/inventory';
 import type { accountingSummary } from '../utils/accounting';
 import { Button, Card, Input, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from './ui';
@@ -9,7 +10,8 @@ type Summary = ReturnType<typeof accountingSummary>;
 const kinds: Array<[FinancialEntry['kind'],string]> = [['payment','دفعة فعلية لفاتورة'],['payment_history','تسجيل دفعة تاريخية فعلية'],['refund','استرداد نقدي فعلي لمرتجع'],['expense','مصروف تشغيل فعلي'],['opening_balance','رصيد نقدي افتتاحي مؤكد'],['expense_confirmation','تأكيد اكتمال مصروفات فترة التقرير']];
 const money = (value:number|null) => value===null?'غير متاح':`${value.toLocaleString('ar-EG-u-nu-latn')} ج.م`;
 export function FinancialLedger({onSummary}:{onSummary:(summary:Summary)=>void}) {
- const {currentUser,purchaseInvoices,stockOutInvoices,returns,refreshData} = useInventory();
+ const {purchaseInvoices,stockOutInvoices,returns,refreshData} = useInventory();
+ const {currentUser} = useAuth();
  const [summary,setSummary] = useState<Summary|null>(null);
  const [entries,setEntries] = useState<FinancialEntry[]>([]);
  const [kind,setKind] = useState<FinancialEntry['kind']>('payment');

@@ -6,6 +6,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInventory } from '../../context/InventoryContext';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { brandConfig } from '../../config/brand';
@@ -166,9 +168,9 @@ function calculatePanelPosition(
 }
 
 export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
+  const { currentUser, logout } = useAuth();
+  const { showToast } = useToast();
   const {
-    currentUser,
-    logout,
     expiryAlerts,
     reorderAlerts,
     isSoundEnabled,
@@ -293,11 +295,12 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   }, [isQuickCreateOpen, isStoreMenuOpen, isHelpOpen, isAlertsOpen, isProfileOpen]);
 
   const handleLogout = async () => {
-    try {
-      await logout();
+    const result = await logout();
+    if (result.success) {
+      showToast(t('auth.logoutSuccess', 'تم تسجيل الخروج بنجاح.'), 'info');
       navigate('/login');
-    } catch {
-      navigate('/login');
+    } else {
+      showToast(t('auth.logoutError', 'تعذر تسجيل الخروج. يرجى المحاولة مرة أخرى.'), 'error');
     }
   };
 

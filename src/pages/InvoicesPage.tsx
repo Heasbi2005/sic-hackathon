@@ -27,6 +27,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { formatEGP, formatDateArabic } from '../utils/inventory';
 import { exportInvoicesToExcel, triggerPrint } from '../utils/exportUtils';
 import { exportReportPdf, exportInvoicePdf, printCustomReportPdf, ReportPdfConfig } from '../utils/pdfExport';
@@ -42,13 +43,13 @@ interface InvoicesPageProps {
 }
 
 export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
+  const { currentUser } = useAuth();
   const {
     unifiedInvoices,
     products,
     storeName,
     refreshData,
     isLoading,
-    currentUser,
     deletePurchaseInvoice,
     deleteStockOutInvoice,
     showToast,

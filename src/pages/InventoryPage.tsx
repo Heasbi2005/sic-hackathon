@@ -7,6 +7,7 @@ import {stockExpiryFlags} from '../utils/dashboard';
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
@@ -87,6 +88,7 @@ type ViewMode = 'cards' | 'table';
 type SortOption = 'newest' | 'name' | 'quantity_asc' | 'quantity_desc' | 'price_desc' | 'margin_desc';
 
 export const InventoryPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     products,
     expiryAlertDays,
@@ -94,7 +96,6 @@ export const InventoryPage: React.FC = () => {
     setSearchTerm,
     stats,
     reorderAlerts,
-    currentUser,
     setProductArchived,
     showToast,
   } = useInventory();
