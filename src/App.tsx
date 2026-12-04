@@ -16,18 +16,14 @@ import { resolveRouteRedirect } from './utils/routeGuard';
 const HomePage = lazy(() => import('./pages/website/HomePage'));
 const TermsPage = lazy(() => import('./pages/website/TermsPage'));
 const PrivacyPage = lazy(() => import('./pages/website/PrivacyPage'));
-const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
+const SignupPage = lazy(() => import('./pages/auth/SignupPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
+const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
+const AuthConfirmPage = lazy(() => import('./pages/auth/AuthConfirmPage'));
+const OnboardingPage = lazy(() => import('./pages/auth/OnboardingPage'));
 const AuthenticatedShell = lazy(() => import('./components/layout/AuthenticatedShell'));
-
-const AUTH_ROUTES = new Set([
-  '/login',
-  '/signup',
-  '/forgot-password',
-  '/reset-password',
-  '/verify-email',
-  '/auth/confirm',
-  '/onboarding',
-]);
 
 const AppRouter: React.FC = () => {
   const { path, fullPath, navigate } = useRouter();
@@ -81,10 +77,52 @@ const AppRouter: React.FC = () => {
     );
   }
 
-  if (AUTH_ROUTES.has(path)) {
+  if (path === '/login') {
     return (
       <Suspense fallback={LoadingFallback}>
         <LoginPage />
+      </Suspense>
+    );
+  }
+  if (path === '/signup') {
+    return (
+      <Suspense fallback={LoadingFallback}>
+        <SignupPage />
+      </Suspense>
+    );
+  }
+  if (path === '/forgot-password') {
+    return (
+      <Suspense fallback={LoadingFallback}>
+        <ForgotPasswordPage />
+      </Suspense>
+    );
+  }
+  if (path === '/reset-password') {
+    return (
+      <Suspense fallback={LoadingFallback}>
+        <ResetPasswordPage />
+      </Suspense>
+    );
+  }
+  if (path === '/verify-email') {
+    return (
+      <Suspense fallback={LoadingFallback}>
+        <VerifyEmailPage />
+      </Suspense>
+    );
+  }
+  if (path === '/auth/confirm') {
+    return (
+      <Suspense fallback={LoadingFallback}>
+        <AuthConfirmPage />
+      </Suspense>
+    );
+  }
+  if (path === '/onboarding') {
+    return (
+      <Suspense fallback={LoadingFallback}>
+        <OnboardingPage />
       </Suspense>
     );
   }
