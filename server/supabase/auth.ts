@@ -433,13 +433,19 @@ function createPkceClient(ctx: Ctx) {
     }
   }
 
+  const setPkceCookieHeader = (headerValue: string) => {
+    const idx = ctx.setCookies.findIndex(c => c.startsWith(`${PKCE_COOKIE}=`));
+    if (idx >= 0) ctx.setCookies[idx] = headerValue;
+    else ctx.setCookies.push(headerValue);
+  };
+
   const syncCookie = () => {
     if (store.size === 0) {
-      ctx.setCookies.push(cookie(PKCE_COOKIE, '', 0, ctx.secure));
+      setPkceCookieHeader(cookie(PKCE_COOKIE, '', 0, ctx.secure));
       return;
     }
     const serialized = JSON.stringify(Object.fromEntries(store.entries()));
-    ctx.setCookies.push(cookie(PKCE_COOKIE, serialized, PKCE_MAX_AGE, ctx.secure));
+    setPkceCookieHeader(cookie(PKCE_COOKIE, serialized, PKCE_MAX_AGE, ctx.secure));
   };
 
   return {
@@ -447,7 +453,8 @@ function createPkceClient(ctx: Ctx) {
       auth: {
         flowType: 'pkce',
         storageKey: PKCE_STORAGE_KEY,
-        persistSession: false,
+        // Must be true so GoTrueClient uses the custom cookie-backed storage adapter instead of memoryStorage.
+        persistSession: true,
         autoRefreshToken: false,
         detectSessionInUrl: false,
         storage: {
@@ -465,7 +472,7 @@ function createPkceClient(ctx: Ctx) {
     }),
     clearCookie: () => {
       store.clear();
-      ctx.setCookies.push(cookie(PKCE_COOKIE, '', 0, ctx.secure));
+      setPkceCookieHeader(cookie(PKCE_COOKIE, '', 0, ctx.secure));
     },
   };
 }
@@ -661,13 +668,30 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (!validatePasswordPolicy(password)) {
       return authErrorResponse('weak_password', 400);
     }
-    const client = userClient(ctx.env, resolved.accessToken);
-    const { error } = await client.auth.updateUser({ password });
-    if (error) {
-      return authFailureResponse(error, 'reset-password');
+    const res = await fetch(`${ctx.env.SUPABASE_URL!.replace(/\/+$/, '')}/auth/v1/user`, {
+      method: 'PUT',
+      headers: {
+        apikey: ctx.env.SUPABASE_PUBLISHABLE_KEY!,
+        Authorization: `Bearer ${resolved.accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ password }),
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      return authFailureResponse(
+        { code: errBody?.error_code || errBody?.code, message: errBody?.msg || errBody?.message, status: res.status },
+        'reset-password',
+      );
     }
     try {
-      await client.auth.signOut({ scope: 'others' } as any);
+      await fetch(`${ctx.env.SUPABASE_URL!.replace(/\/+$/, '')}/auth/v1/logout?scope=others`, {
+        method: 'POST',
+        headers: {
+          apikey: ctx.env.SUPABASE_PUBLISHABLE_KEY!,
+          Authorization: `Bearer ${resolved.accessToken}`,
+        },
+      });
     } catch {
       // Best-effort revocation of other sessions
     }

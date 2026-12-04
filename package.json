@@ -23,7 +23,7 @@
     "check:tokens": "node scripts/check-tokens.mjs",
     "verify:production": "node scripts/verify-production.mjs",
     "build:vercel": "node scripts/build-vercel.mjs",
-    "test:supabase": "tsx --test tests/supabase-api.test.ts",
+    "test:supabase": "tsx --test tests/supabase-api.test.ts tests/auth-phase2.test.ts",
     "db:validate": "prisma validate",
     "db:baseline": "prisma migrate resolve --applied 20261203000000_existing_app --config prisma.migrate.config.ts",
     "db:migrate": "prisma migrate deploy --config prisma.migrate.config.ts",
