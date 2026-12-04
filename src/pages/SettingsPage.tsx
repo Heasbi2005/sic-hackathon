@@ -41,14 +41,16 @@ import {
 } from 'lucide-react';
 import { PlanUsagePanel } from '../components/team/PlanUsagePanel';
 import { TeamPanel } from '../components/team/TeamPanel';
+import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
 import { useLocale } from '../context/LocaleContext';
 import { useRouter } from '../router/Router';
+import { Globe } from 'lucide-react';
 
 type SettingsTab = 'general' | 'users' | 'plan' | 'sheets' | 'integrity' | 'backup';
 
 export const SettingsPage: React.FC = () => {
   const { currentUser } = useAuth();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const { navigate } = useRouter();
   const {
     expiryAlertDays,
@@ -331,26 +333,26 @@ export const SettingsPage: React.FC = () => {
   };
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
-    { id: 'general', label: 'بيانات المنشأة', icon: <Building2 className="w-4 h-4" /> },
-    ...(isAdmin ? [{ id: 'users' as SettingsTab, label: 'المستخدمون والصلاحيات', icon: <Users className="w-4 h-4" /> }] : []),
-    { id: 'plan', label: 'الخطة والاستخدام', icon: <CreditCard className="w-4 h-4" /> },
-    { id: 'sheets', label: 'التخزين والنسخ', icon: <Cloud className="w-4 h-4" /> },
-    { id: 'integrity', label: 'سلامة البيانات', icon: <ShieldCheck className="w-4 h-4" /> },
-    { id: 'backup', label: 'النسخ الاحتياطي', icon: <Database className="w-4 h-4" /> },
+    { id: 'general', label: t('settings.tabGeneral'), icon: <Building2 className="w-4 h-4" /> },
+    ...(isAdmin ? [{ id: 'users' as SettingsTab, label: t('settings.tabUsers'), icon: <Users className="w-4 h-4" /> }] : []),
+    { id: 'plan', label: t('settings.tabPlan'), icon: <CreditCard className="w-4 h-4" /> },
+    { id: 'sheets', label: t('settings.tabSheets'), icon: <Cloud className="w-4 h-4" /> },
+    { id: 'integrity', label: t('settings.tabIntegrity'), icon: <ShieldCheck className="w-4 h-4" /> },
+    { id: 'backup', label: t('settings.tabBackup'), icon: <Database className="w-4 h-4" /> },
   ];
 
   return (
     <PageContainer>
       <PageHeader
-        title="الإعدادات"
-        description="بيانات المنشأة، المستخدمون والصلاحيات، التخزين السحابي عبر Supabase، والنسخ الاحتياطي."
+        title={t('settings.title')}
+        description={t('settings.subtitle')}
         icon={<Settings className="w-5 h-5" />}
       />
 
       {/* Tabs */}
       <div
         role="tablist"
-        aria-label="أقسام الإعدادات"
+        aria-label={t('settings.tabsLabel')}
         onKeyDown={event => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
           event.preventDefault();
@@ -398,15 +400,29 @@ export const SettingsPage: React.FC = () => {
 
       {/* General */}
       {activeTab === 'general' && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-          <Card className="xl:col-span-2">
+        <div className="space-y-6">
+          <Card>
+            <div className="mb-4">
+              <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
+                <Globe className="h-5 w-5 text-brand-600" />
+                <span>{t('settings.languageTitle')}</span>
+              </h2>
+              <p className="mt-1 text-xs text-text-muted">{t('settings.languageDesc')}</p>
+            </div>
+            <LanguageSwitcher variant="card" />
+          </Card>
+
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <Card className="xl:col-span-2">
             <div className="mb-5">
               <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
                 <Building2 className="h-5 w-5 text-info" />
-                <span>بيانات المنشأة</span>
+                <span>{locale === 'ar' ? 'بيانات المنشأة' : 'Store Profile'}</span>
               </h2>
               <p className="mt-1 text-xs text-text-muted">
-                تظهر هذه البيانات في الفواتير والتقارير المطبوعة.
+                {locale === 'ar'
+                  ? 'تظهر هذه البيانات في الفواتير والتقارير المطبوعة.'
+                  : 'Shown on printed invoices and financial reports.'}
               </p>
             </div>
 
@@ -414,7 +430,7 @@ export const SettingsPage: React.FC = () => {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="store-name" className="mb-1.5 block text-xs font-semibold text-text-heading">
-                    اسم المنشأة أو المستودع <span className="text-danger-text">*</span>
+                    {locale === 'ar' ? 'اسم المنشأة أو المستودع' : 'Store or Warehouse Name'} <span className="text-danger-text">*</span>
                   </label>
                   <input
                     id="store-name"
@@ -429,7 +445,7 @@ export const SettingsPage: React.FC = () => {
 
                 <div>
                   <label htmlFor="store-currency" className="mb-1.5 block text-xs font-semibold text-text-heading">
-                    رمز العملة
+                    {locale === 'ar' ? 'رمز العملة' : 'Currency'}
                   </label>
                   <input
                     id="store-currency"
@@ -441,18 +457,39 @@ export const SettingsPage: React.FC = () => {
                     className="w-full rounded-xl border border-border-default bg-surface-muted px-3.5 py-2.5 text-base sm:text-sm min-h-[42px] sm:min-h-0 font-bold text-text-heading transition-colors focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info disabled:opacity-60"
                   />
                 </div>
-                  <label className="block text-sm font-bold mt-4">بدء تنبيهات الصلاحية قبل (أيام)<input type="number" min="60" max="3650" step="1" disabled={!isAdmin} value={tempExpiryDays} onChange={event=>setTempExpiryDays(Math.max(60,Number(event.target.value) || 60))} className="block w-full border border-border-default rounded-xl p-3 mt-2" /><span className="mt-1 block text-xs font-normal text-slate-500">الحد الأدنى 60 يوماً، ثم تتصاعد التنبيهات عند 30، 14، 7، و3 أيام.</span></label>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-text-heading">
+                    {locale === 'ar' ? 'بدء تنبيهات الصلاحية قبل (أيام)' : 'Expiry Alert Window (days)'}
+                    <input
+                      type="number"
+                      min="60"
+                      max="3650"
+                      step="1"
+                      disabled={!isAdmin}
+                      value={tempExpiryDays}
+                      onChange={event => setTempExpiryDays(Math.max(60, Number(event.target.value) || 60))}
+                      className="mt-1.5 block w-full rounded-xl border border-border-default bg-surface-muted p-3 text-sm text-text-heading ltr-isolate"
+                    />
+                    <span className="mt-1 block text-xs font-normal text-text-muted">
+                      {locale === 'ar'
+                        ? 'الحد الأدنى 60 يوماً، ثم تتصاعد التنبيهات عند 30، 14، 7، و3 أيام.'
+                        : 'Minimum 60 days; alerts escalate at 30, 14, 7, and 3 days remaining.'}
+                    </span>
+                  </label>
+                </div>
               </div>
 
               {isAdmin ? (
                 <div className="flex justify-end border-t border-border-default pt-4">
                   <Button type="submit" disabled={isSavingGeneral} isLoading={isSavingGeneral} icon={<Save className="w-4 h-4" />}>
-                    حفظ التغييرات
+                    {locale === 'ar' ? 'حفظ التغييرات' : 'Save Changes'}
                   </Button>
                 </div>
               ) : (
                 <p className="rounded-xl border border-border-default bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                  تعديل بيانات المنشأة متاح لمدير النظام فقط.
+                  {locale === 'ar'
+                    ? 'تعديل بيانات المنشأة متاح لمدير النظام فقط.'
+                    : 'Editing store settings is restricted to administrators.'}
                 </p>
               )}
             </form>
@@ -461,28 +498,29 @@ export const SettingsPage: React.FC = () => {
           <Card>
             <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-text-heading">
               <ShieldCheck className="h-5 w-5 text-success-text" />
-              <span>الحساب الحالي</span>
+              <span>{locale === 'ar' ? 'الحساب الحالي' : 'Current Account'}</span>
             </h2>
 
             <dl className="space-y-3 text-xs">
               <div className="rounded-xl border border-border-default bg-surface-muted p-3">
-                <dt className="text-text-muted">الاسم</dt>
+                <dt className="text-text-muted">{locale === 'ar' ? 'الاسم' : 'Name'}</dt>
                 <dd className="mt-0.5 font-bold text-text-heading">{currentUser?.fullName}</dd>
               </div>
               <div className="rounded-xl border border-border-default bg-surface-muted p-3">
-                <dt className="text-text-muted">اسم المستخدم</dt>
+                <dt className="text-text-muted">{locale === 'ar' ? 'اسم المستخدم' : 'Username'}</dt>
                 <dd className="mt-0.5 font-bold text-text-heading">{currentUser?.username}</dd>
               </div>
               <div className="rounded-xl border border-border-default bg-surface-muted p-3">
-                <dt className="text-text-muted">الصلاحية</dt>
+                <dt className="text-text-muted">{locale === 'ar' ? 'الصلاحية' : 'Role'}</dt>
                 <dd className="mt-1">
                   <Badge variant={isAdmin ? 'brand' : 'success'}>
-                    {isAdmin ? 'مدير النظام' : 'مشاهد — قراءة فقط'}
+                    {isAdmin ? t('topbar.roleAdmin') : t('topbar.roleSubtitleViewer')}
                   </Badge>
                 </dd>
               </div>
             </dl>
           </Card>
+          </div>
         </div>
       )}
 

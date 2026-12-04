@@ -3,13 +3,18 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  Boxes,
   Clock,
   FileText,
+  History,
+  LayoutDashboard,
   Package,
+  PackagePlus,
   Plus,
   RefreshCw,
   RotateCcw,
   ShoppingBag,
+  ShoppingCart,
   TrendingUp,
 } from 'lucide-react';
 import type { DashboardAnalyticsResponse } from '../../server/analytics/types';
@@ -20,7 +25,6 @@ import { apiFetch } from '../services/api';
 import {
   DateRangePicker,
   type DateRangePreset,
-  DateText,
   MoneyText,
   PageContainer,
   PermissionGate,
@@ -33,6 +37,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  PageHeader,
   Skeleton,
   StatCard,
   StatusPill,
@@ -85,7 +90,11 @@ export const DashboardPage: React.FC = () => {
         params.set('from', customFrom);
         params.set('to', customTo);
       }
-      const res = await apiFetch(`/api/analytics/dashboard?${params.toString()}`, undefined, currentUser?.id);
+      const res = await apiFetch(
+        `/api/analytics/dashboard?${params.toString()}`,
+        undefined,
+        currentUser?.id
+      );
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -127,7 +136,9 @@ export const DashboardPage: React.FC = () => {
     overpaid: { label: t('dash.statusOverpaid'), status: 'confirmed' },
   };
 
-  const attentionBadge = (type: DashboardAnalyticsResponse['needsAttention'][number]['type']) => {
+  const attentionBadge = (
+    type: DashboardAnalyticsResponse['needsAttention'][number]['type']
+  ) => {
     switch (type) {
       case 'expired':
         return { label: t('dash.badgeExpired'), status: 'cancelled' as StatusPillTone };
@@ -148,25 +159,66 @@ export const DashboardPage: React.FC = () => {
   const donutDashOffset = donutCircumference - (abovePct / 100) * donutCircumference;
 
   const labelCase = locale === 'en' ? 'uppercase tracking-wide' : '';
+
   const summaryRow = (
     label: string,
     value: React.ReactNode,
     onClick: () => void,
-    alert = false,
+    alert = false
   ) => (
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center justify-between gap-3 border-b border-border-default py-2.5 text-start last:border-b-0"
+      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md border-b border-border-default px-2 py-2.5 text-start transition-colors hover:bg-surface-muted/60 last:border-b-0"
     >
-      <span className={`text-sm ${alert ? 'font-semibold text-danger' : 'text-text-body'}`}>{label}</span>
+      <span className={`text-sm ${alert ? 'font-semibold text-danger' : 'text-text-body'}`}>
+        {label}
+      </span>
       <span className="shrink-0 text-end text-sm font-bold text-text-heading">{value}</span>
     </button>
   );
 
   return (
-    <PageContainer className="gap-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
+    <PageContainer className="gap-5">
+      {/* Executive Header + Primary Quick Actions */}
+      <PageHeader
+        title={t('dash.title')}
+        description={t('dash.subtitle')}
+        icon={<LayoutDashboard className="size-5" />}
+        actions={
+          <PermissionGate allowedRoles={['admin', 'staff']}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<ShoppingCart className="size-4" />}
+                onClick={() => navigate('/quick-sell')}
+              >
+                {t('dash.quickSell')}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<PackagePlus className="size-4" />}
+                onClick={() => navigate('/stock-in')}
+              >
+                {t('dash.stockIn')}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Plus className="size-4" />}
+                onClick={() => navigate('/products/new')}
+              >
+                {t('dash.addProduct')}
+              </Button>
+            </div>
+          </PermissionGate>
+        }
+      />
+
+      {/* Period Filter Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-default bg-surface-card px-3.5 py-2.5 shadow-xs">
         <DateRangePicker
           preset={preset}
           from={customFrom || data?.range.from || ''}
@@ -177,31 +229,38 @@ export const DashboardPage: React.FC = () => {
             setCustomTo(toDate);
           }}
         />
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />}
-          onClick={() => void loadDashboard()}
-          disabled={loading}
-        >
-          {t('dash.refresh')}
-        </Button>
+        <div className="flex items-center gap-2">
+          {data?.range.from && data?.range.to && (
+            <span className="hidden sm:inline-block text-xs font-medium text-text-muted ltr-isolate">
+              {data.range.from} — {data.range.to}
+            </span>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />}
+            onClick={() => void loadDashboard()}
+            disabled={loading}
+          >
+            {t('dash.refresh')}
+          </Button>
+        </div>
       </div>
 
       {loading && !data ? (
         <div className="space-y-5" role="status" aria-label={t('app.loading')}>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <Skeleton className="lg:col-span-8 h-44 rounded-xl" />
-            <Skeleton className="lg:col-span-4 h-44 rounded-xl" />
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <Skeleton className="h-44 rounded-xl lg:col-span-8" />
+            <Skeleton className="h-44 rounded-xl lg:col-span-4" />
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <Skeleton className="lg:col-span-6 h-56 rounded-xl" />
-            <Skeleton className="lg:col-span-6 h-56 rounded-xl" />
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <Skeleton className="h-56 rounded-xl lg:col-span-7" />
+            <Skeleton className="h-56 rounded-xl lg:col-span-5" />
           </div>
         </div>
       ) : error ? (
         <Card>
-          <CardContent className="py-10 text-center space-y-3">
+          <CardContent className="space-y-3 py-10 text-center">
             <AlertTriangle className="mx-auto size-8 text-danger" />
             <p className="text-sm font-medium text-text-heading">{error}</p>
             <Button variant="primary" size="sm" onClick={() => void loadDashboard()}>
@@ -228,141 +287,253 @@ export const DashboardPage: React.FC = () => {
         />
       ) : data ? (
         <>
-          {/* Row 1: Sales Activity (tinted band, 8 cols) + Inventory Summary (4 cols) */}
-          <section className="rounded-xl bg-surface-band p-4 sm:p-5">
-            <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x lg:rtl:divide-x-reverse lg:divide-white/70">
-            <div className="lg:col-span-8 lg:pe-5">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className={`text-sm font-bold text-text-heading ${labelCase}`}>{t('dash.salesActivity')}</h2>
-                <span className="text-xs text-text-muted">{t('dash.vsPrevious')}</span>
+          {/* Section 1: Sales Activity & Inventory Snapshot Band */}
+          <section className="rounded-xl border border-border-default/60 bg-surface-band p-4 sm:p-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x lg:rtl:divide-x-reverse lg:divide-white/80">
+              <div className="lg:col-span-8 lg:pe-5">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2 className={`text-sm font-bold text-text-heading ${labelCase}`}>
+                    {t('dash.salesActivity')}
+                  </h2>
+                  <span className="text-xs text-text-muted">{t('dash.vsPrevious')}</span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/invoices?type=stock_out')}
+                    className="cursor-pointer rounded-lg text-start focus-visible:outline-2 focus-visible:outline-focus-ring"
+                  >
+                    <StatCard
+                      align="center"
+                      labelClassName={labelCase}
+                      icon={<FileText className="size-3.5" strokeWidth={1.75} />}
+                      label={t('dash.salesInvoices')}
+                      value={<QuantityText value={data.salesActivity.invoicesCount.current} />}
+                      unit={t('dash.invoiceUnit')}
+                      tone="info"
+                      className="transition-colors hover:border-border-strong"
+                      hint={<DeltaBadge deltaPct={data.salesActivity.invoicesCount.deltaPct} />}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate('/invoices?type=stock_out')}
+                    className="cursor-pointer rounded-lg text-start focus-visible:outline-2 focus-visible:outline-focus-ring"
+                  >
+                    <StatCard
+                      align="center"
+                      labelClassName={labelCase}
+                      icon={<TrendingUp className="size-3.5" strokeWidth={1.75} />}
+                      label={t('dash.netSales')}
+                      value={
+                        <MoneyText
+                          amount={data.salesActivity.netSales.current}
+                          currency={data.currency}
+                        />
+                      }
+                      tone="success"
+                      className="transition-colors hover:border-border-strong"
+                      hint={<DeltaBadge deltaPct={data.salesActivity.netSales.deltaPct} />}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate('/invoices?status=outstanding')}
+                    className="cursor-pointer rounded-lg text-start focus-visible:outline-2 focus-visible:outline-focus-ring"
+                  >
+                    <StatCard
+                      align="center"
+                      labelClassName={labelCase}
+                      icon={<Clock className="size-3.5" strokeWidth={1.75} />}
+                      label={t('dash.outstandingInvoices')}
+                      value={
+                        <QuantityText value={data.salesActivity.outstandingInvoices.count} />
+                      }
+                      unit={t('dash.invoiceUnit')}
+                      tone="info"
+                      className="transition-colors hover:border-border-strong"
+                      hint={
+                        <span className="inline-flex items-center gap-1.5">
+                          <MoneyText
+                            amount={data.salesActivity.outstandingInvoices.amount}
+                            currency={data.currency}
+                          />
+                          <DeltaBadge
+                            deltaPct={data.salesActivity.outstandingInvoices.deltaPct}
+                          />
+                        </span>
+                      }
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate('/smart-returns')}
+                    className="cursor-pointer rounded-lg text-start focus-visible:outline-2 focus-visible:outline-focus-ring"
+                  >
+                    <StatCard
+                      align="center"
+                      labelClassName={labelCase}
+                      icon={<RotateCcw className="size-3.5" strokeWidth={1.75} />}
+                      label={t('dash.customerReturns')}
+                      value={<QuantityText value={data.salesActivity.customerReturns.count} />}
+                      unit={t('dash.returnUnit')}
+                      tone="danger"
+                      className="transition-colors hover:border-border-strong"
+                      hint={
+                        <span className="inline-flex items-center gap-1.5">
+                          <MoneyText
+                            amount={data.salesActivity.customerReturns.amount}
+                            currency={data.currency}
+                          />
+                          <DeltaBadge deltaPct={data.salesActivity.customerReturns.deltaPct} />
+                        </span>
+                      }
+                    />
+                  </button>
+                </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                <button
-                  type="button"
-                  onClick={() => navigate('/invoices?type=stock_out')}
-                  className="text-start focus-visible:outline-2 focus-visible:outline-focus-ring rounded-lg"
-                >
-                  <StatCard
-                    align="center"
-                    labelClassName={labelCase}
-                    icon={<FileText className="size-3.5" strokeWidth={1.75} />}
-                    label={t('dash.salesInvoices')}
-                    value={<QuantityText value={data.salesActivity.invoicesCount.current} />}
-                    unit={t('dash.invoiceUnit')}
-                    tone="info"
-                    hint={<DeltaBadge deltaPct={data.salesActivity.invoicesCount.deltaPct} />}
-                  />
-                </button>
 
-                <button
-                  type="button"
-                  onClick={() => navigate('/invoices?type=stock_out')}
-                  className="text-start focus-visible:outline-2 focus-visible:outline-focus-ring rounded-lg"
-                >
-                  <StatCard
-                    align="center"
-                    labelClassName={labelCase}
-                    icon={<TrendingUp className="size-3.5" strokeWidth={1.75} />}
-                    label={t('dash.netSales')}
-                    value={<MoneyText amount={data.salesActivity.netSales.current} currency={data.currency} />}
-                    tone="success"
-                    hint={<DeltaBadge deltaPct={data.salesActivity.netSales.deltaPct} />}
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigate('/invoices?status=outstanding')}
-                  className="text-start focus-visible:outline-2 focus-visible:outline-focus-ring rounded-lg"
-                >
-                  <StatCard
-                    align="center"
-                    labelClassName={labelCase}
-                    icon={<Clock className="size-3.5" strokeWidth={1.75} />}
-                    label={t('dash.outstandingInvoices')}
-                    value={<QuantityText value={data.salesActivity.outstandingInvoices.count} />}
-                    unit={t('dash.invoiceUnit')}
-                    tone="info"
-                    hint={
-                      <span className="inline-flex items-center gap-1.5">
-                        <MoneyText amount={data.salesActivity.outstandingInvoices.amount} currency={data.currency} />
-                        <DeltaBadge deltaPct={data.salesActivity.outstandingInvoices.deltaPct} />
+              <div className="mt-4 flex flex-col justify-between lg:col-span-4 lg:mt-0 lg:ps-5">
+                <div>
+                  <h2 className={`mb-3 text-sm font-bold text-text-heading ${labelCase}`}>
+                    {t('dash.inventorySummary')}
+                  </h2>
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/inventory')}
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3.5 py-3 text-start shadow-xs transition-colors hover:border-border-strong"
+                    >
+                      <span className={`text-xs font-medium text-text-muted ${labelCase}`}>
+                        {t('dash.quantityInHand')}
                       </span>
-                    }
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigate('/smart-returns')}
-                  className="text-start focus-visible:outline-2 focus-visible:outline-focus-ring rounded-lg"
-                >
-                  <StatCard
-                    align="center"
-                    labelClassName={labelCase}
-                    icon={<RotateCcw className="size-3.5" strokeWidth={1.75} />}
-                    label={t('dash.customerReturns')}
-                    value={<QuantityText value={data.salesActivity.customerReturns.count} />}
-                    unit={t('dash.returnUnit')}
-                    tone="danger"
-                    hint={
-                      <span className="inline-flex items-center gap-1.5">
-                        <MoneyText amount={data.salesActivity.customerReturns.amount} currency={data.currency} />
-                        <DeltaBadge deltaPct={data.salesActivity.customerReturns.deltaPct} />
+                      <QuantityText
+                        value={data.inventorySummary.quantityInHand}
+                        unit={t('dash.units')}
+                        className="text-end text-base font-bold text-text-heading"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/inventory?status=damaged')}
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3.5 py-3 text-start shadow-xs transition-colors hover:border-border-strong"
+                    >
+                      <span className={`text-xs font-medium text-text-muted ${labelCase}`}>
+                        {t('dash.damagedQuarantined')}
                       </span>
-                    }
-                  />
-                </button>
+                      <QuantityText
+                        value={data.inventorySummary.damagedAndQuarantinedQuantity}
+                        unit={t('dash.units')}
+                        className="text-end text-base font-bold text-text-heading"
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/inventory')}
+                    className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700"
+                  >
+                    <Boxes className="size-3.5" />
+                    <span>{t('dash.viewInventory')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/movements')}
+                    className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-text-muted hover:text-text-heading"
+                  >
+                    <History className="size-3.5" />
+                    <span>{t('dash.viewLedger')}</span>
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="mt-4 lg:col-span-4 lg:mt-0 lg:ps-5">
-              <h2 className={`mb-3 text-sm font-bold text-text-heading ${labelCase}`}>{t('dash.inventorySummary')}</h2>
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => navigate('/inventory')}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-3 text-start shadow-xs"
-                >
-                  <span className={`text-xs font-medium text-text-muted ${labelCase}`}>{t('dash.quantityInHand')}</span>
-                  <QuantityText
-                    value={data.inventorySummary.quantityInHand}
-                    unit={t('dash.units')}
-                    className="text-end text-base font-bold text-text-heading"
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/inventory?status=damaged')}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-3 text-start shadow-xs"
-                >
-                  <span className={`text-xs font-medium text-text-muted ${labelCase}`}>{t('dash.damagedQuarantined')}</span>
-                  <QuantityText
-                    value={data.inventorySummary.damagedAndQuarantinedQuantity}
-                    unit={t('dash.units')}
-                    className="text-end text-base font-bold text-text-heading"
-                  />
-                </button>
-              </div>
-            </div>
             </div>
           </section>
 
-          {/* Row 2: Product Details (list + donut) & Top Selling Items */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <Card className="lg:col-span-6">
+          {/* Section 2: Actionable Alerts (7 cols) & Stock Health Details (5 cols) */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <Card className="lg:col-span-7">
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <CardTitle className={labelCase}>{t('dash.needsAttention')}</CardTitle>
+                  {data.needsAttention.length > 0 && (
+                    <span className="ltr-isolate rounded-full bg-danger-bg px-2 py-0.5 text-[11px] font-bold text-danger-text">
+                      {data.needsAttention.length}
+                    </span>
+                  )}
+                </div>
+                <AlertTriangle className="size-4 text-warning-text" />
+              </CardHeader>
+              <CardContent>
+                {data.needsAttention.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-text-muted">{t('dash.allClear')}</p>
+                ) : (
+                  <div className="divide-y divide-border-default">
+                    {data.needsAttention.map(item => {
+                      const badge = attentionBadge(item.type);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => navigate(item.href)}
+                          className="-mx-2 flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2.5 text-start transition-colors hover:bg-surface-muted/60"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <StatusPill status={badge.status}>{badge.label}</StatusPill>
+                            <span className="truncate text-sm font-medium text-text-heading">
+                              {item.title}
+                            </span>
+                          </div>
+                          <span className="ltr-isolate shrink-0 text-xs tabular-nums text-text-muted">
+                            {item.subtitle}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-5">
               <CardHeader>
                 <CardTitle className={labelCase}>{t('dash.productDetails')}</CardTitle>
+                <Boxes className="size-4 text-text-muted" />
               </CardHeader>
-              <CardContent className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+              <CardContent className="grid grid-cols-1 items-center gap-4 sm:grid-cols-12">
                 <div className="sm:col-span-7">
-                  {summaryRow(t('dash.lowStockItems'), <QuantityText value={data.productDetails.lowStockItems} />, () => navigate('/inventory?status=low'), true)}
-                  {summaryRow(t('dash.expiringBatches'), <QuantityText value={data.productDetails.expiringBatches} />, () => navigate('/inventory?status=expiring'), data.productDetails.expiringBatches > 0)}
-                  {summaryRow(t('dash.outOfStockItems'), <QuantityText value={data.productDetails.outOfStockItems} />, () => navigate('/inventory?status=out'), data.productDetails.outOfStockItems > 0)}
-                  {summaryRow(t('dash.allItems'), <QuantityText value={data.productDetails.allItems} />, () => navigate('/inventory'))}
+                  {summaryRow(
+                    t('dash.lowStockItems'),
+                    <QuantityText value={data.productDetails.lowStockItems} />,
+                    () => navigate('/inventory?status=low'),
+                    data.productDetails.lowStockItems > 0
+                  )}
+                  {summaryRow(
+                    t('dash.expiringBatches'),
+                    <QuantityText value={data.productDetails.expiringBatches} />,
+                    () => navigate('/inventory?status=expiring'),
+                    data.productDetails.expiringBatches > 0
+                  )}
+                  {summaryRow(
+                    t('dash.outOfStockItems'),
+                    <QuantityText value={data.productDetails.outOfStockItems} />,
+                    () => navigate('/inventory?status=out'),
+                    data.productDetails.outOfStockItems > 0
+                  )}
+                  {summaryRow(
+                    t('dash.allItems'),
+                    <QuantityText value={data.productDetails.allItems} />,
+                    () => navigate('/inventory')
+                  )}
                 </div>
 
-                <div className="sm:col-span-5 flex flex-col items-center justify-center gap-2 border-t sm:border-t-0 sm:border-s border-border-default pt-4 sm:pt-0 sm:ps-4">
-                  <div className="relative size-28 flex items-center justify-center">
+                <div className="flex flex-col items-center justify-center gap-2 border-t border-border-default pt-4 sm:col-span-5 sm:border-s sm:border-t-0 sm:ps-4 sm:pt-0">
+                  <div className="relative flex size-28 items-center justify-center">
                     <svg
                       viewBox="0 0 100 100"
                       className="size-28 -rotate-90"
@@ -389,53 +560,72 @@ export const DashboardPage: React.FC = () => {
                         strokeLinecap="round"
                       />
                     </svg>
-                    <span className="absolute text-base font-bold text-text-heading tabular-nums ltr-isolate">
+                    <span className="ltr-isolate absolute text-base font-bold tabular-nums text-text-heading">
                       {abovePct}%
                     </span>
                   </div>
-                  <span className="text-xs text-center text-text-muted">{t('dash.aboveThreshold')}</span>
+                  <span className="text-center text-xs text-text-muted">
+                    {t('dash.aboveThreshold')}
+                  </span>
                 </div>
-              </CardContent>
-            </Card>
-
-            <Card className="lg:col-span-6">
-              <CardHeader>
-                <CardTitle className={labelCase}>{t('dash.topSelling')}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {data.topSellingItems.length === 0 ? (
-                  <p className="py-8 text-center text-xs text-text-muted">{t('dash.noTopSelling')}</p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 sm:divide-x sm:rtl:divide-x-reverse sm:divide-border-default">
-                    {data.topSellingItems.map(item => (
-                      <button
-                        key={item.productId}
-                        type="button"
-                        title={item.productName}
-                        onClick={() => navigate(`/products/${encodeURIComponent(item.productId)}`)}
-                        className="flex flex-col items-center gap-2 px-3 py-2 text-center"
-                      >
-                        <div className="flex size-16 items-center justify-center rounded-md bg-surface-muted text-text-muted">
-                          <Package className="size-6" strokeWidth={1.5} />
-                        </div>
-                        <span className="w-full truncate text-xs font-medium text-text-heading" title={item.productName}>
-                          {item.productName}
-                        </span>
-                        <span className="text-sm font-bold text-text-heading">
-                          <QuantityText value={item.netQuantitySold} />
-                          <span className="ms-1 text-xs font-medium text-text-muted">{t('dash.units')}</span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
               </CardContent>
             </Card>
           </div>
 
-          {/* Row 3: Purchases Summary & Sales by Payment Status */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <Card className="lg:col-span-4">
+          {/* Section 3: Sales by Payment Status (7 cols) & Purchases/Profitability (5 cols) */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <Card className="lg:col-span-7">
+              <CardHeader>
+                <CardTitle className={labelCase}>{t('dash.salesByStatus')}</CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <TableContainer className="rounded-none border-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead>{t('dash.status')}</TableHead>
+                        <TableHead className="text-end">{t('dash.count')}</TableHead>
+                        <TableHead className="text-end">{t('dash.netValue')}</TableHead>
+                        <TableHead className="text-end">{t('dash.collected')}</TableHead>
+                        <TableHead className="text-end">{t('dash.outstanding')}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {data.salesByPaymentStatus.map(row => {
+                        const meta = paymentStatusMeta[row.status];
+                        return (
+                          <TableRow
+                            key={row.status}
+                            className="cursor-pointer"
+                            onClick={() =>
+                              navigate(`/invoices?type=stock_out&status=${row.status}`)
+                            }
+                          >
+                            <TableCell>
+                              <StatusPill status={meta.status}>{meta.label}</StatusPill>
+                            </TableCell>
+                            <TableCell className="text-end tabular-nums">
+                              <QuantityText value={row.count} />
+                            </TableCell>
+                            <TableCell className="text-end tabular-nums">
+                              <MoneyText amount={row.netValue} currency={data.currency} />
+                            </TableCell>
+                            <TableCell className="text-end tabular-nums">
+                              <MoneyText amount={row.collected} currency={data.currency} />
+                            </TableCell>
+                            <TableCell className="text-end tabular-nums">
+                              <MoneyText amount={row.outstanding} currency={data.currency} />
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-5">
               <CardHeader>
                 <CardTitle className={labelCase}>{t('dash.purchasesSummary')}</CardTitle>
                 <ShoppingBag className="size-4 text-text-muted" />
@@ -444,10 +634,12 @@ export const DashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => navigate('/invoices?type=purchase')}
-                  className="w-full rounded-lg border border-border-default bg-surface-muted/50 p-4 text-start hover:border-border-strong transition-colors space-y-3"
+                  className="w-full cursor-pointer space-y-3 rounded-lg border border-border-default bg-surface-muted/50 p-4 text-start transition-colors hover:border-border-strong"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-text-muted">{t('dash.purchaseInvoices')}</span>
+                    <span className="text-xs font-medium text-text-muted">
+                      {t('dash.purchaseInvoices')}
+                    </span>
                     <div className="flex items-center gap-2">
                       <QuantityText
                         value={data.purchasesSummary.invoicesCount.current}
@@ -458,7 +650,9 @@ export const DashboardPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="flex items-center justify-between border-t border-border-default pt-3">
-                    <span className="text-xs font-medium text-text-muted">{t('dash.totalPurchases')}</span>
+                    <span className="text-xs font-medium text-text-muted">
+                      {t('dash.totalPurchases')}
+                    </span>
                     <div className="flex items-center gap-2">
                       <MoneyText
                         amount={data.purchasesSummary.totalValue.current}
@@ -471,9 +665,11 @@ export const DashboardPage: React.FC = () => {
                 </button>
 
                 {data.profitability && (
-                  <div className="rounded-lg border border-border-default bg-surface-card p-4 space-y-2">
+                  <div className="space-y-2 rounded-lg border border-border-default bg-surface-card p-4">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-text-heading">{t('dash.profitability')}</span>
+                      <span className="text-xs font-bold text-text-heading">
+                        {t('dash.profitability')}
+                      </span>
                       {data.profitability.margin !== null && (
                         <StatusPill status={data.profitability.margin >= 0 ? 'closed' : 'cancelled'}>
                           {t('dash.margin')}: {data.profitability.margin}%
@@ -503,87 +699,47 @@ export const DashboardPage: React.FC = () => {
                 )}
               </CardContent>
             </Card>
-
-            <Card className="lg:col-span-8">
-              <CardHeader>
-                <CardTitle className={labelCase}>{t('dash.salesByStatus')}</CardTitle>
-              </CardHeader>
-              <CardContent className="p-0">
-                <TableContainer className="border-0 rounded-none">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent">
-                        <TableHead>{t('dash.status')}</TableHead>
-                        <TableHead className="text-end">{t('dash.count')}</TableHead>
-                        <TableHead className="text-end">{t('dash.netValue')}</TableHead>
-                        <TableHead className="text-end">{t('dash.collected')}</TableHead>
-                        <TableHead className="text-end">{t('dash.outstanding')}</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {data.salesByPaymentStatus.map(row => {
-                        const meta = paymentStatusMeta[row.status];
-                        return (
-                          <TableRow
-                            key={row.status}
-                            className="cursor-pointer"
-                            onClick={() => navigate(`/invoices?type=stock_out&status=${row.status}`)}
-                          >
-                            <TableCell>
-                              <StatusPill status={meta.status}>{meta.label}</StatusPill>
-                            </TableCell>
-                            <TableCell className="text-end tabular-nums">
-                              <QuantityText value={row.count} />
-                            </TableCell>
-                            <TableCell className="text-end tabular-nums">
-                              <MoneyText amount={row.netValue} currency={data.currency} />
-                            </TableCell>
-                            <TableCell className="text-end tabular-nums">
-                              <MoneyText amount={row.collected} currency={data.currency} />
-                            </TableCell>
-                            <TableCell className="text-end tabular-nums">
-                              <MoneyText amount={row.outstanding} currency={data.currency} />
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              </CardContent>
-            </Card>
           </div>
 
-          {/* Row 4: Needs Attention */}
+          {/* Section 4: Top Selling Items */}
           <Card>
             <CardHeader>
-              <CardTitle>{t('dash.needsAttention')}</CardTitle>
-              <RotateCcw className="size-4 text-text-muted" />
+              <CardTitle className={labelCase}>{t('dash.topSelling')}</CardTitle>
+              <TrendingUp className="size-4 text-text-muted" />
             </CardHeader>
             <CardContent>
-              {data.needsAttention.length === 0 ? (
-                <p className="py-4 text-center text-xs text-text-muted">{t('dash.allClear')}</p>
+              {data.topSellingItems.length === 0 ? (
+                <p className="py-8 text-center text-xs text-text-muted">{t('dash.noTopSelling')}</p>
               ) : (
-                <div className="divide-y divide-border-default">
-                  {data.needsAttention.map(item => {
-                    const badge = attentionBadge(item.type);
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => navigate(item.href)}
-                        className="w-full flex items-center justify-between gap-3 py-2.5 px-2 -mx-2 rounded-md text-start hover:bg-surface-muted/60 transition-colors"
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:rtl:divide-x-reverse sm:divide-border-default">
+                  {data.topSellingItems.map((item, idx) => (
+                    <button
+                      key={item.productId}
+                      type="button"
+                      title={item.productName}
+                      onClick={() => navigate(`/products/${encodeURIComponent(item.productId)}`)}
+                      className="relative flex cursor-pointer flex-col items-center gap-2 rounded-lg px-4 py-3 text-center transition-colors hover:bg-surface-muted/50 sm:rounded-none"
+                    >
+                      <span className="ltr-isolate rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-text-muted">
+                        #{idx + 1}
+                      </span>
+                      <div className="flex size-14 items-center justify-center rounded-lg bg-surface-muted text-text-muted">
+                        <Package className="size-6" strokeWidth={1.5} />
+                      </div>
+                      <span
+                        className="w-full truncate text-xs font-semibold text-text-heading"
+                        title={item.productName}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <StatusPill status={badge.status}>{badge.label}</StatusPill>
-                          <span className="text-sm font-medium text-text-heading truncate">{item.title}</span>
-                        </div>
-                        <span className="text-xs text-text-muted tabular-nums shrink-0 ltr-isolate">
-                          {item.subtitle}
+                        {item.productName}
+                      </span>
+                      <span className="text-sm font-bold text-text-heading">
+                        <QuantityText value={item.netQuantitySold} />
+                        <span className="ms-1 text-xs font-medium text-text-muted">
+                          {t('dash.units')}
                         </span>
-                      </button>
-                    );
-                  })}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               )}
             </CardContent>

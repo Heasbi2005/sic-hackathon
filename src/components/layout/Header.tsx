@@ -14,7 +14,9 @@ import { brandConfig } from '../../config/brand';
 import { Avatar } from '../ui/Avatar';
 import { WorkspaceSwitcher } from '../team/WorkspaceSwitcher';
 import { QuickCalculatorModal } from '../calculator/QuickCalculatorModal';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
 import type { ExpiryAlert } from '../../utils/expiry';
+import type { Locale, MessageKey } from '../../i18n/dictionary';
 import {
   AlertTriangle,
   Bell,
@@ -50,13 +52,16 @@ interface FloatingPanelPosition {
   maxHeight: number;
 }
 
-export function getGreeting(date: Date = new Date()): string {
+export function getGreeting(locale: Locale = 'ar', date: Date = new Date()): string {
   const hour = date.getHours();
+  if (locale === 'en') {
+    return hour >= 4 && hour < 12 ? 'Good morning' : 'Good evening';
+  }
   return hour >= 4 && hour < 12 ? 'صباح الخير' : 'مساء الخير';
 }
 
-export function getGreetingName(displayName: string): string {
-  if (!displayName) return 'وائل';
+export function getGreetingName(displayName: string, fallback = 'User'): string {
+  if (!displayName) return fallback;
   let cleaned = displayName
     .replace(/^v?inventory\s*account\s*/i, '')
     .replace(/\(.*?\)/g, '')
@@ -70,21 +75,11 @@ export function getGreetingName(displayName: string): string {
   if (/^[a-z]/i.test(compact)) {
     return compact.charAt(0).toUpperCase() + compact.slice(1);
   }
-  return compact || 'وائل';
+  return compact || fallback;
 }
 
-const liveTimeFormatter = new Intl.DateTimeFormat('ar-EG', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: true,
-  numberingSystem: 'latn',
-});
-
-const liveDayFormatter = new Intl.DateTimeFormat('ar-EG', {
-  weekday: 'long',
-});
-
 export const LiveClock: React.FC = () => {
+  const { locale, t } = useLocale();
   const [time, setTime] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -94,49 +89,73 @@ export const LiveClock: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  const timeStr = liveTimeFormatter.format(time);
-  const dayStr = liveDayFormatter.format(time);
+  const intlLocale = locale === 'ar' ? 'ar-EG' : 'en-US';
+  const timeStr = useMemo(
+    () =>
+      new Intl.DateTimeFormat(intlLocale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+        numberingSystem: 'latn',
+      }).format(time),
+    [intlLocale, time]
+  );
+
+  const dayStr = useMemo(
+    () =>
+      new Intl.DateTimeFormat(intlLocale, {
+        weekday: 'long',
+      }).format(time),
+    [intlLocale, time]
+  );
 
   return (
     <div
-      className="flex items-center gap-1.5 bg-surface-muted border border-border-default px-2.5 py-1 rounded-md text-xs font-medium text-text-muted tabular-nums select-none"
+      className="flex items-center gap-1.5 rounded-md border border-border-default bg-surface-muted px-2.5 py-1 text-xs font-medium text-text-muted tabular-nums select-none"
       title={`${timeStr} • ${dayStr}`}
-      aria-label="الساعة الحية"
+      aria-label={t('topbar.liveClock')}
     >
-      <Clock className="size-3.5 text-text-muted shrink-0" aria-hidden="true" />
+      <Clock className="size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
       <span className="font-semibold text-text-heading ltr-isolate">{timeStr}</span>
     </div>
   );
 };
 
-function getExpiryAlertPresentation(alert: ExpiryAlert) {
+function getExpiryAlertPresentation(
+  alert: ExpiryAlert,
+  t: (key: MessageKey | (string & {}), fallback?: string) => string
+) {
   if (alert.level === 'expired') {
     return {
-      label: 'منتهي الصلاحية',
-      message: 'أوقف البيع وتصرف في الصنف فوراً',
+      label: t('topbar.expiryExpired'),
+      message: t('topbar.expiryExpiredMsg'),
       tone: 'border-danger/30 bg-danger-bg text-danger-text',
       badge: 'bg-danger text-text-on-brand',
     };
   }
   if (alert.level === 'critical') {
+    const dayWord =
+      alert.daysRemaining === 1
+        ? t('topbar.expiryCriticalMsgDay')
+        : t('topbar.expiryCriticalMsgDays');
     return {
-      label: 'حرج جداً',
-      message: `متبقي ${alert.daysRemaining} ${alert.daysRemaining === 1 ? 'يوم' : 'أيام'} فقط — لازم تتصرف فوراً`,
+      label: t('topbar.expiryCritical'),
+      message: `${t('topbar.expiryCriticalMsgPrefix')} ${alert.daysRemaining} ${dayWord} ${t('topbar.expiryCriticalMsgSuffix')}`,
       tone: 'border-danger/30 bg-danger-bg text-danger-text',
       badge: 'bg-danger text-text-on-brand',
     };
   }
   if (alert.level === 'danger' || alert.level === 'important' || alert.level === 'action') {
     return {
-      label: alert.level === 'danger' ? 'خطر' : 'تحذير مهم',
-      message: `متبقي ${alert.daysRemaining} يوماً — راجع البيع أو المرتجع`,
+      label: alert.level === 'danger' ? t('topbar.expiryDanger') : t('topbar.expiryWarning'),
+      message: `${t('topbar.expiryCriticalMsgPrefix')} ${alert.daysRemaining} ${t('topbar.expiryWarningMsgSuffix')}`,
       tone: 'border-warning/40 bg-warning-bg text-warning-text',
       badge: 'bg-accent-yellow text-text-heading',
     };
   }
   return {
-    label: 'تنبيه أولي',
-    message: `متبقي ${alert.daysRemaining} يوماً — راقب الصنف وخطط لتصريفه`,
+    label: t('topbar.expiryNotice'),
+    message: `${t('topbar.expiryCriticalMsgPrefix')} ${alert.daysRemaining} ${t('topbar.expiryNoticeMsgSuffix')}`,
     tone: 'border-info/25 bg-info-bg text-info-text',
     badge: 'bg-info text-text-on-brand',
   };
@@ -179,7 +198,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     workspaceStatus,
     companies,
   } = useInventory();
-  const { locale, dir, isRtl, toggleLocale, t } = useLocale();
+  const { locale, dir, isRtl, t } = useLocale();
   const { path, navigate, params } = useRouter();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -201,12 +220,17 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   const profileButtonRef = useRef<HTMLButtonElement>(null);
   const profilePanelRef = useRef<HTMLDivElement>(null);
 
+  const fallbackName = locale === 'ar' ? 'المستخدم' : 'User';
   const displayName =
-    currentUser?.fullName || workspaceStatus?.userName || currentUser?.username || 'وائل';
-  const roleLabel = currentUser?.role === 'admin' ? 'مدير النظام' : 'مشاهد';
-  const roleSubtitle = currentUser?.role === 'admin' ? 'إدارة مخازن التوزيع' : 'مشاهد النظام';
-  const greeting = useMemo(() => getGreeting(), []);
-  const greetingName = useMemo(() => getGreetingName(displayName), [displayName]);
+    currentUser?.fullName || workspaceStatus?.userName || currentUser?.username || fallbackName;
+  const roleLabel = currentUser?.role === 'admin' ? t('topbar.roleAdmin') : t('topbar.roleViewer');
+  const roleSubtitle =
+    currentUser?.role === 'admin' ? t('topbar.roleSubtitleAdmin') : t('topbar.roleSubtitleViewer');
+  const greeting = useMemo(() => getGreeting(locale), [locale]);
+  const greetingName = useMemo(
+    () => getGreetingName(displayName, fallbackName),
+    [displayName, fallbackName]
+  );
   const isViewer = currentUser?.role === 'viewer';
 
   const currentCompany = useMemo(() => {
@@ -298,10 +322,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   const handleLogout = async () => {
     const result = await logout();
     if (result.success) {
-      showToast(t('auth.logoutSuccess', 'تم تسجيل الخروج بنجاح.'), 'info');
+      showToast(t('auth.logoutSuccess'), 'info');
       navigate('/login');
     } else {
-      showToast(t('auth.logoutError', 'تعذر تسجيل الخروج. يرجى المحاولة مرة أخرى.'), 'error');
+      showToast(t('auth.logoutError'), 'error');
     }
   };
 
@@ -322,13 +346,13 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   const quickCreateActions = [
     ...(!isViewer
       ? [
-          { label: 'بيع بضاعة (سريع)', path: '/quick-sell', icon: ShoppingCart },
-          { label: 'فاتورة جديدة', path: '/invoices/new', icon: FileText },
-          { label: 'استلام بضاعة', path: '/stock-in', icon: PackagePlus },
-          { label: 'إضافة صنف جديد', path: '/products/new', icon: Plus },
+          { label: t('topbar.quickSellAction'), path: '/quick-sell', icon: ShoppingCart },
+          { label: t('topbar.newInvoiceAction'), path: '/invoices/new', icon: FileText },
+          { label: t('topbar.stockInAction'), path: '/stock-in', icon: PackagePlus },
+          { label: t('topbar.addProductAction'), path: '/products/new', icon: Plus },
         ]
       : []),
-    { label: 'استعراض الأصناف', path: '/inventory', icon: Building2 },
+    { label: t('topbar.browseItemsAction'), path: '/inventory', icon: Building2 },
   ];
 
   const storageConnected =
@@ -357,7 +381,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                   <AlertTriangle className="size-4" aria-hidden="true" />
                 </span>
                 <h2 id="header-alerts-title" className="text-xs font-bold text-text-heading">
-                  تنبيهات المخزون ({notificationCount})
+                  {t('topbar.alertsTitle')} ({notificationCount})
                 </h2>
               </div>
 
@@ -370,7 +394,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                       ? 'border-info/30 bg-info-bg text-info-text'
                       : 'border-border-default bg-surface-muted text-text-muted'
                   }`}
-                  title={isSoundEnabled ? 'كتم صوت التنبيهات' : 'تفعيل صوت التنبيهات'}
+                  title={isSoundEnabled ? t('topbar.muteSound') : t('topbar.enableSound')}
                 >
                   {isSoundEnabled ? (
                     <Volume2 className="size-3.5" aria-hidden="true" />
@@ -381,8 +405,8 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                 <button
                   type="button"
                   onClick={() => setIsAlertsOpen(false)}
-                  className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
-                  aria-label="إغلاق التنبيهات"
+                  className="flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-muted hover:text-text-heading cursor-pointer"
+                  aria-label={t('topbar.closeAlerts')}
                 >
                   <X className="size-4" aria-hidden="true" />
                 </button>
@@ -391,17 +415,17 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
 
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain bg-surface-muted/60 p-3">
               {notificationCount === 0 ? (
-                <div className="flex min-h-36 flex-col items-center justify-center text-center py-4">
-                  <CheckCircle2 className="size-8 text-success mb-1.5" aria-hidden="true" />
-                  <p className="text-xs font-bold text-text-heading">المخزون سليم تماماً</p>
-                  <p className="text-[11px] text-text-muted mt-0.5">
-                    لا توجد نواقص أو أصناف منتهية الصلاحية
+                <div className="flex min-h-36 flex-col items-center justify-center py-4 text-center">
+                  <CheckCircle2 className="mb-1.5 size-8 text-success" aria-hidden="true" />
+                  <p className="text-xs font-bold text-text-heading">{t('topbar.stockHealthy')}</p>
+                  <p className="mt-0.5 text-[11px] text-text-muted">
+                    {t('topbar.stockHealthyDesc')}
                   </p>
                 </div>
               ) : (
                 <>
                   {expiryAlerts.map(alert => {
-                    const presentation = getExpiryAlertPresentation(alert);
+                    const presentation = getExpiryAlertPresentation(alert, t);
                     return (
                       <article
                         key={alert.id}
@@ -413,10 +437,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                             setIsAlertsOpen(false);
                             navigate(`/products/${alert.productId}`);
                           }}
-                          className="w-full text-start cursor-pointer"
+                          className="w-full cursor-pointer text-start"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="font-bold text-xs block text-text-heading">
+                            <span className="block text-xs font-bold text-text-heading">
                               {alert.productName}
                             </span>
                             <span
@@ -428,14 +452,16 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                           <span className="mt-1 block text-xs font-semibold">
                             {presentation.message}
                           </span>
-                          <div className="flex items-center justify-between text-[11px] mt-1 text-text-body">
+                          <div className="mt-1 flex items-center justify-between text-[11px] text-text-body">
                             <span>
-                              تاريخ الصلاحية:{' '}
+                              {t('topbar.expiryDate')}{' '}
                               <span className="ltr-isolate font-semibold">{alert.expiryDate}</span>
                             </span>
-                            <span className="text-text-muted tabular-nums">
-                              {alert.batchNumber ? `تشغيلة ${alert.batchNumber} · ` : ''}
-                              {alert.quantity} قطعة
+                            <span className="tabular-nums text-text-muted">
+                              {alert.batchNumber
+                                ? `${t('topbar.batchLabel')} ${alert.batchNumber} · `
+                                : ''}
+                              {alert.quantity} {t('topbar.unitPiece')}
                             </span>
                           </div>
                         </button>
@@ -453,25 +479,31 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                           setIsAlertsOpen(false);
                           navigate(`/products/${alert.productId}`);
                         }}
-                        className="w-full text-start cursor-pointer"
+                        className="w-full cursor-pointer text-start"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-xs text-text-heading truncate">
+                          <span className="truncate text-xs font-bold text-text-heading">
                             {alert.productName}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                               alert.urgency === 'out_of_stock'
                                 ? 'bg-danger-bg text-danger-text'
                                 : 'bg-warning-bg text-warning-text'
                             }`}
                           >
-                            {alert.urgency === 'out_of_stock' ? 'نفاد تام' : 'نقص حرج'}
+                            {alert.urgency === 'out_of_stock'
+                              ? t('topbar.outOfStockBadge')
+                              : t('topbar.criticalLowBadge')}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-text-muted tabular-nums mt-1">
-                          <span>الرصيد: {alert.currentQuantity} ق</span>
-                          <span>حد الطلب: {alert.minStockLimit} ق</span>
+                        <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-text-muted">
+                          <span>
+                            {t('topbar.stockBalance')} {alert.currentQuantity} {t('topbar.unitPiece')}
+                          </span>
+                          <span>
+                            {t('topbar.reorderLimit')} {alert.minStockLimit} {t('topbar.unitPiece')}
+                          </span>
                         </div>
                       </button>
                     </article>
@@ -487,9 +519,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                   setIsAlertsOpen(false);
                   navigate('/inventory');
                 }}
-                className="py-1.5 px-3 rounded-md bg-surface-muted hover:bg-border-default text-text-heading text-xs font-semibold transition-colors cursor-pointer text-center"
+                className="cursor-pointer rounded-md bg-surface-muted px-3 py-1.5 text-center text-xs font-semibold text-text-heading transition-colors hover:bg-border-default"
               >
-                استعراض الأصناف
+                {t('topbar.browseItems')}
               </button>
               <button
                 type="button"
@@ -497,9 +529,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                   setIsAlertsOpen(false);
                   navigate('/stock-in');
                 }}
-                className="py-1.5 px-3 rounded-md bg-success-bg hover:bg-success-bg/80 text-success-text text-xs font-semibold transition-colors cursor-pointer text-center"
+                className="cursor-pointer rounded-md bg-success-bg px-3 py-1.5 text-center text-xs font-semibold text-success-text transition-colors hover:bg-success-bg/80"
               >
-                توريد واستلام
+                {t('topbar.receiveStock')}
               </button>
             </div>
           </div>,
@@ -514,7 +546,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             ref={profilePanelRef}
             id="header-profile-panel"
             role="menu"
-            aria-label="قائمة الحساب"
+            aria-label={t('topbar.accountMenu')}
             dir={dir}
             style={{
               top: profilePosition.top,
@@ -522,35 +554,37 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               width: profilePosition.width,
               maxHeight: profilePosition.maxHeight,
             }}
-            className="fixed z-[100] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-lg animate-in fade-in duration-150 text-start"
+            className="fixed z-[100] overflow-hidden rounded-lg border border-border-default bg-surface-card text-start shadow-lg animate-in fade-in duration-150"
           >
             <div className="border-b border-border-default bg-surface-muted/60 p-3">
-              <div className="flex items-center gap-2.5 mb-2">
+              <div className="mb-2 flex items-center gap-2.5">
                 <Avatar
                   src={brandConfig.avatarPlaceholderSrc}
                   name={displayName}
-                  alt={`صورة ${displayName}`}
+                  alt={`${t('topbar.avatarAlt')} ${displayName}`}
                   size="md"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-text-heading truncate">
-                    {greeting}، {greetingName}
+                  <p className="truncate text-xs font-bold text-text-heading">
+                    {greeting}
+                    {locale === 'ar' ? '، ' : ', '}
+                    {greetingName}
                   </p>
-                  <p className="text-[11px] text-text-muted font-medium truncate">{roleSubtitle}</p>
+                  <p className="truncate text-[11px] font-medium text-text-muted">{roleSubtitle}</p>
                 </div>
               </div>
               <div className="flex items-center justify-between">
-                <span className="inline-block rounded-md px-2 py-0.5 text-[10px] font-bold bg-brand-50 text-brand-700">
+                <span className="inline-block rounded-md bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
                   {roleLabel}
                 </span>
-                <span className="text-[11px] text-success-text font-semibold flex items-center gap-1">
+                <span className="flex items-center gap-1 text-[11px] font-semibold text-success-text">
                   <span className="size-1.5 rounded-full bg-success" />
-                  {storageConnected ? 'متصل' : 'محلي'}
+                  {storageConnected ? t('topbar.connected') : t('topbar.local')}
                 </span>
               </div>
             </div>
 
-            <div className="p-1.5 space-y-0.5">
+            <div className="space-y-0.5 p-1.5">
               <button
                 type="button"
                 role="menuitem"
@@ -558,19 +592,19 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                   setIsProfileOpen(false);
                   navigate('/settings');
                 }}
-                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-text-body hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
               >
                 <Settings className="size-4 text-text-muted" />
-                <span>{t('nav.settings', 'الإعدادات')}</span>
+                <span>{t('nav.settings')}</span>
               </button>
               <button
                 type="button"
                 role="menuitem"
                 onClick={handleLogout}
-                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-danger-text hover:bg-danger-bg transition-colors cursor-pointer"
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-danger-text transition-colors hover:bg-danger-bg"
               >
                 <LogOut className="size-4 rtl-flip" />
-                <span>{t('nav.logout', 'تسجيل الخروج')}</span>
+                <span>{t('nav.logout')}</span>
               </button>
             </div>
           </div>,
@@ -582,16 +616,16 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     <>
       <header
         dir={dir}
-        className="sticky top-0 z-30 h-[var(--topbar-height)] bg-surface-topbar border-b border-border-default px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4"
+        className="sticky top-0 z-30 flex h-[var(--topbar-height)] items-center justify-between gap-2 border-b border-border-default bg-surface-topbar px-3 sm:gap-4 sm:px-5"
       >
         {/* Start side: mobile menu toggle + red "+" quick create + history + pill search */}
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
           {onToggleSidebar && (
             <button
               type="button"
               onClick={onToggleSidebar}
-              className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border-default text-text-body hover:bg-surface-muted hover:text-text-heading lg:hidden cursor-pointer"
-              aria-label="فتح القائمة الجانبية"
+              className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-default text-text-body hover:bg-surface-muted hover:text-text-heading md:hidden"
+              aria-label={t('topbar.openSidebar')}
             >
               <Menu className="size-4.5" aria-hidden="true" />
             </button>
@@ -604,9 +638,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               onClick={() => setIsQuickCreateOpen(prev => !prev)}
               aria-expanded={isQuickCreateOpen}
               aria-haspopup="menu"
-              aria-label={t('topbar.quickCreate', 'إنشاء سريع')}
-              title={t('topbar.quickCreate', 'إنشاء سريع')}
-              className="flex size-8 items-center justify-center rounded-full bg-brand-600 hover:bg-brand-700 text-text-on-brand shadow-xs transition-colors cursor-pointer"
+              aria-label={t('topbar.quickCreate')}
+              title={t('topbar.quickCreate')}
+              className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-brand-600 text-text-on-brand shadow-xs transition-colors hover:bg-brand-700"
             >
               <Plus className="size-4.5 stroke-[2.4]" aria-hidden="true" />
             </button>
@@ -614,10 +648,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             {isQuickCreateOpen && (
               <div
                 role="menu"
-                className="absolute top-full start-0 mt-2 z-50 w-52 rounded-lg border border-border-default bg-surface-card p-1.5 shadow-lg animate-in fade-in duration-150 text-start"
+                className="absolute top-full start-0 z-50 mt-2 w-52 rounded-lg border border-border-default bg-surface-card p-1.5 text-start shadow-lg animate-in fade-in duration-150"
               >
                 <p className="px-2.5 py-1 text-[11px] font-bold text-text-muted">
-                  {t('topbar.quickCreate', 'إنشاء سريع')}
+                  {t('topbar.quickCreate')}
                 </p>
                 {quickCreateActions.map(action => {
                   const Icon = action.icon;
@@ -630,9 +664,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                         setIsQuickCreateOpen(false);
                         navigate(action.path);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium text-text-body hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
+                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
                     >
-                      <Icon className="size-4 text-brand-600 shrink-0" aria-hidden="true" />
+                      <Icon className="size-4 shrink-0 text-brand-600" aria-hidden="true" />
                       <span>{action.label}</span>
                     </button>
                   );
@@ -645,9 +679,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
           <button
             type="button"
             onClick={() => navigate('/movements')}
-            title={t('topbar.history', 'سجل الحركات')}
-            aria-label={t('topbar.history', 'سجل الحركات')}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
+            title={t('topbar.history')}
+            aria-label={t('topbar.history')}
+            className="hidden sm:flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-muted hover:text-text-heading"
           >
             <History className="size-4.5" aria-hidden="true" />
           </button>
@@ -656,23 +690,24 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
           <form
             onSubmit={handleSearchSubmit}
             role="search"
-            className="hidden xs:flex items-center flex-1 max-w-xs sm:max-w-sm h-8.5 rounded-full border border-border-input bg-surface-muted/50 px-3 gap-2 focus-within:bg-surface-card focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/15 transition-all"
+            className="hidden xs:flex h-8.5 max-w-xs flex-1 items-center gap-2 rounded-full border border-border-input bg-surface-muted/50 px-3 transition-all focus-within:border-brand-600 focus-within:bg-surface-card focus-within:ring-2 focus-within:ring-brand-600/15 sm:max-w-sm"
           >
-            <Search className="size-3.5 text-text-muted shrink-0" aria-hidden="true" />
+            <Search className="size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
             <input
               type="search"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder={t('topbar.searchPlaceholder', 'بحث في الأصناف أو الفواتير...')}
-              aria-label={t('topbar.searchPlaceholder', 'بحث في الأصناف أو الفواتير...')}
-              className="w-full bg-transparent text-xs text-text-heading placeholder:text-text-muted focus:outline-none text-start"
+              placeholder={t('topbar.searchPlaceholder')}
+              aria-label={t('topbar.searchPlaceholder')}
+              className="w-full bg-transparent text-start text-xs text-text-heading placeholder:text-text-muted focus:outline-none"
             />
           </form>
         </div>
 
-        {/* End side: Store dropdown + Locale toggle + Bell + Settings + Help + Avatar */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        {/* End side: Store dropdown + Bilingual Switcher + Bell + Help + Avatar */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <WorkspaceSwitcher />
+
           {/* Store / Company Dropdown */}
           <div ref={storeMenuRef} className="relative">
             <button
@@ -680,24 +715,24 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               onClick={() => setIsStoreMenuOpen(prev => !prev)}
               aria-expanded={isStoreMenuOpen}
               aria-haspopup="menu"
-              className="flex items-center gap-1.5 h-8 rounded-md px-2 sm:px-2.5 text-xs font-semibold text-text-heading hover:bg-surface-muted transition-colors cursor-pointer"
+              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-text-heading transition-colors hover:bg-surface-muted sm:px-2.5"
             >
               <span
-                className={`size-2 rounded-full shrink-0 ${
+                className={`size-2 shrink-0 rounded-full ${
                   storageConnected ? 'bg-success' : 'bg-text-subtle'
                 }`}
-                title={storageConnected ? 'متصل' : 'غير متصل'}
+                title={storageConnected ? t('topbar.connected') : t('topbar.offline')}
               />
-              <span className="hidden sm:inline truncate max-w-[130px]">
+              <span className="hidden max-w-[130px] truncate sm:inline">
                 {currentCompany?.name || brandConfig.name}
               </span>
-              <ChevronDown className="size-3.5 text-text-muted shrink-0" aria-hidden="true" />
+              <ChevronDown className="size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
             </button>
 
             {isStoreMenuOpen && (
               <div
                 role="menu"
-                className="absolute top-full end-0 mt-2 z-50 w-56 rounded-lg border border-border-default bg-surface-card p-1.5 shadow-lg animate-in fade-in duration-150 text-start"
+                className="absolute top-full end-0 z-50 mt-2 w-56 rounded-lg border border-border-default bg-surface-card p-1.5 text-start shadow-lg animate-in fade-in duration-150"
               >
                 <button
                   type="button"
@@ -706,15 +741,15 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                     setIsStoreMenuOpen(false);
                     navigate('/companies');
                   }}
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-xs font-bold text-text-heading hover:bg-surface-muted transition-colors cursor-pointer"
+                  className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-2 text-xs font-bold text-text-heading transition-colors hover:bg-surface-muted"
                 >
-                  <span>{t('nav.companies', 'الشركات والمخازن')}</span>
-                  <span className="text-[10px] text-text-muted ltr-isolate">
+                  <span>{t('nav.companies')}</span>
+                  <span className="ltr-isolate text-[10px] text-text-muted">
                     {companies.length}
                   </span>
                 </button>
                 {companies.length > 0 && (
-                  <div className="mt-1 border-t border-border-default pt-1 max-h-48 overflow-y-auto space-y-0.5">
+                  <div className="mt-1 max-h-48 space-y-0.5 overflow-y-auto border-t border-border-default pt-1">
                     {companies.slice(0, 8).map(c => (
                       <button
                         key={c.id}
@@ -724,9 +759,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                           setIsStoreMenuOpen(false);
                           navigate(`/companies/${c.id}`);
                         }}
-                        className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                        className={`flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition-colors ${
                           currentCompany?.id === c.id
-                            ? 'bg-brand-50 text-brand-700 font-semibold'
+                            ? 'bg-brand-50 font-semibold text-brand-700'
                             : 'text-text-body hover:bg-surface-muted'
                         }`}
                       >
@@ -739,16 +774,8 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             )}
           </div>
 
-          {/* Locale Switcher */}
-          <button
-            type="button"
-            onClick={toggleLocale}
-            aria-label={t('locale.label', 'تغيير اللغة')}
-            title={t('locale.label', 'تغيير اللغة')}
-            className="hidden md:inline-flex h-7 items-center justify-center rounded-md border border-border-default px-2 text-[11px] font-bold text-text-body hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
-          >
-            {locale === 'ar' ? 'EN' : 'عربي'}
-          </button>
+          {/* Bilingual Locale Switcher (always accessible on desktop & tablet/mobile) */}
+          <LanguageSwitcher variant="pill" />
 
           {/* Alerts Bell */}
           <button
@@ -759,35 +786,24 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               setIsProfileOpen(false);
               setIsHelpOpen(false);
             }}
-            className={`relative flex size-8 items-center justify-center rounded-full transition-colors cursor-pointer ${
+            className={`relative flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors ${
               isAlertsOpen
                 ? 'bg-brand-50 text-brand-600'
                 : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
             }`}
-            aria-label={t('topbar.notifications', 'التنبيهات')}
-            title={t('topbar.notifications', 'التنبيهات')}
+            aria-label={t('topbar.notifications')}
+            title={t('topbar.notifications')}
           >
             <Bell className="size-4.5" aria-hidden="true" />
             {notificationCount > 0 && (
-              <span className="absolute -top-0.5 -end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] font-bold text-text-on-brand ltr-isolate">
+              <span className="ltr-isolate absolute -top-0.5 -end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] font-bold text-text-on-brand">
                 {notificationLabel}
               </span>
             )}
           </button>
 
-          {/* Settings Gear */}
-          <button
-            type="button"
-            onClick={() => navigate('/settings')}
-            aria-label={t('topbar.settings', 'الإعدادات')}
-            title={t('topbar.settings', 'الإعدادات')}
-            className="flex size-8 items-center justify-center rounded-full text-text-body hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
-          >
-            <Settings className="size-4.5" aria-hidden="true" />
-          </button>
-
           {/* Help & Quick Tools */}
-          <div ref={helpMenuRef} className="relative">
+          <div ref={helpMenuRef} className="relative hidden sm:block">
             <button
               type="button"
               onClick={() => {
@@ -797,9 +813,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               }}
               aria-expanded={isHelpOpen}
               aria-haspopup="menu"
-              aria-label={t('topbar.help', 'المساعدة')}
-              title={t('topbar.help', 'المساعدة')}
-              className="flex size-8 items-center justify-center rounded-full text-text-body hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
+              aria-label={t('topbar.help')}
+              title={t('topbar.help')}
+              className="flex size-8 cursor-pointer items-center justify-center rounded-full text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
             >
               <HelpCircle className="size-4.5" aria-hidden="true" />
             </button>
@@ -807,9 +823,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             {isHelpOpen && (
               <div
                 role="menu"
-                className="absolute top-full end-0 mt-2 z-50 w-52 rounded-lg border border-border-default bg-surface-card p-1.5 shadow-lg animate-in fade-in duration-150 text-start"
+                className="absolute top-full end-0 z-50 mt-2 w-56 rounded-lg border border-border-default bg-surface-card p-1.5 text-start shadow-lg animate-in fade-in duration-150"
               >
-                <div className="px-2.5 py-1.5 border-b border-border-default mb-1">
+                <div className="mb-1 border-b border-border-default px-2.5 py-1.5">
                   <LiveClock />
                 </div>
                 <button
@@ -819,10 +835,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                     setIsHelpOpen(false);
                     setIsCalculatorOpen(true);
                   }}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-text-body hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
                 >
                   <Calculator className="size-4 text-brand-600" aria-hidden="true" />
-                  <span>الحاسبة السريعة</span>
+                  <span>{t('topbar.calculatorAction')}</span>
                 </button>
                 <button
                   type="button"
@@ -831,10 +847,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                     setIsHelpOpen(false);
                     navigate('/agent');
                   }}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-text-body hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
                 >
                   <Bot className="size-4 text-info" aria-hidden="true" />
-                  <span>{t('nav.agent', 'المساعد الذكي')}</span>
+                  <span>{t('nav.agent')}</span>
                 </button>
                 <button
                   type="button"
@@ -843,10 +859,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                     setIsHelpOpen(false);
                     navigate('/settings?tab=sheets');
                   }}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-text-body hover:bg-surface-muted hover:text-text-heading transition-colors cursor-pointer"
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
                 >
                   <Settings className="size-4 text-text-muted" aria-hidden="true" />
-                  <span>حالة المزامنة والربط</span>
+                  <span>{t('topbar.syncStatusAction')}</span>
                 </button>
               </div>
             )}
@@ -861,15 +877,15 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               setIsAlertsOpen(false);
               setIsHelpOpen(false);
             }}
-            className="relative flex items-center justify-center rounded-full p-0.5 hover:ring-2 hover:ring-brand-600/25 transition-all cursor-pointer"
-            aria-label={`حساب ${displayName}`}
+            className="relative flex cursor-pointer items-center justify-center rounded-full p-0.5 transition-all hover:ring-2 hover:ring-brand-600/25"
+            aria-label={`${t('topbar.accountLabel')} ${displayName}`}
             aria-expanded={isProfileOpen}
             aria-haspopup="menu"
           >
             <Avatar
               src={brandConfig.avatarPlaceholderSrc}
               name={displayName}
-              alt={`صورة ${displayName}`}
+              alt={`${t('topbar.avatarAlt')} ${displayName}`}
               size="sm"
             />
           </button>

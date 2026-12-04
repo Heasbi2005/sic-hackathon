@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Delete } from 'lucide-react';
+import { useLocale } from '../../context/LocaleContext';
 import {
   CalculatorOperator,
   CalculatorState,
@@ -24,6 +25,7 @@ interface CalculatorPadProps {
 }
 
 export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
+  const { t } = useLocale();
   const [state, setState] = useState<CalculatorState>(createCalculatorState);
 
   const pressDigit = (digit: string) => setState(current => inputDigit(current, digit));
@@ -126,24 +128,24 @@ export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
         )}
       </div>
 
-      <div dir="ltr" className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="لوحة أرقام الحاسبة">
-        <button type="button" className={ACTION_KEY} onClick={pressClear} aria-label="مسح الكل">
+      <div dir="ltr" className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label={t('calc.keypadLabel')}>
+        <button type="button" className={ACTION_KEY} onClick={pressClear} aria-label={t('calc.clear')}>
           AC
         </button>
-        <button type="button" className={operatorKeyClass('÷')} onClick={() => pressOperator('÷')} aria-label="قسمة">
+        <button type="button" className={operatorKeyClass('÷')} onClick={() => pressOperator('÷')} aria-label={t('calc.divide')}>
           ÷
         </button>
-        <button type="button" className={operatorKeyClass('×')} onClick={() => pressOperator('×')} aria-label="ضرب">
+        <button type="button" className={operatorKeyClass('×')} onClick={() => pressOperator('×')} aria-label={t('calc.multiply')}>
           ×
         </button>
-        <button type="button" className={operatorKeyClass('-')} onClick={() => pressOperator('-')} aria-label="طرح">
+        <button type="button" className={operatorKeyClass('-')} onClick={() => pressOperator('-')} aria-label={t('calc.subtract')}>
           −
         </button>
 
         <button type="button" className={DIGIT_KEY} onClick={() => pressDigit('7')}>7</button>
         <button type="button" className={DIGIT_KEY} onClick={() => pressDigit('8')}>8</button>
         <button type="button" className={DIGIT_KEY} onClick={() => pressDigit('9')}>9</button>
-        <button type="button" className={operatorKeyClass('+')} onClick={() => pressOperator('+')} aria-label="جمع">
+        <button type="button" className={operatorKeyClass('+')} onClick={() => pressOperator('+')} aria-label={t('calc.add')}>
           +
         </button>
 
@@ -154,7 +156,7 @@ export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
           type="button"
           className={`${KEY_BASE} bg-surface-muted text-text-body hover:bg-border-default`}
           onClick={pressBackspace}
-          aria-label="حذف آخر رقم"
+          aria-label={t('calc.backspace')}
         >
           <Delete className="size-5" aria-hidden="true" />
         </button>
@@ -166,7 +168,7 @@ export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
           type="button"
           className={`${EQUALS_KEY} row-span-2`}
           onClick={pressEquals}
-          aria-label="يساوي"
+          aria-label={t('calc.equals')}
         >
           =
         </button>
@@ -178,13 +180,13 @@ export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
         >
           0
         </button>
-        <button type="button" className={DIGIT_KEY} onClick={pressDecimal} aria-label="فاصلة عشرية">
+        <button type="button" className={DIGIT_KEY} onClick={pressDecimal} aria-label={t('calc.decimal')}>
           .
         </button>
       </div>
 
       <p className="mt-3 text-center text-[11px] font-medium text-text-muted">
-        Enter = النتيجة • Backspace للحذف • Esc للإغلاق
+        {t('calc.shortcutHint')}
       </p>
     </div>
   );

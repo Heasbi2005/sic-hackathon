@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLocale } from '../../context/LocaleContext';
 
 export interface PaginationProps {
   currentPage: number;
@@ -20,18 +21,19 @@ export const Pagination: React.FC<PaginationProps> = ({
   onPageSizeChange,
   pageSizeOptions = [10, 25, 50, 100],
 }) => {
+  const { t } = useLocale();
   const startItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endItem = Math.min(currentPage * pageSize, totalItems);
 
   return (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-3.5 border-t border-border-default bg-surface-card text-xs text-text-muted">
       <div className="flex items-center gap-2 order-2 sm:order-1">
-        <span>عدد العناصر في الصفحة:</span>
+        <span>{t('pagination.perPage')}</span>
         {onPageSizeChange ? (
           <select
             value={pageSize}
             onChange={e => onPageSizeChange(Number(e.target.value))}
-            aria-label="عدد العناصر في الصفحة"
+            aria-label={t('pagination.perPage')}
             className="bg-surface-muted border border-border-input rounded-md px-2.5 py-1 text-xs font-semibold text-text-heading focus:outline-none focus:border-brand-600 cursor-pointer"
           >
             {pageSizeOptions.map(opt => (
@@ -46,15 +48,15 @@ export const Pagination: React.FC<PaginationProps> = ({
       </div>
 
       <div className="font-medium order-1 sm:order-2">
-        عرض{' '}
+        {t('pagination.showing')}{' '}
         <span className="font-semibold text-text-heading tabular-nums ltr-isolate">
           {startItem}-{endItem}
         </span>{' '}
-        من{' '}
+        {t('pagination.of')}{' '}
         <span className="font-semibold text-text-heading tabular-nums ltr-isolate">
           {totalItems}
         </span>{' '}
-        عنصر
+        {t('pagination.items')}
       </div>
 
       <div className="flex items-center gap-1 order-3">
@@ -63,7 +65,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage <= 1}
           className="p-1.5 rounded-md border border-border-input hover:bg-surface-muted text-text-heading disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-          aria-label="الصفحة السابقة"
+          aria-label={t('pagination.prev')}
         >
           <ChevronLeft className="size-4 rtl-flip" aria-hidden="true" />
         </button>
@@ -98,7 +100,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages}
           className="p-1.5 rounded-md border border-border-input hover:bg-surface-muted text-text-heading disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-          aria-label="الصفحة التالية"
+          aria-label={t('pagination.next')}
         >
           <ChevronRight className="size-4 rtl-flip" aria-hidden="true" />
         </button>

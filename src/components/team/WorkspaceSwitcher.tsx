@@ -35,7 +35,6 @@ export const WorkspaceSwitcher: React.FC = () => {
     });
     if (!res.ok) return;
     window.sessionStorage.clear();
-    window.localStorage.removeItem('vinventory_locale');
     window.location.assign('/dashboard');
   };
 

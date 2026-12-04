@@ -54,8 +54,8 @@ export const LocaleProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const toggleLocale = useCallback(() => {
-    setLocaleState(prev => (prev === 'ar' ? 'en' : 'ar'));
-  }, []);
+    setLocale(locale === 'ar' ? 'en' : 'ar');
+  }, [locale, setLocale]);
 
   const t = useCallback(
     (key: MessageKey | (string & {}), fallback?: string): string => {

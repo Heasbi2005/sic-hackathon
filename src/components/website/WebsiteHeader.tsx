@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Globe, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
 import { Button } from '../ui';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 
 export const WebsiteHeader: React.FC = () => {
-  const { t, toggleLocale } = useLocale();
+  const { t } = useLocale();
   const { path, navigate } = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -76,15 +77,7 @@ export const WebsiteHeader: React.FC = () => {
         </nav>
 
         <div className="hidden lg:flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleLocale}
-            aria-label={t('locale.label')}
-            icon={<Globe className="size-4" aria-hidden="true" />}
-          >
-            <span className="ltr-isolate">{t('locale.switch')}</span>
-          </Button>
+          <LanguageSwitcher variant="pill" />
           <a
             href="/login"
             onClick={e => {
@@ -101,14 +94,7 @@ export const WebsiteHeader: React.FC = () => {
         </div>
 
         <div className="flex lg:hidden items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleLocale}
-            aria-label={t('locale.label')}
-          >
-            <span className="ltr-isolate">{t('locale.switch')}</span>
-          </Button>
+          <LanguageSwitcher variant="compact" />
           <Button
             variant="ghost"
             size="sm"

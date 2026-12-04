@@ -1,8 +1,8 @@
 import React from 'react';
-import { AlertCircle, CheckCircle2, Globe } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { AssetSlot } from '../../components/common/AssetSlot';
-import { Button } from '../../components/ui';
+import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { AuthErrorCode } from '../../context/AuthContext';
@@ -88,7 +88,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   formError,
   children,
 }) => {
-  const { dir, t, toggleLocale } = useLocale();
+  const { dir, t } = useLocale();
   const { navigate } = useRouter();
 
   return (
@@ -105,15 +105,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           >
             <BrandLogo variant="light-bg" size="sm" showTagline={false} />
           </a>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleLocale}
-            aria-label={t('locale.label')}
-            icon={<Globe className="size-4" aria-hidden="true" />}
-          >
-            <span className="ltr-isolate">{t('locale.switch')}</span>
-          </Button>
+          <LanguageSwitcher variant="pill" />
         </div>
       </header>
 

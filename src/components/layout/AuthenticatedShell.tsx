@@ -36,7 +36,7 @@ const TeamPage = lazy(() => import('../../pages/TeamPage').then(m => ({ default:
 const AuthenticatedShellInner: React.FC = () => {
   const { path, navigate } = useRouter();
   const { currentUser } = useAuth();
-  const { locale, dir } = useLocale();
+  const { locale, dir, t } = useLocale();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const renderPage = () => {
@@ -56,13 +56,13 @@ const AuthenticatedShellInner: React.FC = () => {
               <ShieldAlert className="size-7" />
             </div>
             <h2 className="text-xl font-bold text-text-heading mb-2">
-              صلاحية قراءة فقط
+              {t('shell.readOnlyTitle')}
             </h2>
             <p className="text-xs text-text-muted leading-relaxed mb-6">
-              حسابك الحالي مسجل بصلاحية «مشاهد»، ولا يملك صلاحية إضافة أصناف جديدة أو استلام أو صرف شحنات أو تعديل بيانات المستودع.
+              {t('shell.readOnlyDesc')}
             </p>
             <Button variant="primary" size="md" onClick={() => navigate('/inventory')}>
-              الرجوع إلى استعراض المخزون
+              {t('shell.backToInventory')}
             </Button>
           </div>
         );
@@ -138,8 +138,8 @@ const AuthenticatedShellInner: React.FC = () => {
       return currentUser?.role === 'admin' ? <MaintenancePage /> : (
         <div className="mx-auto mt-12 max-w-lg rounded-xl border border-danger/25 bg-surface-card p-8 text-center shadow-sm">
           <ShieldAlert className="mx-auto mb-4 size-10 text-danger" />
-          <h2 className="text-lg font-bold text-text-heading">غير مصرح بفتح صفحة الصيانة</h2>
-          <p className="mt-2 text-sm text-text-muted">الصفحة متاحة لحساب المالك المدير فقط.</p>
+          <h2 className="text-lg font-bold text-text-heading">{t('shell.maintenanceDeniedTitle')}</h2>
+          <p className="mt-2 text-sm text-text-muted">{t('shell.maintenanceDeniedDesc')}</p>
         </div>
       );
     }
@@ -156,10 +156,10 @@ const AuthenticatedShellInner: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         <Header onToggleSidebar={() => setIsSidebarOpen(prev => !prev)} />
 
-        <main className="flex-1 p-3 md:p-4 lg:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3 md:p-5 lg:p-6 pb-24 md:pb-8 max-w-7xl w-full mx-auto">
           <Suspense
             fallback={
-              <div role="status" aria-label="جارٍ تحميل الصفحة" className="space-y-4">
+              <div role="status" aria-label={t('shell.pageLoading')} className="space-y-4">
                 <Skeleton className="h-8 w-48" />
                 <Skeleton className="h-52 w-full" />
               </div>
@@ -169,7 +169,7 @@ const AuthenticatedShellInner: React.FC = () => {
           </Suspense>
         </main>
 
-        <footer className="mt-auto mb-16 lg:mb-0 border-t border-border-default bg-surface-card px-4 py-3 sm:px-6">
+        <footer className="mt-auto mb-16 md:mb-0 border-t border-border-default bg-surface-card px-4 py-3 sm:px-6">
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 text-xs text-text-muted sm:flex-row">
             <div className="flex flex-wrap items-center justify-center gap-2">
               <BrandLogo variant="light-bg" size="sm" showTagline={false} />

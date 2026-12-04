@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { useLocale } from '../../context/LocaleContext';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 
@@ -33,13 +34,17 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   title,
   description,
-  confirmText = 'تأكيد',
-  cancelText = 'إلغاء',
+  confirmText,
+  cancelText,
   tone = 'danger',
   isLoading = false,
-  loadingText = 'جارٍ التنفيذ...',
+  loadingText,
 }) => {
+  const { t } = useLocale();
   const styles = toneStyles[tone];
+  const resolvedConfirmText = confirmText ?? t('common.confirm');
+  const resolvedCancelText = cancelText ?? t('common.cancel');
+  const resolvedLoadingText = loadingText ?? t('common.executing');
 
   return (
     <Dialog
@@ -60,10 +65,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       footer={
         <>
           <Button variant="outline" size="md" onClick={onClose} disabled={isLoading}>
-            {cancelText}
+            {resolvedCancelText}
           </Button>
           <Button variant={styles.button} size="md" onClick={onConfirm} isLoading={isLoading}>
-            {isLoading ? loadingText : confirmText}
+            {isLoading ? resolvedLoadingText : resolvedConfirmText}
           </Button>
         </>
       }
