@@ -880,7 +880,7 @@ export const InventoryPage: React.FC = () => {
                     </div>
                   )}
 
-                  <div className="text-left">
+                  <div className="text-end">
                     <span className="text-slate-400 block text-[10px]">سعر الجملة</span>
                     <span className="font-mono font-bold text-slate-900">
                       {(product.wholesalePrice || salePrice).toLocaleString('ar-EG-u-nu-latn')} ج.م
@@ -1125,7 +1125,7 @@ export const InventoryPage: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="text-left">
+                    <div className="text-end">
                       <span className="text-[10px] text-slate-500 block">سعر البيع:</span>
                       <span className="font-mono font-black text-sm text-slate-900">
                         {formatEGP(product.salePrice || product.wholesalePrice || 0)}

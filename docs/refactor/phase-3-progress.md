@@ -16,12 +16,12 @@
 | Step 4C | Batch C — Purchasing & Parties | **done** | Migrated `StockInPage`, `SuppliersPage`, `CompaniesHubPage` to tokens and logical CSS; removed from `check:tokens` debt allowlist. |
 | Step 4D | Batch D — Finance & Reports | **done** | Migrated `AccountsPage` and `ProfitLossPage` to tokens and logical CSS; removed `AccountsPage` from `check:tokens` debt allowlist. |
 | Step 4E | Batch E — Settings & Remaining | **done** | Migrated `SettingsPage` and `AgentPage` to tokens and logical CSS; removed `SettingsPage` from `check:tokens` debt allowlist. |
-| Step 5 | Cleanup & `check:tokens` Hardening | **in_progress** | Next: delete unused pages (`AnalyticsPage`, `ReportsPage`, `ReturnsPage`, `StockOutPage`), extend `check:tokens` for physical left/right utilities, verify `React.lazy`. |
-| Step 6 | Final Deliverable (`docs/refactor/phase-3-report.md`) | pending | Full verification & report. |
+| Step 5 | Cleanup & `check:tokens` Hardening | **done** | Deleted 4 unreferenced legacy pages, extended `check:tokens` with physical directional CSS guard, cleared all page-level hex debt. |
+| Step 6 | Final Deliverable (`docs/refactor/phase-3-report.md`) | **done** | Complete Phase 3 report written and verified. |
 
 ## Open Issues / Notes
 - Connected Supabase MCP project (`yrcgvbitbqpfvksxijly`) does not contain `public.app_records`; schema shapes verified from `server/supabase/store.ts`, `server/inventoryRepository.ts`, and `src/types/inventory.ts`.
 - Unreferenced legacy pages found: `AnalyticsPage.tsx`, `ReportsPage.tsx`, `ReturnsPage.tsx`, `StockOutPage.tsx` (scheduled for deletion in Step 5).
 
 ## Next Action
-Execute Step 5 Cleanup: delete unreferenced legacy pages, extend `check:tokens`, and run full verification (`lint`, `check:tokens`, `build`, `test`).
+Phase 3 complete on branch `refactor/phase-3-app-redesign`. Ready for Phase 4 (AI workspace redesign).

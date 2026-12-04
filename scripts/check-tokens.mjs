@@ -4,8 +4,6 @@ import path from 'node:path';
 const ROOT = process.cwd();
 
 const PHASE_3_DEBT_ALLOWLIST = new Set([
-  'src/pages/ReportsPage.tsx',
-  'src/pages/StockOutPage.tsx',
   // Standalone HTML templates rendered outside React CSS root:
   'src/components/reports/VisualReportModal.tsx',
   'src/utils/pdfExport.ts',
@@ -35,6 +33,7 @@ const debtCounts = [];
 const HEX_COLOR_RE = /(^|[^&\w/])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
 const BRAND_REF_RE = /\bzoho\b/i;
 const DISALLOWED_FONT_RE = /(Zoho\s*Puvi|IBM\s*Plex|Tajawal|['"]Cairo['"]|['"]Outfit['"]|['"]Somar\s*Rounded['"])/i;
+const PHYSICAL_DIR_RE = /(?:^|[\s"'`])(?:left-|right-|pl-|pr-|ml-|mr-|text-left|text-right|border-l-|border-r-|rounded-l-|rounded-r-)[a-zA-Z0-9-]*/;
 
 for (const absPath of files) {
   const relPath = path.relative(ROOT, absPath).split(path.sep).join('/');
@@ -72,6 +71,16 @@ for (const absPath of files) {
         } else {
           errors.push(`${relPath}:${lineNum} — Hardcoded hex color (${matches.map(m => m.trim()).join(', ')})`);
         }
+      }
+    }
+    // 4. Physical left/right CSS utilities in pages, patterns, and UI primitives
+    if (
+      relPath.startsWith('src/pages/') ||
+      relPath.startsWith('src/components/patterns/') ||
+      relPath.startsWith('src/components/ui/')
+    ) {
+      if (PHYSICAL_DIR_RE.test(line)) {
+        errors.push(`${relPath}:${lineNum} — Physical directional CSS utility (use logical start/end/ps/pe/ms/me)`);
       }
     }
   });
