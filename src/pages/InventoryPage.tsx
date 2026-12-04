@@ -389,12 +389,12 @@ export const InventoryPage: React.FC = () => {
         description="إدارة الكتالوج، الباركود، الكراتين والقطع، والتسعير"
         badge={
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#F5F6FA] text-[#69738D] border border-[#DDE3F0]">
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-muted text-text-muted border border-border-default">
               {products.length} أصناف
             </span>
             {stats.lowStockCount > 0 && (
-              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FFF9E6] text-[#D99A35] border border-[#D99A35]/30 flex items-center gap-1">
-                <AlertTriangle className="w-3.5 h-3.5 text-[#D99A35]" />
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-warning-bg text-warning-text border border-warning/30 flex items-center gap-1">
+                <AlertTriangle className="w-3.5 h-3.5 text-warning-text" />
                 {stats.lowStockCount} منخفض
               </span>
             )}
@@ -417,7 +417,7 @@ export const InventoryPage: React.FC = () => {
               onClick={() => navigate('/inventory-audit')}
               title="تسوية جرد أو خصم"
             >
-              <SlidersHorizontal className="w-4 h-4 text-[#69738D]" />
+              <SlidersHorizontal className="w-4 h-4 text-text-muted" />
               <span>تسوية وجرد</span>
             </Button>
 
@@ -426,7 +426,7 @@ export const InventoryPage: React.FC = () => {
               onClick={handleExportCSV}
               title="تصدير كملف إكسيل CSV"
             >
-              <FileSpreadsheet className="w-4 h-4 text-[#159B62]" />
+              <FileSpreadsheet className="w-4 h-4 text-success-text" />
               <span>تصدير Excel</span>
             </Button>
 
@@ -436,7 +436,7 @@ export const InventoryPage: React.FC = () => {
               disabled={isExportingPdf}
               title="تصدير تقرير جرد رسمي معتمد PDF"
             >
-              <FileText className="w-4 h-4 text-[#5148D8]" />
+              <FileText className="w-4 h-4 text-info" />
               <span>{isExportingPdf ? 'جاري التصدير...' : 'تقرير PDF'}</span>
             </Button>
           </div>
@@ -455,13 +455,13 @@ export const InventoryPage: React.FC = () => {
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               placeholder="ابحث بالاسم أو الباركود أو كود SKU..."
-              className="w-full pl-4 pr-11 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full pe-4 ps-11 py-2.5 text-xs sm:text-sm bg-surface-muted border border-border-default rounded-xl focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
-            <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
+            <Search className="w-4 h-4 text-text-subtle absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
             {searchTerm && (
               <button
                 onClick={() => setSearchTerm('')}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-600 hover:text-slate-900 px-2 py-0.5 bg-slate-200 hover:bg-slate-300 rounded-md"
+                className="absolute end-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-text-muted hover:text-text-heading px-2 py-0.5 bg-surface-muted hover:bg-border-default rounded-md"
               >
                 مسح
               </button>
@@ -621,7 +621,7 @@ export const InventoryPage: React.FC = () => {
                 setStockStatusFilter('all');
                 setSearchTerm('');
               }}
-              className="text-rose-600 hover:text-rose-800 font-bold mr-auto px-2 py-1 text-xs cursor-pointer shrink-0"
+              className="text-danger-text hover:underline font-bold ms-auto px-2 py-1 text-xs cursor-pointer shrink-0"
             >
               إلغاء كل الفلاتر
             </button>
@@ -687,7 +687,7 @@ export const InventoryPage: React.FC = () => {
                     </div>
 
                     {/* Product Name & Brand */}
-                    <div className="text-right flex-1 min-w-0 pr-1">
+                    <div className="text-start flex-1 min-w-0 pe-1">
                       <h3
                         onClick={() => navigate(`/products/${product.id}`)}
                         className="text-base sm:text-lg font-black text-slate-900 hover:text-emerald-700 transition-colors truncate cursor-pointer"
@@ -714,7 +714,7 @@ export const InventoryPage: React.FC = () => {
 
                       {/* Dropdown Menu */}
                       {isMenuOpen && (
-                        <div className="absolute left-0 top-8 w-48 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100">
+                        <div className="absolute end-0 top-8 w-48 bg-surface-card rounded-2xl shadow-lg border border-border-default py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -722,7 +722,7 @@ export const InventoryPage: React.FC = () => {
                               setActiveMenuProductId(null);
                               navigate(`/products/${product.id}`);
                             }}
-                            className="w-full text-right px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                            className="w-full text-start px-4 py-2 text-xs font-bold text-text-body hover:bg-surface-muted flex items-center gap-2 cursor-pointer"
                           >
                             <Eye className="w-4 h-4 text-slate-500" />
                             <span>عرض التفاصيل</span>
@@ -737,7 +737,7 @@ export const InventoryPage: React.FC = () => {
                                   setActiveMenuProductId(null);
                                   navigate(`/stock-in?productId=${product.id}`);
                                 }}
-                                className="w-full text-right px-4 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                                className="w-full text-start px-4 py-2 text-xs font-bold text-success-text hover:bg-success-bg flex items-center gap-2 cursor-pointer"
                               >
                                 <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
                                 <span>استلام وتوريد بضاعة</span>
@@ -750,7 +750,7 @@ export const InventoryPage: React.FC = () => {
                                   setActiveMenuProductId(null);
                                   navigate(`/stock-out?productId=${product.id}`);
                                 }}
-                                className="w-full text-right px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+                                className="w-full text-start px-4 py-2 text-xs font-bold text-danger-text hover:bg-danger-bg flex items-center gap-2 cursor-pointer"
                               >
                                 <ArrowUpRight className="w-4 h-4 text-rose-600" />
                                 <span>صرف بيع لماركت</span>
@@ -763,7 +763,7 @@ export const InventoryPage: React.FC = () => {
                                   setActiveMenuProductId(null);
                                   navigate(`/products/${product.id}/edit`);
                                 }}
-                                className="w-full text-right px-4 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2 cursor-pointer"
+                                className="w-full text-start px-4 py-2 text-xs font-bold text-info-text hover:bg-info-bg flex items-center gap-2 cursor-pointer"
                               >
                                 <Edit2 className="w-4 h-4 text-indigo-600" />
                                 <span>تعديل الصنف</span>
@@ -778,7 +778,7 @@ export const InventoryPage: React.FC = () => {
                                   setActiveMenuProductId(null);
                                   setProductToChangeStatus(product);
                                 }}
-                                className={`w-full text-right px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer ${product.isArchived ? 'text-emerald-700 hover:bg-emerald-50' : 'text-amber-700 hover:bg-amber-50'}`}
+                                className={`w-full text-start px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer ${product.isArchived ? 'text-success-text hover:bg-success-bg' : 'text-warning-text hover:bg-warning-bg'}`}
                               >
                                 {product.isArchived ? <ArchiveRestore className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
                                 <span>{product.isArchived ? 'إعادة تفعيل الصنف' : 'إيقاف الصنف'}</span>
@@ -801,7 +801,7 @@ export const InventoryPage: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className="text-left">
+                      <div className="text-end">
                         <span className="text-slate-500 font-medium block">المخزون</span>
                         <div className="flex items-baseline gap-1">
                           <span className={`font-mono font-black text-lg ${
@@ -896,7 +896,7 @@ export const InventoryPage: React.FC = () => {
         /* Table / List View */
         <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
           <div className="hidden sm:block overflow-x-auto">
-            <table className="w-full text-right text-xs sm:text-sm">
+            <table className="w-full text-start text-xs sm:text-sm">
               <thead className="bg-slate-50 text-slate-700 border-b border-slate-200 font-black">
                 <tr>
                   <th className="py-4 px-4">اسم الصنف والماركة</th>
@@ -1109,7 +1109,7 @@ export const InventoryPage: React.FC = () => {
                     {product.barcode && (
                       <span className="bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200 text-[11px]">{product.barcode}</span>
                     )}
-                    <span className="mr-auto font-sans text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">{product.category}</span>
+                    <span className="ms-auto font-sans text-[11px] bg-surface-muted text-text-muted px-2 py-0.5 rounded-md">{product.category}</span>
                   </div>
 
                   <div className="p-2.5 bg-slate-50 rounded-xl flex items-center justify-between text-xs">

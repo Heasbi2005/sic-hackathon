@@ -349,10 +349,10 @@ export const ProductNewPage: React.FC = () => {
                     aria-label="الباركود الدولي" value={barcode}
                     onChange={e => setBarcode(e.target.value)}
                     placeholder="مثال: 6221001010111"
-                    className="w-full pl-3 pr-9 py-2.5 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full pe-3 ps-9 py-2.5 text-xs sm:text-sm font-mono bg-surface-muted border border-border-default rounded-xl focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-focus-ring"
                     dir="ltr"
                   />
-                  <Barcode className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                  <Barcode className="w-4 h-4 text-text-subtle absolute start-3 top-1/2 -translate-y-1/2" />
                 </div>
 
                 {/* Additional barcodes tags */}
@@ -594,9 +594,9 @@ export const ProductNewPage: React.FC = () => {
                     placeholder="0"
                     value={defaultDiscountPercent}
                     onChange={e => setDefaultDiscountPercent(e.target.value)}
-                    className="w-full pl-8 pr-3.5 py-2.5 text-xs sm:text-sm font-extrabold text-emerald-700 bg-emerald-50/50 border border-emerald-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full pe-8 ps-3.5 py-2.5 text-xs sm:text-sm font-extrabold text-success-text bg-success-bg/50 border border-success/40 rounded-xl focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-success"
                   />
-                  <span className="absolute left-3 top-2.5 text-xs font-bold text-emerald-600 pointer-events-none">%</span>
+                  <span className="absolute end-3 top-2.5 text-xs font-bold text-success-text pointer-events-none">%</span>
                 </div>
               </div>
 

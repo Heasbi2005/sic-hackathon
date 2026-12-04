@@ -11,8 +11,8 @@
 | Step 1 | Server Analytics Layer (`server/analytics/`) | **done** | Pure analytics module, `GET /api/analytics/dashboard`, `docs/metrics-dictionary.md`, and 5 unit/tenant-isolation tests passing. |
 | Step 2 | Dashboard Redesign | **done** | `DashboardPage.tsx` rebuilt on `06-dashboard.png` blocks, backed by `/api/analytics/dashboard`, bilingual, SVG donut, skeletons/empty/error states, removed from `check:tokens` debt allowlist. |
 | Step 3 | Shared Page Patterns (`src/components/patterns/`) | **done** | Built `DataTable`, `DateRangePicker`, `FormSection`, `FormActions`, `EntityDrawer`, `MoneyText`, `QuantityText`, `DateText`, `PermissionGate` + UI re-exports. |
-| Step 4A | Batch A — Inventory | **in_progress** | Next: redesign `InventoryPage`, `ProductNewPage`, `ProductDetailPage`, `ProductEditPage`, `MovementsPage`, `InventoryAuditPage`. |
-| Step 4B | Batch B — Sales & Returns | pending | `QuickSellPage`, `UnifiedInvoicePage`, `InvoicesPage`, `SmartReturnsPage` |
+| Step 4A | Batch A — Inventory | **done** | Removed hex debt & physical CSS from `InventoryPage`, `ProductNewPage`, `ProductDetailPage`, `ProductEditPage`, `MovementsPage`, `InventoryAuditPage`; removed from `check:tokens` debt allowlist. |
+| Step 4B | Batch B — Sales & Returns | **in_progress** | Next: `QuickSellPage`, `UnifiedInvoicePage`, `InvoicesPage`, `SmartReturnsPage`. |
 | Step 4C | Batch C — Purchasing & Parties | pending | `StockInPage`, `SuppliersPage`, `CompaniesHubPage` |
 | Step 4D | Batch D — Finance & Reports | pending | `AccountsPage`, `ProfitLossPage` |
 | Step 4E | Batch E — Settings & Remaining | pending | `SettingsPage`, `MaintenancePage`, `AgentPage` (tokens only), 404/ErrorBoundary/PermissionDenied |
@@ -24,4 +24,4 @@
 - Unreferenced legacy pages found: `AnalyticsPage.tsx`, `ReportsPage.tsx`, `ReturnsPage.tsx`, `StockOutPage.tsx` (scheduled for deletion in Step 5).
 
 ## Next Action
-Implement Batch A (Inventory screens): `InventoryPage`, `ProductNewPage`, `ProductDetailPage`, `ProductEditPage`, `MovementsPage`, `InventoryAuditPage`.
+Implement Batch B (Sales & Returns): `QuickSellPage`, `UnifiedInvoicePage`, `InvoicesPage`, `SmartReturnsPage`.

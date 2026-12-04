@@ -453,7 +453,7 @@ export const MovementsPage: React.FC = () => {
               size="md"
               onClick={handleExportPDF}
               isLoading={isExportingPdf}
-              icon={<FileText className="size-4 text-[#DC5252]" aria-hidden="true" />}
+              icon={<FileText className="size-4 text-danger-text" aria-hidden="true" />}
             >
               تصدير PDF
             </Button>
@@ -461,7 +461,7 @@ export const MovementsPage: React.FC = () => {
               variant="secondary"
               size="md"
               onClick={handleExportExcel}
-              icon={<FileSpreadsheet className="size-4 text-[#159B62]" aria-hidden="true" />}
+              icon={<FileSpreadsheet className="size-4 text-success-text" aria-hidden="true" />}
             >
               تصدير Excel
             </Button>
@@ -481,13 +481,13 @@ export const MovementsPage: React.FC = () => {
               {isAddMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute left-0 z-50 mt-2 w-56 rounded-xl border border-[#DDE3F0] bg-white p-1.5 text-right shadow-md"
+                  className="absolute end-0 z-50 mt-2 w-56 rounded-xl border border-border-default bg-white p-1.5 text-start shadow-md"
                 >
                   {[
-                    { to: '/stock-in', label: 'إذن استلام بضاعة (وارد)', icon: <ArrowDownLeft className="size-4 text-[#159B62]" /> },
-                    { to: '/quick-sell', label: 'إذن صرف وتوريد (صادر)', icon: <Truck className="size-4 text-[#5148D8]" /> },
-                    { to: '/smart-returns', label: 'تسجيل مرتجع ذكي', icon: <RotateCcw className="size-4 text-[#D99A35]" /> },
-                    { to: '/inventory-audit', label: 'تسوية جرد ومطابقة', icon: <ClipboardCheck className="size-4 text-[#69738D]" /> },
+                    { to: '/stock-in', label: 'إذن استلام بضاعة (وارد)', icon: <ArrowDownLeft className="size-4 text-success-text" /> },
+                    { to: '/quick-sell', label: 'إذن صرف وتوريد (صادر)', icon: <Truck className="size-4 text-info" /> },
+                    { to: '/smart-returns', label: 'تسجيل مرتجع ذكي', icon: <RotateCcw className="size-4 text-warning-text" /> },
+                    { to: '/inventory-audit', label: 'تسوية جرد ومطابقة', icon: <ClipboardCheck className="size-4 text-text-muted" /> },
                   ].map(item => (
                     <button
                       key={item.to}
@@ -496,7 +496,7 @@ export const MovementsPage: React.FC = () => {
                         setIsAddMenuOpen(false);
                         navigate(item.to);
                       }}
-                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[#151D3B] transition-colors hover:bg-[#F5F6FA]"
+                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-text-heading transition-colors hover:bg-surface-muted"
                     >
                       {item.icon}
                       <span>{item.label}</span>
@@ -513,7 +513,7 @@ export const MovementsPage: React.FC = () => {
       <FilterBar>
         <FilterField label="بحث" span={4} htmlFor="mov-search">
           <div className="relative">
-            <Search className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#8690A8]" aria-hidden="true" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" aria-hidden="true" />
             <input
               id="mov-search"
               type="search"
@@ -523,7 +523,7 @@ export const MovementsPage: React.FC = () => {
                 setCurrentPage(1);
               }}
               placeholder="رقم الحركة أو الصنف أو المورد…"
-              className="h-10 w-full rounded-lg border border-[#DDE3F0] bg-white pl-9 pr-9 text-sm text-[#151D3B] placeholder:text-[#8690A8] transition-colors focus:border-[#5148D8] focus:outline-none focus:ring-1 focus:ring-[#5148D8]"
+              className="h-10 w-full rounded-lg border border-border-default bg-white pe-9 ps-9 text-sm text-text-heading placeholder:text-text-subtle transition-colors focus:border-info focus:outline-none focus:ring-1 focus:ring-info"
             />
             {searchTerm && (
               <button
@@ -533,7 +533,7 @@ export const MovementsPage: React.FC = () => {
                   setCurrentPage(1);
                 }}
                 aria-label="مسح البحث"
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-[#69738D] hover:text-[#151D3B]"
+                className="absolute end-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-text-muted hover:text-text-heading"
               >
                 <X className="size-4" aria-hidden="true" />
               </button>
@@ -567,26 +567,26 @@ export const MovementsPage: React.FC = () => {
               onClick={() => setIsDatePickerOpen(prev => !prev)}
               aria-haspopup="dialog"
               aria-expanded={isDatePickerOpen}
-              className="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#DDE3F0] bg-white px-3 text-sm text-[#151D3B] transition-colors hover:bg-[#F5F6FA] focus:border-[#5148D8] focus:outline-none"
+              className="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-default bg-white px-3 text-sm text-text-heading transition-colors hover:bg-surface-muted focus:border-info focus:outline-none"
             >
-              <span className={`truncate tabular-nums ${dateRange.start || dateRange.end ? '' : 'text-[#8690A8]'}`}>
+              <span className={`truncate tabular-nums ${dateRange.start || dateRange.end ? '' : 'text-text-subtle'}`}>
                 {dateRange.start || dateRange.end
                   ? `${dateRange.start || '…'} → ${dateRange.end || '…'}`
                   : 'من تاريخ - إلى تاريخ'}
               </span>
-              <Calendar className="size-4 shrink-0 text-[#69738D]" aria-hidden="true" />
+              <Calendar className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
             </button>
 
             {isDatePickerOpen && (
               <div
                 role="dialog"
                 aria-label="اختيار الفترة الزمنية"
-                className="absolute left-0 top-full z-40 mt-2 w-72 rounded-xl border border-[#DDE3F0] bg-white p-4 text-right shadow-md"
+                className="absolute end-0 top-full z-40 mt-2 w-72 rounded-xl border border-border-default bg-white p-4 text-start shadow-md"
               >
                 <div className="flex flex-col gap-3">
                   {(['start', 'end'] as const).map(key => (
                     <div key={key} className="flex flex-col gap-1">
-                      <label htmlFor={`mov-date-${key}`} className="text-xs font-medium text-[#69738D]">
+                      <label htmlFor={`mov-date-${key}`} className="text-xs font-medium text-text-muted">
                         {key === 'start' ? 'من تاريخ' : 'إلى تاريخ'}
                       </label>
                       <input
@@ -597,11 +597,11 @@ export const MovementsPage: React.FC = () => {
                           setDateRange(prev => ({ ...prev, [key]: e.target.value }));
                           setCurrentPage(1);
                         }}
-                        className="h-9 w-full rounded-lg border border-[#DDE3F0] bg-white px-2 text-sm tabular-nums text-[#151D3B] focus:border-[#5148D8] focus:outline-none"
+                        className="h-9 w-full rounded-lg border border-border-default bg-white px-2 text-sm tabular-nums text-text-heading focus:border-info focus:outline-none"
                       />
                     </div>
                   ))}
-                  <div className="flex items-center justify-between border-t border-[#DDE3F0] pt-3">
+                  <div className="flex items-center justify-between border-t border-border-default pt-3">
                     <button
                       type="button"
                       onClick={() => {
@@ -609,7 +609,7 @@ export const MovementsPage: React.FC = () => {
                         setIsDatePickerOpen(false);
                         setCurrentPage(1);
                       }}
-                      className="cursor-pointer text-xs font-medium text-[#DC5252] hover:underline"
+                      className="cursor-pointer text-xs font-medium text-danger-text hover:underline"
                     >
                       إعادة تعيين
                     </button>
@@ -647,65 +647,65 @@ export const MovementsPage: React.FC = () => {
           label="الفواتير المعروضة"
           value={summaryStats.invoicesCount}
           icon={<Receipt className="size-5 stroke-[1.75]" aria-hidden="true" />}
-          iconBg="bg-[#EEF0FF] text-[#5148D8]"
+          iconBg="bg-info-bg text-info"
         />
         <StatCard
           label="إجمالي قيمة القطع"
           value={summaryStats.totalPieces.toLocaleString('ar-EG-u-nu-latn')}
           unit="ق"
           icon={<Layers className="size-5 stroke-[1.75]" aria-hidden="true" />}
-          iconBg="bg-[#EEF0FF] text-[#5148D8]"
+          iconBg="bg-info-bg text-info"
         />
         <StatCard
           label="إجمالي القيمة المالية"
           value={summaryStats.totalAmount.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 0 })}
           unit="ج.م"
           icon={<Wallet className="size-5 stroke-[1.75]" aria-hidden="true" />}
-          iconBg="bg-[#EAF7EE] text-[#159B62]"
+          iconBg="bg-success-bg text-success-text"
         />
-        <div className="flex flex-col justify-between rounded-2xl border border-[#DDE3F0] bg-white p-4 shadow-[0_1px_3px_rgba(21,29,59,0.02)]">
+        <div className="flex flex-col justify-between rounded-2xl border border-border-default bg-white p-4 shadow-[0_1px_3px_rgba(21,29,59,0.02)]">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-[#69738D]">توزيع العمليات</span>
-            <div className="size-8 rounded-lg bg-[#FDF6E9] flex items-center justify-center text-[#D99A35]">
+            <span className="text-xs font-semibold text-text-muted">توزيع العمليات</span>
+            <div className="size-8 rounded-lg bg-warning-bg flex items-center justify-center text-warning-text">
               <PieChart className="size-4 stroke-[1.75]" aria-hidden="true" />
             </div>
           </div>
           <div
-            className="mt-1 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-[#F0F2F8]"
+            className="mt-1 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-surface-muted"
             role="img"
             aria-label={`${summaryStats.inCount} استلام، ${summaryStats.outCount} صرف، ${summaryStats.retCount} مرتجع`}
           >
-            {summaryStats.inCount > 0 && <div className="h-full bg-[#159B62] transition-all duration-300" style={{ width: `${summaryStats.inPct}%` }} />}
-            {summaryStats.outCount > 0 && <div className="h-full bg-[#5148D8] transition-all duration-300" style={{ width: `${summaryStats.outPct}%` }} />}
-            {summaryStats.retCount > 0 && <div className="h-full bg-[#D99A35] transition-all duration-300" style={{ width: `${summaryStats.retPct}%` }} />}
+            {summaryStats.inCount > 0 && <div className="h-full bg-success transition-all duration-300" style={{ width: `${summaryStats.inPct}%` }} />}
+            {summaryStats.outCount > 0 && <div className="h-full bg-info transition-all duration-300" style={{ width: `${summaryStats.outPct}%` }} />}
+            {summaryStats.retCount > 0 && <div className="h-full bg-warning transition-all duration-300" style={{ width: `${summaryStats.retPct}%` }} />}
           </div>
-          <ul className="flex items-center justify-between text-xs tabular-nums text-[#69738D] font-medium mt-2">
-            <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#159B62]" />{summaryStats.inCount} استلام</li>
-            <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#5148D8]" />{summaryStats.outCount} صرف</li>
-            <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#D99A35]" />{summaryStats.retCount} مرتجع</li>
+          <ul className="flex items-center justify-between text-xs tabular-nums text-text-muted font-medium mt-2">
+            <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-success" />{summaryStats.inCount} استلام</li>
+            <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-info" />{summaryStats.outCount} صرف</li>
+            <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-warning" />{summaryStats.retCount} مرتجع</li>
           </ul>
         </div>
       </section>
 
       {/* 4. Movement table */}
-      <section className="overflow-hidden rounded-xl border border-[#DDE3F0] bg-white shadow-xs">
+      <section className="overflow-hidden rounded-xl border border-border-default bg-white shadow-xs">
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full min-w-[920px] text-right text-sm">
+          <table className="w-full min-w-[920px] text-start text-sm">
             <caption className="sr-only">سجل حركات المخزون</caption>
-            <thead className="border-b border-[#DDE3F0] bg-[#F5F6FA] text-xs text-[#69738D]">
+            <thead className="border-b border-border-default bg-surface-muted text-xs text-text-muted">
               <tr>
-                <th scope="col" className="px-4 py-3 text-right font-medium">رقم الحركة</th>
-                <th scope="col" className="px-4 py-3 text-right font-medium">النوع</th>
-                <th scope="col" className="px-4 py-3 text-right font-medium">الشركة / المورد</th>
-                <th scope="col" className="px-4 py-3 text-right font-medium">الأصناف</th>
-                <th scope="col" className="px-4 py-3 text-right font-medium">الكمية</th>
-                <th scope="col" className="px-4 py-3 text-right font-medium">القيمة</th>
-                <th scope="col" className="px-4 py-3 text-right font-medium">التاريخ</th>
+                <th scope="col" className="px-4 py-3 text-start font-medium">رقم الحركة</th>
+                <th scope="col" className="px-4 py-3 text-start font-medium">النوع</th>
+                <th scope="col" className="px-4 py-3 text-start font-medium">الشركة / المورد</th>
+                <th scope="col" className="px-4 py-3 text-start font-medium">الأصناف</th>
+                <th scope="col" className="px-4 py-3 text-start font-medium">الكمية</th>
+                <th scope="col" className="px-4 py-3 text-start font-medium">القيمة</th>
+                <th scope="col" className="px-4 py-3 text-start font-medium">التاريخ</th>
                 <th scope="col" className="px-4 py-3 text-center font-medium">الحالة</th>
                 <th scope="col" className="px-4 py-3 text-center font-medium">الإجراءات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#DDE3F0]/70 text-[#151D3B]">
+            <tbody className="divide-y divide-border-default/70 text-text-heading">
               {paginatedRecords.length === 0 ? (
                 <tr>
                   <td colSpan={9}>
@@ -737,7 +737,7 @@ export const MovementsPage: React.FC = () => {
                 paginatedRecords.map(rec => {
                   const status = getRecordStatus(rec);
                   return (
-                    <tr key={rec.id} className="h-14 transition-colors hover:bg-[#F5F6FA]/70">
+                    <tr key={rec.id} className="h-14 transition-colors hover:bg-surface-muted/70">
                       <td className="px-4 py-2 font-medium">
                         <span className="ltr-id text-xs">{rec.movementNumber}</span>
                       </td>
@@ -749,13 +749,13 @@ export const MovementsPage: React.FC = () => {
                         {rec.itemsSummary}
                       </td>
                       <td className="whitespace-nowrap px-4 py-2 tabular-nums">
-                        {rec.totalPieces.toLocaleString('ar-EG-u-nu-latn')} <span className="text-xs text-[#69738D]">قطعة</span>
+                        {rec.totalPieces.toLocaleString('ar-EG-u-nu-latn')} <span className="text-xs text-text-muted">قطعة</span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-2 font-medium tabular-nums">
                         {rec.netTotal.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 })}{' '}
-                        <span className="text-xs font-normal text-[#69738D]">ج.م</span>
+                        <span className="text-xs font-normal text-text-muted">ج.م</span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2 text-[#69738D] tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-2 text-text-muted tabular-nums">
                         {formatDateArabic(rec.date)}
                       </td>
                       <td className="px-4 py-2 text-center">
@@ -769,7 +769,7 @@ export const MovementsPage: React.FC = () => {
                             onClick={() => handleViewInvoice(rec)}
                             disabled={!rec.rawInvoice}
                             title="عرض المستند"
-                            icon={<Eye className="size-4 text-[#5148D8]" aria-hidden="true" />}
+                            icon={<Eye className="size-4 text-info" aria-hidden="true" />}
                           >
                             عرض
                           </Button>
@@ -779,7 +779,7 @@ export const MovementsPage: React.FC = () => {
                             aria-haspopup="menu"
                             aria-expanded={activeMenuId === rec.id}
                             aria-label="المزيد من الإجراءات"
-                            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-[#DDE3F0] bg-white text-[#69738D] transition-colors hover:bg-[#F5F6FA] hover:text-[#151D3B]"
+                            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border-default bg-white text-text-muted transition-colors hover:bg-surface-muted hover:text-text-heading"
                           >
                             <MoreVertical className="size-4" aria-hidden="true" />
                           </button>
@@ -787,7 +787,7 @@ export const MovementsPage: React.FC = () => {
                           {activeMenuId === rec.id && (
                             <div
                               role="menu"
-                              className="absolute left-0 top-full z-30 mt-1 w-48 rounded-xl border border-[#DDE3F0] bg-white p-1 text-right shadow-md"
+                              className="absolute end-0 top-full z-30 mt-1 w-48 rounded-xl border border-border-default bg-white p-1 text-start shadow-md"
                             >
                               {rec.rawInvoice && (
                                 <button
@@ -796,9 +796,9 @@ export const MovementsPage: React.FC = () => {
                                     setActiveMenuId(null);
                                     handleViewInvoice(rec);
                                   }}
-                                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[#F5F6FA]"
+                                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-surface-muted"
                                 >
-                                  <Eye className="size-4 text-[#5148D8]" aria-hidden="true" />
+                                  <Eye className="size-4 text-info" aria-hidden="true" />
                                   <span>معاينة المستند</span>
                                 </button>
                               )}
@@ -808,9 +808,9 @@ export const MovementsPage: React.FC = () => {
                                   setActiveMenuId(null);
                                   handleExportPDF();
                                 }}
-                                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[#F5F6FA]"
+                                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-surface-muted"
                               >
-                                <Download className="size-4 text-[#69738D]" aria-hidden="true" />
+                                <Download className="size-4 text-text-muted" aria-hidden="true" />
                                 <span>تصدير السجل الحالي</span>
                               </button>
                             </div>
@@ -856,10 +856,10 @@ export const MovementsPage: React.FC = () => {
               return (
                 <div
                   key={rec.id}
-                  className="p-3.5 bg-white rounded-2xl border border-[#DDE3F0] shadow-2xs space-y-2.5"
+                  className="p-3.5 bg-white rounded-2xl border border-border-default shadow-2xs space-y-2.5"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="ltr-id text-xs font-mono font-bold text-[#5148D8]">
+                    <span className="ltr-id text-xs font-mono font-bold text-info">
                       {rec.movementNumber}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -869,26 +869,26 @@ export const MovementsPage: React.FC = () => {
                   </div>
 
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#151D3B]">{rec.companyName}</span>
-                    <span className="text-[#69738D] font-mono text-[11px]">{formatDateArabic(rec.date)}</span>
+                    <span className="font-bold text-text-heading">{rec.companyName}</span>
+                    <span className="text-text-muted font-mono text-[11px]">{formatDateArabic(rec.date)}</span>
                   </div>
 
                   {rec.itemsSummary && (
-                    <p className="text-xs text-[#69738D] line-clamp-2 bg-[#F8F9FD] p-2 rounded-xl border border-[#E3E8F3]">
+                    <p className="text-xs text-text-muted line-clamp-2 bg-surface-muted p-2 rounded-xl border border-border-default">
                       {rec.itemsSummary}
                     </p>
                   )}
 
-                  <div className="p-2.5 bg-[#F5F6FA] rounded-xl flex items-center justify-between text-xs">
+                  <div className="p-2.5 bg-surface-muted rounded-xl flex items-center justify-between text-xs">
                     <div>
-                      <span className="text-[10px] text-[#69738D] block">الكمية:</span>
-                      <span className="font-bold text-[#151D3B] tabular-nums">
+                      <span className="text-[10px] text-text-muted block">الكمية:</span>
+                      <span className="font-bold text-text-heading tabular-nums">
                         {rec.totalPieces.toLocaleString('ar-EG-u-nu-latn')} قطعة
                       </span>
                     </div>
-                    <div className="text-left">
-                      <span className="text-[10px] text-[#69738D] block">القيمة الإجمالية:</span>
-                      <span className="font-bold font-mono text-[#5148D8] text-sm tabular-nums">
+                    <div className="text-end">
+                      <span className="text-[10px] text-text-muted block">القيمة الإجمالية:</span>
+                      <span className="font-bold font-mono text-info text-sm tabular-nums">
                         {rec.netTotal.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 })} ج.م
                       </span>
                     </div>
@@ -901,7 +901,7 @@ export const MovementsPage: React.FC = () => {
                         size="sm"
                         onClick={() => handleViewInvoice(rec)}
                         className="flex-1 min-h-[40px] justify-center"
-                        icon={<Eye className="size-4 text-[#5148D8]" aria-hidden="true" />}
+                        icon={<Eye className="size-4 text-info" aria-hidden="true" />}
                       >
                         عرض المستند
                       </Button>
