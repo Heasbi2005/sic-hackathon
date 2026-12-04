@@ -34,6 +34,7 @@ import {
   X,
 } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { formatEGP, formatDateArabic } from '../utils/inventory';
 import { exportAuditToExcel, triggerPrint } from '../utils/exportUtils';
 import { exportReportPdf, printCustomReportPdf, ReportPdfConfig } from '../utils/pdfExport';
@@ -66,6 +67,7 @@ interface AuditItemDraft {
 }
 
 export const InventoryAuditPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     products,
     purchaseInvoices,
@@ -78,7 +80,6 @@ export const InventoryAuditPage: React.FC = () => {
     deleteInventoryAudit,
     fetchInventoryAudits,
     refreshData,
-    currentUser,
     isLoading,
     showToast,
   } = useInventory();

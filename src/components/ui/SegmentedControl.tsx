@@ -1,34 +1,34 @@
 import React from 'react';
+import { useLocale } from '../../context/LocaleContext';
 
 export interface SegmentOption<T extends string> {
   value: T;
   label: string;
   icon?: React.ReactNode;
-  tone?: 'indigo' | 'emerald' | 'rose' | 'amber';
+  tone?: 'brand' | 'info' | 'indigo' | 'emerald' | 'rose' | 'amber';
 }
 
 interface SegmentedControlProps<T extends string> {
   options: SegmentOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  /** Accessible name for the group (e.g. "نوع الحركة"). */
   ariaLabel: string;
   className?: string;
   size?: 'sm' | 'md' | 'lg';
 }
 
-const toneActiveStyles: Record<'indigo' | 'emerald' | 'rose' | 'amber', string> = {
-  emerald: 'bg-emerald-50 border-2 border-emerald-500 text-emerald-800 font-bold shadow-xs',
-  rose: 'bg-rose-50 border-2 border-rose-500 text-rose-800 font-bold shadow-xs',
-  amber: 'bg-amber-50 border-2 border-amber-500 text-amber-800 font-bold shadow-xs',
-  indigo: 'bg-indigo-50 border-2 border-indigo-600 text-indigo-900 font-bold shadow-xs',
+const toneActiveStyles: Record<
+  'brand' | 'info' | 'indigo' | 'emerald' | 'rose' | 'amber',
+  string
+> = {
+  brand: 'bg-brand-50 border-2 border-brand-600 text-brand-700 font-bold shadow-xs',
+  info: 'bg-info-bg border-2 border-info text-info-text font-bold shadow-xs',
+  indigo: 'bg-brand-50 border-2 border-brand-600 text-brand-700 font-bold shadow-xs',
+  emerald: 'bg-success-bg border-2 border-success text-success-text font-bold shadow-xs',
+  rose: 'bg-danger-bg border-2 border-danger text-danger-text font-bold shadow-xs',
+  amber: 'bg-warning-bg border-2 border-warning text-warning-text font-bold shadow-xs',
 };
 
-/**
- * Segmented Toggle Buttons matching UI/UX Specifications:
- * Equal-height buttons inside a unified container (p-1.5 bg-slate-100 rounded-2xl).
- * Active options get high contrast colored borders and tint.
- */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -37,26 +37,31 @@ export function SegmentedControl<T extends string>({
   className = '',
   size = 'md',
 }: SegmentedControlProps<T>) {
+  const { isRtl } = useLocale();
+
   const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
+    const prevKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
+    const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
     let next = index;
-    if (e.key === 'ArrowLeft') next = (index + 1) % options.length;
-    else if (e.key === 'ArrowRight') next = (index - 1 + options.length) % options.length;
+    if (e.key === nextKey) next = (index + 1) % options.length;
+    else if (e.key === prevKey) next = (index - 1 + options.length) % options.length;
     else return;
     e.preventDefault();
     onChange(options[next].value);
   };
 
-  const heightClass = size === 'sm' ? 'h-9 text-xs' : size === 'lg' ? 'h-13 text-base' : 'h-12 text-xs sm:text-sm';
+  const heightClass =
+    size === 'sm' ? 'h-9 text-xs' : size === 'lg' ? 'h-12 text-base' : 'h-10 text-xs sm:text-sm';
 
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`grid grid-flow-col auto-cols-fr gap-2 rounded-2xl bg-slate-100 p-1.5 ${className}`}
+      className={`grid grid-flow-col auto-cols-fr gap-1.5 rounded-lg bg-surface-muted p-1 border border-border-default ${className}`}
     >
       {options.map((opt, i) => {
         const active = opt.value === value;
-        const tone = opt.tone || 'indigo';
+        const tone = opt.tone || 'brand';
 
         return (
           <button
@@ -67,10 +72,10 @@ export function SegmentedControl<T extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(opt.value)}
             onKeyDown={e => handleKeyDown(e, i)}
-            className={`flex items-center justify-center gap-2 rounded-xl transition-all duration-150 cursor-pointer select-none ${heightClass} ${
+            className={`flex items-center justify-center gap-2 rounded-md transition-all duration-150 cursor-pointer select-none px-3 ${heightClass} ${
               active
                 ? toneActiveStyles[tone]
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium'
+                : 'bg-surface-card border border-border-default text-text-body hover:bg-surface-cream/50 font-medium'
             }`}
           >
             {opt.icon && <span className="shrink-0">{opt.icon}</span>}

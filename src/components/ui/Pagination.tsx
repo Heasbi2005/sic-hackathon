@@ -1,7 +1,7 @@
 import React from 'react';
-import { ChevronRight, ChevronLeft } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-interface PaginationProps {
+export interface PaginationProps {
   currentPage: number;
   totalPages: number;
   totalItems: number;
@@ -24,15 +24,15 @@ export const Pagination: React.FC<PaginationProps> = ({
   const endItem = Math.min(currentPage * pageSize, totalItems);
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-3.5 border-t border-[#DDE3F0] bg-white text-xs text-[#69738D]">
-      {/* Right in RTL: Items per page selector */}
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-3.5 border-t border-border-default bg-surface-card text-xs text-text-muted">
       <div className="flex items-center gap-2 order-2 sm:order-1">
         <span>عدد العناصر في الصفحة:</span>
         {onPageSizeChange ? (
           <select
             value={pageSize}
             onChange={e => onPageSizeChange(Number(e.target.value))}
-            className="bg-[#F5F6FA] border border-[#DDE3F0] rounded-lg px-2.5 py-1 text-xs font-semibold text-[#151D3B] focus:outline-none focus:border-[#5148D8] cursor-pointer"
+            aria-label="عدد العناصر في الصفحة"
+            className="bg-surface-muted border border-border-input rounded-md px-2.5 py-1 text-xs font-semibold text-text-heading focus:outline-none focus:border-brand-600 cursor-pointer"
           >
             {pageSizeOptions.map(opt => (
               <option key={opt} value={opt}>
@@ -41,26 +41,31 @@ export const Pagination: React.FC<PaginationProps> = ({
             ))}
           </select>
         ) : (
-          <span className="font-semibold text-[#151D3B]">{pageSize}</span>
+          <span className="font-semibold text-text-heading">{pageSize}</span>
         )}
       </div>
 
-      {/* Center: Record range count */}
       <div className="font-medium order-1 sm:order-2">
-        عرض <span className="font-semibold text-[#151D3B] tabular-nums">{startItem}-{endItem}</span> من{' '}
-        <span className="font-semibold text-[#151D3B] tabular-nums">{totalItems}</span> عنصر
+        عرض{' '}
+        <span className="font-semibold text-text-heading tabular-nums ltr-isolate">
+          {startItem}-{endItem}
+        </span>{' '}
+        من{' '}
+        <span className="font-semibold text-text-heading tabular-nums ltr-isolate">
+          {totalItems}
+        </span>{' '}
+        عنصر
       </div>
 
-      {/* Left in RTL: Navigation buttons (< [1] >) */}
       <div className="flex items-center gap-1 order-3">
-        {/* Next page in RTL is chevron right (towards older or next) */}
         <button
+          type="button"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage <= 1}
-          className="p-1.5 rounded-lg border border-[#DDE3F0] hover:bg-[#F5F6FA] text-[#151D3B] disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
+          className="p-1.5 rounded-md border border-border-input hover:bg-surface-muted text-text-heading disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
           aria-label="الصفحة السابقة"
         >
-          <ChevronRight className="w-4 h-4" />
+          <ChevronLeft className="size-4 rtl-flip" aria-hidden="true" />
         </button>
 
         {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
@@ -74,11 +79,13 @@ export const Pagination: React.FC<PaginationProps> = ({
           return (
             <button
               key={pageNum}
+              type="button"
               onClick={() => onPageChange(pageNum)}
-              className={`min-w-8 h-8 px-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`min-w-8 h-8 px-2 rounded-md text-xs font-bold transition-colors cursor-pointer tabular-nums ${
                 isActive
-                  ? 'bg-[#5148D8] text-white shadow-xs'
-                  : 'border border-[#DDE3F0] hover:bg-[#F5F6FA] text-[#151D3B]'
+                  ? 'bg-brand-600 text-text-on-brand shadow-xs'
+                  : 'border border-border-input hover:bg-surface-muted text-text-heading'
               }`}
             >
               {pageNum}
@@ -87,12 +94,13 @@ export const Pagination: React.FC<PaginationProps> = ({
         })}
 
         <button
+          type="button"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages}
-          className="p-1.5 rounded-lg border border-[#DDE3F0] hover:bg-[#F5F6FA] text-[#151D3B] disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
+          className="p-1.5 rounded-md border border-border-input hover:bg-surface-muted text-text-heading disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
           aria-label="الصفحة التالية"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <ChevronRight className="size-4 rtl-flip" aria-hidden="true" />
         </button>
       </div>
     </div>

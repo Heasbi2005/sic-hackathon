@@ -9,6 +9,7 @@ import { accountingSummary } from '../utils/accounting';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
@@ -69,6 +70,7 @@ export interface GridRow {
 }
 
 export const CompaniesHubPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     financialEntries,
     stockOutInvoices,
@@ -84,7 +86,6 @@ export const CompaniesHubPage: React.FC = () => {
     updateDocumentNotes,
     updatePurchaseInvoice,
     deletePurchaseInvoice,
-    currentUser,
     showToast,
     refreshData,
   } = useInventory();

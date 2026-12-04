@@ -22,7 +22,7 @@ try{
   else if(parts[2]==='payment-vouchers' && route.request().method()==='POST')result=parts[4]==='void'?repo.cancelPaymentVoucher(parts[3],body.reason,'test'):repo.createPaymentVoucher({...body,operationId:route.request().headers()['idempotency-key'],performedBy:'test'});
   else if(parts[2]==='document-notes')result=repo.updateDocumentNotes(parts[3],parts[4],body.notes,'test');
   else if(parts[2]==='barcode'){const found=repo.getProductByBarcode(decodeURIComponent(parts[3]));result=found?{found:true,product:found}:{found:false};if(!found)status=404;}
-  else if(url.pathname==='/api/workspace/status')result={connected:false,storageMode:'local_json'};
+  else if(url.pathname==='/api/workspace/status')result={connected:true,storageMode:'supabase'};
   if(result.success===false)status=400;await route.fulfill({status,contentType:'application/json',body:JSON.stringify(result)});
  });
  await page.goto('http://127.0.0.1:4184/quick-sell');const scan=page.getByPlaceholder('امسح الباركود، أو اكتب SKU واضغط Enter للإضافة المباشرة...');await scan.waitFor();

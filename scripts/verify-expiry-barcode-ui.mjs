@@ -18,7 +18,7 @@ try {
   else if(url.pathname==='/api/inventory/products' && route.request().method()==='POST'){
    saved=route.request().postDataJSON();const product={...saved,id:createdCount++===0?'NEW':'INLINE',status:'out_of_stock',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};data.products.push(product);response={success:true,product};
   }
-  else if(url.pathname==='/api/workspace/status')response={connected:false,storageMode:'local_json'};
+  else if(url.pathname==='/api/workspace/status')response={connected:true,storageMode:'supabase'};
   await route.fulfill({status,contentType:'application/json',body:JSON.stringify(response)});
  });
  await page.goto('http://127.0.0.1:4183/quick-sell');

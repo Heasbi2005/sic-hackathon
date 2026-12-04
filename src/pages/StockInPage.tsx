@@ -10,6 +10,7 @@ import { beginNewScannedProduct } from '../utils/barcodeWorkflow';
 
 import React, { useState, useMemo } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
@@ -90,6 +91,7 @@ const createEmptyRow = (suffix: number | string): GoodsReceiptRow => ({
 });
 
 export const StockInPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     products,
     lookupBarcode,
@@ -100,7 +102,6 @@ export const StockInPage: React.FC = () => {
     addCompany,
     showToast,
     refreshData,
-    currentUser,
   } = useInventory();
   const { navigate } = useRouter();
 

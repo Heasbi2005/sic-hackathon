@@ -13,264 +13,25 @@
  *   - The secret key is only used to mark AI pending actions as executed,
  *     always filtered by the tenant the user belongs to.
  */
-import { createClient, type SupabaseClient, type Session, type User } from '@supabase/supabase-js';
 import { createInventoryRepository, emptyDatabase } from '../inventoryRepository';
 import type { DatabaseSchema } from '../inventoryRepository';
 import {
   COLLECTIONS, FILES, OPERATIONS, VersionConflictError, commitStore, diffStore, fingerprintOf,
-  getRecord, listRecords, loadStore, putRecord, type TenantInfo,
+  getRecord, listRecords, loadStore, putRecord,
 } from './store';
+import {
+  type ApiEnv, type AuthedCtx, type Ctx,
+  authErrorResponse, authenticate, backendClient, canManage, canWrite, handleAuth, json, readBody, toAppRole,
+} from './auth';
 // AI agent surface (Stage-3 port). Static import on purpose: the Vercel build
 // esbuilds server/vercel-handler.ts into ONE file, so dynamic chunks would not
 // ship. routes.ts imports nothing from server/ — no cycle.
 import { handleAgentRoute } from '../../src/api/agent/routes';
 import { configureAgentBackend } from '../../src/api/agent/db';
 
-export interface ApiEnv {
-  SUPABASE_URL?: string;
-  SUPABASE_PUBLISHABLE_KEY?: string;
-  SUPABASE_SECRET_KEY?: string;
-  [key: string]: string | undefined;
-}
+export type { ApiEnv };
 
-type Role = 'owner' | 'admin' | 'staff' | 'viewer';
-
-interface Ctx {
-  request: Request;
-  url: URL;
-  path: string;
-  method: string;
-  env: ApiEnv;
-  secure: boolean;
-  setCookies: string[];
-}
-
-interface AuthedCtx extends Ctx {
-  user: User;
-  db: SupabaseClient;
-  tenant: TenantInfo;
-  role: Role;
-  appUser: Record<string, unknown>;
-}
-
-const ACCESS_COOKIE = 'sb_access_token';
-const REFRESH_COOKIE = 'sb_refresh_token';
-const TENANT_COOKIE = 'sb_tenant';
-const REFRESH_MAX_AGE = 60 * 60 * 24 * 30;
 const BUCKET = 'documents';
-
-const baseHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
-const json = (body: unknown, status = 200) => Response.json(body, { status, headers: baseHeaders });
-
-const parseCookies = (request: Request) => {
-  const result: Record<string, string> = {};
-  for (const part of (request.headers.get('Cookie') || '').split(';')) {
-    const index = part.indexOf('=');
-    if (index > 0) result[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
-  }
-  return result;
-};
-const cookie = (name: string, value: string, maxAge: number, secure: boolean) =>
-  `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
-
-function setSessionCookies(ctx: Ctx, session: Session) {
-  ctx.setCookies.push(cookie(ACCESS_COOKIE, session.access_token, Math.max(60, session.expires_in || 3600), ctx.secure));
-  ctx.setCookies.push(cookie(REFRESH_COOKIE, session.refresh_token, REFRESH_MAX_AGE, ctx.secure));
-}
-function clearSessionCookies(ctx: Ctx) {
-  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, TENANT_COOKIE]) ctx.setCookies.push(cookie(name, '', 0, ctx.secure));
-}
-
-const clientOptions = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
-const publicClient = (env: ApiEnv) => createClient(env.SUPABASE_URL!, env.SUPABASE_PUBLISHABLE_KEY!, clientOptions);
-const userClient = (env: ApiEnv, accessToken: string) => createClient(env.SUPABASE_URL!, env.SUPABASE_PUBLISHABLE_KEY!, {
-  ...clientOptions,
-  global: { headers: { Authorization: `Bearer ${accessToken}` } },
-});
-const backendClient = (env: ApiEnv) => env.SUPABASE_SECRET_KEY ? createClient(env.SUPABASE_URL!, env.SUPABASE_SECRET_KEY, clientOptions) : null;
-
-const toAppRole = (role: Role) => (role === 'owner' || role === 'admin' ? 'admin' : role === 'staff' ? 'staff' : 'viewer');
-const canWrite = (role: Role) => role !== 'viewer';
-const canManage = (role: Role) => role === 'owner' || role === 'admin';
-
-async function readBody(request: Request): Promise<any | Response> {
-  if (Number(request.headers.get('Content-Length') || 0) > 8 * 1024 * 1024) return json({ error: 'حجم الطلب كبير جداً.' }, 413);
-  try {
-    const text = await request.text();
-    if (text.length > 8 * 1024 * 1024) return json({ error: 'حجم الطلب كبير جداً.' }, 413);
-    const parsed = text ? JSON.parse(text) : {};
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : json({ error: 'صيغة البيانات غير صحيحة.' }, 400);
-  } catch {
-    return json({ error: 'صيغة البيانات غير صحيحة.' }, 400);
-  }
-}
-
-const authErrorMessage = (message = '', code = '', operation: 'login' | 'signup' = 'login') => {
-  // Supabase's stable codes distinguish configuration failures from bad input.
-  switch (code) {
-    case 'email_address_not_authorized': return 'تعذر إرسال رسالة التأكيد لهذا البريد. يحتاج مسؤول المشروع إلى إعداد خدمة البريد الإلكتروني (SMTP) في Supabase.';
-    case 'email_address_invalid': return 'هذا البريد الإلكتروني غير مقبول. استخدم عنوان بريد حقيقي وصحيح.';
-    case 'over_email_send_rate_limit': return 'تم بلوغ حد إرسال رسائل التأكيد. انتظر قليلاً ثم أعد المحاولة.';
-    case 'over_request_rate_limit': return 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.';
-    case 'signup_disabled':
-    case 'email_provider_disabled': return 'إنشاء الحسابات بالبريد الإلكتروني غير متاح حالياً. تواصل مع مسؤول النظام.';
-    case 'invalid_credentials': return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-    case 'email_not_confirmed': return 'يجب تأكيد البريد الإلكتروني أولاً. افتح رسالة التأكيد ثم سجّل الدخول.';
-    case 'email_exists':
-    case 'user_already_exists': return 'هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب.';
-    case 'weak_password': return 'كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.';
-  }
-  const fallback = operation === 'signup'
-    ? 'تعذر إنشاء الحساب. يرجى المحاولة مرة أخرى أو التواصل مع مسؤول النظام.'
-    : 'تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى.';
-  if (code) return fallback;
-  // Retain compatibility with older Auth responses that omit a code.
-  if (/invalid login credentials/i.test(message)) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-  if (/email not confirmed/i.test(message)) return 'يجب تأكيد البريد الإلكتروني أولاً. افتح رسالة التأكيد ثم سجّل الدخول.';
-  if (/already registered|already exists/i.test(message)) return 'هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب.';
-  if (/password/i.test(message)) return 'كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.';
-  if (/rate limit/i.test(message)) return 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.';
-  return fallback;
-};
-
-function authFailureResponse(error: { message?: string; code?: string; status?: number } | null,
-  operation: 'login' | 'signup', status: number): Response {
-  // Never log provider messages, request bodies, email addresses or credentials.
-  const rawCode = error?.code || '';
-  const code = /^[a-z_]{1,64}$/.test(rawCode) ? rawCode : 'unknown';
-  const rawStatus = error?.status || 0;
-  const providerStatus = Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : 0;
-  console.warn('Supabase auth failed', { operation, code, status: providerStatus });
-  const message = providerStatus >= 500 || !providerStatus ? '' : error?.message;
-  return json({ success: false, error: authErrorMessage(message, error?.code, operation) },
-    providerStatus === 429 ? 429 : status);
-}
-
-// ---------------------------------------------------------------------------
-// Session + tenant resolution
-// ---------------------------------------------------------------------------
-
-async function resolveUser(ctx: Ctx): Promise<{ user: User; accessToken: string } | null> {
-  const jar = parseCookies(ctx.request);
-  const auth = publicClient(ctx.env);
-  if (jar[ACCESS_COOKIE]) {
-    const { data, error } = await auth.auth.getUser(jar[ACCESS_COOKIE]);
-    if (!error && data.user) return { user: data.user, accessToken: jar[ACCESS_COOKIE] };
-  }
-  if (jar[REFRESH_COOKIE]) {
-    const { data, error } = await auth.auth.refreshSession({ refresh_token: jar[REFRESH_COOKIE] });
-    if (!error && data.session && data.user) {
-      setSessionCookies(ctx, data.session);
-      return { user: data.user, accessToken: data.session.access_token };
-    }
-    clearSessionCookies(ctx);
-  }
-  return null;
-}
-
-/** Finds the user's store; creates one (user becomes owner) on first login. */
-async function resolveTenant(ctx: Ctx, db: SupabaseClient, user: User): Promise<{ tenant: TenantInfo; role: Role }> {
-  const load = async () => {
-    const { data, error } = await db
-      .from('tenant_members')
-      .select('role, created_at, tenants ( id, name, currency, expiry_alert_days )')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: true });
-    if (error) throw error;
-    return (data || []).filter((row: any) => row.tenants) as any[];
-  };
-  let memberships = await load();
-  if (!memberships.length) {
-    const storeName = String(user.user_metadata?.store_name || '').trim() || 'متجري';
-    const { error } = await db.rpc('create_tenant', { p_name: storeName.slice(0, 150), p_currency: 'EGP' });
-    if (error) throw error;
-    memberships = await load();
-    if (!memberships.length) throw new Error('TENANT_CREATE_FAILED');
-  }
-  const wanted = parseCookies(ctx.request)[TENANT_COOKIE];
-  const chosen = memberships.find(m => m.tenants.id === wanted) || memberships[0];
-  return { tenant: chosen.tenants as TenantInfo, role: chosen.role as Role };
-}
-
-function toAppUser(user: User, tenant: TenantInfo, role: Role) {
-  const email = user.email || '';
-  return {
-    id: user.id,
-    email,
-    username: email,
-    fullName: String(user.user_metadata?.full_name || user.user_metadata?.name || email.split('@')[0] || email),
-    picture: '',
-    role: toAppRole(role),
-    status: 'active',
-    tenantId: tenant.id,
-    tenantName: tenant.name,
-    tenantRole: role,
-    createdAt: user.created_at,
-    lastLogin: user.last_sign_in_at || new Date().toISOString(),
-  };
-}
-
-async function authenticate(ctx: Ctx): Promise<AuthedCtx | Response> {
-  const resolved = await resolveUser(ctx);
-  if (!resolved) return json({ authenticated: false, error: 'من فضلك سجل الدخول أولاً.' }, 401);
-  const db = userClient(ctx.env, resolved.accessToken);
-  const { tenant, role } = await resolveTenant(ctx, db, resolved.user);
-  return { ...ctx, user: resolved.user, db, tenant, role, appUser: toAppUser(resolved.user, tenant, role) };
-}
-
-// ---------------------------------------------------------------------------
-// Auth routes
-// ---------------------------------------------------------------------------
-
-async function handleAuth(ctx: Ctx): Promise<Response | null> {
-  const { path, method } = ctx;
-  if (path === '/api/auth/signup' && method === 'POST') {
-    const body = await readBody(ctx.request); if (body instanceof Response) return body;
-    const email = String(body.email || '').trim().toLowerCase();
-    const password = String(body.password || '');
-    const storeName = String(body.storeName || '').trim().slice(0, 150);
-    const fullName = String(body.fullName || '').trim().slice(0, 150);
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ success: false, error: 'البريد الإلكتروني غير صحيح.' }, 400);
-    if (password.length < 6) return json({ success: false, error: 'كلمة المرور يجب ألا تقل عن 6 أحرف.' }, 400);
-    if (!storeName) return json({ success: false, error: 'اسم المتجر مطلوب.' }, 400);
-    const { data, error } = await publicClient(ctx.env).auth.signUp({
-      email, password,
-      options: { data: { store_name: storeName, full_name: fullName || undefined }, emailRedirectTo: `${ctx.url.origin}/login` },
-    });
-    if (error) return authFailureResponse(error, 'signup', 400);
-    if (!data.session) {
-      // Email confirmation is ON in Supabase: the store is created on first login.
-      return json({ success: true, needsConfirmation: true, message: 'تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول.' });
-    }
-    setSessionCookies(ctx, data.session);
-    const db = userClient(ctx.env, data.session.access_token);
-    const { tenant, role } = await resolveTenant(ctx, db, data.session.user);
-    return json({ success: true, authenticated: true, user: toAppUser(data.session.user, tenant, role) });
-  }
-  if (path === '/api/auth/login' && method === 'POST') {
-    const body = await readBody(ctx.request); if (body instanceof Response) return body;
-    const email = String(body.email || '').trim().toLowerCase();
-    const password = String(body.password || '');
-    if (!email || !password) return json({ success: false, error: 'أدخل البريد الإلكتروني وكلمة المرور.' }, 400);
-    const { data, error } = await publicClient(ctx.env).auth.signInWithPassword({ email, password });
-    if (error || !data.session) return authFailureResponse(error, 'login', 401);
-    setSessionCookies(ctx, data.session);
-    const db = userClient(ctx.env, data.session.access_token);
-    const { tenant, role } = await resolveTenant(ctx, db, data.session.user);
-    return json({ success: true, authenticated: true, user: toAppUser(data.session.user, tenant, role) });
-  }
-  if (path === '/api/auth/logout' && method === 'POST') {
-    const token = parseCookies(ctx.request)[ACCESS_COOKIE];
-    if (token) { try { await userClient(ctx.env, token).auth.signOut({ scope: 'local' } as any); } catch { /* cookie is cleared anyway */ } }
-    clearSessionCookies(ctx);
-    return json({ success: true });
-  }
-  if (path === '/api/auth/google' || path === '/api/auth/callback') {
-    // Old Google login links: send people to the new login page.
-    return new Response(null, { status: 302, headers: { Location: '/login', ...baseHeaders } });
-  }
-  return null;
-}
 
 // ---------------------------------------------------------------------------
 // Inventory engine bridge (load -> run -> save diff, with retry on conflict)
@@ -564,8 +325,6 @@ async function handleWorkspace(ctx: AuthedCtx, body: any): Promise<Response | nu
   });
   if (path === '/api/workspace/status' || path === '/api/workspace/init') return json({ success: true, status: status() });
   if (path === '/api/workspace/sync' && method === 'POST') return json({ success: true, message: 'البيانات محفوظة مباشرة في قاعدة بيانات Supabase', repairedTables: 0 });
-  if (path === '/api/integrations/sheets/health') return json({ connected: true, status: 'connected', message: 'متصل بقاعدة بيانات Supabase' });
-  if (path === '/api/integrations/sheets/test-sync') return json({ success: true, message: 'البيانات محفوظة مباشرة في قاعدة بيانات Supabase' });
   if (path === '/api/admin/users' && method === 'GET') {
     const { data, error } = await ctx.db.rpc('list_tenant_members', { p_tenant_id: ctx.tenant.id });
     if (error) throw error;
@@ -680,7 +439,13 @@ async function route(ctx: Ctx): Promise<Response> {
   if (!['GET', 'HEAD'].includes(method)) {
     const origin = request.headers.get('Origin');
     const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || ctx.url.host;
-    if (origin && new URL(origin).host !== host) return json({ error: 'مصدر الطلب غير مسموح' }, 403);
+    if (origin) {
+      try {
+        if (new URL(origin).host !== host) return authErrorResponse('csrf_failed', 403);
+      } catch {
+        return authErrorResponse('csrf_failed', 403);
+      }
+    }
   }
 
   const authResponse = await handleAuth(ctx);
@@ -688,7 +453,6 @@ async function route(ctx: Ctx): Promise<Response> {
 
   const authed = await authenticate(ctx);
   if (authed instanceof Response) return authed;
-  if (path === '/api/auth/me') return json({ authenticated: true, user: authed.appUser });
 
   // ---- AI agent surface (web-standard dispatch; parses its own body) ------
   if (path.startsWith('/api/agent/')) {

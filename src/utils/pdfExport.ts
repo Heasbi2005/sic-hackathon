@@ -156,7 +156,7 @@ function buildReportStyles(
       letter-spacing: normal;
     }
     body {
-      font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+      font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
       font-feature-settings: "locl" 0;
       background: #fff;
       color: #0f172a;
@@ -172,7 +172,7 @@ function buildReportStyles(
       print-color-adjust: exact !important;
     }
     .font-mono {
-      font-family: 'IBM Plex Mono', 'Courier New', monospace, ui-monospace;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-variant-numeric: tabular-nums;
       font-feature-settings: "locl" 0;
     }
@@ -565,7 +565,7 @@ export function buildReportHtmlDocument(config: ReportPdfConfig): string {
   <title>${config.title} - ${config.documentNumber || dateStr}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap" rel="stylesheet">
   <style>
     ${buildReportStyles(config, profile)}
   </style>
@@ -678,7 +678,7 @@ const ELEMENT_PRINT_OVERRIDE_CSS = `
     vertical-align: top !important;
   }
   .font-mono, .print-number, [data-print-number="true"] {
-    font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif !important;
+    font-family: var(--font-sans, system-ui, sans-serif) !important;
     font-variant-numeric: tabular-nums;
   }
   .print-number, [data-print-number="true"] {

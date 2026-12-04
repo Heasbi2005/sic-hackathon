@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Building2, Plus, Check, X, ChevronUp, Loader2 } from 'lucide-react';
+import { Building2, Plus, Check, X, ChevronUp } from 'lucide-react';
 import { useInventory } from '../../context/InventoryContext';
+import { useLocale } from '../../context/LocaleContext';
+import { Button, Input } from '../ui';
 
 export interface QuickAddCompanyCardProps {
   isOpen: boolean;
@@ -29,6 +31,7 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [showOptional, setShowOptional] = useState(false);
+  const { dir } = useLocale();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const cardRef = useRef<HTMLDivElement>(null);
@@ -122,42 +125,38 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
   return (
     <div
       ref={cardRef}
-      dir="rtl"
-      className={`bg-white border border-slate-200 rounded-xl p-4 shadow-xs mb-4 transition-all duration-200 animate-in fade-in slide-in-from-top-2 ${className}`}
+      dir={dir}
+      className={`bg-surface-card border border-border-default rounded-lg p-4 shadow-xs mb-4 transition-all duration-200 animate-in fade-in slide-in-from-top-2 ${className}`}
     >
-      {/* Light, Clean Header - No dark bg-slate-900 */}
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+      <div className="flex items-center justify-between pb-3 mb-3 border-b border-border-default">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100/60 flex items-center justify-center text-indigo-600 shrink-0">
-            <Building2 className="w-4 h-4 stroke-[2]" />
+          <div className="size-7 rounded-md bg-brand-50 border border-brand-500/20 flex items-center justify-center text-brand-600 shrink-0">
+            <Building2 className="size-4 stroke-[2]" />
           </div>
-          <h3 className="font-bold text-sm text-slate-800">
-            {title}
-          </h3>
+          <h3 className="font-bold text-sm text-text-heading">{title}</h3>
         </div>
         <button
           type="button"
           onClick={handleCancel}
           disabled={isSubmitting}
-          className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+          className="size-7 rounded-md text-text-muted hover:text-text-heading hover:bg-surface-muted flex items-center justify-center transition-colors cursor-pointer"
           title="إلغاء وإغلاق"
           aria-label="إلغاء وإغلاق"
         >
-          <X className="w-4 h-4" />
+          <X className="size-4" />
         </button>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-0">
-        {/* Fast Entry Row (السطر الأساسي) */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 text-start">
             <label
               htmlFor="quick-add-company-name"
-              className="block text-xs font-bold text-slate-700 mb-1.5"
+              className="block text-xs font-bold text-text-body mb-1.5"
             >
-              اسم الشركة / المورد <span className="text-rose-500 font-bold">*</span>
+              اسم الشركة / المورد <span className="text-danger font-bold">*</span>
             </label>
-            <input
+            <Input
               id="quick-add-company-name"
               ref={nameInputRef}
               type="text"
@@ -165,112 +164,79 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
               value={name}
               onChange={e => setName(e.target.value)}
               placeholder="مثال: شركة عبور لاند أو إيديتا"
-              className="w-full h-10 px-3.5 bg-white rounded-lg border border-slate-300 text-slate-900 text-base md:text-sm font-medium outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/15 transition-all placeholder:text-slate-400"
             />
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
+            <Button
               type="submit"
+              variant="primary"
+              size="md"
               disabled={isSubmitting || !name.trim()}
-              className="flex-1 sm:flex-none h-10 px-5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-medium text-sm transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              isLoading={isSubmitting}
+              icon={<Check className="size-4 stroke-[2.5]" />}
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>جاري الحفظ...</span>
-                </>
-              ) : (
-                <>
-                  <Check className="w-4 h-4 stroke-[2.5]" />
-                  <span>حفظ الشركة</span>
-                </>
-              )}
-            </button>
-            <button
+              {isSubmitting ? 'جاري الحفظ...' : 'حفظ الشركة'}
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="md"
               onClick={handleCancel}
               disabled={isSubmitting}
-              className="h-10 px-4 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-600 hover:text-slate-800 rounded-lg font-medium text-sm transition-all cursor-pointer"
             >
               إلغاء
-            </button>
+            </Button>
           </div>
         </div>
 
-        {/* Progressive Disclosure: Optional Fields (الحقول الاختيارية القابلة للطي) */}
-        <div className="mt-2.5">
+        <div className="mt-2.5 text-start">
           <button
             type="button"
             onClick={() => setShowOptional(prev => !prev)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 py-1 transition-colors cursor-pointer select-none"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 py-1 transition-colors cursor-pointer select-none"
           >
             {showOptional ? (
               <>
-                <ChevronUp className="w-3.5 h-3.5" />
+                <ChevronUp className="size-3.5" />
                 <span>إخفاء بيانات المندوب والهاتف</span>
               </>
             ) : (
               <>
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ إضافة بيانات المندوب والهاتف (اختياري)</span>
+                <Plus className="size-3.5" />
+                <span>إضافة بيانات المندوب والهاتف (اختياري)</span>
               </>
             )}
           </button>
 
           {showOptional && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 pt-3 border-t border-slate-100 animate-in fade-in duration-150">
-              <div>
-                <label
-                  htmlFor="quick-add-company-contact"
-                  className="block text-xs font-bold text-slate-600 mb-1"
-                >
-                  اسم المندوب
-                </label>
-                <input
-                  id="quick-add-company-contact"
-                  type="text"
-                  value={contactPerson}
-                  onChange={e => setContactPerson(e.target.value)}
-                  placeholder="اسم مسؤول التوزيع"
-                  className="w-full h-10 px-3 bg-slate-50 hover:bg-white focus:bg-white rounded-lg border border-slate-200 text-slate-900 text-base md:text-sm font-medium outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/15 transition-all placeholder:text-slate-400"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="quick-add-company-phone"
-                  className="block text-xs font-bold text-slate-600 mb-1"
-                >
-                  رقم الهاتف
-                </label>
-                <input
-                  id="quick-add-company-phone"
-                  type="tel"
-                  dir="ltr"
-                  value={phone}
-                  onChange={e => setPhone(e.target.value)}
-                  placeholder="01xxxxxxxxx"
-                  className="w-full h-10 px-3 bg-slate-50 hover:bg-white focus:bg-white rounded-lg border border-slate-200 text-slate-900 text-base md:text-sm font-mono dir-ltr text-right outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/15 transition-all placeholder:text-slate-400"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="quick-add-company-notes"
-                  className="block text-xs font-bold text-slate-600 mb-1"
-                >
-                  ملاحظات سريعة
-                </label>
-                <input
-                  id="quick-add-company-notes"
-                  type="text"
-                  value={notes}
-                  onChange={e => setNotes(e.target.value)}
-                  placeholder="أصناف الشركة، خط السير، مواعيد الزيارة..."
-                  className="w-full h-10 px-3 bg-slate-50 hover:bg-white focus:bg-white rounded-lg border border-slate-200 text-slate-900 text-base md:text-sm font-medium outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/15 transition-all placeholder:text-slate-400"
-                />
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 pt-3 border-t border-border-default animate-in fade-in duration-150">
+              <Input
+                id="quick-add-company-contact"
+                label="اسم المندوب"
+                type="text"
+                value={contactPerson}
+                onChange={e => setContactPerson(e.target.value)}
+                placeholder="اسم مسؤول التوزيع"
+              />
+              <Input
+                id="quick-add-company-phone"
+                label="رقم الهاتف"
+                type="tel"
+                dir="ltr"
+                value={phone}
+                onChange={e => setPhone(e.target.value)}
+                placeholder="01xxxxxxxxx"
+                className="ltr-isolate text-start"
+              />
+              <Input
+                id="quick-add-company-notes"
+                label="ملاحظات سريعة"
+                type="text"
+                value={notes}
+                onChange={e => setNotes(e.target.value)}
+                placeholder="أصناف الشركة، خط السير، مواعيد الزيارة..."
+              />
             </div>
           )}
         </div>

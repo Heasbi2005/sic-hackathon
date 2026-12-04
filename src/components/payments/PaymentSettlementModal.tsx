@@ -297,11 +297,11 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
                 onChange={e => setPartyName(e.target.value)}
                 disabled={isInvoiceSettlement}
                 placeholder="ابحث عن اسم الشركة أو العميل..."
-                className={`w-full h-12 pr-10 pl-3 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors ${
-                  isInvoiceSettlement ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-slate-50 text-slate-900'
+                className={`w-full h-10 ps-10 pe-3 rounded-md border border-border-input text-xs font-semibold focus:outline-none focus:ring-3 focus:ring-brand-600/15 focus:border-brand-600 transition-colors ${
+                  isInvoiceSettlement ? 'bg-surface-muted text-text-muted cursor-not-allowed' : 'bg-surface-card text-text-heading'
                 }`}
               />
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+              <div className="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">
                 {partyType === 'supplier' ? <Building2 className="h-4 w-4" /> : <Users className="h-4 w-4" />}
               </div>
               <datalist id="settlement-parties-list">
@@ -336,13 +336,13 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
                 value={amount}
                 onChange={e => setAmount(e.target.value === '' ? '' : parseFloat(e.target.value))}
                 placeholder="0.00"
-                className="w-full h-12 pr-10 pl-12 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-mono font-extrabold text-base focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors text-start tabular-nums"
+                className="w-full h-10 ps-10 pe-12 rounded-md border border-border-input bg-surface-card text-text-heading font-bold text-base focus:outline-none focus:ring-3 focus:ring-brand-600/15 focus:border-brand-600 transition-colors text-start tabular-nums"
                 required
               />
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                <Banknote className="h-4 w-4" />
+              <div className="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">
+                <Banknote className="size-4" />
               </div>
-              <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs font-bold text-slate-400">
+              <div className="absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs font-bold text-text-muted">
                 ج.م
               </div>
             </div>
@@ -356,7 +356,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
                 <select
                   value={paymentMethod}
                   onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="w-full h-12 pr-10 pl-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer"
+                  className="w-full h-10 ps-10 pe-3 rounded-md border border-border-input bg-surface-card text-xs font-bold text-text-heading focus:outline-none focus:ring-3 focus:ring-brand-600/15 focus:border-brand-600 appearance-none cursor-pointer"
                 >
                   {paymentMethods.map(method => (
                     <option key={method.value} value={method.value}>
@@ -364,23 +364,23 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
                     </option>
                   ))}
                 </select>
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                  <CreditCard className="h-4 w-4" />
+                <div className="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">
+                  <CreditCard className="size-4" />
                 </div>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">تاريخ الحركة</label>
+              <label className="block text-xs font-bold text-text-body mb-1.5">تاريخ الحركة</label>
               <div className="relative">
                 <input
                   type="date"
                   value={date}
                   onChange={e => setDate(e.target.value)}
-                  className="w-full h-12 pr-10 pl-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors cursor-pointer"
+                  className="w-full h-10 ps-10 pe-3 rounded-md border border-border-input bg-surface-card text-xs font-bold text-text-heading focus:outline-none focus:ring-3 focus:ring-brand-600/15 focus:border-brand-600 transition-colors cursor-pointer"
                 />
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                  <Calendar className="h-4 w-4" />
+                <div className="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">
+                  <Calendar className="size-4" />
                 </div>
               </div>
             </div>
@@ -388,16 +388,16 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
 
           {/* Notes */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">ملاحظات أو بيان السداد</label>
+            <label className="block text-xs font-bold text-text-body mb-1.5">ملاحظات أو بيان السداد</label>
             <div className="relative">
               <input
                 type="text"
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
                 placeholder="مثال: دفعة نقدية تحت الحساب / تحصيل شيك..."
-                className="w-full h-12 pr-10 pl-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
+                className="w-full h-10 ps-10 pe-3 rounded-md border border-border-input bg-surface-card text-xs font-semibold text-text-heading focus:outline-none focus:ring-3 focus:ring-brand-600/15 focus:border-brand-600 transition-colors"
               />
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+              <div className="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">
                 <FileText className="h-4 w-4" />
               </div>
             </div>

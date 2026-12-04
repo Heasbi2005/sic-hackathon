@@ -1,19 +1,21 @@
 import React from 'react';
 
-export type BadgeVariant = 'success' | 'warning' | 'error' | 'brand' | 'neutral';
+export type BadgeVariant = 'success' | 'warning' | 'error' | 'danger' | 'info' | 'brand' | 'neutral';
 
-interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
   children: React.ReactNode;
   icon?: React.ReactNode;
 }
 
 const variantStyles: Record<BadgeVariant, string> = {
-  success: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  warning: 'bg-amber-100 text-amber-800 border-amber-200',
-  error: 'bg-rose-100 text-rose-800 border-rose-200',
-  brand: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-  neutral: 'bg-slate-100 text-slate-700 border-slate-200',
+  success: 'bg-success-bg text-success-text border-success/25',
+  warning: 'bg-warning-bg text-warning-text border-warning/40',
+  error: 'bg-danger-bg text-danger-text border-danger/25',
+  danger: 'bg-danger-bg text-danger-text border-danger/25',
+  info: 'bg-info-bg text-info-text border-info/25',
+  brand: 'bg-brand-50 text-brand-700 border-brand-500/25',
+  neutral: 'bg-surface-muted text-text-body border-border-default',
 };
 
 export const Badge: React.FC<BadgeProps> = ({
@@ -25,10 +27,10 @@ export const Badge: React.FC<BadgeProps> = ({
 }) => {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap border ${variantStyles[variant]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap border ${variantStyles[variant]} ${className}`}
       {...props}
     >
-      {icon && <span className="shrink-0">{icon}</span>}
+      {icon && <span className="shrink-0 inline-flex items-center">{icon}</span>}
       <span>{children}</span>
     </span>
   );

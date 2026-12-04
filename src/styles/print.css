@@ -44,8 +44,8 @@
     min-width: 0 !important;
     height: auto !important;
     overflow: visible !important;
-    background: #fff !important;
-    color: #0f172a !important;
+    background: var(--color-white) !important;
+    color: var(--color-text-heading) !important;
     direction: rtl;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;

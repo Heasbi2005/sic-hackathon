@@ -7,6 +7,7 @@ import { apiFetch } from '../services/api';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -32,8 +33,6 @@ import {
   Power,
   RefreshCw,
   ExternalLink,
-  Folder,
-  FolderOpen,
   HardDrive,
   Cloud,
   MessageCircle,
@@ -41,18 +40,9 @@ import {
 } from 'lucide-react';
 
 type SettingsTab = 'general' | 'users' | 'sheets' | 'integrity' | 'backup';
-type GooglePhase = 'disconnected' | 'connecting' | 'connected' | 'reauth' | 'error';
-
-const GoogleMark: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
-  <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-  </svg>
-);
 
 export const SettingsPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     expiryAlertDays,
     setExpiryAlertDays,
@@ -61,14 +51,11 @@ export const SettingsPage: React.FC = () => {
     currency,
     setCurrency,
     users,
-    currentUser,
     fetchUsers,
     inviteUser,
     setUserStatus,
     deleteUser,
     workspaceStatus,
-    googleConnectionError,
-    connectGoogleWorkspace,
     fetchWorkspaceStatus,
     syncGoogleWorkspace,
     createDriveBackup,
@@ -118,11 +105,8 @@ export const SettingsPage: React.FC = () => {
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Google Workspace actions
-  const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
   const [isSyncingWorkspace, setIsSyncingWorkspace] = useState(false);
   const [isRefreshingWorkspace, setIsRefreshingWorkspace] = useState(false);
-  const [connectError, setConnectError] = useState<string | null>(null);
   const [isDriveBackupModalOpen, setIsDriveBackupModalOpen] = useState(false);
   const [isCreatingDriveBackup, setIsCreatingDriveBackup] = useState(false);
   const [backupNotes, setBackupNotes] = useState('');
@@ -159,52 +143,15 @@ export const SettingsPage: React.FC = () => {
   }, [activeTab, reconciliation, reconciliationError, isLoadingReconciliation]);
 
   const isAdmin = currentUser?.role === 'admin';
-  const isDriveConnected = Boolean(workspaceStatus?.connected);
-  const needsReauth = Boolean(workspaceStatus?.needsReauth);
-  const isConfigured = Boolean(workspaceStatus?.configured);
-
-  const googlePhase: GooglePhase = isConnectingGoogle
-    ? 'connecting'
-    : isDriveConnected
-      ? 'connected'
-      : connectError
-        ? 'error'
-        : needsReauth
-          ? 'reauth'
-          : 'disconnected';
-
-  const googleStatusBadge = {
-    connected: { label: 'متصل', variant: 'success' as const, icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
-    connecting: { label: 'جارٍ الاتصال...', variant: 'brand' as const, icon: <RefreshCw className="w-3.5 h-3.5 animate-spin" /> },
-    reauth: { label: 'يحتاج إعادة ربط', variant: 'warning' as const, icon: <AlertTriangle className="w-3.5 h-3.5" /> },
-    error: { label: 'فشل الاتصال', variant: 'error' as const, icon: <AlertTriangle className="w-3.5 h-3.5" /> },
-    disconnected: { label: 'غير متصل', variant: 'neutral' as const, icon: <Cloud className="w-3.5 h-3.5" /> },
-  }[googlePhase];
-
-  const backupsFolder = workspaceStatus?.subfolders?.['Backups'];
-  const attachmentsFolder = workspaceStatus?.subfolders?.['Attachments'];
-  const backupsReady = workspaceStatus?.backupsFolderReady ?? Boolean(backupsFolder?.id);
-  const attachmentsReady = workspaceStatus?.attachmentsFolderReady ?? Boolean(attachmentsFolder?.id);
-
-  const handleConnectGoogle = async () => {
-    setConnectError(null);
-    setIsConnectingGoogle(true);
-    try {
-      const connected = await connectGoogleWorkspace();
-      if (!connected) {
-        setConnectError('لم يكتمل ربط Google Drive. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.');
-      }
-      await fetchWorkspaceStatus();
-    } finally {
-      setIsConnectingGoogle(false);
-    }
-  };
+  const isStorageConnected = Boolean(workspaceStatus?.connected || workspaceStatus?.storageMode === 'supabase');
+  const storageLabel =
+    workspaceStatus?.storageMode === 'supabase'
+      ? 'Supabase'
+      : workspaceStatus?.storageMode === 'google_workspace'
+        ? 'Google Workspace (قديم)'
+        : workspaceStatus?.storageMode || 'غير معروف';
 
   const handleSyncWorkspace = async () => {
-    if (!isDriveConnected) {
-      showToast('اربط Google Drive أولاً قبل المزامنة.', 'error');
-      return;
-    }
     setIsSyncingWorkspace(true);
     try {
       await syncGoogleWorkspace();
@@ -217,8 +164,7 @@ export const SettingsPage: React.FC = () => {
     setIsRefreshingWorkspace(true);
     try {
       const status = await fetchWorkspaceStatus();
-      if (!status) showToast('تعذّر تحديث حالة Google Drive. أعد المحاولة.', 'error');
-      else setConnectError(null);
+      if (!status) showToast('تعذّر تحديث حالة التخزين. أعد المحاولة.', 'error');
     } finally {
       setIsRefreshingWorkspace(false);
     }
@@ -291,9 +237,9 @@ export const SettingsPage: React.FC = () => {
     `اسم المدير: ${currentUser?.fullName || workspaceStatus?.userName || 'غير مسجل'}`,
     `بريد النظام: ${workspaceStatus?.userEmail || currentUser?.email || 'غير مسجل'}`,
     `معرف الحساب: ${currentUser?.id || 'غير متاح'}`,
-    `معرف ملف النظام: ${workspaceStatus?.spreadsheetId || 'غير متاح'}`,
+    `معرف المتجر: ${workspaceStatus?.tenantId || 'غير متاح'}`,
     `رابط النظام: ${window.location.origin}`,
-    `نوع التخزين: ${workspaceStatus?.storageMode === 'google_workspace' ? 'Google Workspace' : workspaceStatus?.storageMode || 'غير معروف'}`,
+    `نوع التخزين: ${storageLabel}`,
     `وقت الطلب: ${new Date().toLocaleString('ar-EG-u-nu-latn')}`,
     '',
     'برجاء التواصل معي لتأكيد النطاق وأخذ نسخة احتياطية قبل تنفيذ أي حذف.',
@@ -380,7 +326,7 @@ export const SettingsPage: React.FC = () => {
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: 'general', label: 'بيانات المنشأة', icon: <Building2 className="w-4 h-4" /> },
     ...(isAdmin ? [{ id: 'users' as SettingsTab, label: 'المستخدمون والصلاحيات', icon: <Users className="w-4 h-4" /> }] : []),
-    { id: 'sheets', label: 'الربط السحابي', icon: <Cloud className="w-4 h-4" /> },
+    { id: 'sheets', label: 'التخزين والنسخ', icon: <Cloud className="w-4 h-4" /> },
     { id: 'integrity', label: 'سلامة البيانات', icon: <ShieldCheck className="w-4 h-4" /> },
     { id: 'backup', label: 'النسخ الاحتياطي', icon: <Database className="w-4 h-4" /> },
   ];
@@ -389,7 +335,7 @@ export const SettingsPage: React.FC = () => {
     <PageContainer>
       <PageHeader
         title="الإعدادات"
-        description="بيانات المنشأة، المستخدمون والصلاحيات، ربط Google Drive، والنسخ الاحتياطي."
+        description="بيانات المنشأة، المستخدمون والصلاحيات، التخزين السحابي عبر Supabase، والنسخ الاحتياطي."
         icon={<Settings className="w-5 h-5" />}
       />
 
@@ -433,9 +379,7 @@ export const SettingsPage: React.FC = () => {
               <span>{tab.label}</span>
               {tab.id === 'sheets' && (
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    isDriveConnected ? 'bg-[#159B62]' : needsReauth ? 'bg-[#D99A35]' : 'bg-[#C6CEE0]'
-                  }`}
+                  className={`h-1.5 w-1.5 rounded-full ${isStorageConnected ? 'bg-[#159B62]' : 'bg-[#C6CEE0]'}`}
                   aria-hidden="true"
                 />
               )}
@@ -700,70 +644,41 @@ export const SettingsPage: React.FC = () => {
         </Card>
       )}
 
-      {/* Google Workspace */}
+      {/* Supabase storage */}
       {activeTab === 'sheets' && (
         <div className="space-y-6">
-          {workspaceStatus?.lastSyncError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">تعذّر مزامنة البيانات مع Google Drive. يرجى التحقق من الاتصال قبل متابعة العمل.</div>}
           <Card className="space-y-5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex items-start gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DDE3F0] bg-[#F7F8FC]">
-                  <GoogleMark className="h-5 w-5" />
+                  <Database className="h-5 w-5 text-[#5148D8]" />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-bold text-[#151D3B]">ربط Google Drive</h2>
-                    <Badge variant={googleStatusBadge.variant} icon={googleStatusBadge.icon}>
-                      {googleStatusBadge.label}
+                    <h2 className="text-base font-bold text-[#151D3B]">التخزين السحابي (Supabase)</h2>
+                    <Badge variant={isStorageConnected ? 'success' : 'neutral'} icon={<CheckCircle2 className="w-3.5 h-3.5" />}>
+                      {isStorageConnected ? 'متصل' : 'غير متصل'}
                     </Badge>
                   </div>
                   <p className="mt-1 max-w-xl text-xs leading-relaxed text-[#69738D]">
-                    يُستخدم Drive لحفظ النسخ الاحتياطية والمرفقات، مع مزامنة قاعدة البيانات إلى Google Sheets.
+                    البيانات التشغيلية في Postgres وملفات النسخ الاحتياطي والمرفقات في bucket التخزين السحابي — بدون Google Sheets أو Drive.
                   </p>
                 </div>
               </div>
 
               {isAdmin && (
                 <div className="flex flex-wrap items-center gap-2">
-                  {googlePhase !== 'connected' ? (
-                    <Button
-                      onClick={handleConnectGoogle}
-                      isLoading={isConnectingGoogle}
-                      disabled={isConnectingGoogle}
-                      icon={isConnectingGoogle ? undefined : <GoogleMark className="w-4 h-4" />}
-                    >
-                      {isConnectingGoogle
-                        ? 'جارٍ الاتصال...'
-                        : googlePhase === 'reauth'
-                          ? 'إعادة الربط'
-                          : 'ربط Google Drive'}
-                    </Button>
-                  ) : (
-                    <>
-                      <Button
-                        variant="secondary"
-                        onClick={handleSyncWorkspace}
-                        isLoading={isSyncingWorkspace}
-                        icon={<RefreshCw className="w-4 h-4" />}
-                      >
-                        {isSyncingWorkspace ? 'جارٍ المزامنة...' : 'مزامنة الآن'}
-                      </Button>
-                      <Button
-                        onClick={() => setIsDriveBackupModalOpen(true)}
-                        disabled={!backupsReady}
-                        icon={<HardDrive className="w-4 h-4" />}
-                      >
-                        نسخة احتياطية
-                      </Button>
-                      {(!backupsReady || !attachmentsReady) && (
-                        <Button variant="secondary" onClick={handleConnectGoogle} isLoading={isConnectingGoogle}>
-                          إصلاح المجلدات
-                        </Button>
-                      )}
-
-                    </>
-                  )}
-
+                  <Button
+                    variant="secondary"
+                    onClick={handleSyncWorkspace}
+                    isLoading={isSyncingWorkspace}
+                    icon={<RefreshCw className="w-4 h-4" />}
+                  >
+                    {isSyncingWorkspace ? 'جارٍ التحديث...' : 'تحديث الحالة'}
+                  </Button>
+                  <Button onClick={() => setIsDriveBackupModalOpen(true)} icon={<HardDrive className="w-4 h-4" />}>
+                    نسخة احتياطية JSON
+                  </Button>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -780,147 +695,58 @@ export const SettingsPage: React.FC = () => {
 
             {!isAdmin && (
               <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3.5 py-2.5 text-xs text-[#69738D]">
-                يمكنك الاطلاع على حالة الربط فقط. إدارة الاتصال متاحة لمدير النظام.
+                يمكنك الاطلاع على حالة التخزين فقط. إنشاء النسخ الاحتياطية متاح لمدير النظام.
               </div>
             )}
 
-            {connectError && (
-              <div className="flex items-start gap-2 rounded-xl border border-[#F9D6D6] bg-[#FDF0F0] px-3.5 py-2.5 text-xs text-[#A83535]">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span className="flex-1">{googleConnectionError || connectError}</span>
-                <button
-                  type="button"
-                  onClick={() => setConnectError(null)}
-                  className="rounded p-0.5 hover:bg-[#FAE1E1] cursor-pointer"
-                  aria-label="إغلاق رسالة الخطأ"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
-            {googlePhase === 'reauth' && (
-              <div className="flex items-start gap-2 rounded-xl border border-[#F8E5C4] bg-[#FDF6E9] px-3.5 py-2.5 text-xs text-[#946619]">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>
-                  إعدادات Drive والمجلدات محفوظة، لكن جلسة Google انتهت. اضغط «إعادة الربط» لاستئناف المزامنة والنسخ الاحتياطي دون إنشاء مجلدات جديدة.
-                </span>
-              </div>
-            )}
-
-            {googlePhase === 'disconnected' && (
-              <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3.5 py-2.5 text-xs leading-relaxed text-[#69738D]">
-                لم يتم الربط بعد. سيُنشئ النظام مجلداً رئيسياً باسم «Inventory Management System» ويستخدمه دائماً، فلا تتكرر المجلدات عند إعادة الربط.
-              </div>
-            )}
-
-            {/* Connection summary */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3.5">
-                <p className="text-[11px] text-[#69738D]">حساب Google</p>
+                <p className="text-[11px] text-[#69738D]">حساب المتجر</p>
                 <p className="mt-1 truncate text-xs font-bold text-[#151D3B]" title={workspaceStatus?.userEmail || currentUser?.email || ''}>
-                  {workspaceStatus?.userEmail || currentUser?.email || 'لم يتم الربط'}
+                  {workspaceStatus?.userEmail || currentUser?.email || '—'}
                 </p>
               </div>
               <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3.5">
-                <p className="text-[11px] text-[#69738D]">آخر مزامنة</p>
+                <p className="text-[11px] text-[#69738D]">آخر حفظ / تحديث</p>
                 <p className="mt-1 text-xs font-bold text-[#151D3B]">
                   {workspaceStatus?.lastSyncTimestamp
-                    ? new Date(workspaceStatus.lastSyncTimestamp).toLocaleString('ar-EG-u-nu-latn', {
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      })
-                    : 'لا توجد مزامنة بعد'}
+                    ? new Date(workspaceStatus.lastSyncTimestamp).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' })
+                    : '—'}
                 </p>
               </div>
               <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3.5">
                 <p className="text-[11px] text-[#69738D]">آخر نسخة احتياطية</p>
                 <p className="mt-1 text-xs font-bold text-[#151D3B]">
                   {workspaceStatus?.lastBackupTimestamp
-                    ? new Date(workspaceStatus.lastBackupTimestamp).toLocaleString('ar-EG-u-nu-latn', {
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      })
-                    : 'لا توجد نسخة سحابية بعد'}
+                    ? new Date(workspaceStatus.lastBackupTimestamp).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' })
+                    : 'لا توجد بعد'}
                 </p>
               </div>
               <div className="rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3.5">
                 <p className="text-[11px] text-[#69738D]">نمط التخزين</p>
-                <p className="mt-1 text-xs font-bold text-[#151D3B]">
-                  {isConfigured ? 'محلي + Google Sheets' : 'محلي فقط'}
-                </p>
+                <p className="mt-1 text-xs font-bold text-[#151D3B]">{storageLabel}</p>
               </div>
             </div>
 
-            {/* Folder verification */}
             <div className="rounded-xl border border-[#DDE3F0] p-4">
-              <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-[#151D3B]">
-                  <FolderOpen className="h-4 w-4 text-[#D99A35]" />
-                  <span>مجلدات Google Drive</span>
-                </h3>
-                {workspaceStatus?.driveFolderUrl && (
-                  <a
-                    href={workspaceStatus.driveFolderUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5148D8] hover:text-[#433BBF]"
-                  >
-                    <span>فتح المجلد الرئيسي</span>
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                )}
-              </div>
-
+              <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#151D3B]">
+                <Cloud className="h-4 w-4 text-[#5148D8]" />
+                <span>مكونات التخزين</span>
+              </h3>
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {[
-                  { key: 'Backups', label: 'مجلد النسخ الاحتياطي', description: 'النسخ الاحتياطية السحابية', ready: backupsReady, url: backupsFolder?.url },
-                  { key: 'Attachments', label: 'مجلد المرفقات', description: 'مرفقات الفواتير والمستندات', ready: attachmentsReady, url: attachmentsFolder?.url },
-                ].map(folder => (
-                  <li
-                    key={folder.key}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3 py-2.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Folder className="h-4 w-4 shrink-0 text-[#8690A8]" />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-[#151D3B]">{folder.label}</p>
-                        <p className="truncate text-[10px] text-[#69738D]">{folder.description}</p>
-                      </div>
+                  { label: 'قاعدة البيانات', description: 'Postgres — بيانات المخزون والفواتير', ready: true },
+                  { label: 'ملفات المستندات', description: 'bucket documents — نسخ JSON ومرفقات', ready: workspaceStatus?.backupsFolderReady !== false },
+                ].map(item => (
+                  <li key={item.label} className="flex items-center justify-between gap-2 rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] px-3 py-2.5">
+                    <div>
+                      <p className="text-xs font-bold text-[#151D3B]">{item.label}</p>
+                      <p className="text-[10px] text-[#69738D]">{item.description}</p>
                     </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Badge variant={folder.ready && isDriveConnected ? 'success' : 'warning'}>
-                        {folder.ready ? (isDriveConnected ? 'متصل' : 'محفوظ') : 'غير مهيأ'}
-                      </Badge>
-                      {folder.url && (
-                        <a
-                          href={folder.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`فتح ${folder.label}`}
-                          className="rounded p-1 text-[#69738D] transition-colors hover:bg-white hover:text-[#5148D8]"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      )}
-                    </div>
+                    <Badge variant={item.ready ? 'success' : 'warning'}>{item.ready ? 'جاهز' : 'غير مهيأ'}</Badge>
                   </li>
                 ))}
               </ul>
-
-              {workspaceStatus?.spreadsheetUrl && (
-                <a
-                  href={workspaceStatus.spreadsheetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[#DDE3F0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#151D3B] transition-colors hover:bg-[#F7F8FC]"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#159B62]" />
-                  <span>فتح قاعدة بيانات Google Sheets</span>
-                  <ExternalLink className="h-3 w-3 text-[#69738D]" />
-                </a>
-              )}
             </div>
 
             {workspaceStatus?.lastBackupUrl && (
@@ -931,11 +757,13 @@ export const SettingsPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5148D8] hover:text-[#433BBF]"
               >
                 <HardDrive className="h-4 w-4" />
-                <span>فتح آخر نسخة احتياطية: {workspaceStatus.lastBackupName}</span>
+                <span>آخر نسخة: {workspaceStatus.lastBackupName}</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}
           </Card>
+
+          <DriveAttachments />
         </div>
       )}
 
@@ -1141,7 +969,6 @@ export const SettingsPage: React.FC = () => {
               </div>
             </Card>
           )}
-          <DriveAttachments />
         </div>
       )}
 
@@ -1275,10 +1102,10 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <div>
                   <h2 id="drive-backup-title" className="text-base font-bold text-[#151D3B]">
-                    نسخة احتياطية على Google Drive
+                    نسخة احتياطية JSON
                   </h2>
                   <p className="text-[11px] text-[#69738D]">
-                    داخل مجلد النسخ الاحتياطي المعتمد.
+                    تُحفظ في التخزين السحابي للمتجر (Supabase Storage).
                   </p>
                 </div>
               </div>
@@ -1297,12 +1124,7 @@ export const SettingsPage: React.FC = () => {
               />
 
               <div className="mt-3 rounded-xl border border-[#DDE3F0] bg-[#F7F8FC] p-3 text-[11px] text-[#69738D]">
-                <div className="flex items-center justify-between gap-2">
-                  <span>المسار</span>
-                  <span className="font-mono font-semibold text-[#151D3B]" dir="ltr">
-                    Inventory Management System / Backups
-                  </span>
-                </div>
+                يتضمن الملف لقطة كاملة من بيانات المخزون الحالية بصيغة JSON.
               </div>
             </div>
 

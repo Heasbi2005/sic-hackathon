@@ -195,8 +195,8 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
         aria-label="تصفية نتائج الوكيل"
         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-400"
       />
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <table className="min-w-full text-right text-xs">
+      <div className="overflow-x-auto rounded-lg border border-border-default bg-surface-card shadow-xs">
+        <table className="min-w-full text-start text-xs">
           <thead className="bg-slate-50 text-slate-600">
             <tr>
               {columns.map((c) => (
@@ -222,7 +222,7 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
                       <button
                         type="button"
                         onClick={() => navigate(link)}
-                        className="cursor-pointer font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
+                        className="cursor-pointer font-semibold text-info hover:text-info-text hover:underline"
                       >
                         فتح السجل
                       </button>

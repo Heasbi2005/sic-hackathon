@@ -5,6 +5,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import {
   Truck,
@@ -34,6 +35,7 @@ import { Button } from '../components/ui/Button';
 import { QuickAddCompanyCard } from '../components/common/QuickAddCompanyCard';
 
 export const SuppliersPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     suppliers,
     addSupplier,
@@ -45,7 +47,6 @@ export const SuppliersPage: React.FC = () => {
     addDelegate,
     updateDelegate,
     deleteDelegate,
-    currentUser,
     showToast,
   } = useInventory();
   const { navigate } = useRouter();

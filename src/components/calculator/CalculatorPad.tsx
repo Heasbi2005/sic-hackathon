@@ -14,20 +14,15 @@ import {
 } from '../../utils/calculator';
 
 const KEY_BASE =
-  'flex h-12 items-center justify-center rounded-xl text-lg font-bold transition-colors duration-150 select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1';
-const DIGIT_KEY = `${KEY_BASE} border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 active:bg-slate-100`;
-const ACTION_KEY = `${KEY_BASE} bg-rose-50 text-rose-600 hover:bg-rose-100 active:bg-rose-200`;
-const EQUALS_KEY = `${KEY_BASE} bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800`;
+  'flex h-11 items-center justify-center rounded-md text-base font-bold transition-colors duration-150 select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-brand-600 focus-visible:outline-offset-1';
+const DIGIT_KEY = `${KEY_BASE} border border-border-default bg-surface-card text-text-heading hover:bg-surface-muted active:bg-border-default`;
+const ACTION_KEY = `${KEY_BASE} bg-brand-50 text-brand-700 hover:bg-brand-50/80`;
+const EQUALS_KEY = `${KEY_BASE} bg-brand-600 text-text-on-brand hover:bg-brand-700`;
 
 interface CalculatorPadProps {
-  /** Called on Escape and from the close affordance of the shell. */
   onClose?: () => void;
 }
 
-/**
- * Compact general-purpose calculator: display + 4-column keypad.
- * Supports both touch input and direct keyboard entry.
- */
 export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
   const [state, setState] = useState<CalculatorState>(createCalculatorState);
 
@@ -108,22 +103,21 @@ export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
   const operatorKeyClass = (operator: CalculatorOperator) =>
     `${KEY_BASE} ${
       state.operator === operator && state.waitingForOperand
-        ? 'bg-indigo-100 text-indigo-700'
-        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 active:bg-slate-300'
+        ? 'bg-info-bg text-info-text border border-info/30'
+        : 'bg-surface-muted text-text-body hover:bg-border-default'
     }`;
 
   return (
     <div>
-      {/* Display */}
-      <div className="min-h-[92px] rounded-lg border border-slate-200 bg-slate-50 p-4 text-right">
-        <div className="min-h-[16px] truncate text-xs font-bold font-mono text-slate-400" dir="ltr">
+      <div className="min-h-[88px] rounded-md border border-border-default bg-surface-muted p-4 text-end">
+        <div className="min-h-4 truncate text-xs font-semibold text-text-muted ltr-isolate" dir="ltr">
           {expression || '\u00A0'}
         </div>
         {state.error ? (
-          <div className="mt-1 break-all text-sm font-bold text-rose-600">{state.error}</div>
+          <div className="mt-1 break-all text-sm font-bold text-danger-text">{state.error}</div>
         ) : (
           <div
-            className="mt-1 break-all text-3xl font-bold tabular-nums text-slate-800"
+            className="mt-1 break-all text-3xl font-bold tabular-nums text-text-heading ltr-isolate"
             dir="ltr"
             aria-live="polite"
           >
@@ -132,7 +126,6 @@ export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
         )}
       </div>
 
-      {/* Keypad */}
       <div dir="ltr" className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="لوحة أرقام الحاسبة">
         <button type="button" className={ACTION_KEY} onClick={pressClear} aria-label="مسح الكل">
           AC
@@ -159,11 +152,11 @@ export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
         <button type="button" className={DIGIT_KEY} onClick={() => pressDigit('6')}>6</button>
         <button
           type="button"
-          className={`${KEY_BASE} bg-slate-100 text-slate-600 hover:bg-slate-200 active:bg-slate-300`}
+          className={`${KEY_BASE} bg-surface-muted text-text-body hover:bg-border-default`}
           onClick={pressBackspace}
           aria-label="حذف آخر رقم"
         >
-          <Delete className="h-5 w-5" aria-hidden="true" />
+          <Delete className="size-5" aria-hidden="true" />
         </button>
 
         <button type="button" className={DIGIT_KEY} onClick={() => pressDigit('1')}>1</button>
@@ -190,7 +183,7 @@ export const CalculatorPad: React.FC<CalculatorPadProps> = ({ onClose }) => {
         </button>
       </div>
 
-      <p className="mt-3 text-center text-[10px] font-medium text-slate-400">
+      <p className="mt-3 text-center text-[11px] font-medium text-text-muted">
         Enter = النتيجة • Backspace للحذف • Esc للإغلاق
       </p>
     </div>

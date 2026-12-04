@@ -236,16 +236,16 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
     >
       <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 bg-linear-to-l from-indigo-900 via-indigo-800 to-slate-900 text-white flex items-center justify-between shrink-0">
+        <div className="px-6 py-4 bg-surface-sidebar text-text-on-dark flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-amber-300">
-              <PackagePlus className="w-5 h-5" />
+            <div className="size-10 rounded-lg bg-brand-600 flex items-center justify-center text-text-on-brand">
+              <PackagePlus className="size-5" />
             </div>
-            <div>
-              <h2 id={`${formId}-title`} className="text-base font-extrabold text-white">
+            <div className="text-start">
+              <h2 id={`${formId}-title`} className="text-base font-bold text-text-on-dark">
                 إنشاء بطاقة صنف جديد في قاعدة البيانات
               </h2>
-              <p className="text-xs text-indigo-200">
+              <p className="text-xs text-text-on-dark-muted">
                 سيتم حفظ الصنف بشكل دائم وإدراجه فوراً في سطر الفاتورة النشط
               </p>
             </div>
@@ -253,10 +253,10 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-indigo-200 hover:text-white hover:bg-white/10 rounded-xl transition cursor-pointer"
+            className="p-1.5 text-text-on-dark-muted hover:text-text-on-dark hover:bg-surface-sidebar-hover rounded-md transition cursor-pointer"
             aria-label="إغلاق النافذة"
           >
-            <X className="w-5 h-5" />
+            <X className="size-5" />
           </button>
         </div>
 
@@ -316,13 +316,13 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
                 الباركود الدولي (اختياري)
               </label>
               <div className="relative">
-                <Barcode className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Barcode className="size-4 text-text-muted absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={barcode}
                   onChange={e => setBarcode(e.target.value)}
                   placeholder="مثال: 6223001234567"
-                  className="w-full h-11 pr-10 pl-3.5 font-mono text-xs font-medium text-slate-900 border border-slate-200 rounded-xl focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition"
+                  className="w-full h-11 ps-10 pe-3.5 ltr-isolate text-start text-xs font-medium text-text-heading border border-border-input rounded-md focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-hidden transition"
                 />
               </div>
             </div>
@@ -331,18 +331,18 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
           {/* Row 3: Brand & Category */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-text-body mb-1">
                 الشركة / العلامة التجارية
               </label>
               <div className="relative">
-                <Building2 className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Building2 className="size-4 text-text-muted absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   list="companies-datalist"
                   value={brand}
                   onChange={e => setBrand(e.target.value)}
                   placeholder="اختر أو اكتب اسم الشركة"
-                  className="w-full h-11 pr-10 pl-3.5 text-xs font-bold text-slate-900 border border-slate-200 rounded-xl focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition"
+                  className="w-full h-11 ps-10 pe-3.5 text-xs font-bold text-text-heading border border-border-input rounded-md focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-hidden transition"
                 />
                 <datalist id="companies-datalist">
                   {companies.map(c => (

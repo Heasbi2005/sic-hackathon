@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
@@ -18,6 +19,7 @@ const periods: Array<[DashboardPeriod, string]> = [
 const colors = ['#5148D8', '#159B62', '#B97F22', '#C94242', '#69738D', '#247D96'];
 
 export const DashboardPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     products,
     stockOutInvoices,
@@ -31,8 +33,6 @@ export const DashboardPage: React.FC = () => {
     delegates,
     financialEntries,
     movements,
-    currentUser,
-    workspaceStatus,
   } = useInventory();
   const { navigate } = useRouter();
   const [period, setPeriod] = useState<DashboardPeriod>('7days');

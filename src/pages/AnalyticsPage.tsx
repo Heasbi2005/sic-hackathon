@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import {
   TrendingUp,
@@ -78,7 +79,8 @@ interface AnalyticsData {
 }
 
 export const AnalyticsPage: React.FC = () => {
-  const { products, currentUser } = useInventory();
+  const { products } = useInventory();
+  const { currentUser } = useAuth();
   const { navigate } = useRouter();
 
   // Filters state

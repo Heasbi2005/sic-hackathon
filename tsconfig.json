@@ -33,8 +33,6 @@
     "ui",
     "security-audit-skill",
     "vibe-coding-playbook",
-    "skill-image-gen-main",
-    "server/worker.ts",
-    "server/cloudflare.d.ts"
+    "skill-image-gen-main"
   ]
 }

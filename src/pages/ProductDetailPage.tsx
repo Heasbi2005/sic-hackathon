@@ -6,6 +6,7 @@ import { earliestRemainingExpiry, expiryDays } from '../utils/expiry';
 
 import React, { useState } from 'react';
 import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import {
   Boxes,
@@ -38,6 +39,7 @@ import { formatEGP, formatDateArabic, getMovementLabel } from '../utils/inventor
 import { exportReportPdf, printCustomReportPdf, ReportPdfConfig } from '../utils/pdfExport';
 
 export const ProductDetailPage: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     products,
     expiryAlertDays,
@@ -45,7 +47,6 @@ export const ProductDetailPage: React.FC = () => {
     stockAdjustment,
     setProductArchived,
     showToast,
-    currentUser,
     linkBarcodeToProduct,
   } = useInventory();
   const { navigate, params } = useRouter();

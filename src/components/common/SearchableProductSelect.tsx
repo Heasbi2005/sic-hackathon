@@ -444,11 +444,11 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
           <div className="relative w-full min-w-0 max-w-full box-border overflow-hidden">
             <div className="relative flex w-full min-w-0 max-w-full items-center box-border">
               {/* Search Icon at Start (right in RTL) */}
-              <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
+              <div className="absolute inset-y-0 start-3.5 flex items-center text-text-muted pointer-events-none">
                 {isSearching ? (
-                  <Loader2 className="w-4 h-4 text-indigo-600 animate-spin" />
+                  <Loader2 className="size-4 text-brand-600 animate-spin" />
                 ) : (
-                  <Search className="w-4 h-4 text-indigo-500" />
+                  <Search className="size-4 text-brand-600" />
                 )}
               </div>
 
@@ -465,7 +465,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                 onFocus={() => setIsOpen(true)}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
-                className="w-full min-w-0 max-w-full box-border h-12 pr-10 pl-10 text-xs font-medium text-slate-900 placeholder:text-slate-400 border border-slate-200 bg-slate-50/60 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all duration-200 shadow-2xs"
+                className="w-full min-w-0 max-w-full box-border h-11 ps-10 pe-10 text-xs font-medium text-text-heading text-start placeholder:text-text-subtle border border-border-input bg-surface-card rounded-md focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-hidden transition-all duration-200 shadow-xs"
                 role="combobox"
                 aria-expanded={isOpen}
                 aria-autocomplete="list"
@@ -476,7 +476,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer"
+                  className="absolute inset-y-0 end-3.5 flex items-center p-1 text-text-muted hover:text-text-heading rounded-md cursor-pointer"
                   aria-label="مسح نص البحث"
                 >
                   <X className="w-3.5 h-3.5" />
