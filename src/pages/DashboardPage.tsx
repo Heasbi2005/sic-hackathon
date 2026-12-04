@@ -3,14 +3,13 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
-  Boxes,
   Clock,
+  FileText,
   Package,
   Plus,
   RefreshCw,
   RotateCcw,
   ShoppingBag,
-  ShoppingCart,
   TrendingUp,
 } from 'lucide-react';
 import type { DashboardAnalyticsResponse } from '../../server/analytics/types';
@@ -24,7 +23,6 @@ import {
   DateText,
   MoneyText,
   PageContainer,
-  PageHeader,
   PermissionGate,
   QuantityText,
 } from '../components/patterns';
@@ -68,7 +66,7 @@ function DeltaBadge({ deltaPct }: { deltaPct: number | null }) {
 
 export const DashboardPage: React.FC = () => {
   const { currentUser } = useAuth();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const { navigate } = useRouter();
 
   const [preset, setPreset] = useState<DateRangePreset>('30d');
@@ -149,52 +147,26 @@ export const DashboardPage: React.FC = () => {
   const abovePct = data?.productDetails.aboveThresholdPct ?? 0;
   const donutDashOffset = donutCircumference - (abovePct / 100) * donutCircumference;
 
-  return (
-    <PageContainer>
-      <PageHeader
-        title={t('dash.title')}
-        description={t('dash.subtitle')}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {data?.generatedAt && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
-                <Clock className="size-3.5" />
-                <span>{t('dash.lastUpdated')}:</span>
-                <DateText value={data.generatedAt} includeTime />
-              </span>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />}
-              onClick={() => void loadDashboard()}
-              disabled={loading}
-            >
-              {t('dash.refresh')}
-            </Button>
-            <PermissionGate allowedRoles={['admin', 'staff']}>
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<ShoppingCart className="size-4" />}
-                onClick={() => navigate('/quick-sell')}
-              >
-                {t('dash.quickSell')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Plus className="size-4" />}
-                onClick={() => navigate('/stock-in')}
-              >
-                {t('dash.stockIn')}
-              </Button>
-            </PermissionGate>
-          </div>
-        }
-      />
+  const labelCase = locale === 'en' ? 'uppercase tracking-wide' : '';
+  const summaryRow = (
+    label: string,
+    value: React.ReactNode,
+    onClick: () => void,
+    alert = false,
+  ) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center justify-between gap-3 border-b border-border-default py-2.5 text-start last:border-b-0"
+    >
+      <span className={`text-sm ${alert ? 'font-semibold text-danger' : 'text-text-body'}`}>{label}</span>
+      <span className="shrink-0 text-end text-sm font-bold text-text-heading">{value}</span>
+    </button>
+  );
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+  return (
+    <PageContainer className="gap-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <DateRangePicker
           preset={preset}
           from={customFrom || data?.range.from || ''}
@@ -205,11 +177,15 @@ export const DashboardPage: React.FC = () => {
             setCustomTo(toDate);
           }}
         />
-        {data && (
-          <span className="text-xs text-text-muted tabular-nums ltr-isolate">
-            {data.range.from} — {data.range.to}
-          </span>
-        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />}
+          onClick={() => void loadDashboard()}
+          disabled={loading}
+        >
+          {t('dash.refresh')}
+        </Button>
       </div>
 
       {loading && !data ? (
@@ -253,10 +229,11 @@ export const DashboardPage: React.FC = () => {
       ) : data ? (
         <>
           {/* Row 1: Sales Activity (tinted band, 8 cols) + Inventory Summary (4 cols) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            <section className="lg:col-span-8 rounded-xl border border-border-default bg-surface-band p-4 sm:p-5 flex flex-col justify-between">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-text-heading">{t('dash.salesActivity')}</h2>
+          <section className="rounded-xl bg-surface-band p-4 sm:p-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x lg:rtl:divide-x-reverse lg:divide-white/70">
+            <div className="lg:col-span-8 lg:pe-5">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className={`text-sm font-bold text-text-heading ${labelCase}`}>{t('dash.salesActivity')}</h2>
                 <span className="text-xs text-text-muted">{t('dash.vsPrevious')}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -266,6 +243,9 @@ export const DashboardPage: React.FC = () => {
                   className="text-start focus-visible:outline-2 focus-visible:outline-focus-ring rounded-lg"
                 >
                   <StatCard
+                    align="center"
+                    labelClassName={labelCase}
+                    icon={<FileText className="size-3.5" strokeWidth={1.75} />}
                     label={t('dash.salesInvoices')}
                     value={<QuantityText value={data.salesActivity.invoicesCount.current} />}
                     unit={t('dash.invoiceUnit')}
@@ -280,6 +260,9 @@ export const DashboardPage: React.FC = () => {
                   className="text-start focus-visible:outline-2 focus-visible:outline-focus-ring rounded-lg"
                 >
                   <StatCard
+                    align="center"
+                    labelClassName={labelCase}
+                    icon={<TrendingUp className="size-3.5" strokeWidth={1.75} />}
                     label={t('dash.netSales')}
                     value={<MoneyText amount={data.salesActivity.netSales.current} currency={data.currency} />}
                     tone="success"
@@ -293,10 +276,13 @@ export const DashboardPage: React.FC = () => {
                   className="text-start focus-visible:outline-2 focus-visible:outline-focus-ring rounded-lg"
                 >
                   <StatCard
+                    align="center"
+                    labelClassName={labelCase}
+                    icon={<Clock className="size-3.5" strokeWidth={1.75} />}
                     label={t('dash.outstandingInvoices')}
                     value={<QuantityText value={data.salesActivity.outstandingInvoices.count} />}
                     unit={t('dash.invoiceUnit')}
-                    tone="warning"
+                    tone="info"
                     hint={
                       <span className="inline-flex items-center gap-1.5">
                         <MoneyText amount={data.salesActivity.outstandingInvoices.amount} currency={data.currency} />
@@ -312,6 +298,9 @@ export const DashboardPage: React.FC = () => {
                   className="text-start focus-visible:outline-2 focus-visible:outline-focus-ring rounded-lg"
                 >
                   <StatCard
+                    align="center"
+                    labelClassName={labelCase}
+                    icon={<RotateCcw className="size-3.5" strokeWidth={1.75} />}
                     label={t('dash.customerReturns')}
                     value={<QuantityText value={data.salesActivity.customerReturns.count} />}
                     unit={t('dash.returnUnit')}
@@ -325,83 +314,51 @@ export const DashboardPage: React.FC = () => {
                   />
                 </button>
               </div>
-            </section>
-
-            <Card className="lg:col-span-4 flex flex-col justify-between">
-              <CardHeader>
-                <CardTitle>{t('dash.inventorySummary')}</CardTitle>
-                <Boxes className="size-4 text-text-muted" />
-              </CardHeader>
-              <CardContent className="flex-1 flex flex-col justify-center divide-y divide-border-default">
+            </div>
+            <div className="mt-4 lg:col-span-4 lg:mt-0 lg:ps-5">
+              <h2 className={`mb-3 text-sm font-bold text-text-heading ${labelCase}`}>{t('dash.inventorySummary')}</h2>
+              <div className="space-y-2">
                 <button
                   type="button"
                   onClick={() => navigate('/inventory')}
-                  className="flex items-center justify-between py-3.5 text-start hover:bg-surface-muted/50 px-2 -mx-2 rounded-md transition-colors"
+                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-3 text-start shadow-xs"
                 >
-                  <span className="text-xs font-medium text-text-muted">{t('dash.quantityInHand')}</span>
+                  <span className={`text-xs font-medium text-text-muted ${labelCase}`}>{t('dash.quantityInHand')}</span>
                   <QuantityText
                     value={data.inventorySummary.quantityInHand}
                     unit={t('dash.units')}
-                    className="text-lg font-bold text-text-heading"
+                    className="text-end text-base font-bold text-text-heading"
                   />
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate('/inventory?status=damaged')}
-                  className="flex items-center justify-between py-3.5 text-start hover:bg-surface-muted/50 px-2 -mx-2 rounded-md transition-colors"
+                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-3 text-start shadow-xs"
                 >
-                  <span className="text-xs font-medium text-text-muted">{t('dash.damagedQuarantined')}</span>
+                  <span className={`text-xs font-medium text-text-muted ${labelCase}`}>{t('dash.damagedQuarantined')}</span>
                   <QuantityText
                     value={data.inventorySummary.damagedAndQuarantinedQuantity}
                     unit={t('dash.units')}
-                    className="text-lg font-bold text-warning-text"
+                    className="text-end text-base font-bold text-text-heading"
                   />
                 </button>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
+            </div>
+            </div>
+          </section>
 
           {/* Row 2: Product Details (list + donut) & Top Selling Items */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <Card className="lg:col-span-6">
               <CardHeader>
-                <CardTitle>{t('dash.productDetails')}</CardTitle>
-                <Package className="size-4 text-text-muted" />
+                <CardTitle className={labelCase}>{t('dash.productDetails')}</CardTitle>
               </CardHeader>
               <CardContent className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                <div className="sm:col-span-7 divide-y divide-border-default">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/inventory?status=low')}
-                    className="w-full flex items-center justify-between py-2.5 text-start hover:bg-surface-muted/50 px-2 -mx-2 rounded-md transition-colors"
-                  >
-                    <span className="text-xs font-medium text-danger-text">{t('dash.lowStockItems')}</span>
-                    <QuantityText value={data.productDetails.lowStockItems} className="text-sm font-bold text-text-heading" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/inventory?status=expiring')}
-                    className="w-full flex items-center justify-between py-2.5 text-start hover:bg-surface-muted/50 px-2 -mx-2 rounded-md transition-colors"
-                  >
-                    <span className="text-xs font-medium text-warning-text">{t('dash.expiringBatches')}</span>
-                    <QuantityText value={data.productDetails.expiringBatches} className="text-sm font-bold text-text-heading" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/inventory?status=out')}
-                    className="w-full flex items-center justify-between py-2.5 text-start hover:bg-surface-muted/50 px-2 -mx-2 rounded-md transition-colors"
-                  >
-                    <span className="text-xs font-medium text-text-muted">{t('dash.outOfStockItems')}</span>
-                    <QuantityText value={data.productDetails.outOfStockItems} className="text-sm font-bold text-text-heading" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/inventory')}
-                    className="w-full flex items-center justify-between py-2.5 text-start hover:bg-surface-muted/50 px-2 -mx-2 rounded-md transition-colors"
-                  >
-                    <span className="text-xs font-medium text-text-muted">{t('dash.allItems')}</span>
-                    <QuantityText value={data.productDetails.allItems} className="text-sm font-bold text-text-heading" />
-                  </button>
+                <div className="sm:col-span-7">
+                  {summaryRow(t('dash.lowStockItems'), <QuantityText value={data.productDetails.lowStockItems} />, () => navigate('/inventory?status=low'), true)}
+                  {summaryRow(t('dash.expiringBatches'), <QuantityText value={data.productDetails.expiringBatches} />, () => navigate('/inventory?status=expiring'), data.productDetails.expiringBatches > 0)}
+                  {summaryRow(t('dash.outOfStockItems'), <QuantityText value={data.productDetails.outOfStockItems} />, () => navigate('/inventory?status=out'), data.productDetails.outOfStockItems > 0)}
+                  {summaryRow(t('dash.allItems'), <QuantityText value={data.productDetails.allItems} />, () => navigate('/inventory'))}
                 </div>
 
                 <div className="sm:col-span-5 flex flex-col items-center justify-center gap-2 border-t sm:border-t-0 sm:border-s border-border-default pt-4 sm:pt-0 sm:ps-4">
@@ -443,38 +400,31 @@ export const DashboardPage: React.FC = () => {
 
             <Card className="lg:col-span-6">
               <CardHeader>
-                <CardTitle>{t('dash.topSelling')}</CardTitle>
-                <TrendingUp className="size-4 text-text-muted" />
+                <CardTitle className={labelCase}>{t('dash.topSelling')}</CardTitle>
               </CardHeader>
               <CardContent>
                 {data.topSellingItems.length === 0 ? (
                   <p className="py-8 text-center text-xs text-text-muted">{t('dash.noTopSelling')}</p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 sm:divide-x sm:rtl:divide-x-reverse sm:divide-border-default">
                     {data.topSellingItems.map(item => (
                       <button
                         key={item.productId}
                         type="button"
+                        title={item.productName}
                         onClick={() => navigate(`/products/${encodeURIComponent(item.productId)}`)}
-                        className="flex flex-col justify-between rounded-lg border border-border-default bg-surface-card p-3 text-start hover:border-border-strong transition-colors"
+                        className="flex flex-col items-center gap-2 px-3 py-2 text-center"
                       >
-                        <div className="flex items-center gap-2 mb-2">
-                          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-muted text-text-muted">
-                            <Package className="size-4" />
-                          </div>
-                          <span className="text-xs font-semibold text-text-heading line-clamp-2">
-                            {item.productName}
-                          </span>
+                        <div className="flex size-16 items-center justify-center rounded-md bg-surface-muted text-text-muted">
+                          <Package className="size-6" strokeWidth={1.5} />
                         </div>
-                        <div className="space-y-0.5 border-t border-border-default pt-2">
-                          <div className="flex items-center justify-between text-[11px] text-text-muted">
-                            <span>{t('dash.soldQty')}</span>
-                            <QuantityText value={item.netQuantitySold} className="font-bold text-text-heading" />
-                          </div>
-                          <div className="text-xs font-semibold text-success-text text-end">
-                            <MoneyText amount={item.netRevenue} currency={data.currency} />
-                          </div>
-                        </div>
+                        <span className="w-full truncate text-xs font-medium text-text-heading" title={item.productName}>
+                          {item.productName}
+                        </span>
+                        <span className="text-sm font-bold text-text-heading">
+                          <QuantityText value={item.netQuantitySold} />
+                          <span className="ms-1 text-xs font-medium text-text-muted">{t('dash.units')}</span>
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -485,9 +435,9 @@ export const DashboardPage: React.FC = () => {
 
           {/* Row 3: Purchases Summary & Sales by Payment Status */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <Card className="lg:col-span-5">
+            <Card className="lg:col-span-4">
               <CardHeader>
-                <CardTitle>{t('dash.purchasesSummary')}</CardTitle>
+                <CardTitle className={labelCase}>{t('dash.purchasesSummary')}</CardTitle>
                 <ShoppingBag className="size-4 text-text-muted" />
               </CardHeader>
               <CardContent className="space-y-4">
@@ -554,9 +504,9 @@ export const DashboardPage: React.FC = () => {
               </CardContent>
             </Card>
 
-            <Card className="lg:col-span-7">
+            <Card className="lg:col-span-8">
               <CardHeader>
-                <CardTitle>{t('dash.salesByStatus')}</CardTitle>
+                <CardTitle className={labelCase}>{t('dash.salesByStatus')}</CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 <TableContainer className="border-0 rounded-none">

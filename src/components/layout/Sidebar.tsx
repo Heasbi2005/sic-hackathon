@@ -25,6 +25,7 @@ import {
   PackagePlus,
   ClipboardCheck,
   FileText,
+  Users,
   WalletCards,
   Bot,
   ChevronRight,
@@ -160,6 +161,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       title: t('nav.admin', 'الإدارة'),
       items: [
         {
+          path: '/team',
+          label: t('nav.team', 'الفريق'),
+          icon: <Users className="size-4.5" />,
+        },
+        {
           path: '/settings',
           label: t('nav.settings', 'الإعدادات'),
           icon: <Settings className="size-4.5" />,
@@ -259,11 +265,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         {/* Navigation */}
         <nav className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2.5 py-3" aria-label="التنقل الرئيسي">
           {navGroups.map(group => {
-            const visibleItems = group.items.filter(
-              item =>
-                currentUser?.role !== 'viewer' ||
-                !['/stock-in', '/quick-sell', '/smart-returns'].includes(item.path)
-            );
+            const visibleItems = group.items.filter(item => {
+              if (item.path === '/team' && currentUser?.role !== 'admin') return false;
+              return currentUser?.role !== 'viewer' || !['/stock-in', '/quick-sell', '/smart-returns'].includes(item.path);
+            });
             if (visibleItems.length === 0) return null;
             const isCollapsed = Boolean(collapsedGroups[group.id]);
 
@@ -294,7 +299,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                           type="button"
                           onClick={() => handleNavClick(item.path)}
                           aria-current={active ? 'page' : undefined}
-                          className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 min-h-10 text-sm transition-colors cursor-pointer text-start ${
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 min-h-10 text-sm transition-colors cursor-pointer text-start ${
                             active
                               ? 'bg-brand-600 font-semibold text-text-on-brand shadow-xs'
                               : 'font-medium text-text-on-dark-muted hover:bg-surface-sidebar-hover hover:text-text-on-dark'
