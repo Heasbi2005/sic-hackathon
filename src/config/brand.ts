@@ -22,6 +22,7 @@ export interface BrandConfig {
     isPlaceholder: boolean;
   };
   logoSrc: string | null;
+  faviconSrc: string;
   avatarPlaceholderSrc: string;
   colors: {
     primary: string;
@@ -51,6 +52,7 @@ export const brandConfig: BrandConfig = {
     isPlaceholder: true,
   },
   logoSrc: null,
+  faviconSrc: '/assets/favicon.svg',
   avatarPlaceholderSrc: '/assets/profile-avatar-cartoon.png',
   colors: {
     primary: 'var(--color-brand-600)',
