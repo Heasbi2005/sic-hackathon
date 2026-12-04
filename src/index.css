@@ -1,12 +1,11 @@
 @import "tailwindcss";
+@import "./styles/fonts.css";
 @import "./styles/print.css";
 
 @theme {
   /* ── Typography ───────────────────────────────────────────── */
-  --font-sans: 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, sans-serif;
-  /* IBM Plex Mono has no Arabic glyphs: "mono" utilities keep the Arabic family
-     and rely on tabular figures for alignment instead. */
-  --font-mono: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
+  --font-sans: "Outfit", "Somar Rounded", system-ui, sans-serif;
+  --font-mono: "Outfit", "Somar Rounded", system-ui, sans-serif;
 
   /* ── Semantic tokens (single source of truth) ─────────────── */
   --color-app-bg: #F5F6FA;
@@ -146,8 +145,7 @@
   --brand-hover: #433BBF;
   --brand-subtle: #EEF0FF;
 
-  font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
-  letter-spacing: -0.01em;
+  font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.5;
   font-feature-settings: "locl" 0;
@@ -160,7 +158,7 @@ body {
 }
 
 body {
-  font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
+  font-family: var(--font-sans);
   background-color: #F5F6FA;
   color: #151D3B;
   min-height: 100vh;
