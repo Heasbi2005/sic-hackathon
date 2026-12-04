@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>تأكيد البريد الإلكتروني — V-Inventory</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#F9F8F5;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#333333;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F9F8F5;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background-color:#FFFFFF;border:1px solid #EFEFEF;border-radius:16px;overflow:hidden;">
+            <!-- Header band -->
+            <tr>
+              <td style="background-color:#FFE4DE;padding:24px 32px;text-align:center;border-bottom:1px solid #EFEFEF;">
+                <span style="display:inline-block;font-size:20px;font-weight:700;color:#000000;letter-spacing:-0.01em;">V-Inventory</span>
+              </td>
+            </tr>
+
+            <!-- Arabic block (RTL) -->
+            <tr>
+              <td dir="rtl" style="padding:32px 32px 24px 32px;text-align:right;direction:rtl;">
+                <h1 style="margin:0 0 12px 0;font-size:22px;line-height:30px;font-weight:700;color:#000000;">
+                  تأكيد بريدك الإلكتروني
+                </h1>
+                <p style="margin:0 0 20px 0;font-size:15px;line-height:26px;color:#333333;">
+                  مرحباً بك في منصة <strong>V-Inventory</strong>. لتفعيل حسابك والدخول إلى متجرك، اضغط على الزر التالي:
+                </p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">
+                  <tr>
+                    <td align="center" style="border-radius:8px;background-color:#E42527;">
+                      <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup"
+                         target="_blank"
+                         style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:8px;background-color:#E42527;">
+                        تأكيد البريد الإلكتروني
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0 0 8px 0;font-size:12px;line-height:20px;color:#808080;">
+                  إذا لم تقم بإنشاء هذا الحساب، يمكنك تجاهل هذه الرسالة بأمان.
+                </p>
+                <p style="margin:0;font-size:12px;line-height:20px;color:#808080;word-break:break-all;direction:ltr;text-align:left;">
+                  {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup
+                </p>
+              </td>
+            </tr>
+
+            <!-- Divider -->
+            <tr>
+              <td style="padding:0 32px;">
+                <hr style="border:none;border-top:1px solid #EFEFEF;margin:0;" />
+              </td>
+            </tr>
+
+            <!-- English block (LTR) -->
+            <tr>
+              <td dir="ltr" style="padding:24px 32px 32px 32px;text-align:left;direction:ltr;">
+                <h2 style="margin:0 0 10px 0;font-size:18px;line-height:26px;font-weight:700;color:#000000;">
+                  Confirm your email address
+                </h2>
+                <p style="margin:0 0 18px 0;font-size:14px;line-height:24px;color:#333333;">
+                  Welcome to <strong>V-Inventory</strong>. Click the button below to activate your account and open your store:
+                </p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px 0;">
+                  <tr>
+                    <td align="center" style="border-radius:8px;background-color:#E42527;">
+                      <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup"
+                         target="_blank"
+                         style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:8px;background-color:#E42527;">
+                        Confirm Email
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0;font-size:12px;line-height:20px;color:#808080;">
+                  If you did not create this account, you can safely ignore this email.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
