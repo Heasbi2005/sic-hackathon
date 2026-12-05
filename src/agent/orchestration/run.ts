@@ -119,36 +119,92 @@ function fallbackSummary(
   reads: readonly ReadEnvelope[],
   proposals: readonly ProposalEnvelope[],
 ): string {
-  if (proposals.length > 0 && reads.length === 0) {
-    return proposals.length === 1
-      ? 'تم تجهيز مقترح العملية. راجعه واعتمده من بطاقة الموافقة.'
-      : `تم تجهيز ${proposals.length} مقترحات. راجعها واعتمدها من بطاقات الموافقة.`;
-  }
-  const rowsOf = (result: unknown): unknown[] => {
-    if (Array.isArray(result)) return result;
+  const rowsOf = (result: unknown): Array<Record<string, unknown>> => {
+    if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
     if (result && typeof result === 'object') {
       const obj = result as Record<string, unknown>;
       for (const key of ['rows', 'items', 'products', 'batches', 'data']) {
-        if (Array.isArray(obj[key])) return obj[key] as unknown[];
+        if (Array.isArray(obj[key])) return obj[key] as Array<Record<string, unknown>>;
       }
     }
     return [];
   };
+  const num = (value: unknown): number => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const name = (row: Record<string, unknown>): string =>
+    String(row.name ?? row.product_name ?? row.item_name ?? row.record_id ?? 'صنف');
+
   const parts: string[] = [];
   for (const read of reads) {
-    const count = rowsOf(read.result).length;
+    const rows = rowsOf(read.result);
     if (read.tool === 'reports.stock_summary') {
-      parts.push(count > 0 ? `ملخص المخزون يعرض ${count} صنفاً.` : 'لا توجد أصناف في المخزون حالياً.');
+      if (rows.length === 0) {
+        parts.push('لا توجد أصناف مسجلة في مخزون متجرك حالياً.');
+        continue;
+      }
+      const totalQty = rows.reduce((sum, row) => sum + num(row.quantity ?? row.quantity_on_hand), 0);
+      const low = rows.filter((row) => num(row.quantity ?? row.quantity_on_hand) <= num(row.min_stock_limit)).length;
+      const unit = rows[0]?.unit ?? 'قطعة';
+      parts.push(
+        `📊 ملخص المخزون: ${rows.length} صنف، إجمالي الكمية ${totalQty} ${unit}${
+          low > 0 ? `\n⚠️ ${low} صنف تحت حد الطلب وتحتاج إعادة توريد` : ''
+        }`,
+      );
     } else if (read.tool === 'reports.low_stock') {
-      parts.push(count > 0 ? `يوجد ${count} صنفاً تحت حد الطلب.` : 'لا توجد أصناف تحت حد الطلب.');
+      if (rows.length === 0) {
+        parts.push('✅ لا توجد أصناف تحت حد الطلب.');
+        continue;
+      }
+      const list = rows
+        .slice(0, 5)
+        .map((row) => `• ${name(row)}: ${num(row.quantity ?? row.quantity_on_hand)} من ${num(row.min_stock_limit)}`)
+        .join('\n');
+      parts.push(`⚠️ يوجد ${rows.length} صنف تحت حد الطلب:\n${list}`);
     } else if (read.tool === 'reports.expiring_batches') {
-      parts.push(count > 0 ? `يوجد ${count} دفعة قريبة من الانتهاء.` : 'لا توجد دفعات قريبة من الانتهاء.');
+      if (rows.length === 0) {
+        parts.push('✅ لا توجد دفعات قادمة على الانتهاء.');
+        continue;
+      }
+      const list = rows
+        .slice(0, 5)
+        .map((row) => `• ${name(row)} — تنتهي بعد ${num(row.days_left)} يوماً`)
+        .join('\n');
+      parts.push(`⏰ يوجد ${rows.length} دفعة قادمة على الانتهاء:\n${list}`);
     } else if (read.tool === 'inventory.search_products' || read.tool === 'inventory.get_stock') {
-      parts.push(count > 0 ? `تم العثور على ${count} نتيجة.` : 'لم أجد نتائج مطابقة.');
+      if (rows.length === 0) {
+        parts.push('لم أجد أصنافاً مطابقة لبحثك.');
+        continue;
+      }
+      const list = rows
+        .slice(0, 5)
+        .map((row) => `• ${name(row)}: ${num(row.quantity ?? row.quantity_on_hand)} ${String(row.unit ?? '')}`)
+        .join('\n');
+      parts.push(`${rows.length > 1 ? `أظهرت البحث ${rows.length} نتيجة:` : 'النتيجة:'}\n${list}`);
     }
   }
-  if (proposals.length > 0) parts.push(`وتم تجهيز ${proposals.length} مقترح للمراجعة.`);
-  return parts.join(' ');
+
+  for (const proposal of proposals) {
+    const tierLabel =
+      proposal.risk_tier === 1
+        ? 'طبقة ١ (منخفضة)'
+        : proposal.risk_tier === 2
+          ? 'طبقة ٢ (مالية)'
+          : 'طبقة ٣ (جماعية)';
+    if (proposal.status === 'pending_approval') {
+      parts.push(`📋 تم تجهيز مقترح العملية (${tierLabel}) وهو بانتظار موافقتك.`);
+    } else {
+      parts.push(`✅ تم اعتماد مقترح العملية (${tierLabel}) وجاري تنفيذه.`);
+    }
+  }
+
+  if (parts.length === 0) {
+    parts.push(
+      'أهلاً 👋 يمكنني مساعدتك في عرض مخزونك، البحث عن أصناف، أو تجهيز تسوية مخزون.',
+    );
+  }
+  return parts.join('\n\n');
 }
 
 /** One SSE-frame mirror of an agent_run_events row. */

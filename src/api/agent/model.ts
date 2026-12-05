@@ -239,11 +239,14 @@ async function summarizeWithSdkModel(
   const result = await generateText({
     model,
     system: [
-      'أنت مساعد عمليات مخزون داخل تطبيق ERP عربي.',
-      'اكتب إجابة عربية موجزة (٢–٦ أسطر) تعتمد حصراً على البيانات المرفقة.',
-      'لا تخترع أصنافاً أو أرقاماً غير موجودة. لا تذكر أسماء أدوات أو تفاصيل تقنية.',
-      'إن كانت النتائج فارغة فقل بوضوح إنه لا توجد بيانات مطابقة.',
-      'إن وُجد مقترح كتابة فاذكر أنه بانتظار تأكيد المستخدم أو أنه نُفّذ حسب حالته.',
+      'أنت مساعد عمليات مخزون محترف داخل تطبيق ERP عربي.',
+      'اكتب إجابة عربية طبيعية، واضحة وموجزة (٢–٦ أسطر) تعتمد حصراً على البيانات المرفقة.',
+      'لا تخترع أصنافاً أو أرقاماً غير موجودة. لا تذكر أسماء الأدوات التقنية أو تفاصيل SQL.',
+      'استخدم علامات التوضيح (✅, ⚠️, 📊, 🔴, 🟡, 🟢, ⏰, 📋) لجعل الرد أكثر وضوحاً.',
+      'أضف الأرقام مع الوحدة (قطعة، كرتونة، إلخ) والقيم المالية عند توفرها.',
+      'إن كانت النتائج فارغة فقل بوضوح إنه لا توجد بيانات مطابقة واقترح خطوة تالية.',
+      'إن وُجد مقترح كتابة فاذكر حالته (بانتظار الموافقة / منفذ) وما يجب على المستخدم فعله.',
+      'أجب بلهجة مصرية مبسطة ومنطوقة إن أمكن، مع الحفاظ على الفصاحة في الأرقام والمصطلحات.',
     ].join('\n'),
     prompt: summaryPayload(input),
     temperature: 0.2,
@@ -551,9 +554,12 @@ function deterministicSummary(input: {
   const parts: string[] = [];
   for (const read of input.reads) {
     const rows = rowsOf(read.result);
+
     if (read.tool === 'reports.stock_summary') {
       if (rows.length === 0) {
-        parts.push('لا توجد أصناف في المخزون حالياً.');
+        parts.push(
+          'لا توجد أصناف مسجلة في مخزون متجرك حالياً. يمكنك إضافة أصناف جديدة من صفحة "الأصناف" في التطبيق.',
+        );
         continue;
       }
       const totalQty = rows.reduce((sum, row) => sum + num(row.quantity ?? row.quantity_on_hand), 0);
@@ -561,55 +567,111 @@ function deterministicSummary(input: {
         (sum, row) => sum + num(row.quantity ?? row.quantity_on_hand) * num(row.cost_price),
         0,
       );
-      const low = rows.filter((row) => num(row.quantity ?? row.quantity_on_hand) <= num(row.min_stock_limit)).length;
-      parts.push(
-        `ملخص المخزون: ${rows.length} صنفاً، إجمالي الكمية ${fmt(totalQty)} قطعة، وقيمة التكلفة ${fmt(totalCost)}،` +
-          (low > 0 ? ` و${low} صنفاً تحت حد الطلب.` : ' ولا توجد أصناف تحت حد الطلب.'),
+      const totalSale = rows.reduce(
+        (sum, row) => sum + num(row.quantity ?? row.quantity_on_hand) * num(row.sale_price),
+        0,
       );
-    } else if (read.tool === 'reports.low_stock') {
+      const low = rows.filter((row) => num(row.quantity ?? row.quantity_on_hand) <= num(row.min_stock_limit)).length;
+      const out = rows.filter((row) => num(row.quantity ?? row.quantity_on_hand) <= 0).length;
+      const expiring = rows.filter((row) => String(row.expiry_date ?? '')).length;
+      const lines = [
+        `📊 *ملخص المخزون*`,
+        `• الأصناف المسجلة: ${rows.length} صنف`,
+        `• إجمالي الكمية المتوفرة: ${fmt(totalQty)} ${String(rows[0]?.unit ?? 'قطعة')}`,
+        `• قيمة المخزون بتكلفة الشراء: ${fmt(totalCost)}`,
+        `• قيمة المخزون بسعر البيع: ${fmt(totalSale)}`,
+      ];
+      if (low > 0) lines.push(`• ⚠️ ${low} صنف تحت حد الطلب وتحتاج إعادة توريد`);
+      if (out > 0) lines.push(`• 🔴 ${out} صنف نفد رصيده بالكامل`);
+      parts.push(lines.join('\n'));
+      continue;
+    }
+
+    if (read.tool === 'reports.low_stock') {
       if (rows.length === 0) {
-        parts.push('لا توجد أصناف تحت حد الطلب.');
-      } else {
-        const list = rows
-          .slice(0, 5)
-          .map((row) => `• ${name(row)}: ${fmt(num(row.quantity ?? row.quantity_on_hand))} من ${fmt(num(row.min_stock_limit))}`)
-          .join('\n');
-        parts.push(`يوجد ${rows.length} صنفاً تحت حد الطلب:\n${list}`);
+        parts.push('✅ لا توجد أصناف تحت حد الطلب — جميع الأصناف بمستويات آمنة.');
+        continue;
       }
-    } else if (read.tool === 'reports.expiring_batches') {
+      const list = rows
+        .slice(0, 8)
+        .map((row) => {
+          const deficit = Math.max(0, num(row.min_stock_limit) - num(row.quantity ?? row.quantity_on_hand));
+          return `• ${name(row)}${row.code ? ` (${String(row.code)})` : ''}: الرصيد ${fmt(num(row.quantity ?? row.quantity_on_hand))}، الحد الأدنى ${fmt(num(row.min_stock_limit))}${deficit > 0 ? `، العجز ${fmt(deficit)}` : ''}`;
+        })
+        .join('\n');
+      parts.push(
+        `⚠️ يوجد ${rows.length} صنف تحت حد الطلب:\n${list}${rows.length > 8 ? `\n…و${rows.length - 8} صنف إضافي` : ''}`,
+      );
+      continue;
+    }
+
+    if (read.tool === 'reports.expiring_batches') {
       if (rows.length === 0) {
-        parts.push('لا توجد دفعات قريبة من الانتهاء.');
-      } else {
-        const list = rows
-          .slice(0, 5)
-          .map((row) => `• ${name(row)} — ${String(row.expiry_date ?? 'بدون تاريخ')}`)
-          .join('\n');
-        parts.push(`يوجد ${rows.length} دفعة قريبة من الانتهاء:\n${list}`);
+        parts.push('✅ لا توجد دفعات قادمة على الانتهاء خلال الفترة المحددة.');
+        continue;
       }
-    } else if (read.tool === 'inventory.search_products' || read.tool === 'inventory.get_stock') {
+      const list = rows
+        .slice(0, 8)
+        .map((row) => {
+          const days = num(row.days_left);
+          const tag = days <= 7 ? '🔴 عاجل' : days <= 15 ? '🟡 قريب' : '🟢 طبيعي';
+          return `• ${name(row)}${row.batch_number ? ` (الدفعة: ${String(row.batch_number)})` : ''}: تنتهي بعد ${days} يوماً ${tag}`;
+        })
+        .join('\n');
+      parts.push(
+        `⏰ يوجد ${rows.length} دفعة قادمة على الانتهاء:\n${list}${rows.length > 8 ? `\n…و${rows.length - 8} دفعة إضافية` : ''}`,
+      );
+      continue;
+    }
+
+    if (read.tool === 'inventory.search_products' || read.tool === 'inventory.get_stock') {
       if (rows.length === 0) {
-        parts.push('لم أجد أصنافاً مطابقة.');
-      } else {
-        const list = rows
-          .slice(0, 5)
-          .map(
-            (row) =>
-              `• ${name(row)}${row.code ? ` (${String(row.code)})` : ''}: ${fmt(num(row.quantity ?? row.quantity_on_hand))} ${String(row.unit ?? '')}`,
-          )
-          .join('\n');
-        parts.push(`${rows.length > 1 ? `أقرب النتائج (${rows.length}):` : 'النتيجة:'}\n${list}`);
+        parts.push(
+          'لم أجد أي أصناف مطابقة لبحثك. حاول البحث باسم الصنف أو كوده أو باركوده.',
+        );
+        continue;
       }
+      const list = rows
+        .slice(0, 8)
+        .map((row) => {
+          const lowTag =
+            num(row.quantity ?? row.quantity_on_hand) <= num(row.min_stock_limit)
+              ? ' ⚠️ تحت الحد'
+              : '';
+          return `• ${name(row)}${row.code ? ` (${String(row.code)})` : ''}: ${fmt(num(row.quantity ?? row.quantity_on_hand))} ${String(row.unit ?? '')}${lowTag}`;
+        })
+        .join('\n');
+      const header =
+        rows.length === 1 ? 'نتيجة البحث:' : `أظهرت البحث ${rows.length} نتيجة، أقربها:`;
+      parts.push(`${header}\n${list}${rows.length > 8 ? `\n…و${rows.length - 8} نتيجة إضافية` : ''}`);
+      continue;
     }
   }
 
   for (const proposal of input.proposals) {
+    const tierLabel =
+      proposal.risk_tier === 1
+        ? 'طبقة ١ (منخفضة الخطورة)'
+        : proposal.risk_tier === 2
+          ? 'طبقة ٢ (مالية)'
+          : 'طبقة ٣ (جماعية/أسعار)';
+    if (proposal.status === 'pending_approval') {
+      parts.push(
+        `📋 تم تجهيز مقترح العملية (${tierLabel}) وهو بانتظار موافقتك. راجعه من بطاقة الموافقة واعتمد لتنفيذه.`,
+      );
+    } else if (proposal.status === 'approved') {
+      parts.push(`✅ تم اعتماد مقترح العملية (${tierLabel}) وجاري تنفيذه.`);
+    } else {
+      parts.push(`📋 تم تجهيز مقترح العملية (${tierLabel}) — راجع بطاقة الموافقة للتفاصيل.`);
+    }
+  }
+
+  if (parts.length === 0) {
     parts.push(
-      proposal.status === 'pending_approval'
-        ? `تم تجهيز مقترح العملية (طبقة ${proposal.risk_tier}) وهو بانتظار موافقة شخص آخر.`
-        : `تم تجهيز مقترح العملية (طبقة ${proposal.risk_tier}). راجع التفاصيل في بطاقة الموافقة.`,
+      'أهلاً 👋 يمكنني مساعدتك في: عرض ملخص المخزون، الأصناف تحت حد الطلب، الدفعات القريبة من الانتهاء، البحث عن صنف، أو تجهيز تسوية مخزون.',
     );
   }
-  return parts.join('\n');
+  return parts.join('\n\n');
 }
 
 /**
