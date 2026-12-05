@@ -121,6 +121,8 @@ export async function handleRunCreate(req: Request, session: AgentSession): Prom
     });
 
     // Orchestrate (model proposes; SQL disposes).
+    const maxHistoryTurns = Number(process.env.AGENT_MAX_HISTORY_TURNS || 10);
+    const trimmedHistory = parsed.history.slice(-maxHistoryTurns);
     const orchestrator = createRunOrchestrator({
       model: getAgentModel(),
       killSwitchActive: false, // pre-checked above; SQL re-checks per tool
@@ -128,7 +130,7 @@ export async function handleRunCreate(req: Request, session: AgentSession): Prom
     });
     const result: RunResult = await orchestrator({
       message: parsed.message,
-      history: parsed.history,
+      history: trimmedHistory,
       ctx,
     });
 
@@ -139,11 +141,14 @@ export async function handleRunCreate(req: Request, session: AgentSession): Prom
       await persistRunEvent(ctx.tenantId, runId, ctx.userId, event);
     }
 
-    // Tier ≤ 1 proposals are auto-approved → execute immediately.
+    // Tier ≤ 1 proposals are auto-approved → execute immediately, unless
+    // AGENT_AUTO_EXECUTE_TIER1=false (then tier 1 awaits explicit approval).
+    const autoExecuteTier1 = (process.env.AGENT_AUTO_EXECUTE_TIER1 || 'true').toLowerCase() !== 'false';
     const executed: ExecuteEnvelope[] = [];
     const executionErrors: Array<{ proposal_id: string; code: string; message: string }> = [];
     for (const proposal of result.proposals) {
       if (proposal.status !== 'approved' || proposal.risk_tier > 1) continue;
+      if (proposal.risk_tier === 1 && !autoExecuteTier1) continue;
       try {
         const envelope = await ctx.ports.execute(
           proposal.proposal_id,

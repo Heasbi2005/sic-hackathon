@@ -83,6 +83,37 @@ function looksLikeWrite(message: string): boolean {
   );
 }
 
+/** Anaphora words (Arabic + English) that refer to a previously mentioned item. */
+const ANAPHORA_RE = /(ذلك|هذا|هذه|ذلك الصنف|هذا الصنف|هذه السلعة|ذلك المنتج|هذا المنتج|الصنف السابق|المنتج السابق|السلعة السابقة|الذي فوق|المذكور|it|that|this|the previous|the item|the product)/i;
+
+/** Resolves anaphora to the most relevant item from read results. */
+function resolveAnaphora(
+  message: string,
+  reads: readonly ReadEnvelope[],
+): { resolved: boolean; itemName?: string; itemId?: string; itemCode?: string } {
+  if (!ANAPHORA_RE.test(message)) return { resolved: false };
+  const rows: Array<Record<string, unknown>> = [];
+  for (const read of reads) {
+    const raw = read.result;
+    if (Array.isArray(raw)) rows.push(...raw);
+    else if (raw && typeof raw === 'object') {
+      const obj = raw as Record<string, unknown>;
+      for (const key of ['rows', 'items', 'products', 'batches', 'data']) {
+        if (Array.isArray(obj[key])) rows.push(...obj[key]);
+      }
+    }
+  }
+  if (rows.length === 0) return { resolved: false };
+  // Prefer the first non-empty row; if multiple, the first with a name.
+  const row = rows.find((r) => String(r.name ?? r.product_name ?? r.item_name ?? '').length > 0) ?? rows[0];
+  return {
+    resolved: true,
+    itemName: String(row.name ?? row.product_name ?? row.item_name ?? row.record_id ?? ''),
+    itemId: String(row.record_id ?? row.item_record_id ?? row.product_id ?? ''),
+    itemCode: String(row.code ?? ''),
+  };
+}
+
 /** Deterministic Arabic answer when the model produced no text of its own. */
 function fallbackSummary(
   reads: readonly ReadEnvelope[],
@@ -258,8 +289,17 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
         proposals.length === 0
       ) {
         try {
+          // Resolve anaphora ("ذلك", "هذا الصنف", "the previous item") to the
+          // most recent read result so the model can propose the write without
+          // the user repeating the product name.
+          let followUpMessage = input.message;
+          const ana = resolveAnaphora(input.message, reads);
+          if (ana.resolved && ana.itemId) {
+            followUpMessage = `${input.message}\n\n[تلميح: "${ana.itemName}"${ana.itemCode ? ` (الكود: ${ana.itemCode})` : ''} (المعرف: ${ana.itemId})]`;
+          }
+
           const follow = await model.followUp({
-            message: input.message,
+            message: followUpMessage,
             history: input.history ?? [],
             reads,
             ctx: input.ctx,
