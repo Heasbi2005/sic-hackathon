@@ -550,7 +550,7 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
       // Copy the executed quantity/price back into app_records when the write
       // was mirrored from the app store (no-op otherwise).
       if (ctx.appBridge) {
-        await ctx.appBridge.syncWriteBack(lineItemIds(res.lines));
+        await ctx.appBridge.syncWriteBack(lineItemIds(res.lines), proposalId);
       }
       const envelope: ExecuteOkEnvelope = {
         ok: true,
@@ -631,7 +631,7 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
       });
       if (res.ok === false) toForkError(res);
       if (ctx.appBridge) {
-        await ctx.appBridge.syncWriteBack(lineItemIds(res.lines));
+        await ctx.appBridge.syncWriteBack(lineItemIds(res.lines), proposalId);
       }
       return {
         ok: true,

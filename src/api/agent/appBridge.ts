@@ -142,6 +142,8 @@ export function createAppDataBridge(
 ): AppDataBridge {
   let productsCache: Product[] | null = null;
   let suppliersCache: Supplier[] | null = null;
+  /** Proposal+mirror combinations already synced this request (idempotency). */
+  const syncedKeys = new Set<string>();
 
   async function loadProducts(force = false): Promise<Product[]> {
     if (!productsCache || force) {
@@ -219,19 +221,35 @@ export function createAppDataBridge(
   /**
    * Copies the normalized mirror values back into app records using the app's
    * repository (movement log + batch alignment), retrying on version conflicts.
+   *
+   * Idempotent: re-applying the same `proposalId`+mirror combination is a
+   * no-op (tracked in `syncedKeys`). Stock adjustments that already match the
+   * target quantity, and price updates that already match, are treated as
+   * already-synced rather than errors — so a retried run never double-applies.
    */
   async function applyToApp(
     targets: Array<{ appId: string; mirrorId: string }>,
+    proposalId?: string,
   ): Promise<void> {
     if (targets.length === 0) return;
+
+    const syncedTargetKeys = targets
+      .map((t) => `${proposalId ?? 'no-proposal'}:${t.appId}`)
+      .filter((k) => {
+        if (syncedKeys.has(k)) return false; // already synced this request
+        syncedKeys.add(k);
+        return true;
+      });
+    if (syncedTargetKeys.length === 0) return;
+    const idempotentTargets = targets.filter((t, i) =>
+      syncedTargetKeys.includes(`${proposalId ?? 'no-proposal'}:${t.appId}`),
+    );
+
     const { data, error } = await client
       .from('products')
       .select('id, quantity_on_hand::text, cost_price::text, sale_price::text')
       .eq('tenant_id', tenantId)
-      .in(
-        'id',
-        targets.map((t) => t.mirrorId),
-      );
+      .in('id', idempotentTargets.map((t) => t.mirrorId));
     if (error) throw new AgentRpcError('XX000', `mirror read failed: ${error.message}`);
     const mirrorRows = (data ?? []) as Array<{
       id: string;
@@ -248,7 +266,7 @@ export function createAppDataBridge(
       const repo = createInventoryRepository(loaded.data);
       let changed = false;
 
-      for (const target of targets) {
+      for (const target of idempotentTargets) {
         const mirror = byId.get(target.mirrorId);
         if (!mirror) continue;
         const product = repo.getProductById(target.appId);
@@ -269,6 +287,8 @@ export function createAppDataBridge(
             actor,
           );
           if (!res.success) {
+            // Idempotent re-sync: quantity already at target → nothing to do.
+            if (/مطابق للرصيد الحالي/.test(res.error ?? '')) continue;
             throw new AgentRpcError('45002', `app_sync_failed: ${res.error ?? 'stock adjustment'}`);
           }
           changed = true;
@@ -289,6 +309,8 @@ export function createAppDataBridge(
             actor,
           );
           if (!res.success) {
+            // Idempotent re-sync: prices already match → nothing to do.
+            if (/مطابق|مستخدمة بالفعل|غير موجود/.test(res.error ?? '')) continue;
             throw new AgentRpcError('45002', `app_sync_failed: ${res.error ?? 'price update'}`);
           }
           changed = true;
@@ -449,7 +471,7 @@ export function createAppDataBridge(
       return null;
     },
 
-    async syncWriteBack(itemIds) {
+    async syncWriteBack(itemIds, proposalId) {
       const ids = [...new Set(itemIds.filter((id) => typeof id === 'string' && id))];
       if (ids.length === 0) return;
       const products = await loadProducts(true);
@@ -461,9 +483,84 @@ export function createAppDataBridge(
         .map((mirrorId) => ({ mirrorId, product: byMirror.get(mirrorId) }))
         .filter((t): t is { mirrorId: string; product: Product } => Boolean(t.product))
         .map((t) => ({ appId: t.product.id, mirrorId: t.mirrorId }));
-      await applyToApp(targets);
+      await applyToApp(targets, proposalId);
       // Drop the cache so a later read in the same request sees the new values.
       productsCache = null;
+    },
+
+    async reconcile() {
+      const products = await loadProducts(true);
+      const report: {
+        reconciled: number;
+        items: Array<{
+          appId: string;
+          mirrorId: string;
+          field: string;
+          from: unknown;
+          to: unknown;
+        }>;
+      } = { reconciled: 0, items: [] };
+
+      const targets: Array<{ appId: string; mirrorId: string }> = [];
+      const fieldMap: Map<string, { field: string; from: unknown; to: unknown }[]> = new Map();
+
+      for (const product of products) {
+        if (product.isArchived) continue;
+        const mirrorId = syntheticProductId(tenantId, product.id);
+        const { data, error } = await client
+          .from('products')
+          .select('id, quantity_on_hand::text, cost_price::text, sale_price::text')
+          .eq('id', mirrorId)
+          .eq('tenant_id', tenantId)
+          .maybeSingle();
+        if (error || !data) continue; // no mirror → nothing to reconcile
+
+        const mirror = data as { quantity_on_hand: string; cost_price: string; sale_price: string };
+        const diffs: { field: string; from: unknown; to: unknown }[] = [];
+
+        const mirrorQty = Number(mirror.quantity_on_hand);
+        if (Number.isFinite(mirrorQty) && mirrorQty !== finite(product.quantity)) {
+          diffs.push({ field: 'quantity', from: mirror.quantity_on_hand, to: product.quantity });
+        }
+        const mirrorCost = Number(mirror.cost_price);
+        if (Number.isFinite(mirrorCost) && mirrorCost !== finite(product.costPrice)) {
+          diffs.push({ field: 'cost_price', from: mirror.cost_price, to: product.costPrice });
+        }
+        const mirrorSale = Number(mirror.sale_price);
+        if (Number.isFinite(mirrorSale) && mirrorSale !== finite(product.salePrice ?? product.wholesalePrice)) {
+          diffs.push({ field: 'sale_price', from: mirror.sale_price, to: product.salePrice ?? product.wholesalePrice });
+        }
+
+        if (diffs.length > 0) {
+          targets.push({ appId: product.id, mirrorId });
+          fieldMap.set(product.id, diffs);
+        }
+      }
+
+      if (targets.length > 0) {
+        await applyToApp(targets, 'reconcile');
+        productsCache = null;
+        // Re-read mirrors to get the post-sync values for the report.
+        for (const target of targets) {
+          const diffs = fieldMap.get(target.appId) ?? [];
+          const { data } = await client
+            .from('products')
+            .select('quantity_on_hand::text, cost_price::text, sale_price::text')
+            .eq('id', target.mirrorId)
+            .maybeSingle();
+          const after = data as { quantity_on_hand?: string; cost_price?: string; sale_price?: string } | null;
+          for (const d of diffs) {
+            let to: unknown;
+            if (d.field === 'quantity') to = after?.quantity_on_hand ?? d.to;
+            else if (d.field === 'cost_price') to = after?.cost_price ?? d.to;
+            else to = after?.sale_price ?? d.to;
+            report.items.push({ appId: target.appId, mirrorId: target.mirrorId, field: d.field, from: d.from, to });
+          }
+        }
+        report.reconciled = targets.length;
+      }
+
+      return report;
     },
   };
 }

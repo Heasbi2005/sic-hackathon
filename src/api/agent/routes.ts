@@ -40,6 +40,7 @@ import {
   handleReverse,
   handleExecute,
 } from './approvals.ts';
+import { handleReconcile } from './reconcile.ts';
 import { agentJson, respondNotFound, respondUnauthenticated } from './errors.ts';
 
 const AGENT_PREFIX = '/api/agent';
@@ -132,6 +133,11 @@ export async function handleAgentRoute(
           retryable: false,
         },
       });
+    }
+
+    // -------------------------------------------------------- /reconcile
+    if (segments[0] === 'reconcile' && segments.length === 1 && method === 'POST') {
+      return await handleReconcile(req, session);
     }
 
     return respondNotFound(`unknown agent route: ${method} ${path}`);

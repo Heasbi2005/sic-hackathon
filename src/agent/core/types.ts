@@ -84,9 +84,17 @@ export interface AppDataBridge {
   /**
    * Copies normalized quantity/price results back into `app_records` after an
    * execute or reversal. `itemIds` are the synthetic UUIDs from the RPC result
-   * lines; unknown ids are ignored.
+   * lines; unknown ids are ignored. `proposalId` is the originating proposal
+   * for idempotency: re-syncing the same proposal is a no-op.
    */
-  syncWriteBack(itemIds: readonly string[]): Promise<void>;
+  syncWriteBack(itemIds: readonly string[], proposalId?: string): Promise<void>;
+
+  /**
+   * Reconciles drift between normalized mirrors and `app_records` for this
+   * tenant. Returns a per-item report of what differed and was re-synced.
+   * Used by `/api/agent/reconcile` to fix drift after a failed syncWriteBack.
+   */
+  reconcile(): Promise<{ reconciled: number; items: Array<{ appId: string; mirrorId: string; field: string; from: unknown; to: unknown }> }>;
 }
 
 /**
