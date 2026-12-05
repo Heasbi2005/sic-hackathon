@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { lazy, Suspense, useEffect } from 'react';
+import React, { lazy, Suspense, useEffect, useRef } from 'react';
 import { LocaleProvider, useLocale } from './context/LocaleContext';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -44,6 +44,7 @@ const AppRouter: React.FC = () => {
   const hasHashSession =
     Boolean(hashAccessToken && hashRefreshToken) &&
     (path === '/' || path === '/login' || path === '/signup' || path === '/auth/confirm');
+  const hashHandledRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -55,7 +56,8 @@ const AppRouter: React.FC = () => {
       navigate('/login?error=oauth_failed', { replace: true });
       return;
     }
-    if (hasHashSession) {
+    if (hasHashSession && !hashHandledRef.current) {
+      hashHandledRef.current = true;
       window.history.replaceState({}, '', `${path}${search}`);
       void (async () => {
         const res = await completeOAuthHashSession(hashAccessToken, hashRefreshToken);

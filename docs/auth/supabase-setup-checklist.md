@@ -23,15 +23,15 @@ These settings live in the **Supabase Dashboard** and **Vercel / `.env.local`** 
 
 Replace the default Supabase email bodies with the bilingual HTML templates generated in this repository:
 
-### A) Confirm signup (Primary for `/signup` → `/verify-email` OTP & Link)
-- **Subject (AR / Bilingual):** `{{ .Token }} رمز تأكيد حسابك — Hesabi | Confirm your email`
-- **Subject (EN-only alternative):** `{{ .Token }} is your Hesabi confirmation code`
+### A) Confirm signup (Primary for `/signup` → Verification Link → `/dashboard`)
+- **Subject (AR / Bilingual):** `تأكيد بريدك الإلكتروني — Hesabi | Confirm your email`
+- **Subject (EN-only alternative):** `Confirm your Hesabi account`
 - **Template file:** `docs/auth/email-templates/confirm-signup.html`
-- **Required variables inside template:**
-  - `{{ .Token }}` — sends the 6-digit OTP code so users on `/verify-email` can enter the code directly.
-  - `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup` — one-click confirmation button.
+- **Required link inside template:**
+  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup`
+  *(Note: Even Supabase's default `{{ .ConfirmationURL }}` link is supported and redirects straight to `/dashboard` once verified.)*
 
-### B) Magic Link / Email OTP
+### B) Magic Link / Email OTP (Optional fallback)
 - **Subject (AR / Bilingual):** `{{ .Token }} رمز التحقق — Hesabi | Verification code`
 - **Template file:** `docs/auth/email-templates/otp-verification.html`
 - **Required variable inside template:** `{{ .Token }}` (Supabase sends the 6-digit OTP when `{{ .Token }}` is present in the **Magic Link** template instead of `{{ .ConfirmationURL }}`).

@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { safeRedirect } from '../../utils/safeRedirect';
+import { readInviteNext } from '../../utils/inviteIntent';
 import { AuthLayout, useAuthErrorMessage } from './AuthLayout';
 
 type ConfirmState = 'idle' | 'verifying' | 'expired';
@@ -36,7 +37,8 @@ export const AuthConfirmPage: React.FC = () => {
     }
 
     const fallback = type === 'recovery' ? '/reset-password' : '/dashboard';
-    navigate(safeRedirect(result.next, fallback), { replace: true });
+    const inviteNext = type !== 'recovery' ? readInviteNext() : null;
+    navigate(inviteNext || safeRedirect(result.next, fallback), { replace: true });
   };
 
   return (
