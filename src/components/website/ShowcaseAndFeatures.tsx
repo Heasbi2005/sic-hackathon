@@ -1,8 +1,9 @@
 import React from 'react';
-import { Check } from 'lucide-react';
 import { AssetSlot } from '../common/AssetSlot';
 import { assetManifest } from '../../assets/manifest';
 import { useLocale } from '../../context/LocaleContext';
+
+const tickIcon = `${import.meta.env.BASE_URL}assets/icons/tick.svg`;
 
 export const ShowcaseAndFeatures: React.FC = () => {
   const { t } = useLocale();
@@ -35,19 +36,21 @@ export const ShowcaseAndFeatures: React.FC = () => {
             </p>
           </div>
 
-          <div className="mx-auto max-w-5xl rounded-xl border border-border-default bg-surface-card p-2 sm:p-3 shadow-md">
+          <div className="mx-auto max-w-md sm:max-w-lg">
             {showcaseEntry.videoUrl ? (
               <video
                 src={showcaseEntry.videoUrl}
                 controls
                 playsInline
-                className="w-full rounded-lg aspect-video bg-surface-dark"
+                className="w-full rounded-lg aspect-video bg-surface-dark shadow-md"
               />
             ) : (
               <AssetSlot
                 name="home-product-showcase"
-                aspectRatio="16 / 9"
-                className="rounded-lg border-0"
+                aspectRatio="451 / 450"
+                fit="contain"
+                bare
+                className="rounded-2xl shadow-md"
               />
             )}
           </div>
@@ -66,18 +69,24 @@ export const ShowcaseAndFeatures: React.FC = () => {
 
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6 -mt-14 lg:-mt-16">
           <div className="rounded-xl bg-surface-card border border-border-default shadow-md p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 items-center gap-8 lg:gap-10">
-            <div className="lg:col-span-5">
-              <AssetSlot name="home-features" aspectRatio="5 / 4" />
+            <div className="lg:col-span-4 flex items-center justify-center rounded-xl bg-surface-cream/65 p-6">
+              <AssetSlot
+                name="home-features"
+                aspectRatio="1 / 1"
+                fit="contain"
+                bare
+                className="max-w-32 sm:max-w-36"
+              />
             </div>
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-start">
+            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-start">
               {featureKeys.map(key => (
                 <div key={key} className="flex items-start gap-2.5">
-                  <span
+                  <img
+                    src={tickIcon}
+                    alt=""
                     aria-hidden="true"
-                    className="size-5 rounded-full bg-brand-50 text-brand-600 inline-flex items-center justify-center shrink-0 mt-0.5"
-                  >
-                    <Check className="size-3.5 stroke-[2.5]" />
-                  </span>
+                    className="size-5 shrink-0 mt-0.5"
+                  />
                   <span className="text-sm font-medium text-text-body leading-relaxed">
                     {t(key)}
                   </span>

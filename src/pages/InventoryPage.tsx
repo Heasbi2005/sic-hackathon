@@ -309,7 +309,7 @@ export const InventoryPage: React.FC = () => {
 
     const config: ReportPdfConfig = {
       title: 'تقرير جرد وتقييم أرصدة الأصناف',
-      subtitle: 'نظام V-Inventory — إدارة المهندس وائل بهنسي',
+      subtitle: 'نظام Hesabi لإدارة المخازن والمبيعات',
       profile: 'AUTO_WIDE',
       badge: 'تقرير جرد رسمي معتمد',
       documentNumber: `STOCK-AUDIT-${exportDate}`,
@@ -318,7 +318,7 @@ export const InventoryPage: React.FC = () => {
           label: 'تاريخ وساعة التقرير',
           value: new Date().toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'full', timeStyle: 'short' }),
         },
-        { label: 'المستخدم المستخرج', value: currentUser?.fullName || 'م/ وائل بهنسي (المدير العام)' },
+        { label: 'المستخدم المستخرج', value: currentUser?.fullName || 'المدير العام' },
         { label: 'التصنيف المحدد', value: selectedCategory === 'all' ? 'جميع التصنيفات' : selectedCategory },
         { label: 'عدد الأصناف المشمولة', value: `${filteredProducts.length} صنف` },
       ],
@@ -363,10 +363,10 @@ export const InventoryPage: React.FC = () => {
         };
       }),
       signatures: [
-        { role: 'أمين المخزن والمستودع', name: 'أحمد محمود رضوان' },
-        { role: 'المشرف العام والمدير التنفيذي', name: 'م/ وائل بهنسي' },
+        { role: 'أمين المخزن والمستودع', name: 'أمين المستودع' },
+        { role: 'المشرف العام والمدير التنفيذي', name: 'المدير العام' },
       ],
-      footerNote: 'تم إصدار هذا التقرير آلياً عبر نظام V-Inventory لإدارة المخازن والمبيعات · AI Village 2026',
+      footerNote: 'تم إصدار هذا التقرير آلياً عبر نظام Hesabi لإدارة المخازن والمبيعات · 2026',
     };
 
     try {

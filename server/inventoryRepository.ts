@@ -121,7 +121,7 @@ export interface DatabaseSchema {
 }
 
 
-export function emptyDatabase(): DatabaseSchema { return {financialEntries:[],products:[],movements:[],returns:[],suppliers:[],companies:[],delegates:[],purchaseInvoices:[],stockOutInvoices:[],paymentVouchers:[],inventoryAudits:[],auditLogs:[],expiryAlertDays:60,storeName:'V-Inventory',currency:'ج.م',updatedAt:new Date().toISOString()}; }
+export function emptyDatabase(): DatabaseSchema { return {financialEntries:[],products:[],movements:[],returns:[],suppliers:[],companies:[],delegates:[],purchaseInvoices:[],stockOutInvoices:[],paymentVouchers:[],inventoryAudits:[],auditLogs:[],expiryAlertDays:60,storeName:'Hesabi',currency:'ج.م',updatedAt:new Date().toISOString()}; }
 
 export function createInventoryRepository(initial: DatabaseSchema, save: (data: DatabaseSchema) => void = () => {}) {
 let dbCache = structuredClone(initial);
@@ -2075,7 +2075,7 @@ const InventoryRepository = {
       stockOutInvoices: [],
       paymentVouchers: [],
       inventoryAudits: [],
-      storeName: 'مخازن V-Inventory — إدارة م/ وائل بهنسي',
+      storeName: 'مخازن Hesabi',
       currency: 'ج.م',
       updatedAt: new Date().toISOString(),
     };
@@ -2101,7 +2101,7 @@ const InventoryRepository = {
         paymentVouchers: Array.isArray(backupData.paymentVouchers) ? backupData.paymentVouchers : [],
         inventoryAudits: Array.isArray(backupData.inventoryAudits) ? backupData.inventoryAudits : [],
         auditLogs: Array.isArray(backupData.auditLogs) ? backupData.auditLogs : [],
-        storeName: backupData.storeName || 'مخازن V-Inventory — إدارة م/ وائل بهنسي',
+        storeName: backupData.storeName || 'مخازن Hesabi',
         currency: backupData.currency || 'ج.م',
         updatedAt: new Date().toISOString(),
       };

@@ -932,7 +932,7 @@ async function bootstrapServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[SERVER] V-Inventory FMCG Distribution Server running on http://0.0.0.0:${PORT}`);
+    console.log(`[SERVER] Hesabi FMCG Distribution Server running on http://0.0.0.0:${PORT}`);
   });
 }
 

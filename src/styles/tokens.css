@@ -78,6 +78,7 @@
   /* ── Typography ──────────────────────────────────────────── */
   --font-sans: "Outfit", "Somar Rounded", system-ui, sans-serif;
   --font-mono: "Outfit", "Somar Rounded", system-ui, sans-serif;
+  --font-ar-heading: "Quicksand", "Readex Pro", system-ui, sans-serif;
 
   --text-display: 3.125rem;
   --leading-display: 3.625rem;

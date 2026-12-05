@@ -4,7 +4,6 @@ import { InventoryProvider } from '../../context/InventoryContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
-import { brandConfig } from '../../config/brand';
 import { BrandLogo } from '../brand/BrandLogo';
 import { Button, Skeleton } from '../ui';
 import { Sidebar } from './Sidebar';
@@ -36,7 +35,7 @@ const TeamPage = lazy(() => import('../../pages/TeamPage').then(m => ({ default:
 const AuthenticatedShellInner: React.FC = () => {
   const { path, navigate } = useRouter();
   const { currentUser } = useAuth();
-  const { locale, dir, t } = useLocale();
+  const { dir, t } = useLocale();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const renderPage = () => {
@@ -173,14 +172,10 @@ const AuthenticatedShellInner: React.FC = () => {
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 text-xs text-text-muted sm:flex-row">
             <div className="flex flex-wrap items-center justify-center gap-2">
               <BrandLogo variant="light-bg" size="sm" showTagline={false} />
-              <span className="text-border-strong">•</span>
-              <span>{brandConfig.owner[locale]}</span>
             </div>
 
             <div className="flex items-center gap-2">
-              <span>{brandConfig.vendor[locale]}</span>
-              <span className="text-border-strong">•</span>
-              <span className="ltr-isolate">© 2026</span>
+              <span className="ltr-isolate">© 2026 Hesabi</span>
             </div>
           </div>
         </footer>

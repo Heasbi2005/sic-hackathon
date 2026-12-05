@@ -222,7 +222,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 title={t('app.name')}
                 aria-label={t('nav.dashboard')}
               >
-                V
+                H
               </button>
             )
           ) : (

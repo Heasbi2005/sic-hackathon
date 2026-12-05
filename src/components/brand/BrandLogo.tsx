@@ -40,7 +40,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         <img
           src={brandConfig.logoSrc}
           alt={brandConfig.name}
-          className={`${iconSizes[size]} shrink-0 rounded-md object-contain`}
+          className={`${iconSizes[size]} shrink-0 object-contain`}
         />
       ) : (
         <span

@@ -383,7 +383,7 @@ export const InventoryAuditPage: React.FC = () => {
         { label: 'دورة الجرد', value: periodLabel },
         { label: 'القائم بالجرد الفعلي', value: aud.conductedBy || 'فريق التدقيق الميداني' },
         { label: 'حالة الاعتماد', value: aud.status === 'confirmed' ? 'معتمد رسمياً ومسجل' : 'مسودة قيد التدقيق' },
-        { label: 'معتمد المحضر', value: aud.confirmedBy ? `${aud.confirmedBy} (${formatDateArabic(aud.confirmedAt || '')})` : 'م/ وائل بهنسي (المدير العام)' },
+        { label: 'معتمد المحضر', value: aud.confirmedBy ? `${aud.confirmedBy} (${formatDateArabic(aud.confirmedAt || '')})` : 'المدير العام' },
       ],
       summaryCards: [
         { label: 'الأصناف المجرودة', value: `${aud.items?.length || 0} صنف`, hint: 'إجمالي بنود الجرد' },
@@ -426,9 +426,9 @@ export const InventoryAuditPage: React.FC = () => {
       signatures: [
         { role: 'أمين المخزن الفعلي', name: aud.conductedBy || 'أمين المستودع' },
         { role: 'عضو لجنة التدقيق والجرد', name: 'المراجع الداخلي' },
-        { role: 'المشرف العام والمدير التنفيذي', name: 'م/ وائل بهنسي' },
+        { role: 'المشرف العام والمدير التنفيذي', name: 'المدير العام' },
       ],
-      footerNote: 'تم إصدار محضر الجرد آلياً عبر نظام V-Inventory لإدارة المخازن والمبيعات · AI Village 2026',
+      footerNote: 'تم إصدار محضر الجرد آلياً عبر نظام Hesabi لإدارة المخازن والمبيعات · 2026',
     };
 
     try {
@@ -454,7 +454,7 @@ export const InventoryAuditPage: React.FC = () => {
         { label: 'تاريخ الجرد الميداني', value: formatDateArabic(auditDate) },
         { label: 'دورة الجرد', value: periodType === 'daily' ? 'يومي' : periodType === 'weekly' ? 'أسبوعي' : 'شهري' },
         { label: 'المستودع', value: 'فرع الهرم الرئيسي — سلع استهلاكية وغذائية' },
-        { label: 'أمين المخزن', value: currentUser?.fullName || currentUser?.username || 'م/ وائل بهنسي' },
+        { label: 'أمين المخزن', value: currentUser?.fullName || currentUser?.username || 'أمين المستودع' },
       ],
       summaryCards: [
         { label: 'إجمالي الأصناف للحصر', value: `${draftItems.length} صنف`, hint: 'أصناف مسجلة بالدليل' },
@@ -479,9 +479,9 @@ export const InventoryAuditPage: React.FC = () => {
       signatures: [
         { role: 'مسؤول الحصر والعد الفعلي', name: '__________________' },
         { role: 'مراقب الجرد', name: '__________________' },
-        { role: 'اعتماد م/ وائل بهنسي', name: '__________________' },
+        { role: 'اعتماد الإدارة', name: '__________________' },
       ],
-      footerNote: 'استمارة جرد رسمي معتمدة لدى إدارة م/ وائل بهنسي · برمجيات AI Village 2026',
+      footerNote: 'استمارة جرد رسمي معتمدة عبر نظام Hesabi · 2026',
     });
   };
 

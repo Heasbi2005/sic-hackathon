@@ -1,5 +1,6 @@
 import { useScannerWorkflow } from '../utils/useScannerWorkflow';
 import { beginNewScannedProduct } from '../utils/barcodeWorkflow';
+import { brandConfig } from '../config/brand';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -1279,13 +1280,11 @@ export const QuickSellPage: React.FC = () => {
                 <div className="w-full max-w-[320px] mx-auto p-4 bg-white border border-dashed border-slate-300 rounded-lg text-slate-900 font-mono text-[11px] leading-relaxed">
                   <div className="text-center pb-3 border-b border-dashed border-slate-300 space-y-1">
                     <img
-                      src="/assets/aistudio/vhublogoBG_7454c07d.png"
-                      alt="AI Village Logo"
+                      src={brandConfig.logoSrc || '/assets/hesabi-logo.svg'}
+                      alt="Hesabi Logo"
                       className="w-10 h-10 mx-auto object-contain mb-1"
                     />
-                    <h2 className="font-bold text-sm text-slate-900 font-sans">متجر V-Inventory</h2>
-                    <p className="text-[10px] text-slate-600 font-sans">تحت إدارة م/ وائل بهنسي</p>
-                    <p className="text-[10px] text-slate-500 font-sans">تطوير منصات AI Village</p>
+                    <h2 className="font-bold text-sm text-slate-900 font-sans">متجر Hesabi</h2>
                     <p className="font-bold text-xs pt-1">{printedInvoice.invoiceNumber}</p>
                     <p className="text-[10px] text-slate-500">{new Date(printedInvoice.date).toLocaleString('ar-EG-u-nu-latn')}</p>
                     <p className="text-[10px] text-slate-700 font-sans">العميل: {printedInvoice.customerName}</p>
@@ -1324,7 +1323,7 @@ export const QuickSellPage: React.FC = () => {
 
                   <div className="pt-3 text-center text-[10px] text-slate-500 space-y-1 font-sans">
                     <p>شكراً لتعاملكم معنا — البضاعة المباعة ترد وتستبدل طبقاً للشروط</p>
-                    <p className="font-mono text-[9px] text-slate-400" dir="ltr">V-Inventory · AI Village 2026</p>
+                    <p className="font-mono text-[9px] text-slate-400" dir="ltr">Hesabi · 2026</p>
                   </div>
                 </div>
               ) : (
@@ -1334,13 +1333,12 @@ export const QuickSellPage: React.FC = () => {
                   <div className="flex items-center justify-between pb-4 border-b border-slate-200">
                     <div className="flex items-center gap-3">
                       <img
-                        src="/assets/aistudio/vhublogoBG_7454c07d.png"
-                        alt="AI Village"
+                        src={brandConfig.logoSrc || '/assets/hesabi-logo.svg'}
+                        alt="Hesabi"
                         className="w-12 h-12 object-contain rounded-xl border border-slate-200 p-1"
                       />
                       <div>
-                        <h2 className="font-black text-lg text-slate-900">نظام V-Inventory للمخازن والتوزيع</h2>
-                        <p className="text-[11px] text-slate-600 font-semibold">إدارة المهندس وائل بهنسي · برمجيات AI Village</p>
+                        <h2 className="font-black text-lg text-slate-900">نظام Hesabi للمخازن والتوزيع</h2>
                         <p className="text-[10px] text-slate-400 font-mono">سجل تجاري / ترخيص مستودعات استهلاكية فائقة الدقة</p>
                       </div>
                     </div>
@@ -1432,7 +1430,7 @@ export const QuickSellPage: React.FC = () => {
                       <div className="mt-8 border-b border-dashed border-slate-300 w-44 mx-auto" />
                     </div>
                     <div>
-                      <span className="block font-bold">اعتماد أمين المستودع (م/ وائل بهنسي):</span>
+                      <span className="block font-bold">اعتماد أمين المستودع:</span>
                       <div className="mt-8 border-b border-dashed border-slate-300 w-44 mx-auto" />
                     </div>
                   </div>
@@ -1478,7 +1476,7 @@ export const QuickSellPage: React.FC = () => {
           setIsScannerOpen(false);
           return handleBarcodeScan(code);
         }}
-        title="قارئ الباركود والـ QR لمستودع V-Inventory"
+        title="قارئ الباركود والـ QR لمستودع Hesabi"
         subtitle="امسح باركود الصنف بكاميرا الهاتف أو اللابتوب لإدراجه في الفاتورة مباشرة"
       />
       <ConfirmDialog

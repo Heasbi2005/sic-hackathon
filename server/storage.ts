@@ -321,7 +321,7 @@ function loadDatabase(): DatabaseSchema {
     stockOutInvoices: [],
     paymentVouchers: [],
     inventoryAudits: [],
-    storeName: 'مخازن V-Inventory — إدارة م/ وائل بهنسي',
+    storeName: 'مخازن Hesabi',
     currency: 'ج.م',
     updatedAt: new Date().toISOString(),
   };

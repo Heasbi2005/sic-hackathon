@@ -34,6 +34,7 @@ import { exportInvoicePdf, printInvoicePdf, PrintableInvoice, PrintProfileName }
 import { useInventory } from '../../context/InventoryContext';
 import { useAuth } from '../../context/AuthContext';
 import { getInvoicePaymentSnapshot } from '../../utils/accounting';
+import { brandConfig } from '../../config/brand';
 
 export type { PrintableInvoice };
 
@@ -48,7 +49,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
   invoice,
   onClose,
   onDelete,
-  storeName = 'مخازن V-Inventory — إدارة م/ وائل بهنسي',
+  storeName = 'مخازن Hesabi',
 }) => {
   const [printProfile, setPrintProfile] = useState<PrintProfileName>('STANDARD_WIDE');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -252,12 +253,11 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
             <div className="w-full max-w-[340px] bg-white border border-dashed border-slate-300 p-5 rounded-xl font-mono text-xs space-y-3 text-slate-900 leading-relaxed shadow-xs">
               <div className="text-center pb-3 border-b border-dashed border-slate-300 space-y-1">
                 <img
-                  src="/assets/aistudio/vhublogoBG_7454c07d.png"
-                  alt="V-Inventory"
+                  src={brandConfig.logoSrc || '/assets/hesabi-logo.svg'}
+                  alt="Hesabi"
                   className="w-10 h-10 mx-auto object-contain mb-1"
                 />
                 <h3 className="font-bold text-sm font-sans">{storeName}</h3>
-                <p className="text-[10px] text-slate-600 font-sans">تحت إدارة م/ وائل بهنسي</p>
                 <div className="font-bold text-indigo-700 pt-1">{headerInfo.badge}</div>
                 <div className="text-slate-800 font-bold">{headerInfo.number}</div>
                 <div className="text-[10px] text-slate-500">{new Date(headerInfo.date).toLocaleString('ar-EG-u-nu-latn')}</div>
@@ -346,7 +346,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
 
               <div className="pt-2 text-center text-[10px] text-slate-500 space-y-0.5 font-sans">
                 <p>شكراً لتعاملكم معنا · البضاعة المباعة ترد وتستبدل طبقاً للشروط</p>
-                <p className="font-mono text-[9px] text-slate-400" dir="ltr">V-Inventory · AI Village 2026</p>
+                <p className="font-mono text-[9px] text-slate-400" dir="ltr">Hesabi · 2026</p>
               </div>
             </div>
           </div>
@@ -357,8 +357,8 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
             <div className="border-b-2 border-slate-800 pb-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4">
                 <img
-                  src="/assets/aistudio/vhublogoBG_7454c07d.png"
-                  alt="V-Inventory"
+                  src={brandConfig.logoSrc || '/assets/hesabi-logo.svg'}
+                  alt="Hesabi"
                   className="w-14 h-14 rounded-2xl object-contain border border-slate-200 p-1 bg-slate-50 shadow-2xs"
                 />
                 <div>
@@ -369,10 +369,6 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                     منظومة إدارة مخازن التوزيع والسلع الاستهلاكية (FMCG فائقة الدقة المالية)
                   </p>
                   <div className="flex items-center gap-3 mt-1 text-[11px] text-slate-500 font-medium">
-                    <span>إشراف م/ وائل بهنسي</span>
-                    <span>•</span>
-                    <span>تطوير شركة AI Village</span>
-                    <span>•</span>
                     <span>سجل تجاري: 28491 / بطاقة ضريبية: 928-114</span>
                   </div>
                 </div>
@@ -607,7 +603,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
               {/* Signatures for Egyptian wholesale documentation */}
               <div className="grid grid-cols-2 gap-8 text-center text-xs text-slate-500 w-full sm:w-auto">
                 <div className="border-t border-slate-300 pt-2 min-w-[130px]">
-                  <span className="font-bold text-slate-700">أمين المستودع (م/ وائل بهنسي)</span>
+                  <span className="font-bold text-slate-700">أمين المستودع</span>
                   <div className="h-8"></div>
                 </div>
                 <div className="border-t border-slate-300 pt-2 min-w-[130px]">
@@ -671,7 +667,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
 
             {/* Official Footer Note */}
             <div className="border-t border-slate-200 pt-3 text-center text-[10px] text-slate-400">
-              تم استخراج هذا المستند آلياً عبر نظام V-Inventory لإدارة المخازن والتوزيع • جميع الحقوق محفوظة لشركة AI Village 2026
+              تم استخراج هذا المستند آلياً عبر نظام Hesabi لإدارة المخازن والتوزيع • جميع الحقوق محفوظة 2026
             </div>
           </div>
         )}

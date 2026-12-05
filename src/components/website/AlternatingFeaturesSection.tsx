@@ -1,8 +1,10 @@
 import React from 'react';
-import { ArrowRight, Bot, Check } from 'lucide-react';
+import { ArrowRight, Bot } from 'lucide-react';
 import { Button, StatusPill } from '../ui';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
+
+const tickIcon = `${import.meta.env.BASE_URL}assets/icons/tick.svg`;
 
 export const AlternatingFeaturesSection: React.FC = () => {
   const { locale, t } = useLocale();
@@ -96,7 +98,7 @@ export const AlternatingFeaturesSection: React.FC = () => {
             <ul className="space-y-2.5">
               {(['web.alt1.b1', 'web.alt1.b2', 'web.alt1.b3', 'web.alt1.b4'] as const).map(key => (
                 <li key={key} className="flex items-start gap-2.5 text-sm text-text-body">
-                  <Check className="size-4 text-brand-600 shrink-0 mt-1" aria-hidden="true" />
+                  <img src={tickIcon} alt="" aria-hidden="true" className="size-4.5 shrink-0 mt-0.5" />
                   <span>{t(key)}</span>
                 </li>
               ))}
@@ -151,7 +153,7 @@ export const AlternatingFeaturesSection: React.FC = () => {
             <ul className="space-y-2.5">
               {(['web.alt2.b1', 'web.alt2.b2', 'web.alt2.b3', 'web.alt2.b4'] as const).map(key => (
                 <li key={key} className="flex items-start gap-2.5 text-sm text-text-body">
-                  <Check className="size-4 text-brand-600 shrink-0 mt-1" aria-hidden="true" />
+                  <img src={tickIcon} alt="" aria-hidden="true" className="size-4.5 shrink-0 mt-0.5" />
                   <span>{t(key)}</span>
                 </li>
               ))}
@@ -219,7 +221,7 @@ export const AlternatingFeaturesSection: React.FC = () => {
             <ul className="space-y-2.5">
               {(['web.alt3.b1', 'web.alt3.b2', 'web.alt3.b3', 'web.alt3.b4'] as const).map(key => (
                 <li key={key} className="flex items-start gap-2.5 text-sm text-text-body">
-                  <Check className="size-4 text-brand-600 shrink-0 mt-1" aria-hidden="true" />
+                  <img src={tickIcon} alt="" aria-hidden="true" className="size-4.5 shrink-0 mt-0.5" />
                   <span>{t(key)}</span>
                 </li>
               ))}

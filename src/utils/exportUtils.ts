@@ -164,6 +164,6 @@ export function exportMovementsToExcel(
  */
 export function triggerPrint(): void {
   if (typeof window !== 'undefined') {
-    triggerPdfPrint('V-Inventory', 'STANDARD_WIDE');
+    triggerPdfPrint('Hesabi', 'STANDARD_WIDE');
   }
 }

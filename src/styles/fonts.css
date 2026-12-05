@@ -177,3 +177,9 @@
   letter-spacing: 0;
   text-transform: none;
 }
+
+/* Main headers in Arabic use Readex Pro (with Quicksand for Latin/numerals) */
+:is([lang="ar"], [lang|="ar"]) h1,
+:is([lang="ar"], [lang|="ar"]) h2 {
+  font-family: var(--font-ar-heading);
+}

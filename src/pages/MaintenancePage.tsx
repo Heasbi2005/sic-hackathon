@@ -49,7 +49,7 @@ export const MaintenancePage: React.FC = () => {
     </section>
 
     <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
-      <div className="mb-5 flex items-center justify-between gap-3"><div><h2 className="font-black text-slate-900">البيانات الموجودة حاليًا</h2><p className="text-xs text-slate-500">{summary?.storeName || 'V-Inventory'} · المستخدمون المحفوظون: {summary?.userCount ?? '—'}</p></div><DatabaseBackup className="text-indigo-600" /></div>
+      <div className="mb-5 flex items-center justify-between gap-3"><div><h2 className="font-black text-slate-900">البيانات الموجودة حاليًا</h2><p className="text-xs text-slate-500">{summary?.storeName || 'Hesabi'} · المستخدمون المحفوظون: {summary?.userCount ?? '—'}</p></div><DatabaseBackup className="text-indigo-600" /></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {Object.entries(summary?.counts || labels).map(([key,value])=><div key={key} className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><p className="text-xs text-slate-500">{labels[key] || key}</p><p className="mt-1 text-2xl font-black text-slate-900">{typeof value === 'number' ? value : '—'}</p></div>)}
       </div>

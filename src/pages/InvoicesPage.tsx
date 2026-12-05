@@ -270,10 +270,10 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
         },
       ],
       data: filteredInvoices,
-      notes: `تم استخراج هذا السجل آلياً عبر نظام V-Inventory · إجمالي الفواتير: ${filteredInvoices.length} فاتورة`,
+      notes: `تم استخراج هذا السجل آلياً عبر نظام Hesabi · إجمالي الفواتير: ${filteredInvoices.length} فاتورة`,
       signatures: [
         { role: 'المسؤول عن إعداد السجل' },
-        { role: 'اعتماد أمين المستودع والإدارة (م/ وائل بهنسي)' },
+        { role: 'اعتماد أمين المستودع والإدارة' },
       ],
     };
 

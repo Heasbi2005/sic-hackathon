@@ -394,7 +394,7 @@ export const MovementsPage: React.FC = () => {
       profile: 'AUTO_WIDE',
       metadata: [
         { label: 'تاريخ التقرير', value: new Date().toLocaleDateString('ar-EG-u-nu-latn', { dateStyle: 'full' }) },
-        { label: 'المدير المسؤول', value: 'م/ وائل بهنسي' },
+        { label: 'المدير المسؤول', value: 'المدير العام' },
         { label: 'الشركة المحددة', value: selectedCompany === 'all' ? 'جميع الشركات' : selectedCompany },
         { label: 'نوع الحركة', value: selectedType === 'all' ? 'الكل' : selectedType === 'in' ? 'استلام' : selectedType === 'out' ? 'صرف' : 'مرتجع' },
         { label: 'عدد الفواتير', value: `${filteredRecords.length}` },
@@ -423,11 +423,11 @@ export const MovementsPage: React.FC = () => {
         date: formatDateArabic(r.date),
       })),
       signatures: [
-        { role: 'مسؤول الحركة والاستلام', name: 'أحمد محمود' },
-        { role: 'المراجع المالي', name: 'سامح فؤاد' },
-        { role: 'المشرف العام', name: 'م/ وائل بهنسي' },
+        { role: 'مسؤول الحركة والاستلام', name: 'أمين المستودع' },
+        { role: 'المراجع المالي', name: 'المراجع المالي' },
+        { role: 'المشرف العام', name: 'المدير العام' },
       ],
-      footerNote: 'تم إصدار التقرير من نظام V-Inventory لإدارة المخازن · AI Village 2026',
+      footerNote: 'تم إصدار التقرير من نظام Hesabi لإدارة المخازن · 2026',
     };
 
     try {

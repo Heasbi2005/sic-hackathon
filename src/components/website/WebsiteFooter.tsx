@@ -3,6 +3,7 @@ import { Globe, MessageCircle } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
 import { AssetSlot } from '../common/AssetSlot';
 import { Button } from '../ui';
+import { assetManifest } from '../../assets/manifest';
 import { brandConfig } from '../../config/brand';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
@@ -10,15 +11,28 @@ import { useRouter } from '../../router/Router';
 export const FinalCtaSection: React.FC = () => {
   const { t } = useLocale();
   const { navigate } = useRouter();
+  const hasCtaImage = Boolean(assetManifest['home-cta'].src);
 
   return (
     <section className="bg-brand-50 py-14 lg:py-24 border-t border-border-default">
-      <div className="mx-auto max-w-[1200px] px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 items-center gap-10">
-        <div className="lg:col-span-7 space-y-5 text-start">
+      <div
+        className={`mx-auto max-w-[1200px] px-4 sm:px-6 ${
+          hasCtaImage
+            ? 'grid grid-cols-1 lg:grid-cols-12 items-center gap-10'
+            : 'flex flex-col items-center text-center'
+        }`}
+      >
+        <div
+          className={
+            hasCtaImage
+              ? 'lg:col-span-7 space-y-5 text-start'
+              : 'max-w-2xl space-y-5 text-center'
+          }
+        >
           <h2 className="text-[28px] leading-[36px] sm:text-[38px] sm:leading-[44px] font-semibold text-text-heading">
             {t('web.cta.title')}
           </h2>
-          <p className="text-base leading-7 text-text-body max-w-xl">
+          <p className={`text-base leading-7 text-text-body max-w-xl ${hasCtaImage ? '' : 'mx-auto'}`}>
             {t('web.cta.subtitle')}
           </p>
           <div>
@@ -27,9 +41,11 @@ export const FinalCtaSection: React.FC = () => {
             </Button>
           </div>
         </div>
-        <div className="lg:col-span-5">
-          <AssetSlot name="home-cta" aspectRatio="16 / 10" />
-        </div>
+        {hasCtaImage && (
+          <div className="lg:col-span-5">
+            <AssetSlot name="home-cta" aspectRatio="16 / 10" />
+          </div>
+        )}
       </div>
     </section>
   );
@@ -183,8 +199,6 @@ export const WebsiteFooter: React.FC = () => {
             <span className="ltr-isolate">© 2026 {brandConfig.name}</span>
             <span>•</span>
             <span>{t('web.footer.rights')}</span>
-            <span>•</span>
-            <span>{brandConfig.vendor[locale]}</span>
           </div>
 
           <button

@@ -8,6 +8,8 @@ export interface AssetSlotProps {
   alt?: string;
   className?: string;
   priority?: boolean;
+  fit?: 'cover' | 'contain';
+  bare?: boolean;
   children?: React.ReactNode;
 }
 
@@ -21,15 +23,20 @@ export const AssetSlot: React.FC<AssetSlotProps> = ({
   alt,
   className = '',
   priority = false,
+  fit = 'cover',
+  bare = false,
   children,
 }) => {
   const { locale } = useLocale();
   const entry = assetManifest[name];
   const resolvedAlt = alt ?? entry.alt[locale];
+  const containerChrome = bare
+    ? 'bg-transparent border-0'
+    : 'bg-surface-card/80 border border-border-default';
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-xl bg-surface-card/80 border border-border-default ${className}`}
+      className={`relative w-full overflow-hidden rounded-xl ${containerChrome} ${className}`}
       style={{ aspectRatio }}
     >
       {entry.src ? (
@@ -40,7 +47,7 @@ export const AssetSlot: React.FC<AssetSlotProps> = ({
           height={entry.height}
           loading={priority ? 'eager' : 'lazy'}
           decoding={priority ? 'sync' : 'async'}
-          className="h-full w-full object-cover"
+          className={`h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`}
         />
       ) : (
         <div

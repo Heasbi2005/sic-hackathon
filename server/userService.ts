@@ -155,7 +155,7 @@ export function initUsers(): void {
     id: 'USR-ADMIN-01',
     username: envAdminUser,
     email: 'admin@vinventory.eg',
-    fullName: 'المهندس وائل بهنسي',
+    fullName: 'المدير العام',
     role: 'admin',
     status: 'active',
     salt: adminSalt,

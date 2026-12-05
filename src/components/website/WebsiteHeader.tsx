@@ -55,7 +55,7 @@ export const WebsiteHeader: React.FC = () => {
           }}
           className="inline-flex items-center rounded-md shrink-0"
         >
-          <BrandLogo variant="light-bg" size="sm" showTagline={false} />
+          <BrandLogo variant="light-bg" size="md" showTagline={false} />
         </a>
 
         <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-7">

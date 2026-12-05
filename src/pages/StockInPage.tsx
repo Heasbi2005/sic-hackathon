@@ -598,7 +598,7 @@ export const StockInPage: React.FC = () => {
           notes: `عدد السجلات المطابقة للتصفية: ${filteredInvoices.length} — تم التصدير بواسطة ${currentUser?.fullName || 'مدير المخزن'}`,
           signatures: [
             { role: 'المسؤول عن إعداد كشف الفواتير' },
-            { role: 'اعتماد أمين المستودع والإدارة (م/ وائل بهنسي)' },
+            { role: 'اعتماد أمين المستودع والإدارة' },
           ],
         },
         `سجل_فواتير_الاستلام_${exportDate}.pdf`
@@ -694,7 +694,7 @@ export const StockInPage: React.FC = () => {
           } — المسؤول: ${invoice.performedBy || 'مدير المخزن'}`,
           signatures: [
             { role: 'المستلم / أمين المستودع' },
-            { role: 'اعتماد الإدارة (م/ وائل بهنسي)' },
+            { role: 'اعتماد الإدارة' },
           ],
         },
         `فاتورة_استلام_${invoice.invoiceNumber}.pdf`

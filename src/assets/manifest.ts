@@ -1,3 +1,5 @@
+const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
+
 export type AssetSlotName =
   | 'home-hero'
   | 'home-product-showcase'
@@ -22,31 +24,31 @@ export interface AssetManifestEntry {
  */
 export const assetManifest: Record<AssetSlotName, AssetManifestEntry> = {
   'home-hero': {
-    src: null,
-    width: 640,
-    height: 480,
+    src: `${base}assets/home/header.png`,
+    width: 1536,
+    height: 1024,
     alt: {
-      ar: 'معاينة إدارة المخزون والفواتير في V-Inventory',
-      en: 'V-Inventory stock and invoice management preview',
+      ar: 'معاينة إدارة المخزون والفواتير والذكاء الاصطناعي في Hesabi',
+      en: 'Hesabi stock, AI forecasting, and invoice management preview',
     },
   },
   'home-product-showcase': {
-    src: null,
+    src: `${base}assets/home/mb-desktop.png`,
     videoUrl: null,
-    width: 1200,
-    height: 700,
+    width: 451,
+    height: 450,
     alt: {
-      ar: 'لوحة تحكم V-Inventory لإدارة المخازن والمبيعات',
-      en: 'V-Inventory warehouse and sales dashboard',
+      ar: 'لوحة تحكم Hesabi لإدارة المخازن والمبيعات',
+      en: 'Hesabi warehouse and sales dashboard',
     },
   },
   'home-features': {
-    src: null,
-    width: 540,
-    height: 440,
+    src: `${base}assets/home/workplace-bundle-illustration2.png`,
+    width: 120,
+    height: 120,
     alt: {
-      ar: 'مميزات إدارة المستودعات والتشغيلات',
-      en: 'Warehouse and batch management features',
+      ar: 'حزمة أدوات Hesabi لإدارة المستودعات والتشغيلات',
+      en: 'Hesabi warehouse and batch management bundle',
     },
   },
   'home-cta': {
@@ -54,8 +56,8 @@ export const assetManifest: Record<AssetSlotName, AssetManifestEntry> = {
     width: 560,
     height: 360,
     alt: {
-      ar: 'ابدأ إدارة متجرك مع V-Inventory',
-      en: 'Start managing your store with V-Inventory',
+      ar: 'ابدأ إدارة متجرك مع Hesabi',
+      en: 'Start managing your store with Hesabi',
     },
   },
   'auth-illustration': {

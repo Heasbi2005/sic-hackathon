@@ -300,7 +300,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const [workspaceStatus, setWorkspaceStatus] = useState<StorageStatus | null>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
-  const [storeName, setStoreName] = useState('مخازن V-Inventory — إدارة م/ وائل بهنسي');
+  const [storeName, setStoreName] = useState('مخازن Hesabi');
   const [currency, setCurrency] = useState('ج.م');
   const [expiryAlertDays,setExpiryAlertDays]=useState(60);
   const [expiryDay,setExpiryDay]=useState(()=>inventoryDay());

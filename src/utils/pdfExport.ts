@@ -4,13 +4,13 @@
  */
 
 /**
- * Universal PDF Export & High-Fidelity Printing Engine for V-Inventory
+ * Universal PDF Export & High-Fidelity Printing Engine for Hesabi
  * Features:
  * - Unified jsPDF/html2pdf export for any report, invoice or table
  * - Native print-to-PDF fallback with smart default filenames
  * - Standalone printable iframe generation for any report or table
  * - Legal landscape, adaptive wide and true 80/58mm thermal profiles
- * - Management attribution: Eng. Wael Bahnasy & AI Village 2026
+ * - Pure Hesabi platform branding
  */
 
 import { PurchaseInvoice, StockOutInvoice, InventoryReturn, PaymentVoucher } from '../types/inventory';
@@ -391,15 +391,14 @@ function buildReportBody(config: ReportPdfConfig, profile: ResolvedPrintProfile)
       ? config.signatures
       : [
           { role: 'المسؤول عن إعداد المستند / التقرير' },
-          { role: 'اعتماد أمين المستودع والإدارة (م/ وائل بهنسي)' },
+          { role: 'اعتماد أمين المستودع والإدارة' },
         ];
 
   if (isThermal) {
     return `
     <div class="thermal-receipt">
       <div style="text-align: center; border-bottom: 1px dashed #94a3b8; padding-bottom: 10px; margin-bottom: 10px;">
-        <div style="font-size: 14px; font-weight: 900; color: #0f172a;">${config.storeName || 'منظومة V-Inventory للمخازن'}</div>
-        <div style="font-size: 10px; color: #64748b; font-weight: 600;">تحت إدارة م/ وائل بهنسي</div>
+        <div style="font-size: 14px; font-weight: 900; color: #0f172a;">${config.storeName || 'منظومة Hesabi للمخازن'}</div>
         ${config.badge ? `<div style="font-size: 11px; font-weight: 800; color: #4338ca; margin-top: 3px;">${config.badge}</div>` : ''}
         <div style="font-size: 12px; font-weight: 800; color: #1e293b; margin-top: 2px;">${config.documentNumber || config.title}</div>
         <div style="font-size: 10px; color: #64748b;" class="font-mono">${dateStr}</div>
@@ -448,7 +447,7 @@ function buildReportBody(config: ReportPdfConfig, profile: ResolvedPrintProfile)
       ${printableNotes(config.notes)}
 
       <div style="text-align: center; border-top: 1px dashed #94a3b8; padding-top: 8px; font-size: 9px; color: #94a3b8;">
-        ${config.footerNote || 'منصة V-Inventory الذكية · تطوير شركة AI Village 2026'}
+        ${config.footerNote || 'منصة Hesabi الذكية · 2026'}
       </div>
     </div>
     `;
@@ -457,9 +456,8 @@ function buildReportBody(config: ReportPdfConfig, profile: ResolvedPrintProfile)
   return `
   <div class="header-box">
     <div>
-      <div class="brand-title">${config.storeName || 'V-Inventory — نظام إدارة المخازن والمبيعات'}</div>
+      <div class="brand-title">${config.storeName || 'Hesabi — نظام إدارة المخازن والمبيعات'}</div>
       <div class="brand-sub">${config.subtitle || 'تقرير رسمي معتمد للمستودعات وحركة البضائع'}</div>
-      <div class="brand-attribution">إشراف م/ وائل بهنسي · تطوير شركة AI Village 2026</div>
     </div>
     <div style="text-align: left;" dir="ltr">
       ${config.badge ? `<div class="badge" dir="rtl">${config.badge}</div>` : ''}
@@ -548,7 +546,7 @@ function buildReportBody(config: ReportPdfConfig, profile: ResolvedPrintProfile)
   </div>` : ''}
 
   <div class="footer-stamp">
-    ${config.footerNote || 'تم استخراج هذا المستند آلياً عبر منصة V-Inventory · تطوير شركة AI Village 2026 · كافة الحقوق محفوظة'}
+    ${config.footerNote || 'تم استخراج هذا المستند آلياً عبر منصة Hesabi · كافة الحقوق محفوظة 2026'}
   </div>
   `;
 }
@@ -961,7 +959,7 @@ export function printElementPdf(
   )
     .map(node => node.outerHTML)
     .join('\n');
-  const title = (options?.documentTitle || 'V-Inventory').replace(/[\/:*?"<>|]/g, '_');
+  const title = (options?.documentTitle || 'Hesabi').replace(/[\/:*?"<>|]/g, '_');
 
   let iframe = document.getElementById('v-print-element-iframe') as HTMLIFrameElement | null;
   if (!iframe) {
@@ -1011,7 +1009,7 @@ export function buildInvoicePdfConfig(
   const isThermal = profile === 'THERMAL_80' || profile === 'THERMAL_58';
   const isThermal58 = profile === 'THERMAL_58';
   const format: LegacyPrintFormat = isThermal ? 'thermal' : 'a4';
-  const storeName = options?.storeName || 'مخازن V-Inventory — إدارة م/ وائل بهنسي';
+  const storeName = options?.storeName || 'مخازن Hesabi';
 
   if (invoice.type === 'purchase') {
     const d = invoice.data;
@@ -1115,9 +1113,9 @@ export function buildInvoicePdfConfig(
       notes: d.notes?.trim() || undefined,
       signatures: [
         { role: 'المستلم / أمين المستودع', name: d.performedBy || 'أمين المستودع' },
-        { role: 'اعتماد الإدارة والمراجعة', name: 'م/ وائل بهنسي' },
+        { role: 'اعتماد الإدارة والمراجعة' },
       ],
-      footerNote: 'تم إصدار هذه الفاتورة رسمياً عبر نظام V-Inventory لإدارة المخازن والمبيعات · AI Village 2026',
+      footerNote: 'تم إصدار هذه الفاتورة رسمياً عبر نظام Hesabi لإدارة المخازن والمبيعات · 2026',
     };
   }
 
@@ -1220,9 +1218,9 @@ export function buildInvoicePdfConfig(
       notes: d.notes?.trim() || undefined,
       signatures: [
         { role: 'المستلم / العميل' },
-        { role: 'أمين المستودع والإدارة (م/ وائل بهنسي)' },
+        { role: 'أمين المستودع والإدارة' },
       ],
-      footerNote: 'تم إصدار إذن الصرف آلياً عبر نظام V-Inventory لإدارة المخازن والمبيعات · AI Village 2026',
+      footerNote: 'تم إصدار إذن الصرف آلياً عبر نظام Hesabi لإدارة المخازن والمبيعات · 2026',
     };
   }
 
@@ -1305,9 +1303,9 @@ export function buildInvoicePdfConfig(
     notes: d.notes?.trim() || undefined,
     signatures: [
       { role: isSupplier ? 'مندوب المورد المستلم' : 'العميل المسلّم' },
-      { role: 'إدارة المخازن والاعتماد (م/ وائل بهنسي)' },
+      { role: 'إدارة المخازن والاعتماد' },
     ],
-    footerNote: 'تم استخراج هذا السند رسمياً عبر نظام V-Inventory للمخازن والمبيعات · AI Village 2026',
+    footerNote: 'تم استخراج هذا السند رسمياً عبر نظام Hesabi للمخازن والمبيعات · 2026',
   };
 }
 

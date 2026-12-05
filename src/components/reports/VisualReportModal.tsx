@@ -21,6 +21,7 @@ import {
 import { Product, StockMovement } from '../../types/inventory';
 import { formatEGP, formatDateArabic, getMovementLabel, exportToCSV } from '../../utils/inventory';
 import { exportElementPdf, printElementPdf } from '../../utils/pdfExport';
+import { brandConfig } from '../../config/brand';
 
 export type ReportType = 'movements' | 'inventory' | 'reorder' | 'valuation';
 
@@ -231,7 +232,7 @@ export const VisualReportModal: React.FC<VisualReportModalProps> = ({
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <title>تقرير V-Inventory - ${reportType}</title>
+  <title>تقرير Hesabi - ${reportType}</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #fff; color: #1e293b; padding: 24px; direction: rtl; }
     table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 12px; }
@@ -376,20 +377,17 @@ export const VisualReportModal: React.FC<VisualReportModalProps> = ({
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5">
                   <img
-                    src="/assets/aistudio/vhublogoBG_7454c07d.png"
-                    alt="AI Village"
+                    src={brandConfig.logoSrc || '/assets/hesabi-logo.svg'}
+                    alt="Hesabi"
                     className="w-14 h-14 rounded-2xl object-contain bg-white border border-slate-200 p-1 shadow-2xs shrink-0"
                   />
                   <div>
                     <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                      نظام V-Inventory لإدارة المخازن والتوزيع
+                      نظام Hesabi لإدارة المخازن والتوزيع
                     </h1>
                     <p className="text-xs text-slate-500 font-semibold mt-0.5">
                       منظومة السلع الغذائية والاستهلاكية (FMCG)
                     </p>
-                    <div className="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold">
-                      <span>إدارة المهندس وائل بهنسي</span>
-                    </div>
                   </div>
                 </div>
 
@@ -654,10 +652,10 @@ export const VisualReportModal: React.FC<VisualReportModalProps> = ({
                 </div>
                 <div className="p-3 border border-dashed border-slate-300 rounded-xl">
                   <p className="font-bold text-slate-800">اعتماد الإدارة العامة</p>
-                  <div className="h-12 flex items-center justify-center text-indigo-600 font-bold text-[11px]">
-                    م/ وائل بهنسي
+                  <div className="h-12 flex items-center justify-center text-slate-300 font-mono text-[10px]">
+                    (توقيع الإدارة)
                   </div>
-                  <p className="text-[10px] text-slate-400">إدارة V-Inventory</p>
+                  <p className="text-[10px] text-slate-400">إدارة Hesabi</p>
                 </div>
               </div>
 
@@ -665,11 +663,11 @@ export const VisualReportModal: React.FC<VisualReportModalProps> = ({
               <div className="mt-6 flex flex-col sm:flex-row items-center justify-between text-[10px] text-slate-400 gap-2 border-t border-slate-100 pt-3">
                 <div className="flex items-center gap-1.5">
                   <img
-                    src="/assets/aistudio/vhublogoBG_7454c07d.png"
-                    alt="AI Village"
-                    className="w-3.5 h-3.5 rounded-full object-contain"
+                    src={brandConfig.logoSrc || '/assets/hesabi-logo.svg'}
+                    alt="Hesabi"
+                    className="w-3.5 h-3.5 object-contain"
                   />
-                  <span>نظام V-Inventory • تطوير شركة AI Village © 2026</span>
+                  <span>نظام Hesabi © 2026</span>
                 </div>
                 <p>وثيقة رقمية مستخرجة آلياً صالحة للأرشفة والمراجعة الرسمية</p>
               </div>

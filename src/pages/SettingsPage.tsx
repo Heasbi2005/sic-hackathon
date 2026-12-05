@@ -219,7 +219,7 @@ export const SettingsPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `نسخة_احتياطية_مخازن_V_Inventory_${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `نسخة_احتياطية_مخازن_Hesabi_${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -236,13 +236,13 @@ export const SettingsPage: React.FC = () => {
       const rows = records.map(record=>Object.fromEntries(Object.entries(record).map(([key,value])=>[key,value && typeof value === 'object' ? JSON.stringify(value) : value])));
       XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(rows),name.slice(0,31));
     }
-    XLSX.writeFile(workbook,`V-Inventory-${new Date().toISOString().slice(0,10)}.xlsx`);
+    XLSX.writeFile(workbook,`Hesabi-${new Date().toISOString().slice(0,10)}.xlsx`);
   };
 
   const supportMessage = [
     'مرحباً، أريد طلب مساعدة من الشركة المطورة لمسح بيانات التشغيل أو تجهيز نسخة نظيفة.',
     '',
-    `اسم النظام: ${storeName || 'V-Inventory'}`,
+    `اسم النظام: ${storeName || 'Hesabi'}`,
     `اسم المدير: ${currentUser?.fullName || workspaceStatus?.userName || 'غير مسجل'}`,
     `بريد النظام: ${workspaceStatus?.userEmail || currentUser?.email || 'غير مسجل'}`,
     `معرف الحساب: ${currentUser?.id || 'غير متاح'}`,

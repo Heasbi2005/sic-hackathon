@@ -21,7 +21,7 @@ export const TermsPage: React.FC = () => {
     ? [
         {
           heading: '1. نطاق الخدمة',
-          body: 'توفر منصة V-Inventory أدوات لإدارة المخزون والتشغيلات والفواتير والمرتجعات والخزينة لكل متجر في بيئة متعددة المستأجرين معزولة.',
+          body: 'توفر منصة Hesabi أدوات لإدارة المخزون والتشغيلات والفواتير والمرتجعات والخزينة لكل متجر في بيئة متعددة المستأجرين معزولة.',
         },
         {
           heading: '2. الحسابات والأدوار',
@@ -39,7 +39,7 @@ export const TermsPage: React.FC = () => {
     : [
         {
           heading: '1. Scope of Service',
-          body: 'V-Inventory provides tools for managing inventory, batches, invoices, returns, and treasury within an isolated multi-tenant store workspace.',
+          body: 'Hesabi provides tools for managing inventory, batches, invoices, returns, and treasury within an isolated multi-tenant store workspace.',
         },
         {
           heading: '2. Accounts and Roles',
