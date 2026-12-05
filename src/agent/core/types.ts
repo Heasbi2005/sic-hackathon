@@ -45,6 +45,48 @@ export interface AgentContext {
    * the database directly — it goes through `AgentPorts`.
    */
   readonly ports: AgentPorts;
+  /**
+   * Optional bridge to the app's operational store (`public.app_records`).
+   *
+   * The app persists its real inventory as JSON records, while the hardened
+   * agent RPCs operate on the normalized ERP tables. When this bridge is
+   * present the adapter serves read tools from app records and mirrors
+   * affected products into the normalized tables for writes, then copies the
+   * executed result back into app records. Absent → pure normalized-table
+   * behaviour (tests, deployments that already use the ERP tables).
+   */
+  readonly appBridge?: AppDataBridge;
+}
+
+/**
+ * Server layer contract that connects the agent to the app's `app_records`
+ * store. Implemented in `src/api/agent/appBridge.ts`; kept as an interface here
+ * so `src/agent/**` never imports the Supabase/server modules directly.
+ */
+export interface AppDataBridge {
+  /**
+   * App-backed result for a read tool, or `null` when the tenant has no app
+   * records to serve (the adapter then falls back to the SQL path).
+   */
+  read(tool: string, params: Record<string, unknown>): Promise<{ result: unknown } | null>;
+
+  /**
+   * Mirrors the app records a write touches into the normalized tables and
+   * returns rewritten params with deterministic synthetic UUIDs (plus the
+   * original app ids under `app_*` keys for the UI). Returns `null` when the
+   * write has no app-data counterpart.
+   */
+  prepareWrite(
+    tool: string,
+    params: Record<string, unknown>,
+  ): Promise<Record<string, unknown> | null>;
+
+  /**
+   * Copies normalized quantity/price results back into `app_records` after an
+   * execute or reversal. `itemIds` are the synthetic UUIDs from the RPC result
+   * lines; unknown ids are ignored.
+   */
+  syncWriteBack(itemIds: readonly string[]): Promise<void>;
 }
 
 /**

@@ -48,6 +48,76 @@ export interface ModelPort {
     history: readonly ModelTurn[];
     ctx: AgentContext;
   }): Promise<ModelTurn>;
+
+  /**
+   * Optional second completion that turns already-executed read results into
+   * a human answer. Providers that emit tool calls together with empty text
+   * (Gemini in particular) need this; without it the chat would show data but
+   * no explanation. Implementations must never call tools here.
+   */
+  summarize?(input: {
+    message: string;
+    text: string;
+    reads: readonly ReadEnvelope[];
+    proposals: readonly ProposalEnvelope[];
+    ctx: AgentContext;
+  }): Promise<string>;
+
+  /**
+   * Optional continuation after reads, used when the first step only resolved
+   * an entity (e.g. searched for the product) but the user asked for a write.
+   * The returned calls go through the exact same gate as the first turn.
+   */
+  followUp?(input: {
+    message: string;
+    history: readonly ModelTurn[];
+    reads: readonly ReadEnvelope[];
+    ctx: AgentContext;
+  }): Promise<ModelTurn>;
+}
+
+/** Cheap write-intent detector (Arabic + English), orchestrator-local. */
+function looksLikeWrite(message: string): boolean {
+  return /(تسوي|تعديل|خصم|اخصم|أخصم|اضف|أضف|زود|سحب|هالك|تالف|إهدار|اهدار|سداد|دفع|تحصيل|سعر|أسعار|اسعار|adjust|deduct|write.?off|damaged|payment|price)/i.test(
+    message,
+  );
+}
+
+/** Deterministic Arabic answer when the model produced no text of its own. */
+function fallbackSummary(
+  reads: readonly ReadEnvelope[],
+  proposals: readonly ProposalEnvelope[],
+): string {
+  if (proposals.length > 0 && reads.length === 0) {
+    return proposals.length === 1
+      ? 'تم تجهيز مقترح العملية. راجعه واعتمده من بطاقة الموافقة.'
+      : `تم تجهيز ${proposals.length} مقترحات. راجعها واعتمدها من بطاقات الموافقة.`;
+  }
+  const rowsOf = (result: unknown): unknown[] => {
+    if (Array.isArray(result)) return result;
+    if (result && typeof result === 'object') {
+      const obj = result as Record<string, unknown>;
+      for (const key of ['rows', 'items', 'products', 'batches', 'data']) {
+        if (Array.isArray(obj[key])) return obj[key] as unknown[];
+      }
+    }
+    return [];
+  };
+  const parts: string[] = [];
+  for (const read of reads) {
+    const count = rowsOf(read.result).length;
+    if (read.tool === 'reports.stock_summary') {
+      parts.push(count > 0 ? `ملخص المخزون يعرض ${count} صنفاً.` : 'لا توجد أصناف في المخزون حالياً.');
+    } else if (read.tool === 'reports.low_stock') {
+      parts.push(count > 0 ? `يوجد ${count} صنفاً تحت حد الطلب.` : 'لا توجد أصناف تحت حد الطلب.');
+    } else if (read.tool === 'reports.expiring_batches') {
+      parts.push(count > 0 ? `يوجد ${count} دفعة قريبة من الانتهاء.` : 'لا توجد دفعات قريبة من الانتهاء.');
+    } else if (read.tool === 'inventory.search_products' || read.tool === 'inventory.get_stock') {
+      parts.push(count > 0 ? `تم العثور على ${count} نتيجة.` : 'لم أجد نتائج مطابقة.');
+    }
+  }
+  if (proposals.length > 0) parts.push(`وتم تجهيز ${proposals.length} مقترح للمراجعة.`);
+  return parts.join(' ');
 }
 
 /** One SSE-frame mirror of an agent_run_events row. */
@@ -146,11 +216,12 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
       };
     }
 
-    // Steps 4-6: route each call.
+    // Steps 4-6: route each call through the same server-side gate.
     const reads: ReadEnvelope[] = [];
     const proposals: ProposalEnvelope[] = [];
-    try {
-      for (const call of turn.calls) {
+
+    const dispatch = async (calls: readonly ToolCall[]): Promise<void> => {
+      for (const call of calls) {
         const meta = core.getTool(call.name);
         if (meta?.mode === 'write') {
           // Fail-fast pre-flight (the SQL layer re-checks inside the tx).
@@ -170,6 +241,33 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
             risk_tier: outcome.envelope.risk_tier,
             status: outcome.envelope.status,
           });
+        }
+      }
+    };
+
+    try {
+      await dispatch(turn.calls);
+
+      // One continuation round: a single-step tool model may have resolved the
+      // product (search) while the user actually asked for a write. Feed the
+      // reads back and let it propose the write with the real record id.
+      if (
+        model.followUp &&
+        looksLikeWrite(input.message) &&
+        reads.length > 0 &&
+        proposals.length === 0
+      ) {
+        try {
+          const follow = await model.followUp({
+            message: input.message,
+            history: input.history ?? [],
+            reads,
+            ctx: input.ctx,
+          });
+          if (follow.calls.length > 0) await dispatch(follow.calls);
+          if (!turn.text.trim() && follow.text.trim()) turn = { ...turn, text: follow.text };
+        } catch {
+          // The follow-up is best-effort; the read results remain available.
         }
       }
     } catch (e) {
@@ -195,7 +293,29 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
       };
     }
 
+    // Step 7: turn the executed reads into a human answer. Live providers
+    // often return tool calls with empty text (tool call and text are mutually
+    // exclusive in one step), so a second no-tools completion is required.
+    let finalText = turn.text;
+    if (reads.length > 0 || proposals.length > 0) {
+      if (model.summarize) {
+        try {
+          const summary = await model.summarize({
+            message: input.message,
+            text: turn.text,
+            reads,
+            proposals,
+            ctx: input.ctx,
+          });
+          if (typeof summary === 'string' && summary.trim()) finalText = summary.trim();
+        } catch {
+          // A failed summary must never fail an otherwise successful run.
+        }
+      }
+      if (!finalText.trim()) finalText = fallbackSummary(reads, proposals);
+    }
+
     emit('run.completed', { run_id: runId });
-    return { runId, text: turn.text, reads, proposals, events };
+    return { runId, text: finalText, reads, proposals, events };
   };
 }

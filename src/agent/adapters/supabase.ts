@@ -179,6 +179,10 @@ function stockPayload(params: Record<string, unknown>): Record<string, unknown> 
     ...(typeof params.reason === 'string' ? { reason: params.reason } : {}),
     ...(typeof params.expected_balance === 'string' ? { expected_balance: params.expected_balance } : {}),
     ...(typeof params.period_key === 'string' ? { period_key: params.period_key } : {}),
+    // App-data mode only: preserved so approvals can show the real record id.
+    ...(typeof params.app_item_record_id === 'string'
+      ? { app_item_record_id: params.app_item_record_id }
+      : {}),
   };
 }
 
@@ -193,6 +197,9 @@ function bulkPayload(params: Record<string, unknown>): Record<string, unknown> {
         ...(typeof row.cost_price === 'string' ? { new_cost_price: row.cost_price } : {}),
         ...(typeof row.expected_sale_price === 'string' ? { expected_sale_price: row.expected_sale_price } : {}),
         ...(typeof row.expected_cost_price === 'string' ? { expected_cost_price: row.expected_cost_price } : {}),
+        ...(typeof row.app_item_record_id === 'string'
+          ? { app_item_record_id: row.app_item_record_id }
+          : {}),
       };
     }),
     ...(typeof params.period_key === 'string' ? { period_key: params.period_key } : {}),
@@ -217,6 +224,62 @@ interface ProductRow {
   cost_price: string;
   sale_price: string;
   reorder_level: string;
+}
+
+/**
+ * Restores app-record ids in a mapped preview. App-mode writes execute against
+ * synthetic mirror UUIDs; the UI must keep showing the original app ids.
+ */
+function restoreAppPreviewIds(
+  preview: Record<string, unknown>,
+  params: Record<string, unknown>,
+): Record<string, unknown> {
+  const mapping = new Map<string, string>();
+  if (typeof params.item_record_id === 'string' && typeof params.app_item_record_id === 'string') {
+    mapping.set(params.item_record_id, params.app_item_record_id);
+  }
+  if (Array.isArray(params.updates)) {
+    for (const raw of params.updates) {
+      const row = (raw ?? {}) as Record<string, unknown>;
+      if (typeof row.item_record_id === 'string' && typeof row.app_item_record_id === 'string') {
+        mapping.set(row.item_record_id, row.app_item_record_id);
+      }
+    }
+  }
+  const restore = (value: unknown): unknown => {
+    if (typeof value !== 'string') return value;
+    return mapping.get(value) ?? value;
+  };
+  if (preview.item_record_id !== undefined) {
+    preview.item_record_id = restore(preview.item_record_id);
+  }
+  if (Array.isArray(preview.items)) {
+    preview.items = preview.items.map((raw) => {
+      const item = { ...(raw as Record<string, unknown>) };
+      if (item.item_record_id !== undefined) item.item_record_id = restore(item.item_record_id);
+      return item;
+    });
+  }
+  if (Array.isArray(preview.lines)) {
+    preview.lines = preview.lines.map((raw) => {
+      const line = { ...(raw as Record<string, unknown>) };
+      if (line.item_id !== undefined) line.item_id = restore(line.item_id);
+      if (line.item_record_id !== undefined) line.item_record_id = restore(line.item_record_id);
+      return line;
+    });
+  }
+  if (typeof params.app_party_record_id === 'string') {
+    preview.party_record_id = params.app_party_record_id;
+  }
+  return preview;
+}
+
+/** Synthetic mirror ids carried by execute/reverse result lines. */
+function lineItemIds(lines: unknown): string[] {
+  if (!Array.isArray(lines)) return [];
+  return lines
+    .map((raw) => (raw && typeof raw === 'object' ? (raw as Record<string, unknown>).item_id : null))
+    .filter((id): id is string => typeof id === 'string' && id.length > 0);
 }
 
 /** Shapes a product row the way the origin read tools / model expect. */
@@ -293,6 +356,13 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
     tool: string,
     params: Record<string, unknown>,
   ): Promise<ReadEnvelope> {
+    // App tenants keep their inventory in app_records, not the normalized
+    // tables. Prefer that source whenever it has products; fall back to SQL.
+    const bridged = ctx.appBridge ? await ctx.appBridge.read(tool, params) : null;
+    if (bridged) {
+      return { ok: true, mode: 'read', tool, result: bridged.result };
+    }
+
     const reportType = REPORT_MAP[tool];
     if (reportType) {
       const res = await rpc<Record<string, unknown>>('agent_report', {
@@ -390,28 +460,36 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
 
       const action = TOOL_ACTION[tool];
       if (!action) throw new AgentRpcError('45014', `tool_denied: unmapped write tool ${tool}`);
-      const tier = await writeTier(tool, params);
+
+      // App-data mode: mirror the affected app rows into the normalized tables
+      // and swap in deterministic synthetic ids. Pure-SQL deployments get null.
+      const prepared = ctx.appBridge ? await ctx.appBridge.prepareWrite(tool, params) : null;
+      const effective = prepared ?? params;
+      const tier = await writeTier(tool, effective);
 
       let payload: Record<string, unknown>;
       if (tool === 'sales.record_payment') {
-        const party = await resolveParty(String(params.party_record_id));
+        const party = await resolveParty(String(effective.party_record_id));
         if (!party) {
-          throw new AgentRpcError('45012', `party_not_found: ${String(params.party_record_id)}`);
+          throw new AgentRpcError('45012', `party_not_found: ${String(effective.party_record_id)}`);
         }
         payload = {
           party_type: party.party_type,
           party_id: party.party_id,
-          direction: params.direction === 'OUT' ? 'out' : 'in',
-          amount: params.amount,
-          ...(typeof params.method === 'string' ? { method: params.method } : {}),
-          ...(typeof params.invoice_record_id === 'string' ? { invoice_id: params.invoice_record_id } : {}),
-          ...(typeof params.notes === 'string' ? { notes: params.notes } : {}),
-          ...(typeof params.period_key === 'string' ? { period_key: params.period_key } : {}),
+          direction: effective.direction === 'OUT' ? 'out' : 'in',
+          amount: effective.amount,
+          ...(typeof effective.method === 'string' ? { method: effective.method } : {}),
+          ...(typeof effective.invoice_record_id === 'string' ? { invoice_id: effective.invoice_record_id } : {}),
+          ...(typeof effective.notes === 'string' ? { notes: effective.notes } : {}),
+          ...(typeof effective.period_key === 'string' ? { period_key: effective.period_key } : {}),
+          ...(typeof effective.app_party_record_id === 'string'
+            ? { app_party_record_id: effective.app_party_record_id }
+            : {}),
         };
       } else if (tool === 'inventory.bulk_price_change') {
-        payload = bulkPayload(params);
+        payload = bulkPayload(effective);
       } else {
-        payload = stockPayload(params);
+        payload = stockPayload(effective);
       }
 
       const res = await rpc<Record<string, unknown>>('agent_preview', {
@@ -430,6 +508,10 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
 
       // Fork status 'previewed' = tier ≤ 1 auto-approved (origin vocabulary).
       const status = res.status === 'pending_approval' ? 'pending_approval' : 'approved';
+      const preview = restoreAppPreviewIds(
+        mapForkImpact(res.preview_snapshot, payload),
+        effective,
+      );
       const envelope: ProposalEnvelope = {
         ok: true,
         mode: 'write',
@@ -441,7 +523,7 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
         expires_at: String(res.expires_at),
         // Origin UI vocabulary (kind: stock|payment|prices) — pure mapping of
         // the server snapshot, never recomputed (blueprint §5).
-        preview: mapForkImpact(res.preview_snapshot, payload),
+        preview,
       };
       return envelope;
     },
@@ -465,6 +547,11 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
         p_correlation_id: null,
       });
       if (res.ok === false) toForkError(res);
+      // Copy the executed quantity/price back into app_records when the write
+      // was mirrored from the app store (no-op otherwise).
+      if (ctx.appBridge) {
+        await ctx.appBridge.syncWriteBack(lineItemIds(res.lines));
+      }
       const envelope: ExecuteOkEnvelope = {
         ok: true,
         status: 'executed',
@@ -543,6 +630,9 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
         p_correlation_id: null,
       });
       if (res.ok === false) toForkError(res);
+      if (ctx.appBridge) {
+        await ctx.appBridge.syncWriteBack(lineItemIds(res.lines));
+      }
       return {
         ok: true,
         status: 'reversed',

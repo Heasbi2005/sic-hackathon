@@ -14,6 +14,7 @@ import type { AgentContext, AgentPorts, TenantRole } from '../../agent/core/type
 import { AgentRpcError } from '../../agent/core/errors.ts';
 import { supabasePorts } from '../../agent/adapters/supabase.ts';
 import { agentBackend } from './db.ts';
+import { createAppDataBridge } from './appBridge.ts';
 
 /** The verified slice of the session the agent surface is allowed to see. */
 export interface AgentSession {
@@ -49,7 +50,9 @@ export async function buildAgentContext(session: AgentSession): Promise<AgentCon
     appUserId: session.userId,
     role: session.role,
     ports: undefined as unknown as AgentPorts,
+    appBridge: undefined,
   };
+  ctx.appBridge = createAppDataBridge(client, session.tenantId);
   ctx.ports = supabasePorts(client, ctx);
   return ctx;
 }

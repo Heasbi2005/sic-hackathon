@@ -64,9 +64,53 @@ const INBOX_STATUSES = new Set([
   'reversed',
 ]);
 
+/**
+ * App-mode writes execute against synthetic mirror UUIDs but carry the real
+ * app record ids under `app_*` keys. Rewrite the display-only preview so the
+ * approval card never shows an internal id.
+ */
+function restoreAppIds(
+  preview: Record<string, unknown>,
+  params: Record<string, unknown> | null,
+): Record<string, unknown> {
+  if (!params) return preview;
+  const mapping = new Map<string, string>();
+  if (typeof params.item_id === 'string' && typeof params.app_item_record_id === 'string') {
+    mapping.set(params.item_id, params.app_item_record_id);
+  }
+  if (Array.isArray(params.updates)) {
+    for (const raw of params.updates) {
+      const row = (raw ?? {}) as Record<string, unknown>;
+      if (typeof row.item_id === 'string' && typeof row.app_item_record_id === 'string') {
+        mapping.set(row.item_id, row.app_item_record_id);
+      }
+      if (typeof row.item_record_id === 'string' && typeof row.app_item_record_id === 'string') {
+        mapping.set(row.item_record_id, row.app_item_record_id);
+      }
+    }
+  }
+  const restore = (value: unknown): unknown =>
+    typeof value === 'string' ? (mapping.get(value) ?? value) : value;
+  if (preview.item_record_id !== undefined) {
+    preview.item_record_id = restore(preview.item_record_id);
+  }
+  if (Array.isArray(preview.items)) {
+    preview.items = preview.items.map((raw) => {
+      const item = { ...(raw as Record<string, unknown>) };
+      if (item.item_record_id !== undefined) item.item_record_id = restore(item.item_record_id);
+      return item;
+    });
+  }
+  if (typeof params.app_party_record_id === 'string') {
+    preview.party_record_id = params.app_party_record_id;
+  }
+  return preview;
+}
+
 /** Maps a fork proposals⋈approvals row onto the origin UI row shape. */
 function toUiRow(row: Record<string, unknown>): Record<string, unknown> {
   const snapshot = (row.preview_snapshot ?? null) as Record<string, unknown> | null;
+  const payload = (row.payload ?? null) as Record<string, unknown> | null;
   return {
     id: row.id,
     run_id: row.run_id,
@@ -79,7 +123,7 @@ function toUiRow(row: Record<string, unknown>): Record<string, unknown> {
     requester_id: row.actor_id,
     requester_role: snapshot?.actor_role ?? null,
     // Origin UI vocabulary (kind: stock|payment|prices) — pure mapping.
-    preview: mapForkImpact(snapshot, (row.payload ?? null) as Record<string, unknown> | null),
+    preview: restoreAppIds(mapForkImpact(snapshot, payload), payload),
     expires_at: row.expires_at,
     created_at: row.created_at,
     executed_at: row.executed_at,
