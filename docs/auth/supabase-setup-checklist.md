@@ -8,11 +8,13 @@ These settings live in the **Supabase Dashboard** and **Vercel / `.env.local`** 
 
 - **Site URL**: `https://<your-production-domain>` (e.g. `https://app.vinventory.com`)
 - **Redirect URLs (allowlist)**:
+  - `http://localhost:3000/api/auth/callback`
   - `http://localhost:3000/**`
+  - `https://<your-production-domain>/api/auth/callback`
   - `https://<your-production-domain>/**`
   - `https://*.vercel.app/**` (or your specific Vercel preview wildcard `https://<project>-*-<team>.vercel.app/**`)
 
-> **Code behavior if unconfigured:** In local development, the server falls back to `ctx.url.origin` when `APP_URL` is unset, and `POST /api/auth/verify` uses token-hash links under `/auth/confirm`.
+> **Code behavior:** `GET /api/auth/google` always sends a clean `redirectTo` of `<request-origin>/api/auth/callback` (storing `next` in an HttpOnly cookie) so the PKCE cookie and callback share the exact same origin and match strict allowlists. As a fallback, if Supabase redirects to `/?code=...`, the SPA immediately forwards it to `/api/auth/callback`.
 
 ---
 
@@ -20,14 +22,20 @@ These settings live in the **Supabase Dashboard** and **Vercel / `.env.local`** 
 
 Replace the default Supabase email bodies with the bilingual HTML templates generated in this repository:
 
-### A) Confirm signup
+### A) Magic Link / Email OTP (Required for `/signup` OTP flow)
+- **Subject (AR / Bilingual):** `{{ .Token }} رمز التحقق — Hesabi | Verification code`
+- **Template file:** `docs/auth/email-templates/otp-verification.html`
+- **Required variable inside template:** `{{ .Token }}` (Supabase sends the 6-digit OTP when `{{ .Token }}` is present in the **Magic Link** template).
+
+### B) Confirm signup
 - **Subject (AR / Bilingual):** `تأكيد بريدك الإلكتروني — V-Inventory | Confirm your email`
 - **Subject (EN-only alternative):** `Confirm your V-Inventory account`
 - **Template file:** `docs/auth/email-templates/confirm-signup.html`
 - **Required link inside template:**
   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup`
+  *(You can also include `{{ .Token }}` here so users on `/verify-email` can enter the code directly.)*
 
-### B) Reset password
+### C) Reset password
 - **Subject (AR / Bilingual):** `إعادة تعيين كلمة المرور — V-Inventory | Reset your password`
 - **Subject (EN-only alternative):** `Reset your V-Inventory password`
 - **Template file:** `docs/auth/email-templates/reset-password.html`

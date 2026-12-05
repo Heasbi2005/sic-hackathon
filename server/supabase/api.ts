@@ -424,10 +424,10 @@ async function handleWorkspace(ctx: AuthedCtx, body: any): Promise<Response | nu
 export async function handleApi(request: Request, env: ApiEnv, pathOverride?: string): Promise<Response> {
   const url = new URL(request.url);
   const path = pathOverride || url.pathname;
-  const forwardedProto = request.headers.get('x-forwarded-proto');
+  const forwardedProto = String(request.headers.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
   const ctx: Ctx = {
     request, url, path, method: request.method.toUpperCase(), env,
-    secure: (forwardedProto || url.protocol.replace(':', '')) === 'https',
+    secure: (forwardedProto || url.protocol.replace(':', '').toLowerCase()) === 'https',
     setCookies: [],
   };
   let response: Response;

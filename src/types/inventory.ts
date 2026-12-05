@@ -408,6 +408,7 @@ export interface AppUser {
   role: UserRole;
   status: UserStatus;
   locale?: 'ar' | 'en';
+  authProvider?: 'google' | 'email';
   tenantRole?: 'owner' | 'admin' | 'staff' | 'viewer';
   invitationToken?: string;
   invitationExpiresAt?: number;

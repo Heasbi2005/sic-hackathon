@@ -45,7 +45,7 @@ export function resolveRouteRedirect(
   }
 
   if (status === 'needs-onboarding') {
-    if (path === '/onboarding' || path === '/invite') return null;
+    if (path === '/onboarding' || path === '/invite' || path === '/reset-password') return null;
     return '/onboarding';
   }
 

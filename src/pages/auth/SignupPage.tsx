@@ -1,13 +1,16 @@
-import React, { useRef, useState } from 'react';
-import { Badge, Button, Checkbox, Input, PasswordInput } from '../../components/ui';
+import React, { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Mail } from 'lucide-react';
+import { Badge, Button, Card, Checkbox, Input } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { getPlanByKey } from '../../config/plans';
 import { rememberInviteNext } from '../../utils/inviteIntent';
-import { AuthLayout, PasswordStrengthHint, useAuthErrorMessage } from './AuthLayout';
+import { safeRedirect } from '../../utils/safeRedirect';
+import { AuthLayout, useAuthErrorMessage } from './AuthLayout';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const OTP_RE = /^[A-Za-z0-9]{6,12}$/;
 
 const GoogleIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4.5">
@@ -30,60 +33,62 @@ const GoogleIcon = () => (
   </svg>
 );
 
+type SignupStep = 'email' | 'otp';
+
 export const SignupPage: React.FC = () => {
-  const { signup, googleEnabled } = useAuth();
+  const { sendSignupOtp, verifyOtpCode, googleEnabled } = useAuth();
   const { locale, t } = useLocale();
   const { navigate, params } = useRouter();
   const errorText = useAuthErrorMessage();
 
   const selectedPlan = getPlanByKey(params.plan);
   const inviteMode = params.intent === 'invite' || (params.next || '').startsWith('/invite');
+  const googleNext = inviteMode && params.next ? safeRedirect(params.next, '/dashboard') : '/dashboard';
 
-  const [storeName, setStoreName] = useState('');
-  const [fullName, setFullName] = useState('');
+  const [step, setStep] = useState<SignupStep>('email');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [cooldown, setCooldown] = useState(0);
+  const [resent, setResent] = useState(false);
 
-  const [storeError, setStoreError] = useState('');
   const [emailError, setEmailError] = useState('');
-  const [passwordError, setPasswordError] = useState('');
   const [termsError, setTermsError] = useState('');
+  const [otpError, setOtpError] = useState('');
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
 
-  const storeRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
   const termsRef = useRef<HTMLInputElement>(null);
+  const otpRef = useRef<HTMLInputElement>(null);
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown(prev => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
+  useEffect(() => {
+    if (step === 'otp') {
+      otpRef.current?.focus();
+    }
+  }, [step]);
+
+  const handleSendOtp = async (event: React.FormEvent) => {
     event.preventDefault();
     if (isSubmitting) return;
 
-    setStoreError('');
     setEmailError('');
-    setPasswordError('');
     setTermsError('');
     setFormError('');
 
-    const trimmedStore = storeName.trim();
     const trimmedEmail = email.trim().toLowerCase();
-
-    if (!inviteMode && (!trimmedStore || trimmedStore.length > 150)) {
-      setStoreError(t('auth.validation.storeRequired'));
-      storeRef.current?.focus();
-      return;
-    }
-    if (inviteMode) rememberInviteNext(params.next);
     if (!EMAIL_RE.test(trimmedEmail)) {
       setEmailError(t('auth.validation.emailRequired'));
       emailRef.current?.focus();
-      return;
-    }
-    if (password.length < 8 || password.length > 72) {
-      setPasswordError(t('auth.validation.passwordLength'));
-      passwordRef.current?.focus();
       return;
     }
     if (!acceptTerms) {
@@ -91,15 +96,13 @@ export const SignupPage: React.FC = () => {
       termsRef.current?.focus();
       return;
     }
+    if (inviteMode) rememberInviteNext(params.next);
 
     setIsSubmitting(true);
     try {
-      const result = await signup({
-        storeName: inviteMode ? '' : trimmedStore,
-        fullName: fullName.trim() || undefined,
+      const result = await sendSignupOtp({
         email: trimmedEmail,
-        password,
-        acceptTerms,
+        acceptTerms: true,
         locale,
         intent: inviteMode ? 'invite' : undefined,
       });
@@ -109,8 +112,51 @@ export const SignupPage: React.FC = () => {
         return;
       }
 
-      if (result.needsConfirmation) {
-        navigate(`/verify-email?email=${encodeURIComponent(trimmedEmail)}`, { replace: true });
+      setEmail(trimmedEmail);
+      setOtpCode('');
+      setOtpError('');
+      setResent(false);
+      setCooldown(60);
+      setStep('otp');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyOtp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+
+    setOtpError('');
+    setFormError('');
+
+    const cleanOtp = otpCode.replace(/[\s-]+/g, '').trim();
+    if (!OTP_RE.test(cleanOtp)) {
+      setOtpError(t('auth.validation.otpRequired'));
+      otpRef.current?.focus();
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const result = await verifyOtpCode({
+        email: email.trim().toLowerCase(),
+        token: cleanOtp,
+        type: 'email',
+      });
+
+      if (!result.success) {
+        setFormError(errorText(result.error?.code, result.error?.retryAfterSeconds));
+        return;
+      }
+
+      if (inviteMode && params.next && params.next.startsWith('/invite')) {
+        navigate(safeRedirect(params.next, '/invite'), { replace: true });
+        return;
+      }
+
+      if (result.needsOnboarding) {
+        navigate('/onboarding?source=otp', { replace: true });
         return;
       }
 
@@ -120,10 +166,33 @@ export const SignupPage: React.FC = () => {
     }
   };
 
+  const handleResendOtp = async () => {
+    if (isResending || cooldown > 0) return;
+    setFormError('');
+    setResent(false);
+    setIsResending(true);
+    try {
+      const result = await sendSignupOtp({
+        email: email.trim().toLowerCase(),
+        acceptTerms: true,
+        locale,
+        intent: inviteMode ? 'invite' : undefined,
+      });
+      if (!result.success) {
+        setFormError(errorText(result.error?.code, result.error?.retryAfterSeconds));
+        return;
+      }
+      setResent(true);
+      setCooldown(60);
+    } finally {
+      setIsResending(false);
+    }
+  };
+
   return (
     <AuthLayout
-      title={t('auth.signup.title')}
-      subtitle={t('auth.signup.subtitle')}
+      title={step === 'otp' ? t('auth.otp.title') : t('auth.signup.title')}
+      subtitle={step === 'otp' ? t('auth.otp.subtitle') : t('auth.signup.subtitle')}
       formError={formError}
     >
       {selectedPlan && (
@@ -134,125 +203,171 @@ export const SignupPage: React.FC = () => {
         </div>
       )}
 
-      <div className="space-y-4">
-        {googleEnabled && (
-          <>
-            <a
-              href="/api/auth/google?next=%2Fonboarding"
-              className="inline-flex w-full min-h-12 items-center justify-center gap-2.5 rounded-md border border-border-input bg-surface-card px-4 py-2.5 text-sm font-semibold text-text-heading shadow-xs transition-colors hover:bg-surface-muted"
-            >
-              <GoogleIcon />
-              <span>{t('auth.login.google')}</span>
-            </a>
+      {step === 'email' ? (
+        <div className="space-y-4">
+          {googleEnabled && (
+            <>
+              <a
+                href={`/api/auth/google?next=${encodeURIComponent(googleNext)}`}
+                onClick={() => {
+                  if (inviteMode) rememberInviteNext(params.next);
+                }}
+                className="inline-flex w-full min-h-12 items-center justify-center gap-2.5 rounded-md border border-border-input bg-surface-card px-4 py-2.5 text-sm font-semibold text-text-heading shadow-xs transition-colors hover:bg-surface-muted"
+              >
+                <GoogleIcon />
+                <span>{t('auth.login.google')}</span>
+              </a>
 
-            <div className="relative flex items-center py-1">
-              <div className="flex-grow border-t border-border-default" />
-              <span className="mx-3 shrink-0 text-xs font-medium text-text-muted">
-                {t('auth.login.or')}
-              </span>
-              <div className="flex-grow border-t border-border-default" />
-            </div>
-          </>
-        )}
-
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {!inviteMode && (
-          <Input
-            ref={storeRef}
-            type="text"
-            autoComplete="organization"
-            maxLength={150}
-            label={t('auth.signup.storeName')}
-            placeholder={t('auth.signup.storePlaceholder')}
-            value={storeName}
-            onChange={e => setStoreName(e.target.value)}
-            error={storeError}
-            required
-          />
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-border-default" />
+                <span className="mx-3 shrink-0 text-xs font-medium text-text-muted">
+                  {t('auth.login.or')}
+                </span>
+                <div className="flex-grow border-t border-border-default" />
+              </div>
+            </>
           )}
 
-          <Input
-            type="text"
-            autoComplete="name"
-            maxLength={150}
-            label={t('auth.signup.fullName')}
-            placeholder={t('auth.signup.fullNamePlaceholder')}
-            value={fullName}
-            onChange={e => setFullName(e.target.value)}
-          />
-
-          <Input
-            ref={emailRef}
-            type="email"
-            dir="ltr"
-            inputMode="email"
-            autoComplete="email"
-            label={t('auth.signup.email')}
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            error={emailError}
-            className="ltr-isolate text-start"
-            required
-          />
-
-          <div className="space-y-2">
-            <PasswordInput
-              ref={passwordRef}
-              autoComplete="new-password"
-              label={t('auth.signup.password')}
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              error={passwordError}
+          <form onSubmit={handleSendOtp} noValidate className="space-y-4">
+            <Input
+              ref={emailRef}
+              type="email"
+              dir="ltr"
+              inputMode="email"
+              autoComplete="email"
+              label={t('auth.signup.email')}
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              error={emailError}
+              className="ltr-isolate text-start"
               required
             />
-            <PasswordStrengthHint password={password} />
-          </div>
 
-          <Checkbox
-            ref={termsRef}
-            checked={acceptTerms}
-            onChange={e => setAcceptTerms(e.target.checked)}
-            error={termsError}
-            label={
-              <span className="text-xs text-text-body leading-relaxed">
-                {t('auth.signup.termsPrefix')}{' '}
-                <a
-                  href="/terms"
-                  onClick={e => {
-                    e.preventDefault();
-                    navigate('/terms');
-                  }}
-                  className="font-semibold text-brand-600 hover:underline"
-                >
-                  {t('auth.signup.termsLink')}
-                </a>{' '}
-                {t('auth.signup.and')}{' '}
-                <a
-                  href="/privacy"
-                  onClick={e => {
-                    e.preventDefault();
-                    navigate('/privacy');
-                  }}
-                  className="font-semibold text-brand-600 hover:underline"
-                >
-                  {t('auth.signup.privacyLink')}
-                </a>
-              </span>
-            }
-          />
+            <Checkbox
+              ref={termsRef}
+              checked={acceptTerms}
+              onChange={e => setAcceptTerms(e.target.checked)}
+              error={termsError}
+              label={
+                <span className="text-xs text-text-body leading-relaxed">
+                  {t('auth.signup.termsPrefix')}{' '}
+                  <a
+                    href="/terms"
+                    onClick={e => {
+                      e.preventDefault();
+                      navigate('/terms');
+                    }}
+                    className="font-semibold text-brand-600 hover:underline"
+                  >
+                    {t('auth.signup.termsLink')}
+                  </a>{' '}
+                  {t('auth.signup.and')}{' '}
+                  <a
+                    href="/privacy"
+                    onClick={e => {
+                      e.preventDefault();
+                      navigate('/privacy');
+                    }}
+                    className="font-semibold text-brand-600 hover:underline"
+                  >
+                    {t('auth.signup.privacyLink')}
+                  </a>
+                </span>
+              }
+            />
 
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            isLoading={isSubmitting}
-            disabled={isSubmitting}
-            className="w-full"
-          >
-            {isSubmitting ? t('auth.signup.submitting') : t('auth.signup.submit')}
-          </Button>
-        </form>
-      </div>
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              isLoading={isSubmitting}
+              disabled={isSubmitting}
+              className="w-full"
+            >
+              {isSubmitting ? t('auth.otp.sending') : t('auth.otp.sendCode')}
+            </Button>
+          </form>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <Card variant="cream" className="space-y-2.5 text-start">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-text-heading font-semibold text-sm min-w-0">
+                <Mail className="size-4.5 text-brand-600 shrink-0" aria-hidden="true" />
+                <span className="ltr-isolate truncate">{email}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setFormError('');
+                  setOtpError('');
+                  setStep('email');
+                }}
+                className="text-xs font-semibold text-brand-600 hover:underline shrink-0"
+              >
+                {t('auth.otp.changeEmail')}
+              </button>
+            </div>
+            {resent && (
+              <div className="flex items-start gap-2 text-xs font-semibold text-success-text">
+                <CheckCircle2 className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{t('auth.otp.resent')}</span>
+              </div>
+            )}
+          </Card>
+
+          <form onSubmit={handleVerifyOtp} noValidate className="space-y-4">
+            <Input
+              ref={otpRef}
+              type="text"
+              dir="ltr"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={12}
+              label={t('auth.otp.codeLabel')}
+              placeholder="123456"
+              value={otpCode}
+              onChange={e => setOtpCode(e.target.value)}
+              error={otpError}
+              className="ltr-isolate text-center font-mono text-lg tracking-[0.3em]"
+              required
+            />
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              isLoading={isSubmitting}
+              disabled={isSubmitting}
+              className="w-full"
+            >
+              {isSubmitting ? t('auth.otp.verifying') : t('auth.otp.verify')}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              isLoading={isResending}
+              disabled={isResending || cooldown > 0}
+              onClick={handleResendOtp}
+              className="w-full"
+            >
+              {isResending ? (
+                t('auth.verify.resending')
+              ) : cooldown > 0 ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>{t('auth.verify.cooldown')}</span>
+                  <span className="ltr-isolate">{cooldown}</span>
+                  <span>{t('auth.verify.seconds')}</span>
+                </span>
+              ) : (
+                t('auth.otp.resend')
+              )}
+            </Button>
+          </form>
+        </div>
+      )}
 
       <p className="text-center text-sm text-text-muted">
         {t('auth.signup.hasAccount')}{' '}

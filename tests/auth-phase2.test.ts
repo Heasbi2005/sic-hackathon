@@ -108,13 +108,13 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
   let refreshCalls = 0;
   let signOutOthersCalled = false;
 
-  const users = new Map<string, { id: string; email: string; password: string; meta: Record<string, any> }>();
+  const users = new Map<string, { id: string; email: string; password: string; meta: Record<string, any>; appMeta?: Record<string, any> }>();
   const accessTokens = new Map<string, string>();
   const refreshTokens = new Map<string, string>();
   const tenants: Array<{ id: string; name: string; currency: string; expiry_alert_days: number }> = [];
   const members: Array<{ tenant_id: string; user_id: string; role: string; created_at: string }> = [];
 
-  const issueSession = (u: { id: string; email: string; meta: Record<string, any> }) => {
+  const issueSession = (u: { id: string; email: string; meta: Record<string, any>; appMeta?: Record<string, any> }) => {
     const access_token = `at-${uid()}`;
     const refresh_token = `rt-${uid()}`;
     accessTokens.set(access_token, u.id);
@@ -130,7 +130,7 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
         user_metadata: u.meta,
         created_at: new Date().toISOString(),
         aud: 'authenticated',
-        app_metadata: {},
+        app_metadata: u.appMeta || {},
       },
     };
   };
@@ -158,6 +158,20 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
 
     if (url.pathname === '/auth/v1/token') {
       const grantType = url.searchParams.get('grant_type');
+      if (grantType === 'pkce') {
+        if (body.auth_code === 'bad_code' || !body.code_verifier) {
+          return jsonRes({ code: 'invalid_grant', msg: 'Invalid auth code' }, 400);
+        }
+        const email = body.auth_code === 'existing_google_code' ? 'u1@store.test' : 'newgoogle@store.test';
+        let u = [...users.values()].find(x => x.email === email);
+        if (!u) {
+          u = { id: uid(), email, password: '', meta: { full_name: 'Google User' }, appMeta: { provider: 'google', providers: ['google'] } };
+          users.set(u.id, u);
+        } else {
+          u.appMeta = { provider: 'google', providers: ['google'] };
+        }
+        return jsonRes(issueSession(u));
+      }
       if (grantType === 'refresh_token') {
         refreshCalls += 1;
         const userId = refreshTokens.get(body.refresh_token);
@@ -171,13 +185,36 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
       return u ? jsonRes(issueSession(u)) : jsonRes({ code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400);
     }
 
+    if (url.pathname === '/auth/v1/otp') {
+      if (body.email === 'ratelimited@store.test') {
+        return jsonRes({ code: 'over_email_send_rate_limit', msg: 'Rate limit' }, 429);
+      }
+      let u = [...users.values()].find(x => x.email === body.email);
+      if (!u && body.create_user !== false) {
+        u = { id: uid(), email: body.email, password: '', meta: body.data || {} };
+        users.set(u.id, u);
+      }
+      return jsonRes({});
+    }
+
     if (url.pathname === '/auth/v1/recover' || url.pathname === '/auth/v1/resend') {
       return jsonRes({});
     }
 
     if (url.pathname === '/auth/v1/verify') {
-      if (body.token_hash === 'expired') {
+      if (body.token_hash === 'expired' || body.token === '000000') {
         return jsonRes({ code: 'otp_expired', msg: 'Token has expired' }, 400);
+      }
+      if (body.email && body.token) {
+        if (body.token !== '123456') {
+          return jsonRes({ code: 'otp_expired', msg: 'Invalid OTP' }, 400);
+        }
+        let u = [...users.values()].find(x => x.email === body.email);
+        if (!u) {
+          u = { id: uid(), email: body.email, password: '', meta: {} };
+          users.set(u.id, u);
+        }
+        return jsonRes(issueSession(u));
       }
       const email = body.token_hash === 'oauth_tok' ? 'oauth@store.test' : 'confirmed@store.test';
       let u = [...users.values()].find(x => x.email === email);
@@ -196,10 +233,11 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
     if (url.pathname === '/auth/v1/user') {
       if (!authedUser) return jsonRes({ code: 'bad_jwt', msg: 'invalid JWT' }, 401);
       if (req.method === 'PUT') {
-        authedUser.password = body.password;
-        return jsonRes({ id: authedUser.id, email: authedUser.email, user_metadata: authedUser.meta });
+        if (body.password) authedUser.password = body.password;
+        if (body.data && typeof body.data === 'object') authedUser.meta = { ...authedUser.meta, ...body.data };
+        return jsonRes({ id: authedUser.id, email: authedUser.email, user_metadata: authedUser.meta, app_metadata: authedUser.appMeta || {} });
       }
-      return jsonRes({ id: authedUser.id, email: authedUser.email, user_metadata: authedUser.meta, created_at: '' });
+      return jsonRes({ id: authedUser.id, email: authedUser.email, user_metadata: authedUser.meta, app_metadata: authedUser.appMeta || {}, created_at: '' });
     }
 
     if (url.pathname === '/auth/v1/logout') {
@@ -396,9 +434,78 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
 
     const cfgOn = await new BrowserClient().call('/api/auth/config', 'GET', undefined, {}, { AUTH_GOOGLE_ENABLED: 'true' });
     assert.equal(cfgOn.body.googleEnabled, true);
-    const googleOn = await new BrowserClient().call('/api/auth/google?next=/inventory', 'GET', undefined, {}, { AUTH_GOOGLE_ENABLED: 'true' });
+    const googleBrowser = new BrowserClient();
+    const googleOn = await googleBrowser.call('/api/auth/google?next=/inventory', 'GET', undefined, {}, { AUTH_GOOGLE_ENABLED: 'true' });
     assert.equal(googleOn.status, 302);
     assert.ok(googleOn.cookies.some(c => c.includes('sb_pkce=') && c.includes('HttpOnly')));
+    assert.ok(googleOn.cookies.some(c => c.includes('sb_oauth_next=') && c.includes('HttpOnly')));
+    const authUrl = new URL(googleOn.headers.get('location')!);
+    assert.equal(authUrl.searchParams.get('redirect_to'), 'http://localhost:3000/api/auth/callback');
+
+    // Existing Google user lands on requested next (/inventory)
+    const googleExistingCb = await googleBrowser.call('/api/auth/callback?code=existing_google_code', 'GET', undefined, {}, { AUTH_GOOGLE_ENABLED: 'true' });
+    assert.equal(googleExistingCb.status, 302);
+    assert.equal(googleExistingCb.headers.get('location'), '/inventory');
+    const googleExistingMe = await googleBrowser.call('/api/auth/me');
+    assert.equal(googleExistingMe.body.authenticated, true);
+    assert.equal(googleExistingMe.body.needsOnboarding, false);
+
+    // New Google user lands on /onboarding and can complete onboarding -> dashboard
+    const newGoogleBrowser = new BrowserClient();
+    await newGoogleBrowser.call('/api/auth/google?next=/dashboard', 'GET', undefined, {}, { AUTH_GOOGLE_ENABLED: 'true' });
+    const newGoogleCb = await newGoogleBrowser.call('/api/auth/callback?code=new_google_code', 'GET', undefined, {}, { AUTH_GOOGLE_ENABLED: 'true' });
+    assert.equal(newGoogleCb.status, 302);
+    assert.equal(newGoogleCb.headers.get('location'), '/onboarding');
+    const newGoogleMe = await newGoogleBrowser.call('/api/auth/me');
+    assert.equal(newGoogleMe.body.authenticated, true);
+    assert.equal(newGoogleMe.body.needsOnboarding, true);
+    assert.equal(newGoogleMe.body.user.authProvider, 'google');
+
+    // Invite next preserved across OAuth even when needsOnboarding is true
+    const inviteGoogleBrowser = new BrowserClient();
+    await inviteGoogleBrowser.call('/api/auth/google?next=%2Finvite%3Ftoken%3Dabc', 'GET', undefined, {}, { AUTH_GOOGLE_ENABLED: 'true' });
+    const inviteGoogleCb = await inviteGoogleBrowser.call('/api/auth/callback?code=new_google_code', 'GET', undefined, {}, { AUTH_GOOGLE_ENABLED: 'true' });
+    assert.equal(inviteGoogleCb.status, 302);
+    assert.equal(inviteGoogleCb.headers.get('location'), '/invite?token=abc');
+
+    // 9b. Email OTP signup workflow (send -> verify -> onboarding / existing)
+    const otpBrowser = new BrowserClient();
+    const otpNoTerms = await otpBrowser.call('/api/auth/signup-otp/send', 'POST', { email: 'otpuser@store.test', acceptTerms: false, locale: 'ar' });
+    assert.equal(otpNoTerms.status, 400);
+    assert.equal(otpNoTerms.body.error.code, 'invalid_input');
+
+    const otpRateLimited = await otpBrowser.call('/api/auth/signup-otp/send', 'POST', { email: 'ratelimited@store.test', acceptTerms: true, locale: 'ar' });
+    assert.equal(otpRateLimited.status, 429);
+    assert.equal(otpRateLimited.body.error.code, 'rate_limited');
+
+    const otpSent = await otpBrowser.call('/api/auth/signup-otp/send', 'POST', { email: 'otpuser@store.test', acceptTerms: true, locale: 'ar' });
+    assert.equal(otpSent.status, 200);
+    assert.equal(otpSent.body.success, true);
+
+    const otpBadFormat = await otpBrowser.call('/api/auth/signup-otp/verify', 'POST', { email: 'otpuser@store.test', token: '12' });
+    assert.equal(otpBadFormat.status, 400);
+    assert.equal(otpBadFormat.body.error.code, 'invalid_input');
+
+    const otpExpired = await otpBrowser.call('/api/auth/signup-otp/verify', 'POST', { email: 'otpuser@store.test', token: '000000' });
+    assert.equal(otpExpired.status, 400);
+    assert.equal(otpExpired.body.error.code, 'link_expired');
+
+    const otpVerified = await otpBrowser.call('/api/auth/signup-otp/verify', 'POST', { email: 'otpuser@store.test', token: '123456' });
+    assert.equal(otpVerified.status, 200);
+    assert.equal(otpVerified.body.authenticated, true);
+    assert.equal(otpVerified.body.needsOnboarding, true);
+    assert.equal(otpVerified.body.user.authProvider, 'email');
+
+    const otpOnboarded = await otpBrowser.call('/api/auth/onboarding', 'POST', {
+      storeName: 'متجر OTP',
+      currency: 'EGP',
+      fullName: 'مستخدم جديد',
+      password: 'OtpPassword123',
+    });
+    assert.equal(otpOnboarded.status, 200);
+    assert.equal(otpOnboarded.body.needsOnboarding, false);
+    assert.equal(otpOnboarded.body.user.tenantName, 'متجر OTP');
+    assert.equal(otpOnboarded.body.user.fullName, 'مستخدم جديد');
 
     // 10. resolveTenant unit check (3 branches)
     const dummyCtx: Ctx = {

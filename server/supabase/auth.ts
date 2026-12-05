@@ -59,10 +59,12 @@ const ACCESS_COOKIE = 'sb_access_token';
 const REFRESH_COOKIE = 'sb_refresh_token';
 const TENANT_COOKIE = 'sb_tenant';
 const PKCE_COOKIE = 'sb_pkce';
+const OAUTH_NEXT_COOKIE = 'sb_oauth_next';
 const REFRESH_MAX_AGE = 60 * 60 * 24 * 30;
 const PKCE_MAX_AGE = 60 * 10;
 const PKCE_STORAGE_KEY = 'sb-pkce';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const OTP_TOKEN_RE = /^[A-Za-z0-9]{6,12}$/;
 
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 72;
@@ -160,10 +162,10 @@ export function isGoogleEnabled(env: ApiEnv): boolean {
 
 export type AuthOperation = 'login' | 'signup' | 'verify' | 'reset-password' | 'resend' | 'forgot-password' | 'set-password';
 
-async function setUserPassword(
+async function updateUserAccount(
   ctx: Ctx,
   accessToken: string,
-  password: string,
+  payload: { password?: string; data?: Record<string, unknown> },
   operation: AuthOperation = 'set-password',
 ): Promise<Response | null> {
   const res = await fetch(`${ctx.env.SUPABASE_URL!.replace(/\/+$/, '')}/auth/v1/user`, {
@@ -173,7 +175,7 @@ async function setUserPassword(
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ password }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({}));
@@ -217,6 +219,8 @@ export function mapSupabaseAuthError(
     case 'flow_state_expired':
     case 'flow_state_not_found':
       return { code: 'link_expired', status: 400 };
+    case 'reauthentication_needed':
+      return { code: 'forbidden', status: 403 };
     case 'validation_failed':
     case 'email_address_invalid':
       return { code: 'invalid_input', status: 400 };
@@ -349,6 +353,16 @@ async function loadMemberships(db: SupabaseClient, userId: string): Promise<Memb
   return (data || []).filter((row: any) => row.tenants) as unknown as MembershipRow[];
 }
 
+function resolveAuthProvider(user: User): 'google' | 'email' {
+  const provider = String(user.app_metadata?.provider || '').toLowerCase();
+  if (provider === 'google') return 'google';
+  const providers = Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [];
+  if (providers.some(p => String(p).toLowerCase() === 'google')) return 'google';
+  const identities = Array.isArray((user as any).identities) ? (user as any).identities : [];
+  if (identities.some((id: any) => String(id?.provider || '').toLowerCase() === 'google')) return 'google';
+  return 'email';
+}
+
 export function toOnboardingUser(user: User) {
   const email = user.email || '';
   return {
@@ -359,6 +373,7 @@ export function toOnboardingUser(user: User) {
     picture: '',
     role: 'admin' as const,
     status: 'active' as const,
+    authProvider: resolveAuthProvider(user),
     tenantId: '',
     tenantName: '',
     tenantRole: 'owner' as const,
@@ -377,6 +392,7 @@ export function toAppUser(user: User, tenant: TenantInfo, role: Role) {
     picture: '',
     role: toAppRole(role),
     status: 'active',
+    authProvider: resolveAuthProvider(user),
     locale: user.user_metadata?.locale === 'en' ? 'en' : user.user_metadata?.locale === 'ar' ? 'ar' : undefined,
     tenantId: tenant.id,
     tenantName: tenant.name,
@@ -444,10 +460,10 @@ export async function authenticate(ctx: Ctx): Promise<AuthedCtx | Response> {
 // PKCE cookie storage adapter for Google OAuth
 // ---------------------------------------------------------------------------
 
-function createPkceClient(ctx: Ctx) {
+function createPkceClient(ctx: Ctx, options?: { fresh?: boolean }) {
   const jar = parseCookies(ctx.request);
   const store = new Map<string, string>();
-  if (jar[PKCE_COOKIE]) {
+  if (!options?.fresh && jar[PKCE_COOKIE]) {
     try {
       const parsed = JSON.parse(jar[PKCE_COOKIE]);
       if (parsed && typeof parsed === 'object') {
@@ -665,6 +681,78 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     return json({ success: true });
   }
 
+  if (path === '/api/auth/signup-otp/send' && method === 'POST') {
+    const body = await readBody(ctx.request);
+    if (body instanceof Response) return body;
+    const email = String(body.email || '').trim().toLowerCase();
+    const acceptTerms = body.acceptTerms === true;
+    const inviteSignup = body.intent === 'invite';
+    const locale = body.locale === 'en' ? 'en' : 'ar';
+
+    if (!isValidEmail(email) || !acceptTerms) {
+      return authErrorResponse('invalid_input', 400);
+    }
+
+    const { error } = await publicClient(ctx.env).auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: true,
+        data: {
+          locale,
+          terms_accepted_at: new Date().toISOString(),
+          ...(inviteSignup ? { invite_pending: true } : {}),
+        },
+        emailRedirectTo: `${appOrigin(ctx)}/auth/confirm`,
+      },
+    });
+    if (error) {
+      return authFailureResponse(error, 'signup', 400);
+    }
+    return json({ success: true });
+  }
+
+  if (path === '/api/auth/signup-otp/verify' && method === 'POST') {
+    const body = await readBody(ctx.request);
+    if (body instanceof Response) return body;
+    const email = String(body.email || '').trim().toLowerCase();
+    const token = String(body.token || '').trim();
+    const otpType = body.type === 'signup' ? 'signup' : 'email';
+
+    if (!isValidEmail(email) || !OTP_TOKEN_RE.test(token)) {
+      return authErrorResponse('invalid_input', 400);
+    }
+
+    let result = await publicClient(ctx.env).auth.verifyOtp({
+      email,
+      token,
+      type: otpType,
+    });
+    if (result.error && otpType === 'signup') {
+      const fallback = await publicClient(ctx.env).auth.verifyOtp({
+        email,
+        token,
+        type: 'email',
+      });
+      if (!fallback.error && fallback.data?.session && fallback.data?.user) {
+        result = fallback;
+      }
+    }
+
+    if (result.error || !result.data.session || !result.data.user) {
+      return authFailureResponse(result.error, 'verify', 400);
+    }
+
+    setSessionCookies(ctx, result.data.session);
+    const db = userClient(ctx.env, result.data.session.access_token);
+    const tenantResult = await resolveTenant(ctx, db, result.data.user);
+    return json({
+      success: true,
+      authenticated: true,
+      needsOnboarding: tenantResult.needsOnboarding,
+      user: tenantResult.user,
+    });
+  }
+
   if (path === '/api/auth/verify' && method === 'POST') {
     const body = await readBody(ctx.request);
     if (body instanceof Response) return body;
@@ -703,7 +791,7 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (!validatePasswordPolicy(password)) {
       return authErrorResponse('weak_password', 400);
     }
-    const passwordError = await setUserPassword(ctx, resolved.accessToken, password, 'reset-password');
+    const passwordError = await updateUserAccount(ctx, resolved.accessToken, { password }, 'reset-password');
     if (passwordError) return passwordError;
     try {
       await fetch(`${ctx.env.SUPABASE_URL!.replace(/\/+$/, '')}/auth/v1/logout?scope=others`, {
@@ -728,11 +816,12 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (body instanceof Response) return body;
     const storeName = String(body.storeName || '').trim();
     const currency = String(body.currency || 'EGP').trim().slice(0, 20) || 'EGP';
+    const fullName = String(body.fullName || '').trim().slice(0, 150);
     const password = String(body.password || '');
     if (!storeName || storeName.length > 150) {
       return authErrorResponse('invalid_input', 400);
     }
-    // OAuth / first-time users must set a primary password so email+password login works later.
+    // OAuth / OTP users must set a primary password so email+password login works later.
     if (!validatePasswordPolicy(password)) {
       return authErrorResponse('weak_password', 400);
     }
@@ -743,7 +832,11 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
       return authErrorResponse('forbidden', 409);
     }
 
-    const passwordError = await setUserPassword(ctx, resolved.accessToken, password, 'set-password');
+    const updatePayload: { password: string; data?: Record<string, unknown> } = { password };
+    if (fullName) {
+      updatePayload.data = { full_name: fullName };
+    }
+    const passwordError = await updateUserAccount(ctx, resolved.accessToken, updatePayload, 'set-password');
     if (passwordError) return passwordError;
 
     const { error } = await db.rpc('create_tenant', { p_name: storeName, p_currency: currency });
@@ -751,11 +844,50 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     const memberships = await loadMemberships(db, resolved.user.id);
     if (!memberships.length) throw new Error('TENANT_CREATE_FAILED');
     const chosen = memberships[0];
+    const effectiveUser = fullName
+      ? { ...resolved.user, user_metadata: { ...resolved.user.user_metadata, full_name: fullName } }
+      : resolved.user;
     return json({
       success: true,
       authenticated: true,
       needsOnboarding: false,
-      user: toAppUser(resolved.user, chosen.tenants, chosen.role),
+      user: toAppUser(effectiveUser, chosen.tenants, chosen.role),
+    });
+  }
+
+  if (path === '/api/auth/oauth-session' && method === 'POST') {
+    if (!isGoogleEnabled(ctx.env)) {
+      return authErrorResponse('forbidden', 403);
+    }
+    const body = await readBody(ctx.request);
+    if (body instanceof Response) return body;
+    const accessToken = String(body.accessToken || '').trim();
+    const refreshToken = String(body.refreshToken || '').trim();
+    if (!accessToken || !refreshToken) {
+      return authErrorResponse('invalid_input', 400);
+    }
+    const { data: userData, error: userErr } = await publicClient(ctx.env).auth.getUser(accessToken);
+    if (userErr || !userData.user) {
+      return authErrorResponse('unauthenticated', 401);
+    }
+    const { data: refreshed, error: refreshErr } = await publicClient(ctx.env).auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    const session = !refreshErr && refreshed.session ? refreshed.session : {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires_in: 3600,
+      token_type: 'bearer',
+      user: userData.user,
+    } as Session;
+    setSessionCookies(ctx, session);
+    const db = userClient(ctx.env, session.access_token);
+    const tenantResult = await resolveTenant(ctx, db, session.user);
+    return json({
+      success: true,
+      authenticated: true,
+      needsOnboarding: tenantResult.needsOnboarding,
+      user: tenantResult.user,
     });
   }
 
@@ -764,8 +896,11 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
       return redirectResponse('/login?error=oauth_disabled');
     }
     const next = safeRedirect(ctx.url.searchParams.get('next'), '/dashboard');
-    const pkce = createPkceClient(ctx);
-    const redirectTo = `${appOrigin(ctx)}/api/auth/callback?next=${encodeURIComponent(next)}`;
+    ctx.setCookies.push(cookie(OAUTH_NEXT_COOKIE, next, PKCE_MAX_AGE, ctx.secure));
+    const pkce = createPkceClient(ctx, { fresh: true });
+    // Always callback to the exact request origin where sb_pkce was set, with no query params
+    // so Supabase URL allowlist matching succeeds even without wildcard rules.
+    const redirectTo = `${ctx.url.origin}/api/auth/callback`;
     const { data, error } = await pkce.client.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo, skipBrowserRedirect: true },
@@ -773,6 +908,7 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (error || !data?.url) {
       if (error) logAuthFailure('oauth-start', error);
       pkce.clearCookie();
+      ctx.setCookies.push(cookie(OAUTH_NEXT_COOKIE, '', 0, ctx.secure));
       return redirectResponse('/login?error=oauth_failed');
     }
     return redirectResponse(data.url);
@@ -782,8 +918,12 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (!isGoogleEnabled(ctx.env)) {
       return redirectResponse('/login?error=oauth_disabled');
     }
-    const next = safeRedirect(ctx.url.searchParams.get('next'), '/dashboard');
+    const jar = parseCookies(ctx.request);
+    const next = safeRedirect(ctx.url.searchParams.get('next') || jar[OAUTH_NEXT_COOKIE], '/dashboard');
+    ctx.setCookies.push(cookie(OAUTH_NEXT_COOKIE, '', 0, ctx.secure));
+
     const code = ctx.url.searchParams.get('code');
+    const flowId = ctx.url.searchParams.get('sb_flow_id') || undefined;
     const oauthError = ctx.url.searchParams.get('error');
     const pkce = createPkceClient(ctx);
 
@@ -792,7 +932,10 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
       return redirectResponse('/login?error=oauth_failed');
     }
 
-    const { data, error } = await pkce.client.auth.exchangeCodeForSession(code);
+    const { data, error } = await pkce.client.auth.exchangeCodeForSession(
+      code,
+      flowId ? { flowId } : undefined,
+    );
     pkce.clearCookie();
     if (error || !data.session || !data.user) {
       if (error) logAuthFailure('oauth-callback', error);
@@ -800,9 +943,21 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     }
 
     setSessionCookies(ctx, data.session);
-    const db = userClient(ctx.env, data.session.access_token);
-    const tenantResult = await resolveTenant(ctx, db, data.session.user);
-    return redirectResponse(tenantResult.needsOnboarding ? '/onboarding' : next);
+    try {
+      const db = userClient(ctx.env, data.session.access_token);
+      const tenantResult = await resolveTenant(ctx, db, data.session.user);
+      if (next.startsWith('/invite')) {
+        return redirectResponse(next);
+      }
+      if (tenantResult.needsOnboarding) {
+        return redirectResponse('/onboarding');
+      }
+      return redirectResponse(next === '/onboarding' ? '/dashboard' : next);
+    } catch (err: any) {
+      console.warn('OAuth tenant resolution failed', { code: err?.code || 'unknown' });
+      clearSessionCookies(ctx);
+      return redirectResponse('/login?error=oauth_failed');
+    }
   }
 
   if (path === '/api/auth/logout' && method === 'POST') {

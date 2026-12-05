@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { safeRedirect } from '../../utils/safeRedirect';
+import { rememberInviteNext } from '../../utils/inviteIntent';
 import { AuthLayout, useAuthErrorMessage } from './AuthLayout';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -102,6 +103,9 @@ export const LoginPage: React.FC = () => {
           <>
             <a
               href={`/api/auth/google?next=${encodeURIComponent(targetNext)}`}
+              onClick={() => {
+                if (targetNext.startsWith('/invite')) rememberInviteNext(targetNext);
+              }}
               className="inline-flex w-full min-h-12 items-center justify-center gap-2.5 rounded-md border border-border-input bg-surface-card px-4 py-2.5 text-sm font-semibold text-text-heading shadow-xs transition-colors hover:bg-surface-muted"
             >
               <GoogleIcon />

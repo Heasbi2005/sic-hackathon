@@ -52,7 +52,25 @@ export interface SignupInput {
 export interface OnboardingInput {
   storeName: string;
   currency?: string;
+  fullName?: string;
   password: string;
+}
+
+export interface SendSignupOtpInput {
+  email: string;
+  acceptTerms: boolean;
+  locale: Locale;
+  intent?: 'invite';
+}
+
+export interface VerifyOtpInput {
+  email: string;
+  token: string;
+  type?: 'email' | 'signup';
+}
+
+export interface OtpVerifyResult extends AuthActionResult {
+  needsOnboarding?: boolean;
 }
 
 interface AuthContextValue {
@@ -61,6 +79,9 @@ interface AuthContextValue {
   googleEnabled: boolean;
   login: (input: LoginInput) => Promise<AuthActionResult>;
   signup: (input: SignupInput) => Promise<SignupResult>;
+  sendSignupOtp: (input: SendSignupOtpInput) => Promise<AuthActionResult>;
+  verifyOtpCode: (input: VerifyOtpInput) => Promise<OtpVerifyResult>;
+  completeOAuthHashSession: (accessToken: string, refreshToken: string) => Promise<OtpVerifyResult>;
   logout: () => Promise<AuthActionResult>;
   requestPasswordReset: (email: string) => Promise<AuthActionResult>;
   resetPassword: (password: string) => Promise<AuthActionResult>;
@@ -195,6 +216,62 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [applyAuthenticatedPayload]);
 
+  const sendSignupOtp = useCallback(async (input: SendSignupOtpInput): Promise<AuthActionResult> => {
+    try {
+      const res = await apiFetch('/api/auth/signup-otp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        return { success: false, error: parseErrorInfo(data) };
+      }
+      return { success: true };
+    } catch {
+      return { success: false, error: { code: 'network_error' } };
+    }
+  }, []);
+
+  const verifyOtpCode = useCallback(async (input: VerifyOtpInput): Promise<OtpVerifyResult> => {
+    try {
+      const res = await apiFetch('/api/auth/signup-otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        return { success: false, error: parseErrorInfo(data) };
+      }
+      applyAuthenticatedPayload(data);
+      return { success: true, needsOnboarding: Boolean(data.needsOnboarding) };
+    } catch {
+      return { success: false, error: { code: 'network_error' } };
+    }
+  }, [applyAuthenticatedPayload]);
+
+  const completeOAuthHashSession = useCallback(async (
+    accessToken: string,
+    refreshToken: string
+  ): Promise<OtpVerifyResult> => {
+    try {
+      const res = await apiFetch('/api/auth/oauth-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken, refreshToken }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        return { success: false, error: parseErrorInfo(data) };
+      }
+      applyAuthenticatedPayload(data);
+      return { success: true, needsOnboarding: Boolean(data.needsOnboarding) };
+    } catch {
+      return { success: false, error: { code: 'network_error' } };
+    }
+  }, [applyAuthenticatedPayload]);
+
   const logout = useCallback(async (): Promise<AuthActionResult> => {
     try {
       const res = await apiFetch('/api/auth/logout', { method: 'POST' });
@@ -308,6 +385,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       googleEnabled,
       login,
       signup,
+      sendSignupOtp,
+      verifyOtpCode,
+      completeOAuthHashSession,
       logout,
       requestPasswordReset,
       resetPassword,
@@ -322,6 +402,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       googleEnabled,
       login,
       signup,
+      sendSignupOtp,
+      verifyOtpCode,
+      completeOAuthHashSession,
       logout,
       requestPasswordReset,
       resetPassword,

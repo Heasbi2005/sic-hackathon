@@ -30,17 +30,59 @@ const DevUiPage = import.meta.env.DEV
   : null;
 
 const AppRouter: React.FC = () => {
-  const { path, fullPath, navigate } = useRouter();
-  const { status } = useAuth();
+  const { path, search, hash, fullPath, navigate } = useRouter();
+  const { status, completeOAuthHashSession } = useAuth();
   const { dir, t } = useLocale();
+
+  const searchParams = typeof window !== 'undefined' ? new URLSearchParams(search) : null;
+  const hashParams = typeof window !== 'undefined' && hash ? new URLSearchParams(hash.replace(/^#/, '')) : null;
+  const hasOAuthCode = Boolean(searchParams?.get('code')) && (path === '/' || path === '/login' || path === '/signup' || path === '/auth/confirm');
+  const hasOAuthError = path === '/' && Boolean(searchParams?.get('error') || searchParams?.get('error_code'));
+  const hashAccessToken = hashParams?.get('access_token') || '';
+  const hashRefreshToken = hashParams?.get('refresh_token') || '';
+  const hasHashSession = Boolean(hashAccessToken && hashRefreshToken) && (path === '/' || path === '/login' || path === '/signup');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (hasOAuthCode) {
+      window.location.replace(`/api/auth/callback${window.location.search}`);
+      return;
+    }
+    if (hasOAuthError) {
+      navigate('/login?error=oauth_failed', { replace: true });
+      return;
+    }
+    if (hasHashSession) {
+      window.history.replaceState({}, '', `${path}${search}`);
+      void (async () => {
+        const res = await completeOAuthHashSession(hashAccessToken, hashRefreshToken);
+        if (!res.success) {
+          navigate('/login?error=oauth_failed', { replace: true });
+          return;
+        }
+        navigate(res.needsOnboarding ? '/onboarding' : '/dashboard', { replace: true });
+      })();
+    }
+  }, [
+    hasOAuthCode,
+    hasOAuthError,
+    hasHashSession,
+    hashAccessToken,
+    hashRefreshToken,
+    path,
+    search,
+    navigate,
+    completeOAuthHashSession,
+  ]);
 
   const redirectTo = resolveRouteRedirect(status, path, fullPath);
 
   useEffect(() => {
+    if (hasOAuthCode || hasOAuthError || hasHashSession) return;
     if (redirectTo && redirectTo !== fullPath) {
       navigate(redirectTo, { replace: true });
     }
-  }, [redirectTo, fullPath, navigate]);
+  }, [hasOAuthCode, hasOAuthError, hasHashSession, redirectTo, fullPath, navigate]);
 
   const LoadingFallback = (
     <div className="min-h-screen bg-surface-page flex items-center justify-center" dir={dir}>
@@ -53,7 +95,7 @@ const AppRouter: React.FC = () => {
     </div>
   );
 
-  if (status === 'loading' || redirectTo) {
+  if (hasOAuthCode || hasOAuthError || hasHashSession || status === 'loading' || redirectTo) {
     return LoadingFallback;
   }
 

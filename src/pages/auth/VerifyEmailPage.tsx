@@ -7,21 +7,26 @@ import { useRouter } from '../../router/Router';
 import { AuthLayout, useAuthErrorMessage } from './AuthLayout';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const OTP_RE = /^[A-Za-z0-9]{6,12}$/;
 
 export const VerifyEmailPage: React.FC = () => {
-  const { resendConfirmation } = useAuth();
+  const { resendConfirmation, verifyOtpCode } = useAuth();
   const { t } = useLocale();
   const { navigate, params } = useRouter();
   const errorText = useAuthErrorMessage();
 
   const [email, setEmail] = useState(() => (params.email || '').trim().toLowerCase());
+  const [otpCode, setOtpCode] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [otpError, setOtpError] = useState('');
   const [formError, setFormError] = useState('');
   const [resent, setResent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
 
   const emailRef = useRef<HTMLInputElement>(null);
+  const otpRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (params.email) {
@@ -36,6 +41,45 @@ export const VerifyEmailPage: React.FC = () => {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [cooldown]);
+
+  const handleVerifyOtp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isVerifying) return;
+
+    setEmailError('');
+    setOtpError('');
+    setFormError('');
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(trimmedEmail)) {
+      setEmailError(t('auth.validation.emailRequired'));
+      emailRef.current?.focus();
+      return;
+    }
+
+    const cleanOtp = otpCode.replace(/[\s-]+/g, '').trim();
+    if (!OTP_RE.test(cleanOtp)) {
+      setOtpError(t('auth.validation.otpRequired'));
+      otpRef.current?.focus();
+      return;
+    }
+
+    setIsVerifying(true);
+    try {
+      const result = await verifyOtpCode({
+        email: trimmedEmail,
+        token: cleanOtp,
+        type: 'signup',
+      });
+      if (!result.success) {
+        setFormError(errorText(result.error?.code, result.error?.retryAfterSeconds));
+        return;
+      }
+      navigate(result.needsOnboarding ? '/onboarding?source=otp' : '/dashboard', { replace: true });
+    } finally {
+      setIsVerifying(false);
+    }
+  };
 
   const handleResend = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -85,7 +129,7 @@ export const VerifyEmailPage: React.FC = () => {
         )}
       </Card>
 
-      <form onSubmit={handleResend} noValidate className="space-y-4">
+      <form onSubmit={handleVerifyOtp} noValidate className="space-y-4">
         {!params.email && (
           <Input
             ref={emailRef}
@@ -102,10 +146,38 @@ export const VerifyEmailPage: React.FC = () => {
           />
         )}
 
+        <Input
+          ref={otpRef}
+          type="text"
+          dir="ltr"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={12}
+          label={t('auth.otp.codeLabel')}
+          placeholder="123456"
+          value={otpCode}
+          onChange={e => setOtpCode(e.target.value)}
+          error={otpError}
+          className="ltr-isolate text-center font-mono text-lg tracking-[0.3em]"
+        />
+
         <Button
           type="submit"
           variant="primary"
           size="lg"
+          isLoading={isVerifying}
+          disabled={isVerifying}
+          className="w-full"
+        >
+          {isVerifying ? t('auth.otp.verifying') : t('auth.otp.verify')}
+        </Button>
+      </form>
+
+      <form onSubmit={handleResend} noValidate>
+        <Button
+          type="submit"
+          variant="outline"
+          size="md"
           isLoading={isSubmitting}
           disabled={isSubmitting || cooldown > 0}
           className="w-full"
