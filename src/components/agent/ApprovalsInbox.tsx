@@ -13,23 +13,25 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   fetchApprovals,
   reverseProposal,
-  arabicErrorText,
+  errorText,
   type ProposalItem,
 } from './client';
 import { ApprovalCard } from './ApprovalCard';
+import { useLocale } from '../../context/LocaleContext';
 
-const FILTERS: Array<{ id: string; label: string }> = [
-  { id: 'all', label: 'الكل' },
-  { id: 'pending_approval', label: 'بانتظار الموافقة' },
-  { id: 'executed', label: 'منفَّذة' },
-  { id: 'approved', label: 'معتمدة' },
-  { id: 'rejected', label: 'مرفوضة' },
-  { id: 'expired', label: 'منتهية' },
-  { id: 'failed', label: 'فاشلة' },
-  { id: 'reversed', label: 'تم التراجع' },
+const FILTERS: Array<{ id: string; labelKey: string }> = [
+  { id: 'all', labelKey: 'agent.filter.all' },
+  { id: 'pending_approval', labelKey: 'agent.filter.pending' },
+  { id: 'executed', labelKey: 'agent.filter.executed' },
+  { id: 'approved', labelKey: 'agent.filter.approved' },
+  { id: 'rejected', labelKey: 'agent.filter.rejected' },
+  { id: 'expired', labelKey: 'agent.filter.expired' },
+  { id: 'failed', labelKey: 'agent.filter.failed' },
+  { id: 'reversed', labelKey: 'agent.filter.reversed' },
 ];
 
 export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }) => {
+  const { locale, t } = useLocale();
   const [items, setItems] = useState<ProposalItem[]>([]);
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -45,11 +47,11 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
       const res = await fetchApprovals(filter);
       setItems([...(res.items ?? [])]);
     } catch (e) {
-      setError(arabicErrorText(e));
+      setError(errorText(e, locale));
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter, locale]);
 
   useEffect(() => {
     void reload();
@@ -65,7 +67,7 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
       setUndoReason('');
       await reload();
     } catch (e) {
-      setError(arabicErrorText(e));
+      setError(errorText(e, locale));
     } finally {
       setUndoBusy(false);
     }
@@ -74,9 +76,9 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
   const pendingCount = items.filter((i) => i.status === 'pending_approval').length;
 
   return (
-    <div className="space-y-3" dir="rtl">
+    <div className="space-y-3">
       {/* Filter tabs */}
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="تصفية صناديق الموافقات">
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('agent.filtersAria')}>
         {FILTERS.map((f) => (
           <button
             key={f.id}
@@ -90,7 +92,7 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
                 : 'bg-surface-card text-text-body hover:bg-surface-muted border border-border-default'
             }`}
           >
-            {f.label}
+            {t(f.labelKey)}
             {f.id === 'pending_approval' && pendingCount > 0 && (
               <span className="ms-1 rounded-full bg-brand-500 px-1.5 text-[10px] text-text-on-brand ltr-isolate">
                 {pendingCount}
@@ -102,9 +104,9 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
           type="button"
           onClick={() => void reload()}
           className="ms-auto cursor-pointer rounded-full border border-border-default bg-surface-card px-3 py-1 text-[11px] font-bold text-text-body hover:bg-surface-muted"
-          aria-label="تحديث القائمة"
+          aria-label={t('agent.refreshAria')}
         >
-          ⟳ تحديث
+          ⟳ {t('agent.refresh')}
         </button>
       </div>
 
@@ -116,16 +118,16 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
 
       {loading && items.length === 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-400">
-          جارٍ التحميل…
+          {t('agent.loading')}
         </div>
       )}
 
       {!loading && items.length === 0 && (
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
           <div className="text-2xl">📭</div>
-          <div className="mt-2 text-sm font-bold text-slate-700">لا توجد طلبات في هذه القائمة</div>
+          <div className="mt-2 text-sm font-bold text-slate-700">{t('agent.inboxEmpty')}</div>
           <div className="mt-1 text-xs text-slate-400">
-            طلبات الموافقة تظهر هنا فور أن يقترح الوكيل عملية كتابة (طبقة ≥ 2).
+            {t('agent.inboxEmptyDesc')}
           </div>
         </div>
       )}
@@ -150,7 +152,7 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
                           onClick={() => setUndoFor(id)}
                           className="w-full cursor-pointer rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
                         >
-                          ↩️ تراجع عن التنفيذ (Undo)
+                          ↩️ {t('agent.undoBtn')}
                         </button>
                       )}
                       {undoFor === id && (
@@ -158,9 +160,9 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
                           <input
                             value={undoReason}
                             onChange={(e) => setUndoReason(e.target.value)}
-                            placeholder="سبب التراجع (إلزامي)…"
+                            placeholder={t('agent.undoReasonPh')}
                             maxLength={500}
-                            aria-label="سبب التراجع"
+                            aria-label={t('agent.undoReasonAria')}
                             className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs outline-none focus:border-indigo-400"
                           />
                           <button
@@ -169,14 +171,14 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
                             disabled={!undoReason.trim() || undoBusy}
                             className="cursor-pointer rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700 disabled:bg-slate-300"
                           >
-                            {undoBusy ? '…' : 'تأكيد التراجع'}
+                            {undoBusy ? '…' : t('agent.undoConfirm')}
                           </button>
                           <button
                             type="button"
                             onClick={() => { setUndoFor(null); setUndoReason(''); }}
                             className="cursor-pointer rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-500"
                           >
-                            إلغاء
+                            {t('agent.undoCancel')}
                           </button>
                         </div>
                       )}

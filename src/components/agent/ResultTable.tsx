@@ -12,40 +12,76 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from '../../router/Router';
+import { useLocale } from '../../context/LocaleContext';
 
-/** Arabic labels for the SQL result fields (unknown keys fall through). */
-const LABELS: Record<string, string> = {
-  record_id: 'كود الصنف',
-  item_record_id: 'كود الصنف',
-  name: 'الاسم',
-  code: 'الكود',
-  barcode: 'الباركود',
-  brand: 'البراند',
-  category: 'التصنيف',
-  unit: 'الوحدة',
-  quantity: 'الكمية',
-  balance: 'الرصيد',
-  min_stock_limit: 'حدّ الطلب',
-  cost_price: 'سعر التكلفة',
-  sale_price: 'سعر البيع',
-  location: 'الموقع',
-  warehouse_id: 'المستودع',
-  is_archived: 'مؤرشف',
-  batch_number: 'رقم الدفعة',
-  production_date: 'تاريخ الإنتاج',
-  expiry_date: 'تاريخ الانتهاء',
-  quantity_remaining: 'المتبقي',
-  unit_cost: 'تكلفة الوحدة',
-  supplier_record_id: 'كود المورد',
-  total_products: 'إجمالي الأصناف',
-  total_quantity: 'إجمالي الكميات',
-  total_valuation: 'إجمالي التقييم',
-  low_stock_count: 'أصناف تحت الحد',
-  out_of_stock_count: 'أصناف نافدة',
-  expiring_batches_30d: 'دفعات تنتهي خلال 30 يوم',
-  parties: 'الأطراف',
-  currency: 'العملة',
-  generated_at: 'تم الإنشاء',
+/** Labels for the SQL result fields per locale (unknown keys fall through). */
+const LABELS: Record<string, Record<string, string>> = {
+  ar: {
+    record_id: 'كود الصنف',
+    item_record_id: 'كود الصنف',
+    name: 'الاسم',
+    code: 'الكود',
+    barcode: 'الباركود',
+    brand: 'البراند',
+    category: 'التصنيف',
+    unit: 'الوحدة',
+    quantity: 'الكمية',
+    balance: 'الرصيد',
+    min_stock_limit: 'حدّ الطلب',
+    cost_price: 'سعر التكلفة',
+    sale_price: 'سعر البيع',
+    location: 'الموقع',
+    warehouse_id: 'المستودع',
+    is_archived: 'مؤرشف',
+    batch_number: 'رقم الدفعة',
+    production_date: 'تاريخ الإنتاج',
+    expiry_date: 'تاريخ الانتهاء',
+    quantity_remaining: 'المتبقي',
+    unit_cost: 'تكلفة الوحدة',
+    supplier_record_id: 'كود المورد',
+    total_products: 'إجمالي الأصناف',
+    total_quantity: 'إجمالي الكميات',
+    total_valuation: 'إجمالي التقييم',
+    low_stock_count: 'أصناف تحت الحد',
+    out_of_stock_count: 'أصناف نافدة',
+    expiring_batches_30d: 'دفعات تنتهي خلال 30 يوم',
+    parties: 'الأطراف',
+    currency: 'العملة',
+    generated_at: 'تم الإنشاء',
+  },
+  en: {
+    record_id: 'Item code',
+    item_record_id: 'Item code',
+    name: 'Name',
+    code: 'Code',
+    barcode: 'Barcode',
+    brand: 'Brand',
+    category: 'Category',
+    unit: 'Unit',
+    quantity: 'Quantity',
+    balance: 'Balance',
+    min_stock_limit: 'Reorder level',
+    cost_price: 'Cost price',
+    sale_price: 'Sale price',
+    location: 'Location',
+    warehouse_id: 'Warehouse',
+    is_archived: 'Archived',
+    batch_number: 'Batch no.',
+    production_date: 'Production date',
+    expiry_date: 'Expiry date',
+    quantity_remaining: 'Remaining',
+    unit_cost: 'Unit cost',
+    supplier_record_id: 'Supplier code',
+    total_products: 'Total items',
+    total_quantity: 'Total quantity',
+    total_valuation: 'Total valuation',
+    low_stock_count: 'Low-stock items',
+    out_of_stock_count: 'Out-of-stock items',
+    expiring_batches_30d: 'Batches expiring in 30d',
+    parties: 'Parties',
+    currency: 'Currency',
+    generated_at: 'Generated at',
+  },
 };
 
 const SUMMARY_KEYS = [
@@ -80,9 +116,9 @@ function groupDigits(s: string): string {
   return (neg ? '-' : '') + body.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-function formatCell(key: string, value: unknown): string {
+function formatCell(key: string, value: unknown, locale: 'ar' | 'en'): string {
   if (value === null || value === undefined || value === '') return '—';
-  if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
+  if (typeof value === 'boolean') return value ? (locale === 'ar' ? 'نعم' : 'Yes') : (locale === 'ar' ? 'لا' : 'No');
   const s = String(value);
   if (/^-?\d+\.\d+$/.test(s) || /^-?\d+$/.test(s)) {
     const dec = formatDecimalText(s);
@@ -90,17 +126,18 @@ function formatCell(key: string, value: unknown): string {
     const grouped = groupDigits(int);
     return frac ? `${grouped}.${frac}` : grouped;
   }
-  // ISO dates → short Arabic locale date (display formatting only).
+  // ISO dates → short locale date (display formatting only).
+  const loc = locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US';
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
     const d = new Date(s);
     if (!Number.isNaN(d.getTime())) {
-      return d.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' });
+      return d.toLocaleDateString(loc, { year: 'numeric', month: 'short', day: 'numeric' });
     }
   }
   if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
     const d = new Date(s);
     if (!Number.isNaN(d.getTime())) {
-      return d.toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' });
+      return d.toLocaleString(loc, { dateStyle: 'short', timeStyle: 'short' });
     }
   }
   return s;
@@ -119,6 +156,8 @@ interface ResultTableProps {
 
 export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
   const { navigate } = useRouter();
+  const { locale, t } = useLocale();
+  const labels = LABELS[locale] ?? LABELS.ar;
   const [filter, setFilter] = useState('');
 
   // reports.stock_summary → object of stats.
@@ -129,10 +168,10 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
     const obj = result as Record<string, unknown>;
     return SUMMARY_KEYS.filter((k) => obj[k] !== undefined).map((k) => ({
       key: k,
-      label: LABELS[k] ?? k,
-      value: formatCell(k, obj[k]),
+      label: labels[k] ?? k,
+      value: formatCell(k, obj[k], locale),
     }));
-  }, [tool, result]);
+  }, [tool, result, labels, locale]);
 
   // Everything else → array of rows.
   const rows = useMemo<Array<Record<string, unknown>>>(() => {
@@ -167,7 +206,7 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
 
   if (summary) {
     return (
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" dir="rtl">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {summary.map((s) => (
           <div key={s.key} className="rounded-2xl border border-slate-200 bg-white p-3 text-center shadow-xs">
             <div className="text-[11px] font-medium text-slate-500">{s.label}</div>
@@ -180,19 +219,19 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500" dir="rtl">
-        لا توجد نتائج لعرضها.
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
+        {t('agent.noResults')}
       </div>
     );
   }
 
   return (
-    <div className="space-y-2" dir="rtl">
+    <div className="space-y-2">
       <input
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
-        placeholder="تصفية النتائج…"
-        aria-label="تصفية نتائج الوكيل"
+        placeholder={t('agent.filterResults')}
+        aria-label={t('agent.filterResultsAria')}
         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-400"
       />
       <div className="overflow-x-auto rounded-lg border border-border-default bg-surface-card shadow-xs">
@@ -201,10 +240,10 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
             <tr>
               {columns.map((c) => (
                 <th key={c} className="whitespace-nowrap px-3 py-2 font-semibold">
-                  {LABELS[c] ?? c}
+                  {labels[c] ?? c}
                 </th>
               ))}
-              <th className="whitespace-nowrap px-3 py-2 font-semibold">السجل</th>
+              <th className="whitespace-nowrap px-3 py-2 font-semibold">{t('agent.recordCol')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -214,7 +253,7 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
                 <tr key={String(row.record_id ?? row.item_record_id ?? row.batch_number ?? i)} className="hover:bg-slate-50">
                   {columns.map((c) => (
                     <td key={c} className="whitespace-nowrap px-3 py-2 text-slate-800">
-                      {formatCell(c, row[c])}
+                      {formatCell(c, row[c], locale)}
                     </td>
                   ))}
                   <td className="whitespace-nowrap px-3 py-2">
@@ -224,7 +263,7 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
                         onClick={() => navigate(link)}
                         className="cursor-pointer font-semibold text-info hover:text-info-text hover:underline"
                       >
-                        فتح السجل
+                        {t('agent.openRecord')}
                       </button>
                     ) : (
                       <span className="text-slate-300">—</span>
@@ -238,7 +277,7 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
       </div>
       {visibleRows.length > 50 && (
         <div className="text-center text-[11px] text-slate-400">
-          عرض أول 50 من {visibleRows.length} نتيجة — صفِّ التصفية لتضييق النطاق.
+          {t('agent.showingFirst')} 50 {t('agent.of')} {visibleRows.length} — {t('agent.refineFilter')}
         </div>
       )}
     </div>

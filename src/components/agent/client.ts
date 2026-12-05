@@ -246,6 +246,31 @@ export async function fetchKillSwitch(): Promise<KillSwitchState> {
   return (await res.json()) as KillSwitchState;
 }
 
+/** Friendly message per SQLSTATE in the active UI locale (display only — never logic). */
+export function errorText(err: unknown, locale: 'ar' | 'en' = 'ar'): string {
+  if (locale === 'en') {
+    const e = err instanceof AgentApiError ? err.body : null;
+    if (!e) return err instanceof Error ? err.message : 'Unexpected error.';
+    switch (e.sqlstate) {
+      case '45005': return 'Agent writes are paused (kill switch) — contact your system admin.';
+      case '45014': return 'You are not allowed to use or approve this tool.';
+      case '45011': return 'Approval rules not met (Four-Eyes / change ticket).';
+      case '45013': return 'The request expired — create a new one.';
+      case '45004': return 'Confirmation binding mismatch — refresh the page and try again.';
+      case '45002': return 'Request state conflict — it may have been executed already.';
+      case '45001': return 'Idempotency key conflict.';
+      case '45009': return 'Rate limit exceeded — try again later.';
+      case '45012': return 'The requested record was not found.';
+      case '45007': return 'The operation would make the balance negative — rejected.';
+      case '45006': return 'The accounting period is closed.';
+      case '22023': return 'Invalid data — check the required fields.';
+      case '45010': return 'Session expired — sign in again.';
+      default: return e.message || 'Unexpected error.';
+    }
+  }
+  return arabicErrorText(err);
+}
+
 /** Friendly Arabic message per SQLSTATE (display only — never logic). */
 export function arabicErrorText(err: unknown): string {
   const e = err instanceof AgentApiError ? err.body : null;

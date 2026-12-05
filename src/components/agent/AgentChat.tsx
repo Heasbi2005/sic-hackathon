@@ -1,32 +1,50 @@
 /**
  * src/components/agent/AgentChat.tsx — the assistant conversation surface.
  *
- * Redesigned for a clean, conversational AI experience:
- *  - Simple message bubbles (user left, agent right)
+ * Conversational AI layout (header lives in AgentPage):
+ *  - Hero welcome card with quick-action chips when the transcript is empty
+ *  - Message rows with avatars, bubbles, timestamps and read ticks
  *  - Approval cards only render when an operation genuinely needs approval
- *  - Direct-execution results (tier ≤ 1) confirm inline in the agent message
+ *  - Direct-execution results (tier ≤ 1) confirm inline as success cards
+ *    with an optional deep-link ("View") to the created record
  *  - Read results render as compact tables inline
- *  - Modern message composer with Enter-to-send
+ *  - Pill composer: attachment button, auto-growing textarea,
+ *    Enter to send / Shift+Enter for a new line, circular send button
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
+  BarChart3,
+  Bot,
+  CheckCheck,
+  CircleCheck,
+  FileText,
+  Package,
+  Paperclip,
+  Send,
+  ShoppingCart,
+  User,
+} from 'lucide-react';
+import {
   postRun,
-  openRunEventStream,
   fetchApprovals,
   reverseProposal,
-  arabicErrorText,
+  errorText,
   AgentApiError,
   type RunResponse,
   type ProposalItem,
 } from './client';
 import { ResultTable } from './ResultTable';
 import { ApprovalCard } from './ApprovalCard';
+import { useLocale } from '../../context/LocaleContext';
+import { useRouter } from '../../router/Router';
 
 interface ChatMessage {
   readonly id: string;
   readonly role: 'user' | 'agent';
   readonly text: string;
+  readonly ts: number;
   readonly run?: RunResponse;
   readonly error?: string;
 }
@@ -52,7 +70,40 @@ function needsApproval(p: ProposalItem): boolean {
   return tier > 1 && status === 'pending_approval';
 }
 
+/** First record-ish id found in an execution result (server data, display only). */
+function resultRecordId(result: Record<string, unknown> | null | undefined): string | null {
+  if (!result) return null;
+  for (const key of ['id', 'record_id', 'company_id', 'customer_id', 'supplier_id', 'invoice_id', 'voucher_id', 'audit_id']) {
+    const v = result[key];
+    if (typeof v === 'string' && v) return v;
+    if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  }
+  return null;
+}
+
+/** Deep-link target for an executed write, when the tool maps to a known page. */
+function viewPathFor(tool: string, id: string | null): string | null {
+  if (!id) return null;
+  if (tool.startsWith('companies.')) return `/companies/${encodeURIComponent(id)}`;
+  if (tool.startsWith('suppliers.')) return '/suppliers';
+  if (tool.startsWith('customers.')) return '/accounts';
+  if (tool.includes('invoice')) return '/invoices';
+  if (tool.includes('product') || tool.includes('item') || tool.includes('stock')) {
+    return `/products/${encodeURIComponent(id)}`;
+  }
+  if (tool.includes('audit')) return '/inventory-audit';
+  return null;
+}
+
+const QUICK_CHIPS: ReadonlyArray<{ icon: React.ComponentType<{ className?: string }>; labelKey: string }> = [
+  { icon: Package, labelKey: 'agent.chip.lowStock' },
+  { icon: ShoppingCart, labelKey: 'agent.chip.addProduct' },
+  { icon: BarChart3, labelKey: 'agent.chip.report' },
+];
+
 export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onProposalChange }) => {
+  const { locale, isRtl, t } = useLocale();
+  const { navigate } = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -61,10 +112,28 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
   const [resumedRun, setResumedRun] = useState<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const taRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, sending]);
+
+  // Auto-grow the composer textarea (capped).
+  useEffect(() => {
+    const el = taRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [input]);
+
+  const timeLabel = useCallback(
+    (ts: number) =>
+      new Date(ts).toLocaleTimeString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+      }),
+    [locale],
+  );
 
   const refreshOverlay = useCallback(async () => {
     try {
@@ -138,14 +207,14 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
     return () => esRef.current?.close();
   }, []);
 
-  async function send() {
-    const message = input.trim();
+  async function send(preset?: string) {
+    const message = (preset ?? input).trim();
     if (!message || sending) return;
     setInput('');
     setSending(true);
     setMessages((prev) => [
       ...prev,
-      { id: `u-${Date.now()}`, role: 'user', text: message },
+      { id: `u-${Date.now()}`, role: 'user', text: message, ts: Date.now() },
     ]);
 
     const history = messages
@@ -157,7 +226,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
       const run = await postRun(message, history);
       setMessages((prev) => [
         ...prev,
-        { id: `a-${run.run_id}`, role: 'agent', text: run.text, run },
+        { id: `a-${run.run_id}`, role: 'agent', text: run.text, ts: Date.now(), run },
       ]);
       const tokens = new Map(undoTokens);
       for (const ex of run.executed ?? []) {
@@ -174,11 +243,11 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
     } catch (e) {
       const text =
         e instanceof AgentApiError && e.body.sqlstate === '45005'
-          ? arabicErrorText(e)
-          : `تعذّر تنفيذ الطلب: ${arabicErrorText(e)}`;
+          ? errorText(e, locale)
+          : `${t('agent.errorPrefix')}: ${errorText(e, locale)}`;
       setMessages((prev) => [
         ...prev,
-        { id: `e-${Date.now()}`, role: 'agent', text: '', error: text },
+        { id: `e-${Date.now()}`, role: 'agent', text: '', ts: Date.now(), error: text },
       ]);
     } finally {
       setSending(false);
@@ -187,7 +256,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
 
   async function undo(proposalId: string) {
     try {
-      await reverseProposal(proposalId, 'تراجع من المحادثة', undoTokens.get(proposalId));
+      await reverseProposal(proposalId, locale === 'ar' ? 'تراجع من المحادثة' : 'Undone from chat', undoTokens.get(proposalId));
       await refreshOverlay();
       setMessages((prev) =>
         prev.map((m) =>
@@ -208,56 +277,93 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
     } catch (e) {
       setMessages((prev) => [
         ...prev,
-        { id: `undo-err-${Date.now()}`, role: 'agent', text: '', error: `فشل التراجع: ${arabicErrorText(e)}` },
+        { id: `undo-err-${Date.now()}`, role: 'agent', text: '', ts: Date.now(), error: `${t('agent.undoError')}: ${errorText(e, locale)}` },
       ]);
     }
   }
 
+  const agentAvatar = (
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-indigo-200 bg-indigo-100 text-indigo-600" aria-hidden="true">
+      <Bot className="size-4" />
+    </span>
+  );
+  const userAvatar = (
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-700 text-white" aria-hidden="true">
+      <User className="size-4" />
+    </span>
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col" dir="rtl">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white/70 shadow-sm">
       {/* Transcript */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 pb-6">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-gradient-to-b from-indigo-50/50 via-transparent to-transparent p-4 pb-6 sm:p-5">
         {resumedRun && messages.length === 0 && (
-          <div className="rounded-2xl bg-indigo-50 p-3 text-center text-[11px] text-indigo-700">
-            🔁 تم استعادة البث الحي لآخر تشغيل ({resumedRun.slice(0, 8)}…). أرسل رسالة لبدء محادثة جديدة.
+          <div className="rounded-full bg-indigo-50 px-4 py-2 text-center text-[11px] text-indigo-700" role="status">
+            🔁 {t('agent.resumed')} ({resumedRun.slice(0, 8)}…). {t('agent.resumedHint')}
           </div>
         )}
+
         {messages.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full text-center">
-            <div className="text-4xl mb-3">🤖</div>
-            <div className="text-sm font-medium text-slate-800">المساعد الذكي للمخزون</div>
-            <div className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-500">
-              اسألني عن المخزون، الأصناف، العملاء، الموردين، أو أي عملية—Senza تعقيدات.
+          <div className="flex h-full flex-col items-center justify-center">
+            {/* Hero card */}
+            <div className="flex w-full max-w-2xl flex-col items-center gap-4 rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-sky-50 to-blue-100 p-5 sm:flex-row sm:p-6">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-indigo-100 bg-white text-indigo-600 shadow-sm" aria-hidden="true">
+                <Bot className="size-9" />
+              </span>
+              <div className="flex-1 text-center sm:text-start">
+                <div className="text-lg font-bold text-slate-900">{t('agent.hello')}</div>
+                <div className="mt-0.5 text-xs leading-relaxed text-slate-500">{t('agent.heroDesc')}</div>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {QUICK_CHIPS.map((chip) => (
+                  <button
+                    key={chip.labelKey}
+                    type="button"
+                    onClick={() => void send(t(chip.labelKey))}
+                    disabled={sending}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm transition-colors hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-60"
+                  >
+                    <chip.icon className="size-3.5 text-indigo-500" aria-hidden="true" />
+                    {t(chip.labelKey)}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
 
-        {messages.map((m) => (
-          <div key={m.id} className="flex justify-start">
-            {/* User message */}
-            <div className="max-w-[80%] rounded-2xl rounded-bl-md bg-indigo-600 px-4 py-2.5 text-sm text-white shadow-sm" dir="rtl">
-              {m.text}
+        {messages.map((m) =>
+          m.role === 'user' ? (
+            <div key={m.id} className={`flex items-end gap-2 ${isRtl ? 'justify-start' : 'justify-end'}`}>
+              {isRtl ? userAvatar : null}
+              <div className="max-w-[80%]">
+                <div className="rounded-2xl rounded-br-md bg-teal-700 px-4 py-2.5 text-sm text-white shadow-sm">
+                  {m.text}
+                </div>
+                <div className={`mt-1 flex items-center gap-1 text-[10px] text-slate-400 ${isRtl ? 'flex-row-reverse' : ''}`}>
+                  <span>{timeLabel(m.ts)}</span>
+                  <CheckCheck className="size-3 text-teal-600" aria-label="read" />
+                </div>
+              </div>
+              {isRtl ? null : userAvatar}
             </div>
-          </div>
-        ))}
-        {messages.map((m) => {
-          if (m.role === 'user') return null;
-          return (
-            <div key={m.id} className="flex justify-end">
-              <div className="w-full max-w-[90%] space-y-3">
+          ) : (
+            <div key={m.id} className={`flex items-end gap-2 ${isRtl ? 'justify-end' : 'justify-start'}`}>
+              {agentAvatar}
+              <div className="w-full max-w-[90%] min-w-0 space-y-2">
                 {m.error && (
-                  <div className="rounded-2xl bg-rose-50 border border-rose-100 p-3 text-xs text-rose-700" role="alert" dir="rtl">
+                  <div className="rounded-2xl rounded-bl-md border border-rose-100 bg-rose-50 px-4 py-2.5 text-xs text-rose-700" role="alert">
                     {m.error}
                   </div>
                 )}
                 {m.text && (
-                  <div className="rounded-2xl border border-slate-100 bg-white px-4 py-2.5 text-sm text-slate-800 shadow-sm" dir="rtl">
+                  <div className="w-fit max-w-full rounded-2xl rounded-bl-md border border-slate-100 bg-white px-4 py-2.5 text-sm whitespace-pre-wrap text-slate-800 shadow-sm">
                     {m.text}
                   </div>
                 )}
                 {m.run?.error && !m.text && (
-                  <div className="rounded-2xl bg-rose-50 border border-rose-100 p-3 text-xs text-rose-700" role="alert">
-                    {arabicErrorText(m.run.error)}
+                  <div className="rounded-2xl rounded-bl-md border border-rose-100 bg-rose-50 px-4 py-2.5 text-xs text-rose-700" role="alert">
+                    {errorText(m.run.error, locale)}
                   </div>
                 )}
                 {(m.run?.reads ?? []).map((r, i) => (
@@ -265,21 +371,49 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                 ))}
                 {(m.run?.executed ?? []).map((ex, i) => {
                   const tier = ex.risk_tier ?? 0;
-                  return tier <= 1 ? (
-                    <div key={`${m.id}-exec-${i}`} className="mt-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800 flex items-center gap-2" dir="rtl">
-                      <span className="text-xs font-bold">✅ تم التنفيذ</span>
-                      <span>{String(ex.result?.message ?? 'تم تنفيذ الطلب بنجاح.')}</span>
+                  if (tier > 1) return null;
+                  const result = (ex.result ?? null) as Record<string, unknown> | null;
+                  const message = String(result?.message ?? t('agent.executedOk'));
+                  const recId = resultRecordId(result);
+                  const path = viewPathFor(ex.tool, recId);
+                  return (
+                    <div
+                      key={`${m.id}-exec-${i}`}
+                      className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-3"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white" aria-hidden="true">
+                        <CircleCheck className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-bold text-emerald-900">{message}</div>
+                        {recId && (
+                          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-emerald-700">
+                            <FileText className="size-3 shrink-0" aria-hidden="true" />
+                            {t('agent.recordId')}: <span className="ltr-isolate">{recId}</span>
+                          </div>
+                        )}
+                      </div>
+                      {path && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(path)}
+                          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-emerald-600 bg-white px-3 py-1 text-[11px] font-bold text-emerald-700 transition-colors hover:bg-emerald-100"
+                        >
+                          {t('agent.view')}
+                          <ArrowRight className="size-3 rtl-flip" aria-hidden="true" />
+                        </button>
+                      )}
                       {ex.undo_token && (
                         <button
                           type="button"
                           onClick={() => void undo(ex.proposal_id)}
-                          className="ml-auto cursor-pointer rounded-md border border-emerald-200 bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700 hover:bg-emerald-200"
+                          className="shrink-0 cursor-pointer rounded-full border border-emerald-300 px-2.5 py-1 text-[10px] font-bold text-emerald-700 transition-colors hover:bg-emerald-100"
                         >
-                          تراجع
+                          {t('agent.undo')}
                         </button>
                       )}
                     </div>
-                  ) : null;
+                  );
                 })}
                 {mergeStatuses(m.run?.proposals ?? [], proposalOverlay).map((p, i) => {
                   const pid = String(p.id ?? p.proposal_id ?? i);
@@ -302,21 +436,26 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                         onDecided={() => { void refreshOverlay(); onProposalChange?.(); }}
                       />
                       {failedHit && (
-                        <div className="rounded-2xl bg-rose-50 p-2 text-[11px] text-rose-700">
-                          فشل التنفيذ ({failedHit.code}): {failedHit.message}
+                        <div className="rounded-2xl bg-rose-50 p-2 text-[11px] text-rose-700" role="alert">
+                          {failedHit.code}: {failedHit.message}
                         </div>
                       )}
                     </div>
                   );
                 })}
+                <div className="text-[10px] text-slate-400">{timeLabel(m.ts)}</div>
               </div>
             </div>
-          )
-        })}
+          ),
+        )}
+
         {sending && (
-          <div className="flex justify-end">
-            <div className="rounded-2xl border border-slate-100 bg-white px-4 py-2.5 text-xs text-slate-400 shadow-sm">
-              <span className="inline-block animate-pulse">🤖 الوكيل يفكر…</span>
+          <div className={`flex items-end gap-2 ${isRtl ? 'justify-end' : 'justify-start'}`}>
+            {agentAvatar}
+            <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md border border-slate-100 bg-white px-4 py-3 shadow-sm" role="status" aria-label={t('agent.thinking')}>
+              <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:0ms]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:150ms]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:300ms]" />
             </div>
           </div>
         )}
@@ -324,28 +463,47 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
       </div>
 
       {/* Composer */}
-      <div className="border-t border-slate-200 bg-white p-3">
+      <div className="p-3 sm:p-4">
         <form
-          className="flex gap-2"
+          className="flex items-end gap-1.5 rounded-full border border-slate-200 bg-white py-1.5 pe-1.5 ps-2 shadow-md transition-shadow focus-within:border-teal-500 focus-within:ring-4 focus-within:ring-teal-100"
           onSubmit={(e) => {
             e.preventDefault();
             void send();
           }}
         >
-          <input
+          <button
+            type="button"
+            aria-label={t('agent.attachAria')}
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+          >
+            <Paperclip className="size-4" aria-hidden="true" />
+          </button>
+          <textarea
+            ref={taRef}
             value={input}
+            rows={1}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="اكتب طلبك… (مثال: وريني الأصناف تحت حد الطلب)"
-            aria-label="رسالة إلى المساعد الذكي"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+            placeholder={t('agent.placeholder')}
+            aria-label={t('agent.placeholder')}
             disabled={sending}
-            className="flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm outline-none focus:border-indigo-400 focus:bg-white disabled:opacity-60"
+            className="max-h-32 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-slate-400 disabled:opacity-60"
           />
+          <span className="hidden shrink-0 pb-2 text-[10px] whitespace-nowrap text-slate-400 lg:inline">
+            {t('agent.newLineHint')}
+          </span>
           <button
             type="submit"
             disabled={sending || input.trim().length === 0}
-            className="cursor-pointer rounded-2xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:opacity-60"
+            aria-label={t('agent.sendAria')}
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-teal-700 text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
           >
-            إرسال
+            <Send className="size-4 rtl-flip" aria-hidden="true" />
           </button>
         </form>
       </div>
