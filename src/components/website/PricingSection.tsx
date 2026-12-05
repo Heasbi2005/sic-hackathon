@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
 import { Badge, Button, Switch } from '../ui';
+import { ScrollReveal } from './ScrollReveal';
 import {
   PLANS,
   formatPlanCount,
@@ -37,9 +38,9 @@ export const PricingSection: React.FC = () => {
   const maxDiscount = PLANS[0]?.yearlyDiscountPercent ?? 20;
 
   return (
-    <section id="pricing" className="bg-surface-cream py-14 lg:py-24">
+    <section id="pricing" className="scroll-mt-20 bg-surface-cream py-14 lg:py-24">
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6 space-y-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <ScrollReveal variant="fade-up" className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="space-y-3 text-start max-w-xl">
             <h2 className="text-[28px] leading-[36px] sm:text-[38px] sm:leading-[44px] font-semibold text-text-heading">
               {t('web.pricing.title')}
@@ -65,10 +66,10 @@ export const PricingSection: React.FC = () => {
               </Badge>
             )}
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* Desktop 4-column unified container; mobile stacked with featured first */}
-        <div className="rounded-xl border border-border-default bg-surface-card shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x md:rtl:divide-x-reverse divide-border-default">
+        <ScrollReveal variant="scale-in" delay={0.08} className="rounded-xl border border-border-default bg-surface-card shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x md:rtl:divide-x-reverse divide-border-default">
           {orderedPlans.map(plan => {
             const effectivePrice = getEffectiveMonthlyPrice(plan, billing);
             const isFeatured = plan.featured;
@@ -187,7 +188,7 @@ export const PricingSection: React.FC = () => {
               </div>
             );
           })}
-        </div>
+        </ScrollReveal>
 
         <p className="text-center text-xs text-text-muted">{t('web.pricing.placeholderNote')}</p>
       </div>

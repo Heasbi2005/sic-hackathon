@@ -6,6 +6,7 @@ import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { AuthErrorCode } from '../../context/AuthContext';
+import { usePageMeta } from '../../utils/usePageMeta';
 
 export function useAuthErrorMessage() {
   const { t, locale } = useLocale();
@@ -91,6 +92,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   const { dir, t } = useLocale();
   const { navigate } = useRouter();
 
+  usePageMeta({
+    title: `${title} — Hesabi`,
+    description: subtitle || t('web.meta.homeDesc'),
+  });
+
   return (
     <div className="min-h-screen bg-surface-page flex flex-col font-sans" dir={dir}>
       <header className="w-full border-b border-border-default bg-surface-card">
@@ -157,7 +163,14 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
               </ul>
             </div>
 
-            <AssetSlot name="auth-illustration" aspectRatio="4 / 3" className="shadow-sm" priority />
+            <AssetSlot
+              name="auth-illustration"
+              aspectRatio="451 / 450"
+              fit="contain"
+              bare
+              className="max-w-md mx-auto rounded-2xl shadow-md"
+              priority
+            />
           </div>
         </aside>
       </div>

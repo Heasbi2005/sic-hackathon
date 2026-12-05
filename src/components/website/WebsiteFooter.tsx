@@ -3,6 +3,7 @@ import { Globe, MessageCircle } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
 import { AssetSlot } from '../common/AssetSlot';
 import { Button } from '../ui';
+import { ScrollReveal } from './ScrollReveal';
 import { assetManifest } from '../../assets/manifest';
 import { brandConfig } from '../../config/brand';
 import { useLocale } from '../../context/LocaleContext';
@@ -15,12 +16,12 @@ export const FinalCtaSection: React.FC = () => {
 
   return (
     <section className="bg-brand-50 py-14 lg:py-24 border-t border-border-default">
-      <div
-        className={`mx-auto max-w-[1200px] px-4 sm:px-6 ${
-          hasCtaImage
-            ? 'grid grid-cols-1 lg:grid-cols-12 items-center gap-10'
-            : 'flex flex-col items-center text-center'
-        }`}
+      <ScrollReveal
+        variant="fade-up"
+        className={`mx-auto max-w-[1200px] px-4 sm:px-6 ${hasCtaImage
+          ? 'grid grid-cols-1 lg:grid-cols-12 items-center gap-10'
+          : 'flex flex-col items-center text-center'
+          }`}
       >
         <div
           className={
@@ -37,7 +38,7 @@ export const FinalCtaSection: React.FC = () => {
           </p>
           <div>
             <Button variant="primary" size="lg" onClick={() => navigate('/signup')}>
-              {t('web.hero.primaryCta')}
+              {t('web.cta.button')}
             </Button>
           </div>
         </div>
@@ -46,7 +47,7 @@ export const FinalCtaSection: React.FC = () => {
             <AssetSlot name="home-cta" aspectRatio="16 / 10" />
           </div>
         )}
-      </div>
+      </ScrollReveal>
     </section>
   );
 };
@@ -54,9 +55,8 @@ export const FinalCtaSection: React.FC = () => {
 export const WebsiteFooter: React.FC = () => {
   const { locale, t, toggleLocale } = useLocale();
   const { navigate } = useRouter();
-  const headingStyle = `text-xs font-bold text-text-on-dark-muted ${
-    locale === 'en' ? 'uppercase tracking-widest' : ''
-  }`;
+  const headingStyle = `text-xs font-bold text-text-on-dark-muted ${locale === 'en' ? 'uppercase tracking-widest' : ''
+    }`;
 
   const contactHref = brandConfig.contact.whatsapp
     ? `https://wa.me/${brandConfig.contact.whatsapp.replace(/[^\d]/g, '')}`
@@ -72,7 +72,7 @@ export const WebsiteFooter: React.FC = () => {
           <div className="space-y-3">
             <BrandLogo variant="dark-bg" size="sm" showTagline />
             <p className="text-xs leading-relaxed text-text-on-dark-muted">
-              {t('web.hero.subtitle')}
+              {t('web.footer.desc')}
             </p>
           </div>
 
@@ -80,6 +80,18 @@ export const WebsiteFooter: React.FC = () => {
           <div className="space-y-3">
             <h3 className={headingStyle}>{t('web.footer.product')}</h3>
             <ul className="space-y-2 text-sm text-text-on-dark-muted">
+              <li>
+                <a
+                  href="/#overview"
+                  onClick={e => {
+                    e.preventDefault();
+                    navigate('/#overview');
+                  }}
+                  className="hover:text-text-on-dark transition-colors"
+                >
+                  {t('web.nav.overview')}
+                </a>
+              </li>
               <li>
                 <a
                   href="/#features"
@@ -90,6 +102,18 @@ export const WebsiteFooter: React.FC = () => {
                   className="hover:text-text-on-dark transition-colors"
                 >
                   {t('web.nav.features')}
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/#ai-intelligence"
+                  onClick={e => {
+                    e.preventDefault();
+                    navigate('/#ai-intelligence');
+                  }}
+                  className="hover:text-text-on-dark transition-colors"
+                >
+                  {t('web.nav.ai')}
                 </a>
               </li>
               <li>

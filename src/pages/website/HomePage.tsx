@@ -8,6 +8,9 @@ import { usePageMeta } from '../../utils/usePageMeta';
 const ShowcaseAndFeatures = lazy(() =>
   import('../../components/website/ShowcaseAndFeatures').then(m => ({ default: m.ShowcaseAndFeatures }))
 );
+const AiIntelligenceSection = lazy(() =>
+  import('../../components/website/AiIntelligenceSection').then(m => ({ default: m.AiIntelligenceSection }))
+);
 const AlternatingFeaturesSection = lazy(() =>
   import('../../components/website/AlternatingFeaturesSection').then(m => ({
     default: m.AlternatingFeaturesSection,
@@ -51,6 +54,7 @@ export const HomePage: React.FC = () => {
         <HeroSection />
         <Suspense fallback={SectionFallback}>
           <ShowcaseAndFeatures />
+          <AiIntelligenceSection />
           <AlternatingFeaturesSection />
           <PricingSection />
           <FaqSection />

@@ -30,8 +30,8 @@ export const PLANS: PlanDefinition[] = [
     key: 'starter',
     displayName: { ar: 'البداية', en: 'Starter' },
     tagline: {
-      ar: 'للمتاجر الناشئة وتنظيم المخزون الأساسي',
-      en: 'For new stores organizing core stock',
+      ar: 'للمتاجر الناشئة وتنظيم المخزون الأساسي.',
+      en: 'For new stores organizing their core operations.',
     },
     monthlyPrice: 299,
     yearlyDiscountPercent: 20,
@@ -50,8 +50,8 @@ export const PLANS: PlanDefinition[] = [
     key: 'professional',
     displayName: { ar: 'النمو', en: 'Growth' },
     tagline: {
-      ar: 'للمخازن النشطة وتتبع الصلاحية والمرتجعات',
-      en: 'For active warehouses tracking batches & returns',
+      ar: 'للمخازن النشطة وتتبع الصلاحية والمرتجعات.',
+      en: 'For active warehouses managing batches and returns.',
     },
     monthlyPrice: 699,
     yearlyDiscountPercent: 20,
@@ -70,8 +70,8 @@ export const PLANS: PlanDefinition[] = [
     key: 'business',
     displayName: { ar: 'الأعمال', en: 'Business' },
     tagline: {
-      ar: 'لشركات التوزيع والفرق متعددة الأدوار',
-      en: 'For distribution teams & multi-role operations',
+      ar: 'لشركات التوزيع والفرق متعددة الأدوار.',
+      en: 'For distribution teams and multi-role operations.',
     },
     monthlyPrice: 1299,
     yearlyDiscountPercent: 20,
@@ -90,8 +90,8 @@ export const PLANS: PlanDefinition[] = [
     key: 'enterprise',
     displayName: { ar: 'المؤسسات', en: 'Enterprise' },
     tagline: {
-      ar: 'سعات مخصصة ودعم مخصص لسلاسل التوزيع الكبرى',
-      en: 'Custom capacity & dedicated support for large distributors',
+      ar: 'سعات مخصصة وحلول تناسب احتياجات شركات التوزيع الكبرى.',
+      en: 'Custom capacity and solutions for large distribution operations.',
     },
     monthlyPrice: null,
     yearlyDiscountPercent: 20,

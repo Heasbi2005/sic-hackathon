@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Menu, X } from 'lucide-react';
+import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { BrandLogo } from '../brand/BrandLogo';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
 import { Button } from '../ui';
@@ -11,6 +12,13 @@ export const WebsiteHeader: React.FC = () => {
   const { path, navigate } = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 180,
+    damping: 28,
+    restDelta: 0.001,
+  });
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -29,7 +37,9 @@ export const WebsiteHeader: React.FC = () => {
   }, [mobileOpen]);
 
   const navItems = [
+    { href: '/#overview', label: t('web.nav.overview') },
     { href: '/#features', label: t('web.nav.features') },
+    { href: '/#ai-intelligence', label: t('web.nav.ai') },
     { href: '/#how-it-works', label: t('web.nav.howItWorks') },
     { href: '/#pricing', label: t('web.nav.pricing') },
     { href: '/#faq', label: t('web.nav.faq') },
@@ -42,9 +52,10 @@ export const WebsiteHeader: React.FC = () => {
 
   return (
     <header
-      className={`sticky top-0 z-40 h-[72px] w-full bg-surface-card border-b border-border-default transition-shadow duration-150 ${
-        scrolled ? 'shadow-xs' : ''
-      }`}
+      className={`sticky top-0 z-40 h-[72px] w-full border-b border-border-default transition-all duration-200 ${scrolled
+        ? 'bg-surface-card/95 backdrop-blur-md shadow-sm'
+        : 'bg-surface-card'
+        }`}
     >
       <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6">
         <a
@@ -55,10 +66,10 @@ export const WebsiteHeader: React.FC = () => {
           }}
           className="inline-flex items-center rounded-md shrink-0"
         >
-          <BrandLogo variant="light-bg" size="md" showTagline={false} />
+          <BrandLogo variant="light-bg" size="md" showTagline />
         </a>
 
-        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-7">
+        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-5">
           {navItems.map(item => (
             <a
               key={item.href}
@@ -67,9 +78,8 @@ export const WebsiteHeader: React.FC = () => {
                 e.preventDefault();
                 go(item.href);
               }}
-              className={`text-sm font-semibold transition-colors hover:text-brand-600 ${
-                path === '/' ? 'text-text-body' : 'text-text-muted'
-              }`}
+              className={`text-sm font-semibold transition-colors hover:text-brand-600 ${path === '/' ? 'text-text-body' : 'text-text-muted'
+                }`}
             >
               {item.label}
             </a>
@@ -134,6 +144,13 @@ export const WebsiteHeader: React.FC = () => {
             </Button>
           </div>
         </div>
+      )}
+      {!shouldReduceMotion && (
+        <motion.div
+          aria-hidden="true"
+          style={{ scaleX }}
+          className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] origin-start bg-brand-600/80"
+        />
       )}
     </header>
   );

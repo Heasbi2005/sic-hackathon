@@ -1,6 +1,7 @@
 import React from 'react';
-import { ArrowRight, Bot } from 'lucide-react';
+import { ArrowRight, Bot, ShieldCheck } from 'lucide-react';
 import { Button, StatusPill } from '../ui';
+import { ScrollReveal } from './ScrollReveal';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 
@@ -61,12 +62,52 @@ export const AlternatingFeaturesSection: React.FC = () => {
     },
   ];
 
+  const steps = [
+    { num: '1', title: t('web.how.s1Title'), desc: t('web.how.s1Desc') },
+    { num: '2', title: t('web.how.s2Title'), desc: t('web.how.s2Desc') },
+    { num: '3', title: t('web.how.s3Title'), desc: t('web.how.s3Desc') },
+    { num: '4', title: t('web.how.s4Title'), desc: t('web.how.s4Desc') },
+    { num: '5', title: t('web.how.s5Title'), desc: t('web.how.s5Desc') },
+  ];
+
+  const trustPoints = [
+    t('web.trust.t1'),
+    t('web.trust.t2'),
+    t('web.trust.t3'),
+    t('web.trust.t4'),
+    t('web.trust.t5'),
+  ];
+
   return (
-    <section id="how-it-works" className="bg-surface-page py-14 lg:py-24">
+    <section id="how-it-works" className="scroll-mt-20 bg-surface-page py-14 lg:py-24">
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6 space-y-20 lg:space-y-28">
-        {/* A. Never sell expired stock */}
-        <div id="feature-batches" className="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-14">
-          <div className="lg:col-span-6 rounded-xl bg-surface-cream p-6 sm:p-8 border border-border-default">
+        {/* 7. How It Works — 5-Step Journey */}
+        <div className="space-y-10">
+          <ScrollReveal variant="fade-up" className="mx-auto max-w-2xl text-center">
+            <h2 className="text-[28px] leading-[36px] sm:text-[38px] sm:leading-[44px] font-semibold text-text-heading">
+              {t('web.how.title')}
+            </h2>
+          </ScrollReveal>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5 text-start">
+            {steps.map(step => (
+              <div
+                key={step.num}
+                className="rounded-xl border border-border-default bg-surface-card p-5 shadow-xs space-y-2.5"
+              >
+                <span className="inline-flex size-7 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 ltr-isolate">
+                  {step.num}
+                </span>
+                <h3 className="text-sm font-semibold text-text-heading">{step.title}</h3>
+                <p className="text-xs leading-relaxed text-text-muted">{step.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* A. Reduce Waste Before Expiry */}
+        <div id="feature-batches" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-14">
+          <ScrollReveal variant="scale-in" className="lg:col-span-6 rounded-xl bg-surface-cream p-6 sm:p-8 border border-border-default">
             <div className="rounded-lg bg-surface-card border border-border-default shadow-sm p-5 space-y-3">
               <div className="flex items-center justify-between border-b border-border-default pb-3">
                 <span className="text-sm font-bold text-text-heading">
@@ -88,9 +129,9 @@ export const AlternatingFeaturesSection: React.FC = () => {
                 ))}
               </div>
             </div>
-          </div>
+          </ScrollReveal>
 
-          <div className="lg:col-span-6 space-y-5 text-start">
+          <ScrollReveal variant="fade-up" delay={0.1} className="lg:col-span-6 space-y-5 text-start">
             <h2 className="text-[28px] leading-[36px] sm:text-[38px] sm:leading-[44px] font-semibold text-text-heading">
               {t('web.alt1.title')}
             </h2>
@@ -114,12 +155,12 @@ export const AlternatingFeaturesSection: React.FC = () => {
               <span>{t('web.alt.learnMore')}</span>
               <ArrowRight className="size-4 rtl-flip" aria-hidden="true" />
             </a>
-          </div>
+          </ScrollReveal>
         </div>
 
         {/* B. Invoices, payments and returns (mirrored on desktop) */}
-        <div id="feature-invoices" className="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-14">
-          <div className="lg:col-span-6 lg:order-2 rounded-xl bg-surface-cream p-6 sm:p-8 border border-border-default">
+        <div id="feature-invoices" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-14">
+          <ScrollReveal variant="scale-in" className="lg:col-span-6 lg:order-2 rounded-xl bg-surface-cream p-6 sm:p-8 border border-border-default">
             <div className="rounded-lg bg-surface-card border border-border-default shadow-sm p-5 space-y-3">
               <div className="flex items-center justify-between border-b border-border-default pb-3">
                 <span className="text-sm font-bold text-text-heading">
@@ -143,9 +184,9 @@ export const AlternatingFeaturesSection: React.FC = () => {
                 ))}
               </div>
             </div>
-          </div>
+          </ScrollReveal>
 
-          <div className="lg:col-span-6 lg:order-1 space-y-5 text-start">
+          <ScrollReveal variant="fade-up" delay={0.1} className="lg:col-span-6 lg:order-1 space-y-5 text-start">
             <h2 className="text-[28px] leading-[36px] sm:text-[38px] sm:leading-[44px] font-semibold text-text-heading">
               {t('web.alt2.title')}
             </h2>
@@ -169,12 +210,12 @@ export const AlternatingFeaturesSection: React.FC = () => {
               <span>{t('web.alt.learnMore')}</span>
               <ArrowRight className="size-4 rtl-flip" aria-hidden="true" />
             </a>
-          </div>
+          </ScrollReveal>
         </div>
 
         {/* C. AI Assistant that proposes. You approve. */}
-        <div id="feature-ai" className="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-14">
-          <div className="lg:col-span-6 rounded-xl bg-surface-cream p-6 sm:p-8 border border-border-default">
+        <div id="feature-ai" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-14">
+          <ScrollReveal variant="scale-in" className="lg:col-span-6 rounded-xl bg-surface-cream p-6 sm:p-8 border border-border-default">
             <div className="rounded-lg bg-surface-card border border-border-default shadow-sm p-5 space-y-4 text-start">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -211,9 +252,9 @@ export const AlternatingFeaturesSection: React.FC = () => {
                 </Button>
               </div>
             </div>
-          </div>
+          </ScrollReveal>
 
-          <div className="lg:col-span-6 space-y-5 text-start">
+          <ScrollReveal variant="fade-up" delay={0.1} className="lg:col-span-6 space-y-5 text-start">
             <h2 className="text-[28px] leading-[36px] sm:text-[38px] sm:leading-[44px] font-semibold text-text-heading">
               {t('web.alt3.title')}
             </h2>
@@ -237,8 +278,37 @@ export const AlternatingFeaturesSection: React.FC = () => {
               <span>{t('web.alt.learnMore')}</span>
               <ArrowRight className="size-4 rtl-flip" aria-hidden="true" />
             </a>
-          </div>
+          </ScrollReveal>
         </div>
+
+        {/* 8. Human Control, Trust & Security */}
+        <ScrollReveal
+          variant="fade-up"
+          className="rounded-2xl border border-border-default bg-surface-cream p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 items-center gap-8"
+        >
+          <div className="lg:col-span-6 space-y-4 text-start">
+            <span className="inline-flex size-10 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+              <ShieldCheck className="size-5" aria-hidden="true" />
+            </span>
+            <h2 className="text-[26px] leading-[34px] sm:text-[34px] sm:leading-[42px] font-semibold text-text-heading">
+              {t('web.trust.title')}
+            </h2>
+            <p className="text-base leading-7 text-text-body">
+              {t('web.trust.subtitle')}
+            </p>
+          </div>
+          <ul className="lg:col-span-6 space-y-3 text-start">
+            {trustPoints.map(point => (
+              <li
+                key={point}
+                className="flex items-start gap-2.5 rounded-lg border border-border-default bg-surface-card p-3.5 text-sm font-medium text-text-heading shadow-xs"
+              >
+                <img src={tickIcon} alt="" aria-hidden="true" className="size-4.5 shrink-0 mt-0.5" />
+                <span>{point}</span>
+              </li>
+            ))}
+          </ul>
+        </ScrollReveal>
       </div>
     </section>
   );

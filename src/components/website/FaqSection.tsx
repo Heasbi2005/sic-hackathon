@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { ScrollReveal } from './ScrollReveal';
 import { useLocale } from '../../context/LocaleContext';
 
 export const FaqSection: React.FC = () => {
@@ -13,16 +14,21 @@ export const FaqSection: React.FC = () => {
     { q: t('web.faq.q4'), a: t('web.faq.a4') },
     { q: t('web.faq.q5'), a: t('web.faq.a5') },
     { q: t('web.faq.q6'), a: t('web.faq.a6') },
+    { q: t('web.faq.q7'), a: t('web.faq.a7') },
+    { q: t('web.faq.q8'), a: t('web.faq.a8') },
+    { q: t('web.faq.q9'), a: t('web.faq.a9') },
   ];
 
   return (
-    <section id="faq" className="bg-surface-page py-14 lg:py-24">
+    <section id="faq" className="scroll-mt-20 bg-surface-page py-14 lg:py-24">
       <div className="mx-auto max-w-[880px] px-4 sm:px-6 space-y-8">
-        <h2 className="text-center text-[28px] leading-[36px] sm:text-[38px] sm:leading-[44px] font-semibold text-text-heading">
-          {t('web.faq.title')}
-        </h2>
+        <ScrollReveal variant="fade-up">
+          <h2 className="text-center text-[28px] leading-[36px] sm:text-[38px] sm:leading-[44px] font-semibold text-text-heading">
+            {t('web.faq.title')}
+          </h2>
+        </ScrollReveal>
 
-        <div className="divide-y divide-border-default rounded-xl border border-border-default bg-surface-card shadow-xs">
+        <ScrollReveal variant="fade-up" delay={0.08} className="divide-y divide-border-default rounded-xl border border-border-default bg-surface-card shadow-xs">
           {items.map((item, idx) => {
             const isOpen = openIndex === idx;
             const panelId = `faq-panel-${idx}`;
@@ -41,9 +47,8 @@ export const FaqSection: React.FC = () => {
                   >
                     <span>{item.q}</span>
                     <ChevronDown
-                      className={`size-4.5 shrink-0 text-text-muted transition-transform duration-150 ${
-                        isOpen ? 'rotate-180 text-brand-600' : ''
-                      }`}
+                      className={`size-4.5 shrink-0 text-text-muted transition-transform duration-150 ${isOpen ? 'rotate-180 text-brand-600' : ''
+                        }`}
                       aria-hidden="true"
                     />
                   </button>
@@ -60,7 +65,7 @@ export const FaqSection: React.FC = () => {
               </div>
             );
           })}
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );

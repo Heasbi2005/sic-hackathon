@@ -29,8 +29,8 @@ export interface BrandConfig {
 export const brandConfig: BrandConfig = {
   name: 'Hesabi',
   tagline: {
-    ar: 'إدارة مخازن التوزيع',
-    en: 'Inventory & Distribution',
+    ar: 'إدارة أعمالك بذكاء',
+    en: 'Smarter Business Management',
   },
   contact: {
     email: 'sales@hesabi.example',

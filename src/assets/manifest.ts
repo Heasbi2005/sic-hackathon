@@ -28,8 +28,8 @@ export const assetManifest: Record<AssetSlotName, AssetManifestEntry> = {
     width: 1536,
     height: 1024,
     alt: {
-      ar: 'معاينة إدارة المخزون والفواتير والذكاء الاصطناعي في Hesabi',
-      en: 'Hesabi stock, AI forecasting, and invoice management preview',
+      ar: 'معاينة لوحة تحكم Hesabi لإدارة المخزون والمبيعات والذكاء الاصطناعي',
+      en: 'Hesabi business dashboard preview for inventory, sales, and AI recommendations',
     },
   },
   'home-product-showcase': {
@@ -38,8 +38,8 @@ export const assetManifest: Record<AssetSlotName, AssetManifestEntry> = {
     width: 451,
     height: 450,
     alt: {
-      ar: 'لوحة تحكم Hesabi لإدارة المخازن والمبيعات',
-      en: 'Hesabi warehouse and sales dashboard',
+      ar: 'لوحة تحكم Hesabi الموحدة لإدارة المخزون والمبيعات والعمليات المالية',
+      en: 'Hesabi unified dashboard for inventory, sales, and financial operations',
     },
   },
   'home-features': {
@@ -61,12 +61,12 @@ export const assetManifest: Record<AssetSlotName, AssetManifestEntry> = {
     },
   },
   'auth-illustration': {
-    src: null,
-    width: 520,
-    height: 390,
+    src: `${base}assets/home/mb-desktop.png`,
+    width: 451,
+    height: 450,
     alt: {
-      ar: 'تنظيم المخزون والطلبات بوضوح',
-      en: 'Clear inventory and order control',
+      ar: 'لوحة تحكم Hesabi لإدارة المخزون والطلبات بوضوح',
+      en: 'Hesabi dashboard for clear inventory and order control',
     },
   },
 };
