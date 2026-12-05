@@ -697,6 +697,16 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
       // Fork reversals are role-gated in SQL (viewer denied; requester rules
       // per tier) and execute immediately inside the RPC — there is no undo
       // token in the fork schema, hence the ignored parameters.
+      //
+      // Native app_records writes have no SQL proposal to reverse; reversal
+      // of those operations must use the domain-specific archive/delete tool.
+      if (nativeWriteParams.has(proposalId)) {
+        throw new AgentRpcError(
+          '22023',
+          'invalid_payload: native app_records writes cannot be reversed through this endpoint; use the domain archive/delete tool',
+        );
+      }
+
       const res = await rpc<Record<string, unknown>>('agent_reverse_proposal', {
         p_tenant_id: ctx.tenantId,
         p_actor_id: ctx.userId,
