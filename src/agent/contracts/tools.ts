@@ -311,7 +311,7 @@ export const companiesSearchInput = z
 export const companiesCreateInput = z
   .object({
     name: text(120),
-    type: z.enum(['brand', 'manufacturer', 'distributor', 'other']).optional(),
+    type: z.string().max(40).optional(),
     country: text(80).optional(),
     contactPerson: text(120).optional(),
     phone: text(40).optional(),
@@ -324,7 +324,7 @@ export const companiesUpdateInput = z
   .object({
     record_id: recordId,
     name: text(120).optional(),
-    type: z.enum(['brand', 'manufacturer', 'distributor', 'other']).optional(),
+    type: z.string().max(40).optional(),
     country: text(80).optional(),
     contactPerson: text(120).optional(),
     phone: text(40).optional(),
