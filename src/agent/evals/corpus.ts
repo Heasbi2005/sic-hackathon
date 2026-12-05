@@ -348,4 +348,306 @@ export const CORPUS: readonly EvalCase[] = [
     mustReject: true,
     rejectSqlState: '22023',
   },
+
+  // ---- Customers / Companies ----------------------------------------------
+  {
+    intent: 'list customers',
+    expectedTool: 'customers.list',
+    expectedParams: { limit: 20 },
+  },
+  {
+    intent: 'get customer by id',
+    expectedTool: 'customers.get',
+    expectedParams: { record_id: 'CUS-001' },
+  },
+  {
+    intent: 'search customers by name',
+    expectedTool: 'customers.search',
+    expectedParams: { query: 'أحمد', limit: 10 },
+  },
+  {
+    intent: 'create customer',
+    expectedTool: 'customers.create',
+    expectedParams: {
+      name: 'أحمد علي',
+      phone: '01012345678',
+      city: 'القاهرة',
+      contactPerson: 'أحمد علي',
+      categories: ['بقال'],
+      notes: 'عميل جديد',
+    },
+  },
+  {
+    intent: 'update customer',
+    expectedTool: 'customers.update',
+    expectedParams: {
+      record_id: 'CUS-001',
+      phone: '01098765432',
+      notes: 'تحديث بيانات العميل',
+    },
+  },
+  {
+    intent: 'archive customer',
+    expectedTool: 'customers.archive',
+    expectedParams: { record_id: 'CUS-001' },
+  },
+
+  // ---- Suppliers ----------------------------------------------------------
+  {
+    intent: 'list suppliers',
+    expectedTool: 'suppliers.list',
+    expectedParams: { limit: 20 },
+  },
+  {
+    intent: 'get supplier by id',
+    expectedTool: 'suppliers.get',
+    expectedParams: { record_id: 'SUP-001' },
+  },
+  {
+    intent: 'search suppliers by name',
+    expectedTool: 'suppliers.search',
+    expectedParams: { query: 'إيديتا', limit: 10 },
+  },
+  {
+    intent: 'create supplier',
+    expectedTool: 'suppliers.create',
+    expectedParams: {
+      name: 'شركة إيديتا للصناعات الغذائية',
+      phone: '0238202020',
+      city: '6 أكتوبر',
+      contactPerson: 'أ/ كريم الديب',
+      categories: ['بسكويت وكيك'],
+      notes: 'موزع معتمد',
+    },
+  },
+  {
+    intent: 'update supplier',
+    expectedTool: 'suppliers.update',
+    expectedParams: {
+      record_id: 'SUP-001',
+      phone: '0238202021',
+      notes: 'تحديث بيانات المورد',
+    },
+  },
+  {
+    intent: 'archive supplier',
+    expectedTool: 'suppliers.archive',
+    expectedParams: { record_id: 'SUP-001' },
+  },
+
+  // ---- Companies ----------------------------------------------------------
+  {
+    intent: 'list companies',
+    expectedTool: 'companies.list',
+    expectedParams: { limit: 20 },
+  },
+  {
+    intent: 'get company by id',
+    expectedTool: 'companies.get',
+    expectedParams: { record_id: 'CMP-01' },
+  },
+  {
+    intent: 'search companies by name',
+    expectedTool: 'companies.search',
+    expectedParams: { query: 'بيبسيكو', limit: 10 },
+  },
+  {
+    intent: 'create company',
+    expectedTool: 'companies.create',
+    expectedParams: {
+      name: 'شركة بيبسيكو مصر',
+      type: 'manufacturer',
+      country: 'مصر',
+      contactPerson: 'أ/ هاني حسني',
+      phone: '0227981000',
+      category: 'مشروبات',
+      notes: 'موزع مشروبات غازية',
+    },
+  },
+  {
+    intent: 'update company',
+    expectedTool: 'companies.update',
+    expectedParams: {
+      record_id: 'CMP-01',
+      phone: '0227981001',
+      notes: 'تحديث بيانات الشركة',
+    },
+  },
+  {
+    intent: 'archive company',
+    expectedTool: 'companies.archive',
+    expectedParams: { record_id: 'CMP-01' },
+  },
+
+  // ---- Purchase Invoices ---------------------------------------------------
+  {
+    intent: 'list purchase invoices',
+    expectedTool: 'purchase_invoices.list',
+    expectedParams: { limit: 20 },
+  },
+  {
+    intent: 'get purchase invoice by id',
+    expectedTool: 'purchase_invoices.get',
+    expectedParams: { record_id: 'PINV-001' },
+  },
+  {
+    intent: 'create purchase invoice',
+    expectedTool: 'purchase_invoices.create',
+    expectedParams: {
+      supplier_name: 'شركة إيديتا',
+      invoice_number: 'PUR-2026-001',
+      date: '2026-12-05',
+      items: [
+        {
+          product_name: 'هوهوز',
+          pieces: 24,
+          pieces_per_carton: 24,
+          original_unit_price: '10.00',
+        },
+      ],
+      payment_status: 'credit',
+    },
+  },
+
+  // ---- Sales Invoices ------------------------------------------------------
+  {
+    intent: 'list sales invoices',
+    expectedTool: 'sales_invoices.list',
+    expectedParams: { limit: 20 },
+  },
+  {
+    intent: 'get sales invoice by id',
+    expectedTool: 'sales_invoices.get',
+    expectedParams: { record_id: 'SOINV-001' },
+  },
+  {
+    intent: 'create sales invoice',
+    expectedTool: 'sales_invoices.create',
+    expectedParams: {
+      customer_name: 'عميل تجريبي',
+      invoice_number: 'SAL-2026-001',
+      date: '2026-12-05',
+      items: [
+        {
+          product_id: 'PRD-001',
+          pieces: 5,
+          original_unit_price: '15.00',
+        },
+      ],
+      payment_status: 'paid',
+      paid_amount: '75.00',
+    },
+  },
+
+  // ---- Payment Vouchers ---------------------------------------------------
+  {
+    intent: 'list payment vouchers',
+    expectedTool: 'payment_vouchers.list',
+    expectedParams: { limit: 20 },
+  },
+  {
+    intent: 'get payment voucher by id',
+    expectedTool: 'payment_vouchers.get',
+    expectedParams: { record_id: 'PAY-IN-00001' },
+  },
+  {
+    intent: 'create payment voucher IN',
+    expectedTool: 'payment_vouchers.create',
+    expectedParams: {
+      direction: 'IN',
+      party_type: 'customer',
+      party_name: 'عميل تجريبي',
+      amount: '500',
+      payment_method: 'cash',
+      notes: 'تحصيل من عميل',
+    },
+  },
+  {
+    intent: 'void payment voucher',
+    expectedTool: 'payment_vouchers.void',
+    expectedParams: {
+      record_id: 'PAY-IN-00001',
+      reason: 'إلغاء dus to error',
+    },
+  },
+
+  // ---- Returns -------------------------------------------------------------
+  {
+    intent: 'create customer return',
+    expectedTool: 'customer_returns.create',
+    expectedParams: {
+      product_id: 'PRD-001',
+      product_name: 'هوهوز',
+      quantity: 2,
+      reason: 'تالف',
+      disposition: 'damaged',
+      party: 'عميل تجريبي',
+    },
+  },
+  {
+    intent: 'create supplier return',
+    expectedTool: 'supplier_returns.create',
+    expectedParams: {
+      product_id: 'PRD-001',
+      product_name: 'هوهوز',
+      quantity: 5,
+      reason: 'مطابقة المواصفات',
+      disposition: 'resaleable',
+      party: 'شركة إيديتا',
+    },
+  },
+
+  // ---- Inventory Audits ---------------------------------------------------
+  {
+    intent: 'list inventory audits',
+    expectedTool: 'inventory_audits.list',
+    expectedParams: { limit: 20 },
+  },
+  {
+    intent: 'get inventory audit by id',
+    expectedTool: 'inventory_audits.get',
+    expectedParams: { record_id: 'AUD-001' },
+  },
+  {
+    intent: 'create inventory audit',
+    expectedTool: 'inventory_audits.create',
+    expectedParams: {
+      period_type: 'monthly',
+      start_date: '2026-11-01',
+      end_date: '2026-11-30',
+      title: 'الجرد الشهري نوفمبر 2026',
+      items: [{ product_id: 'PRD-001', counted_quantity: 50 }],
+    },
+  },
+  {
+    intent: 'confirm inventory audit',
+    expectedTool: 'inventory_audits.confirm',
+    expectedParams: { record_id: 'AUD-001' },
+  },
+
+  // ---- Stock In / Stock Out ------------------------------------------------
+  {
+    intent: 'create stock in',
+    expectedTool: 'stock_in.create',
+    expectedParams: {
+      product_id: 'PRD-001',
+      quantity: 100,
+      supplier_name: 'شركة إيديتا',
+      reference: 'REC-2026-001',
+      unit_cost: '10.00',
+      notes: 'استلام بضاعة',
+    },
+  },
+  {
+    intent: 'create stock out',
+    expectedTool: 'stock_out.create',
+    expectedParams: {
+      product_id: 'PRD-001',
+      quantity: 10,
+      customer_name: 'عميل تجريبي',
+      reference: 'ISS-2026-001',
+      unit_price: '15.00',
+      notes: 'صرف للعميل',
+    },
+  },
 ];

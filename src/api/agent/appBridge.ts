@@ -30,10 +30,12 @@ import {
   VersionConflictError,
   commitStore,
   diffStore,
+  getRecord,
   listRecords,
   loadStore,
   type TenantInfo,
 } from '../../../server/supabase/store';
+import { createHash, randomUUID } from 'node:crypto';
 
 /** Deterministic mirror id for an app product record. */
 export function syntheticProductId(tenantId: string, appProductId: string): string {
@@ -44,6 +46,70 @@ export function syntheticProductId(tenantId: string, appProductId: string): stri
 function syntheticSupplierId(tenantId: string, appSupplierId: string): string {
   return uuidFromSeed(`agent-app-supplier:${tenantId}:${appSupplierId}`);
 }
+
+/** Deterministic id for an app customer/company record. */
+function syntheticCustomerId(tenantId: string, appCustomerId: string): string {
+  return uuidFromSeed(`agent-app-customer:${tenantId}:${appCustomerId}`);
+}
+
+/** Deterministic id for an app company record. */
+function syntheticCompanyId(tenantId: string, appCompanyId: string): string {
+  return uuidFromSeed(`agent-app-company:${tenantId}:${appCompanyId}`);
+}
+
+/** Write tools that operate entirely within app_records (no normalized-table mirroring). */
+export const NATIVE_WRITE_TOOLS: ReadonlySet<string> = new Set([
+  'customers.create',
+  'customers.update',
+  'customers.archive',
+  'suppliers.create',
+  'suppliers.update',
+  'suppliers.archive',
+  'companies.create',
+  'companies.update',
+  'companies.archive',
+  'purchase_invoices.create',
+  'sales_invoices.create',
+  'payment_vouchers.create',
+  'payment_vouchers.void',
+  'customer_returns.create',
+  'supplier_returns.create',
+  'inventory_audits.create',
+  'inventory_audits.confirm',
+  'stock_in.create',
+  'stock_out.create',
+]);
+
+/** Read tools that operate entirely within app_records (no normalized-table mirroring). */
+export const NATIVE_READ_TOOLS: ReadonlySet<string> = new Set([
+  'customers.list',
+  'customers.get',
+  'customers.search',
+  'suppliers.list',
+  'suppliers.get',
+  'suppliers.search',
+  'companies.list',
+  'companies.get',
+  'companies.search',
+  'purchase_invoices.list',
+  'purchase_invoices.get',
+  'sales_invoices.list',
+  'sales_invoices.get',
+  'payment_vouchers.list',
+  'payment_vouchers.get',
+  'inventory_audits.list',
+  'inventory_audits.get',
+]);
+
+/**
+ * Prepared native write params, stored between preview and execute keyed by
+ * proposalId. The adapter's `execute()` looks these up by proposalId.
+ */
+const nativeWriteParams = new Map<string, {
+  tool: string;
+  prepared: Record<string, unknown>;
+  actorId: string;
+}>();
 
 function finite(value: unknown): number {
   const n = Number(value);
@@ -128,6 +194,139 @@ function batchRows(p: Product): Array<Record<string, unknown>> {
     });
   }
   return rows;
+}
+
+/** Native app_records read tools: customers, suppliers, companies, invoices,
+ * payments, audits. Reads directly from app_records collections. */
+function readNative(
+  client: SupabaseClient,
+  tenantId: string,
+  tool: string,
+  params: Record<string, unknown>,
+): unknown {
+  const limit = typeof params.limit === 'number' ? Math.min(params.limit, 100) : 20;
+  const query = typeof params.query === 'string' ? arFold(params.query) : '';
+  const recordId = typeof params.record_id === 'string' ? params.record_id : '';
+
+  // ---------- Customers / Companies (stored in 'companies' collection) ----------
+  if (tool === 'customers.list' || tool === 'companies.list') {
+    return readCollectionList(client, tenantId, 'companies', query, limit);
+  }
+  if (tool === 'customers.get' || tool === 'companies.get') {
+    return readCollectionGet(client, tenantId, 'companies', recordId);
+  }
+  if (tool === 'customers.search' || tool === 'companies.search') {
+    return readCollectionList(client, tenantId, 'companies', query, limit);
+  }
+
+  // ---------- Suppliers ----------
+  if (tool === 'suppliers.list' || tool === 'suppliers.search') {
+    return readCollectionList(client, tenantId, 'suppliers', query, limit);
+  }
+  if (tool === 'suppliers.get') {
+    return readCollectionGet(client, tenantId, 'suppliers', recordId);
+  }
+
+  // ---------- Purchase Invoices ----------
+  if (tool === 'purchase_invoices.list' || tool === 'purchase_invoices.search') {
+    return readCollectionList(client, tenantId, 'purchaseInvoices', query, limit);
+  }
+  if (tool === 'purchase_invoices.get') {
+    return readCollectionGet(client, tenantId, 'purchaseInvoices', recordId);
+  }
+
+  // ---------- Sales Invoices ----------
+  if (tool === 'sales_invoices.list' || tool === 'sales_invoices.search') {
+    return readCollectionList(client, tenantId, 'stockOutInvoices', query, limit);
+  }
+  if (tool === 'sales_invoices.get') {
+    return readCollectionGet(client, tenantId, 'stockOutInvoices', recordId);
+  }
+
+  // ---------- Payment Vouchers ----------
+  if (tool === 'payment_vouchers.list' || tool === 'payment_vouchers.search') {
+    return readCollectionList(client, tenantId, 'paymentVouchers', query, limit);
+  }
+  if (tool === 'payment_vouchers.get') {
+    return readCollectionGet(client, tenantId, 'paymentVouchers', recordId);
+  }
+
+  // ---------- Inventory Audits ----------
+  if (tool === 'inventory_audits.list') {
+    return readCollectionList(client, tenantId, 'inventoryAudits', '', limit);
+  }
+  if (tool === 'inventory_audits.get') {
+    return readCollectionGet(client, tenantId, 'inventoryAudits', recordId);
+  }
+
+  throw new AgentRpcError('45014', `tool_denied: unknown native read tool ${tool}`);
+}
+
+/** List records from an app_records collection with optional search filter. */
+async function readCollectionList(
+  client: SupabaseClient,
+  tenantId: string,
+  collection: string,
+  query: string,
+  limit: number,
+): Promise<{ rows: Array<Record<string, unknown>>; count: number }> {
+  const rows = (await listRecords(client, tenantId, collection)) as Array<Record<string, unknown>>;
+  let filtered = rows;
+  if (query) {
+    filtered = rows.filter((row) => {
+      const data = typeof row === 'object' && row !== null ? row : {};
+      const searchable = [
+        data.name,
+        data.supplier_name,
+        data.customer_name,
+        data.invoice_number,
+        data.voucher_number,
+        data.audit_number,
+        data.title,
+        data.code,
+        data.notes,
+      ]
+        .filter((v): v is string => typeof v === 'string')
+        .join(' ');
+      return arFold(searchable).includes(query);
+    });
+  }
+  filtered.sort((a, b) => {
+    const aName = String(a.name ?? a.supplier_name ?? a.customer_name ?? a.invoice_number ?? a.voucher_number ?? a.audit_number ?? '');
+    const bName = String(b.name ?? b.supplier_name ?? b.customer_name ?? b.invoice_number ?? b.voucher_number ?? b.audit_number ?? '');
+    return aName.localeCompare(bName, 'ar');
+  });
+  return { rows: filtered.slice(0, limit).map(formatCollectionRow), count: filtered.length };
+}
+
+/** Get a single record from an app_records collection by record_id. */
+async function readCollectionGet(
+  client: SupabaseClient,
+  tenantId: string,
+  collection: string,
+  id: string,
+): Promise<Record<string, unknown> | null> {
+  if (!id) {
+    throw new AgentRpcError('22023', 'invalid param: record_id required');
+  }
+  const data = await getRecord(client, tenantId, collection, id);
+  if (!data) return null;
+  return formatCollectionRow(data);
+}
+
+/** Format a raw app_records row into a consistent output shape. */
+function formatCollectionRow(row: Record<string, unknown>): Record<string, unknown> {
+  const data = typeof row === 'object' && row !== null && !Array.isArray(row) ? row : {};
+  const record_id = data.record_id ?? data.id ?? '';
+  const name = data.name ?? data.supplier_name ?? data.customer_name ?? '';
+  const code = data.code ?? data.invoice_number ?? data.voucher_number ?? data.audit_number ?? '';
+  return {
+    record_id,
+    item_record_id: record_id,
+    name,
+    code,
+    ...data,
+  };
 }
 
 function daysUntil(date: string): number | null {
@@ -331,6 +530,293 @@ export function createAppDataBridge(
     throw new AgentRpcError('45002', 'app_sync_failed: version conflict');
   }
 
+  const prepareNativeWrite = async (
+    tool: string,
+    params: Record<string, unknown>,
+    actorId: string,
+  ): Promise<{ prepared: Record<string, unknown>; syntheticIds: Record<string, string> }> => {
+    // Validate and prepare native write operations. Returns prepared params
+    // plus any synthetic IDs assigned. The actorId is passed from the
+    // adapter's preview() method.
+    const actor = actorId || 'الوكيل الذكي';
+
+    // ---------- Customers / Companies ----------
+    if (tool === 'customers.create') {
+      return {
+        prepared: {
+          ...params,
+          performedBy: actor,
+          operationId: `agent-${randomUUID()}`,
+        },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'customers.update') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'customers.archive') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+
+    // ---------- Suppliers ----------
+    if (tool === 'suppliers.create') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'suppliers.update') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'suppliers.archive') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+
+    // ---------- Companies ----------
+    if (tool === 'companies.create') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'companies.update') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'companies.archive') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+
+    // ---------- Purchase Invoices ----------
+    if (tool === 'purchase_invoices.create') {
+      return {
+        prepared: {
+          ...params,
+          performedBy: actor,
+          operationId: `agent-${randomUUID()}`,
+        },
+        syntheticIds: {},
+      };
+    }
+
+    // ---------- Sales Invoices ----------
+    if (tool === 'sales_invoices.create') {
+      return {
+        prepared: {
+          ...params,
+          performedBy: actor,
+          operationId: `agent-${randomUUID()}`,
+        },
+        syntheticIds: {},
+      };
+    }
+
+    // ---------- Payment Vouchers ----------
+    if (tool === 'payment_vouchers.create') {
+      return {
+        prepared: {
+          ...params,
+          performedBy: actor,
+          operationId: `agent-${randomUUID()}`,
+        },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'payment_vouchers.void') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+
+    // ---------- Returns ----------
+    if (tool === 'customer_returns.create' || tool === 'supplier_returns.create') {
+      return {
+        prepared: {
+          ...params,
+          performedBy: actor,
+          operationId: `agent-${randomUUID()}`,
+        },
+        syntheticIds: {},
+      };
+    }
+
+    // ---------- Inventory Audits ----------
+    if (tool === 'inventory_audits.create') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'inventory_audits.confirm') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+
+    // ---------- Stock In / Stock Out ----------
+    if (tool === 'stock_in.create') {
+      return {
+        prepared: {
+          ...params,
+          performedBy: actor,
+          operationId: `agent-${randomUUID()}`,
+        },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'stock_out.create') {
+      return {
+        prepared: {
+          ...params,
+          performedBy: actor,
+          operationId: `agent-${randomUUID()}`,
+        },
+        syntheticIds: {},
+      };
+    }
+
+    throw new AgentRpcError('45014', `tool_denied: unknown native write tool ${tool}`);
+  };
+
+  const executeNativeWrite = async (
+    tool: string,
+    preparedParams: Record<string, unknown>,
+    proposalId: string,
+    actorId: string,
+  ): Promise<Record<string, unknown>> => {
+    const actor = actorId || 'الوكيل الذكي';
+    const tenant = await tenantInfo();
+    const p = preparedParams as any;
+
+    let repo: ReturnType<typeof createInventoryRepository>;
+    let next: any;
+    let upserts: any[];
+    let deletes: any[];
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const loaded = await loadStore(client, tenant);
+      repo = createInventoryRepository(loaded.data);
+
+      let result: any;
+
+      try {
+        // ---------- Customers / Companies ----------
+        if (tool === 'customers.create') {
+          result = repo.createCompany(p, actor);
+        } else if (tool === 'customers.update') {
+          result = repo.updateCompany(String(p.record_id), p, actor);
+        } else if (tool === 'customers.archive') {
+          result = repo.updateCompany(String(p.record_id), { active: false } as any, actor);
+        }
+
+        // ---------- Suppliers ----------
+        else if (tool === 'suppliers.create') {
+          result = repo.createSupplier(p);
+        } else if (tool === 'suppliers.update') {
+          result = repo.updateSupplier(String(p.record_id), p, actor);
+        } else if (tool === 'suppliers.archive') {
+          result = repo.deleteSupplier(String(p.record_id), actor);
+        }
+
+        // ---------- Companies ----------
+        else if (tool === 'companies.create') {
+          result = repo.createCompany(p, actor);
+        } else if (tool === 'companies.update') {
+          result = repo.updateCompany(String(p.record_id), p, actor);
+        } else if (tool === 'companies.archive') {
+          result = repo.deleteCompany(String(p.record_id), actor);
+        }
+
+        // ---------- Purchase Invoices ----------
+        else if (tool === 'purchase_invoices.create') {
+          result = repo.createPurchaseInvoice(p);
+        }
+
+        // ---------- Sales Invoices ----------
+        else if (tool === 'sales_invoices.create') {
+          result = repo.createStockOutInvoice(p);
+        }
+
+        // ---------- Payment Vouchers ----------
+        else if (tool === 'payment_vouchers.create') {
+          result = repo.createPaymentVoucher(p);
+        } else if (tool === 'payment_vouchers.void') {
+          result = repo.cancelPaymentVoucher(
+            String(p.record_id),
+            String(p.reason),
+            actor,
+          );
+        }
+
+        // ---------- Returns ----------
+        else if (tool === 'customer_returns.create') {
+          result = repo.recordCustomerReturn(p);
+        } else if (tool === 'supplier_returns.create') {
+          result = repo.recordSupplierReturn(p);
+        }
+
+        // ---------- Inventory Audits ----------
+        else if (tool === 'inventory_audits.create') {
+          result = repo.createInventoryAudit(p);
+        } else if (tool === 'inventory_audits.confirm') {
+          result = repo.confirmInventoryAudit(String(p.record_id), actor);
+        }
+
+        // ---------- Stock In / Stock Out ----------
+        else if (tool === 'stock_in.create') {
+          result = repo.stockIn(p);
+        } else if (tool === 'stock_out.create') {
+          result = repo.stockOut(p);
+        }
+
+        else {
+          throw new AgentRpcError('45014', `tool_denied: unknown native write tool ${tool}`);
+        }
+      } catch (e) {
+        if (e instanceof AgentRpcError) throw e;
+        throw e;
+      }
+
+      if (!result.success) {
+        throw new AgentRpcError('45002', `app_write_failed: ${result.error ?? 'unknown error'}`);
+      }
+
+      next = repo.getFullData();
+      const diff = diffStore(loaded, next);
+      upserts = diff.upserts;
+      deletes = diff.deletes;
+
+      try {
+        await commitStore(client, tenantId, loaded.version, upserts, deletes);
+        productsCache = null;
+        return result;
+      } catch (e) {
+        if (e instanceof VersionConflictError && attempt < 3) continue;
+        throw e;
+      }
+    }
+    throw new AgentRpcError('45002', 'app_write_failed: version conflict');
+  };
+
   return {
     async read(tool, params) {
       const products = await loadProducts();
@@ -415,10 +901,16 @@ export function createAppDataBridge(
         return { result: { rows, count: rows.length } };
       }
 
+      // ---- Native app_records reads (customers, suppliers, companies,
+      //      invoices, payments, audits) ----
+      if (NATIVE_READ_TOOLS.has(tool)) {
+        return { result: readNative(client, tenantId, tool, params) };
+      }
+
       return null;
     },
 
-    async prepareWrite(tool, params) {
+    async prepareWrite(tool, params, actorId) {
       const products = await loadProducts();
       if (products.length === 0) return null;
 
@@ -468,7 +960,290 @@ export function createAppDataBridge(
         return { ...params, party_record_id: mirrorId, app_party_record_id: appId };
       }
 
+      // ---- Native app_records writes (no normalized-table mirroring) ----
+      if (NATIVE_WRITE_TOOLS.has(tool)) {
+        return await prepareNativeWrite(tool, params, actorId ?? '');
+      }
+
       return null;
+    },
+
+    prepareNativeWrite: async (tool, params, actorId) => {
+      // Validate and prepare native write operations. Returns prepared params
+      // plus any synthetic IDs assigned. The actorId is passed from the
+      // adapter's preview() method.
+      const actor = actorId || 'الوكيل الذكي';
+
+      // ---------- Customers / Companies ----------
+      if (tool === 'customers.create') {
+        return {
+          prepared: {
+            ...params,
+            performedBy: actor,
+            operationId: `agent-${randomUUID()}`,
+          },
+          syntheticIds: {},
+        };
+      }
+      if (tool === 'customers.update') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+      if (tool === 'customers.archive') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+
+      // ---------- Suppliers ----------
+      if (tool === 'suppliers.create') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+      if (tool === 'suppliers.update') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+      if (tool === 'suppliers.archive') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+
+      // ---------- Companies ----------
+      if (tool === 'companies.create') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+      if (tool === 'companies.update') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+      if (tool === 'companies.archive') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+
+      // ---------- Purchase Invoices ----------
+      if (tool === 'purchase_invoices.create') {
+        return {
+          prepared: {
+            ...params,
+            performedBy: actor,
+            operationId: `agent-${randomUUID()}`,
+          },
+          syntheticIds: {},
+        };
+      }
+
+      // ---------- Sales Invoices ----------
+      if (tool === 'sales_invoices.create') {
+        return {
+          prepared: {
+            ...params,
+            performedBy: actor,
+            operationId: `agent-${randomUUID()}`,
+          },
+          syntheticIds: {},
+        };
+      }
+
+      // ---------- Payment Vouchers ----------
+      if (tool === 'payment_vouchers.create') {
+        return {
+          prepared: {
+            ...params,
+            performedBy: actor,
+            operationId: `agent-${randomUUID()}`,
+          },
+          syntheticIds: {},
+        };
+      }
+      if (tool === 'payment_vouchers.void') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+
+      // ---------- Returns ----------
+      if (tool === 'customer_returns.create' || tool === 'supplier_returns.create') {
+        return {
+          prepared: {
+            ...params,
+            performedBy: actor,
+            operationId: `agent-${randomUUID()}`,
+          },
+          syntheticIds: {},
+        };
+      }
+
+      // ---------- Inventory Audits ----------
+      if (tool === 'inventory_audits.create') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+      if (tool === 'inventory_audits.confirm') {
+        return {
+          prepared: { ...params, performedBy: actor },
+          syntheticIds: {},
+        };
+      }
+
+      // ---------- Stock In / Stock Out ----------
+      if (tool === 'stock_in.create') {
+        return {
+          prepared: {
+            ...params,
+            performedBy: actor,
+            operationId: `agent-${randomUUID()}`,
+          },
+          syntheticIds: {},
+        };
+      }
+      if (tool === 'stock_out.create') {
+        return {
+          prepared: {
+            ...params,
+            performedBy: actor,
+            operationId: `agent-${randomUUID()}`,
+          },
+          syntheticIds: {},
+        };
+      }
+
+      throw new AgentRpcError('45014', `tool_denied: unknown native write tool ${tool}`);
+    },
+
+    executeNativeWrite: async (tool, preparedParams, proposalId, actorId) => {
+      const actor = actorId || 'الوكيل الذكي';
+      const tenant = await tenantInfo();
+      const p = preparedParams as any;
+
+      let repo: ReturnType<typeof createInventoryRepository>;
+      let next: any;
+      let upserts: any[];
+      let deletes: any[];
+
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const loaded = await loadStore(client, tenant);
+        repo = createInventoryRepository(loaded.data);
+
+        let result: any;
+
+        try {
+          // ---------- Customers / Companies ----------
+          if (tool === 'customers.create') {
+            result = repo.createCompany(p, actor);
+          } else if (tool === 'customers.update') {
+            result = repo.updateCompany(String(p.record_id), p, actor);
+          } else if (tool === 'customers.archive') {
+            result = repo.updateCompany(String(p.record_id), { active: false } as any, actor);
+          }
+
+          // ---------- Suppliers ----------
+          else if (tool === 'suppliers.create') {
+            result = repo.createSupplier(p);
+          } else if (tool === 'suppliers.update') {
+            result = repo.updateSupplier(String(p.record_id), p, actor);
+          } else if (tool === 'suppliers.archive') {
+            result = repo.deleteSupplier(String(p.record_id), actor);
+          }
+
+          // ---------- Companies ----------
+          else if (tool === 'companies.create') {
+            result = repo.createCompany(p, actor);
+          } else if (tool === 'companies.update') {
+            result = repo.updateCompany(String(p.record_id), p, actor);
+          } else if (tool === 'companies.archive') {
+            result = repo.deleteCompany(String(p.record_id), actor);
+          }
+
+          // ---------- Purchase Invoices ----------
+          else if (tool === 'purchase_invoices.create') {
+            result = repo.createPurchaseInvoice(p);
+          }
+
+          // ---------- Sales Invoices ----------
+          else if (tool === 'sales_invoices.create') {
+            result = repo.createStockOutInvoice(p);
+          }
+
+          // ---------- Payment Vouchers ----------
+          else if (tool === 'payment_vouchers.create') {
+            result = repo.createPaymentVoucher(p);
+          } else if (tool === 'payment_vouchers.void') {
+            result = repo.cancelPaymentVoucher(
+              String(p.record_id),
+              String(p.reason),
+              actor,
+            );
+          }
+
+          // ---------- Returns ----------
+          else if (tool === 'customer_returns.create') {
+            result = repo.recordCustomerReturn(p);
+          } else if (tool === 'supplier_returns.create') {
+            result = repo.recordSupplierReturn(p);
+          }
+
+          // ---------- Inventory Audits ----------
+          else if (tool === 'inventory_audits.create') {
+            result = repo.createInventoryAudit(p);
+          } else if (tool === 'inventory_audits.confirm') {
+            result = repo.confirmInventoryAudit(String(p.record_id), actor);
+          }
+
+          // ---------- Stock In / Stock Out ----------
+          else if (tool === 'stock_in.create') {
+            result = repo.stockIn(p);
+          } else if (tool === 'stock_out.create') {
+            result = repo.stockOut(p);
+          }
+
+          else {
+            throw new AgentRpcError('45014', `tool_denied: unknown native write tool ${tool}`);
+          }
+        } catch (e) {
+          if (e instanceof AgentRpcError) throw e;
+          throw e;
+        }
+
+        if (!result.success) {
+          throw new AgentRpcError('45002', `app_write_failed: ${result.error ?? 'unknown error'}`);
+        }
+
+        next = repo.getFullData();
+        const diff = diffStore(loaded, next);
+        upserts = diff.upserts;
+        deletes = diff.deletes;
+
+        try {
+          await commitStore(client, tenantId, loaded.version, upserts, deletes);
+          productsCache = null;
+          return result;
+        } catch (e) {
+          if (e instanceof VersionConflictError && attempt < 3) continue;
+          throw e;
+        }
+      }
+      throw new AgentRpcError('45002', 'app_write_failed: version conflict');
     },
 
     async syncWriteBack(itemIds, proposalId) {

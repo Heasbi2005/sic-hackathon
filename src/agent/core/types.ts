@@ -79,6 +79,7 @@ export interface AppDataBridge {
   prepareWrite(
     tool: string,
     params: Record<string, unknown>,
+    actorId?: string,
   ): Promise<Record<string, unknown> | null>;
 
   /**
@@ -95,6 +96,30 @@ export interface AppDataBridge {
    * Used by `/api/agent/reconcile` to fix drift after a failed syncWriteBack.
    */
   reconcile(): Promise<{ reconciled: number; items: Array<{ appId: string; mirrorId: string; field: string; from: unknown; to: unknown }> }>;
+
+  /**
+   * Prepares a native app_records write (customers, suppliers, invoices,
+   * payments, returns, audits, stock in/out). Validates the request, assigns
+   * deterministic synthetic IDs where needed, and returns the prepared params
+   * ready for execution. Does NOT mirror to normalized tables — these entities
+   * live entirely in app_records.
+   */
+  prepareNativeWrite(
+    tool: string,
+    params: Record<string, unknown>,
+    actorId: string,
+  ): Promise<{ prepared: Record<string, unknown>; syntheticIds: Record<string, string> }>;
+
+  /**
+   * Executes a native app_records write through the inventory repository,
+   * persists changes via diffStore/commitStore, and returns the result.
+   */
+  executeNativeWrite(
+    tool: string,
+    preparedParams: Record<string, unknown>,
+    proposalId: string,
+    actorId: string,
+  ): Promise<Record<string, unknown>>;
 }
 
 /**
@@ -186,7 +211,16 @@ export interface AgentTool<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
   /** Dotted name, e.g. `inventory.stock_adjustment`. */
   readonly name: string;
   /** Top-level domain grouping. */
-  readonly domain: 'inventory' | 'sales' | 'reports';
+  readonly domain:
+    | 'inventory'
+    | 'sales'
+    | 'reports'
+    | 'customers'
+    | 'suppliers'
+    | 'companies'
+    | 'purchasing'
+    | 'finance'
+    | 'audit';
   /** Short English description for the LLM system prompt. */
   readonly description: string;
   /** `read` tools execute immediately; `write` tools are always intercepted. */

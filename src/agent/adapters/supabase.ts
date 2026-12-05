@@ -463,7 +463,7 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
 
       // App-data mode: mirror the affected app rows into the normalized tables
       // and swap in deterministic synthetic ids. Pure-SQL deployments get null.
-      const prepared = ctx.appBridge ? await ctx.appBridge.prepareWrite(tool, params) : null;
+      const prepared = ctx.appBridge ? await ctx.appBridge.prepareWrite(tool, params, ctx.userId) : null;
       const effective = prepared ?? params;
       const tier = await writeTier(tool, effective);
 

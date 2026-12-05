@@ -164,6 +164,443 @@ export const bulkPriceChangeInput = z
   })
   .strict();
 
+// ---------------------------------------------------------------------------
+// Customers / Companies (read tools)
+// ---------------------------------------------------------------------------
+
+export const customersListInput = z
+  .object({
+    query: text(120).optional(),
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+export const customersGetInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+export const customersSearchInput = z
+  .object({
+    query: text(120).optional(),
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Customers / Companies (write tools)
+// ---------------------------------------------------------------------------
+
+export const customersCreateInput = z
+  .object({
+    name: text(120),
+    phone: text(40).optional(),
+    city: text(80).optional(),
+    contactPerson: text(120).optional(),
+    categories: z.array(text(80)).max(10).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+export const customersUpdateInput = z
+  .object({
+    record_id: recordId,
+    name: text(120).optional(),
+    phone: text(40).optional(),
+    city: text(80).optional(),
+    contactPerson: text(120).optional(),
+    categories: z.array(text(80)).max(10).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 1, { message: 'at least one field to update is required' });
+
+export const customersArchiveInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Suppliers (read tools)
+// ---------------------------------------------------------------------------
+
+export const suppliersListInput = z
+  .object({
+    query: text(120).optional(),
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+export const suppliersGetInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+export const suppliersSearchInput = z
+  .object({
+    query: text(120).optional(),
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Suppliers (write tools)
+// ---------------------------------------------------------------------------
+
+export const suppliersCreateInput = z
+  .object({
+    name: text(120),
+    phone: text(40).optional(),
+    city: text(80).optional(),
+    contactPerson: text(120).optional(),
+    categories: z.array(text(80)).max(10).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+export const suppliersUpdateInput = z
+  .object({
+    record_id: recordId,
+    name: text(120).optional(),
+    phone: text(40).optional(),
+    city: text(80).optional(),
+    contactPerson: text(120).optional(),
+    categories: z.array(text(80)).max(10).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 1, { message: 'at least one field to update is required' });
+
+export const suppliersArchiveInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Companies (read tools)
+// ---------------------------------------------------------------------------
+
+export const companiesListInput = z
+  .object({
+    query: text(120).optional(),
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+export const companiesGetInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+export const companiesSearchInput = z
+  .object({
+    query: text(120).optional(),
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Companies (write tools)
+// ---------------------------------------------------------------------------
+
+export const companiesCreateInput = z
+  .object({
+    name: text(120),
+    type: z.enum(['brand', 'manufacturer', 'distributor', 'other']).optional(),
+    country: text(80).optional(),
+    contactPerson: text(120).optional(),
+    phone: text(40).optional(),
+    category: text(80).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+export const companiesUpdateInput = z
+  .object({
+    record_id: recordId,
+    name: text(120).optional(),
+    type: z.enum(['brand', 'manufacturer', 'distributor', 'other']).optional(),
+    country: text(80).optional(),
+    contactPerson: text(120).optional(),
+    phone: text(40).optional(),
+    category: text(80).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 1, { message: 'at least one field to update is required' });
+
+export const companiesArchiveInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Purchase Invoices
+// ---------------------------------------------------------------------------
+
+export const purchaseInvoicesListInput = z
+  .object({
+    query: text(120).optional(),
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+export const purchaseInvoicesGetInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+export const purchaseInvoicesCreateInput = z
+  .object({
+    supplier_name: text(120),
+    supplier_id: recordId.optional(),
+    invoice_number: text(100).optional(),
+    date: text(40).optional(),
+    items: z
+      .array(
+        z
+          .object({
+            product_id: recordId.optional(),
+            product_name: text(120).optional(),
+            quantity_mode: z.enum(['cartons', 'pieces']).optional(),
+            cartons: int(0, 10000).optional(),
+            loose_pieces: int(0, 10000).optional(),
+            pieces_per_carton: int(1, 1000).optional(),
+            pieces: int(1, 100000),
+            original_unit_price: decimalString.optional(),
+            unit_price: decimalString.optional(),
+            discount_type: z.enum(['percentage', 'fixed']).optional(),
+            discount_value: decimalString.optional(),
+            batch_number: text(100).optional(),
+            notes: text(500).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(200),
+    invoice_discount_type: z.enum(['percentage', 'fixed']).optional(),
+    invoice_discount_value: decimalString.optional(),
+    payment_status: z.enum(['paid', 'credit', 'partial']).optional(),
+    payment_method: z.enum(['cash', 'wallet', 'bank_transfer', 'cheque', 'credit']).optional(),
+    paid_amount: decimalString.optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Sales Invoices
+// ---------------------------------------------------------------------------
+
+export const salesInvoicesListInput = z
+  .object({
+    query: text(120).optional(),
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+export const salesInvoicesGetInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+export const salesInvoicesCreateInput = z
+  .object({
+    customer_name: text(120),
+    customer_id: recordId.optional(),
+    customer_phone: text(40).optional(),
+    invoice_number: text(100).optional(),
+    date: text(40).optional(),
+    items: z
+      .array(
+        z
+          .object({
+            product_id: recordId,
+            quantity_mode: z.enum(['cartons', 'pieces']).optional(),
+            cartons: int(0, 10000).optional(),
+            loose_pieces: int(0, 10000).optional(),
+            pieces_per_carton: int(1, 1000).optional(),
+            pieces: int(1, 100000),
+            original_unit_price: decimalString.optional(),
+            unit_price: decimalString.optional(),
+            discount_type: z.enum(['percentage', 'fixed']).optional(),
+            discount_value: decimalString.optional(),
+            batch_number: text(100).optional(),
+            notes: text(500).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(200),
+    invoice_discount_type: z.enum(['percentage', 'fixed']).optional(),
+    invoice_discount_value: decimalString.optional(),
+    additional_charges: decimalString.optional(),
+    payment_status: z.enum(['paid', 'credit', 'partial']).optional(),
+    payment_method: z.enum(['cash', 'wallet', 'bank_transfer', 'cheque', 'credit']).optional(),
+    paid_amount: decimalString.optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Payment Vouchers
+// ---------------------------------------------------------------------------
+
+export const paymentVouchersListInput = z
+  .object({
+    query: text(120).optional(),
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+export const paymentVouchersGetInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+export const paymentVouchersCreateInput = z
+  .object({
+    direction: z.enum(['IN', 'OUT']),
+    party_type: z.enum(['supplier', 'customer', 'delegate', 'other']),
+    party_name: text(120),
+    party_id: recordId.optional(),
+    linked_invoice_id: recordId.optional(),
+    linked_invoice_type: z.enum(['purchase', 'stock_out']).optional(),
+    amount: decimalString.refine((v) => !/^(-|0(\.0*)?$)/.test(v), {
+      message: 'amount must be positive',
+    }),
+    payment_method: z.enum(['cash', 'wallet', 'bank_transfer', 'cheque', 'credit']).optional(),
+    date: text(40).optional(),
+    notes: text(1000).optional(),
+    overpayment_handling: z.enum(['credit', 'fifo', 'reject']).optional(),
+  })
+  .strict();
+
+export const paymentVouchersVoidInput = z
+  .object({
+    record_id: recordId,
+    reason: text(500),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Returns
+// ---------------------------------------------------------------------------
+
+export const customerReturnsCreateInput = z
+  .object({
+    product_id: recordId,
+    product_name: text(120).optional(),
+    product_code: text(50).optional(),
+    quantity: int(1, 100000),
+    unit: text(40).optional(),
+    reason: text(500),
+    disposition: z.enum(['resaleable', 'damaged', 'quarantine']).optional(),
+    party: text(120).optional(),
+    original_reference: text(120).optional(),
+    original_invoice_id: recordId.optional(),
+    unit_cost: decimalString.optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+export const supplierReturnsCreateInput = z
+  .object({
+    product_id: recordId,
+    product_name: text(120).optional(),
+    product_code: text(50).optional(),
+    quantity: int(1, 100000),
+    unit: text(40).optional(),
+    reason: text(500),
+    disposition: z.enum(['resaleable', 'damaged', 'quarantine']).optional(),
+    party: text(120).optional(),
+    original_reference: text(120).optional(),
+    original_invoice_id: recordId.optional(),
+    unit_cost: decimalString.optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Inventory Audits
+// ---------------------------------------------------------------------------
+
+export const inventoryAuditsListInput = z
+  .object({
+    limit: int(1, 100).optional(),
+  })
+  .strict();
+
+export const inventoryAuditsGetInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+export const inventoryAuditsCreateInput = z
+  .object({
+    period_type: z.enum(['daily', 'weekly', 'monthly', 'custom']),
+    start_date: text(40),
+    end_date: text(40),
+    title: text(200).optional(),
+    items: z
+      .array(
+        z
+          .object({
+            product_id: recordId,
+            counted_quantity: int(0, 1000000),
+            notes: text(500).optional(),
+          })
+          .strict(),
+      )
+      .min(1),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+export const inventoryAuditsConfirmInput = z
+  .object({
+    record_id: recordId,
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Stock In / Stock Out
+// ---------------------------------------------------------------------------
+
+export const stockInCreateInput = z
+  .object({
+    product_id: recordId,
+    quantity: int(1, 1000000),
+    supplier_name: text(120).optional(),
+    reference: text(200).optional(),
+    unit_cost: decimalString.optional(),
+    batch_number: text(100).optional(),
+    expiry_date: text(40).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+export const stockOutCreateInput = z
+  .object({
+    product_id: recordId,
+    quantity: int(1, 1000000),
+    customer_name: text(120).optional(),
+    reference: text(200).optional(),
+    unit_price: decimalString.optional(),
+    batch_number: text(100).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
 /** Union of every tool input schema, keyed by tool name (for dispatch). */
 export const TOOL_INPUT_SCHEMAS = {
   'inventory.search_products': searchProductsInput,
@@ -175,6 +612,51 @@ export const TOOL_INPUT_SCHEMAS = {
   'inventory.stock_write_off': stockWriteOffInput,
   'sales.record_payment': recordPaymentInput,
   'inventory.bulk_price_change': bulkPriceChangeInput,
+  // ---- Customers / Companies ----
+  'customers.list': customersListInput,
+  'customers.get': customersGetInput,
+  'customers.search': customersSearchInput,
+  'customers.create': customersCreateInput,
+  'customers.update': customersUpdateInput,
+  'customers.archive': customersArchiveInput,
+  // ---- Suppliers ----
+  'suppliers.list': suppliersListInput,
+  'suppliers.get': suppliersGetInput,
+  'suppliers.search': suppliersSearchInput,
+  'suppliers.create': suppliersCreateInput,
+  'suppliers.update': suppliersUpdateInput,
+  'suppliers.archive': suppliersArchiveInput,
+  // ---- Companies ----
+  'companies.list': companiesListInput,
+  'companies.get': companiesGetInput,
+  'companies.search': companiesSearchInput,
+  'companies.create': companiesCreateInput,
+  'companies.update': companiesUpdateInput,
+  'companies.archive': companiesArchiveInput,
+  // ---- Purchase Invoices ----
+  'purchase_invoices.list': purchaseInvoicesListInput,
+  'purchase_invoices.get': purchaseInvoicesGetInput,
+  'purchase_invoices.create': purchaseInvoicesCreateInput,
+  // ---- Sales Invoices ----
+  'sales_invoices.list': salesInvoicesListInput,
+  'sales_invoices.get': salesInvoicesGetInput,
+  'sales_invoices.create': salesInvoicesCreateInput,
+  // ---- Payment Vouchers ----
+  'payment_vouchers.list': paymentVouchersListInput,
+  'payment_vouchers.get': paymentVouchersGetInput,
+  'payment_vouchers.create': paymentVouchersCreateInput,
+  'payment_vouchers.void': paymentVouchersVoidInput,
+  // ---- Returns ----
+  'customer_returns.create': customerReturnsCreateInput,
+  'supplier_returns.create': supplierReturnsCreateInput,
+  // ---- Inventory Audits ----
+  'inventory_audits.list': inventoryAuditsListInput,
+  'inventory_audits.get': inventoryAuditsGetInput,
+  'inventory_audits.create': inventoryAuditsCreateInput,
+  'inventory_audits.confirm': inventoryAuditsConfirmInput,
+  // ---- Stock In / Stock Out ----
+  'stock_in.create': stockInCreateInput,
+  'stock_out.create': stockOutCreateInput,
 } as const satisfies Record<string, z.ZodTypeAny>;
 
 export type ToolInputName = keyof typeof TOOL_INPUT_SCHEMAS;
