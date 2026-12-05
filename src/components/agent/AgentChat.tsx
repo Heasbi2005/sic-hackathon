@@ -235,7 +235,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
         {messages.map((m) => (
           <div key={m.id} className="flex justify-start">
             {/* User message */}
-            <div className="max-w-[80%] rounded-2xl rounded-bl-md bg-indigo-600 px-4 py-2.5 text-sm text-white shadow-sm">
+            <div className="max-w-[80%] rounded-2xl rounded-bl-md bg-indigo-600 px-4 py-2.5 text-sm text-white shadow-sm" dir="rtl">
               {m.text}
             </div>
           </div>
@@ -246,12 +246,12 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
             <div key={m.id} className="flex justify-end">
               <div className="w-full max-w-[90%] space-y-3">
                 {m.error && (
-                  <div className="rounded-2xl bg-rose-50 border border-rose-100 p-3 text-xs text-rose-700" role="alert">
+                  <div className="rounded-2xl bg-rose-50 border border-rose-100 p-3 text-xs text-rose-700" role="alert" dir="rtl">
                     {m.error}
                   </div>
                 )}
                 {m.text && (
-                  <div className="rounded-2xl border border-slate-100 bg-white px-4 py-2.5 text-sm text-slate-800 shadow-sm">
+                  <div className="rounded-2xl border border-slate-100 bg-white px-4 py-2.5 text-sm text-slate-800 shadow-sm" dir="rtl">
                     {m.text}
                   </div>
                 )}
@@ -266,7 +266,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                 {(m.run?.executed ?? []).map((ex, i) => {
                   const tier = ex.risk_tier ?? 0;
                   return tier <= 1 ? (
-                    <div key={`${m.id}-exec-${i}`} className="mt-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800 flex items-center gap-2">
+                    <div key={`${m.id}-exec-${i}`} className="mt-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800 flex items-center gap-2" dir="rtl">
                       <span className="text-xs font-bold">✅ تم التنفيذ</span>
                       <span>{String(ex.result?.message ?? 'تم تنفيذ الطلب بنجاح.')}</span>
                       {ex.undo_token && (
