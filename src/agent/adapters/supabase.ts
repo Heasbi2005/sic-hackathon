@@ -32,6 +32,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { randomUUID } from 'node:crypto';
 
 import type {
   AgentContext,
@@ -49,10 +50,20 @@ import { AgentRpcError } from '../core/errors.ts';
 import { mapForkImpact } from '../core/impact.ts';
 import { classifyTierHint } from '../gate/policyGate.ts';
 import { getToolMeta } from '../tools/registry.ts';
+import { NATIVE_WRITE_TOOLS } from '../../api/agent/appBridge.ts';
+import { payloadHash, canonicalJson, type JsonValue } from '../core/canonical.ts';
 
 // ---------------------------------------------------------------------------
 // Fork business-code → origin SQLSTATE vocabulary
 // ---------------------------------------------------------------------------
+
+/** Prepared native-write params keyed by proposalId (shared between preview
+ *  and execute for native app_records writes). */
+const nativeWriteParams = new Map<string, {
+  tool: string;
+  prepared: Record<string, unknown>;
+  actorId: string;
+}>();
 
 const FORK_CODE_TO_SQLSTATE: Readonly<Record<string, string>> = {
   already_executed: '45002',
@@ -458,6 +469,42 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
 
       if (meta.mode === 'read') return readTool(tool, params);
 
+      // ---- Native app_records writes (no normalized-table mirroring,
+      //      no agent_preview RPC) ----
+      if (ctx.appBridge && NATIVE_WRITE_TOOLS.has(tool)) {
+        const prepared = await ctx.appBridge.prepareNativeWrite(tool, params, ctx.userId);
+        const tier = await writeTier(tool, prepared.prepared);
+        const proposalId = `prop-${randomUUID()}`;
+        const nonce = randomUUID();
+        const expiresAt = new Date(Date.now() + Math.max(30, ttlSeconds) * 1000).toISOString();
+        const envelope: ProposalEnvelope = {
+          ok: true,
+          mode: 'write',
+          proposal_id: proposalId,
+          status: tier <= 1 ? 'approved' : 'pending_approval',
+          risk_tier: tier,
+          payload_hash: payloadHash(canonicalJson(prepared.prepared as JsonValue)),
+          nonce,
+          expires_at: expiresAt,
+          preview: {
+            kind: 'native',
+            tool,
+            params: prepared.prepared,
+            synthetic_ids: prepared.syntheticIds,
+            actor: ctx.userId,
+            tier,
+            status: tier <= 1 ? 'approved' : 'pending_approval',
+          },
+        };
+        // Store prepared params so execute() can find them by proposalId.
+        nativeWriteParams.set(proposalId, {
+          tool,
+          prepared: prepared.prepared,
+          actorId: ctx.userId,
+        });
+        return envelope;
+      }
+
       const action = TOOL_ACTION[tool];
       if (!action) throw new AgentRpcError('45014', `tool_denied: unmapped write tool ${tool}`);
 
@@ -537,6 +584,34 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
       if (!confirmNonce) {
         throw new AgentRpcError('45004', 'binding_mismatch: confirmation nonce missing');
       }
+
+      // ---- Native app_records writes (execute via bridge, not SQL RPC) ----
+      if (ctx.appBridge) {
+        const stored = nativeWriteParams.get(proposalId);
+        if (stored) {
+          const result = await ctx.appBridge.executeNativeWrite(
+            stored.tool,
+            stored.prepared,
+            proposalId,
+            stored.actorId,
+          );
+          nativeWriteParams.delete(proposalId);
+          return {
+            ok: true,
+            status: 'executed',
+            proposal_id: proposalId,
+            executed_at: new Date().toISOString(),
+            rotated_nonce: null,
+            result: result ?? {},
+            tool: stored.tool,
+            risk_tier: undefined,
+            audit_seq: undefined,
+            saga_id: null,
+            undo_token: null,
+          };
+        }
+      }
+
       const res = await rpc<Record<string, unknown>>('agent_execute_proposal', {
         p_tenant_id: ctx.tenantId,
         p_actor_id: ctx.userId,
