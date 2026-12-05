@@ -472,7 +472,13 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
       // ---- Native app_records writes (no normalized-table mirroring,
       //      no agent_preview RPC) ----
       if (ctx.appBridge && NATIVE_WRITE_TOOLS.has(tool)) {
-        const prepared = await ctx.appBridge.prepareNativeWrite(tool, params, ctx.userId);
+        let prepared: { prepared: Record<string, unknown>; syntheticIds: Record<string, string> };
+        try {
+          prepared = await ctx.appBridge.prepareNativeWrite(tool, params, ctx.userId);
+        } catch (e) {
+          if (e instanceof AgentRpcError) throw e;
+          throw new AgentRpcError('XX000', `prepare_failed: ${e instanceof Error ? e.message : String(e)}`);
+        }
         const tier = await writeTier(tool, prepared.prepared);
         const proposalId = `prop-${randomUUID()}`;
         const nonce = randomUUID();
@@ -589,26 +595,32 @@ export function supabasePorts(client: SupabaseClient, ctx: AgentContext): AgentP
       if (ctx.appBridge) {
         const stored = nativeWriteParams.get(proposalId);
         if (stored) {
-          const result = await ctx.appBridge.executeNativeWrite(
-            stored.tool,
-            stored.prepared,
-            proposalId,
-            stored.actorId,
-          );
-          nativeWriteParams.delete(proposalId);
-          return {
-            ok: true,
-            status: 'executed',
-            proposal_id: proposalId,
-            executed_at: new Date().toISOString(),
-            rotated_nonce: null,
-            result: result ?? {},
-            tool: stored.tool,
-            risk_tier: undefined,
-            audit_seq: undefined,
-            saga_id: null,
-            undo_token: null,
-          };
+          try {
+            const result = await ctx.appBridge.executeNativeWrite(
+              stored.tool,
+              stored.prepared,
+              proposalId,
+              stored.actorId,
+            );
+            nativeWriteParams.delete(proposalId);
+            return {
+              ok: true,
+              status: 'executed',
+              proposal_id: proposalId,
+              executed_at: new Date().toISOString(),
+              rotated_nonce: null,
+              result: result ?? {},
+              tool: stored.tool,
+              risk_tier: undefined,
+              audit_seq: undefined,
+              saga_id: null,
+              undo_token: null,
+            };
+          } catch (e) {
+            nativeWriteParams.delete(proposalId);
+            if (e instanceof AgentRpcError) throw e;
+            throw new AgentRpcError('XX000', `execute_failed: ${e instanceof Error ? e.message : String(e)}`);
+          }
         }
       }
 
