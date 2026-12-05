@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { AuthLayout, useAuthErrorMessage } from './AuthLayout';
+import { readInviteNext } from '../../utils/inviteIntent';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const OTP_RE = /^[A-Za-z0-9]{6,12}$/;
@@ -73,6 +74,11 @@ export const VerifyEmailPage: React.FC = () => {
       });
       if (!result.success) {
         setFormError(errorText(result.error?.code, result.error?.retryAfterSeconds));
+        return;
+      }
+      const inviteNext = readInviteNext();
+      if (inviteNext) {
+        navigate(inviteNext, { replace: true });
         return;
       }
       navigate(result.needsOnboarding ? '/onboarding?source=otp' : '/dashboard', { replace: true });

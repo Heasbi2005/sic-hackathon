@@ -507,6 +507,41 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
     assert.equal(otpOnboarded.body.user.tenantName, 'متجر OTP');
     assert.equal(otpOnboarded.body.user.fullName, 'مستخدم جديد');
 
+    // 9c. Password signup with email confirmation ON + OTP verification auto-creates store (no onboarding needed)
+    const fullSignupBrowser = new BrowserClient();
+    const fullSignupRes = await fullSignupBrowser.call('/api/auth/signup', 'POST', {
+      email: 'fullotp@store.test',
+      password: 'Password123',
+      storeName: 'متجر التحقق',
+      fullName: 'صاحب المتجر',
+      acceptTerms: true,
+      locale: 'ar',
+    });
+    assert.equal(fullSignupRes.status, 200);
+    assert.equal(fullSignupRes.body.needsConfirmation, true);
+
+    const fullOtpVerify = await fullSignupBrowser.call('/api/auth/signup-otp/verify', 'POST', {
+      email: 'fullotp@store.test',
+      token: '123456',
+      type: 'signup',
+    });
+    assert.equal(fullOtpVerify.status, 200);
+    assert.equal(fullOtpVerify.body.authenticated, true);
+    assert.equal(fullOtpVerify.body.needsOnboarding, false);
+    assert.equal(fullOtpVerify.body.user.tenantName, 'متجر التحقق');
+
+    // 9d. Hash session exchange works for email confirmation links even when AUTH_GOOGLE_ENABLED is off
+    const fullUser = [...users.values()].find(u => u.email === 'fullotp@store.test')!;
+    const hashSess = issueSession(fullUser);
+    const hashBrowser = new BrowserClient();
+    const hashExchange = await hashBrowser.call('/api/auth/oauth-session', 'POST', {
+      accessToken: hashSess.access_token,
+      refreshToken: hashSess.refresh_token,
+    });
+    assert.equal(hashExchange.status, 200);
+    assert.equal(hashExchange.body.authenticated, true);
+    assert.equal(hashExchange.body.needsOnboarding, false);
+
     // 10. resolveTenant unit check (3 branches)
     const dummyCtx: Ctx = {
       request: new Request('http://localhost:3000/api/auth/me'),

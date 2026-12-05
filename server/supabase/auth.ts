@@ -856,9 +856,6 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
   }
 
   if (path === '/api/auth/oauth-session' && method === 'POST') {
-    if (!isGoogleEnabled(ctx.env)) {
-      return authErrorResponse('forbidden', 403);
-    }
     const body = await readBody(ctx.request);
     if (body instanceof Response) return body;
     const accessToken = String(body.accessToken || '').trim();

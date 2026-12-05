@@ -11,6 +11,7 @@ import { RouterProvider, useRouter } from './router/Router';
 import { NotificationToast } from './components/common/NotificationToast';
 import { Spinner } from './components/ui';
 import { resolveRouteRedirect } from './utils/routeGuard';
+import { readInviteNext } from './utils/inviteIntent';
 
 // Code-split website, auth, and authenticated app bundles so none pollute each other's initial chunk.
 const HomePage = lazy(() => import('./pages/website/HomePage'));
@@ -40,7 +41,9 @@ const AppRouter: React.FC = () => {
   const hasOAuthError = path === '/' && Boolean(searchParams?.get('error') || searchParams?.get('error_code'));
   const hashAccessToken = hashParams?.get('access_token') || '';
   const hashRefreshToken = hashParams?.get('refresh_token') || '';
-  const hasHashSession = Boolean(hashAccessToken && hashRefreshToken) && (path === '/' || path === '/login' || path === '/signup');
+  const hasHashSession =
+    Boolean(hashAccessToken && hashRefreshToken) &&
+    (path === '/' || path === '/login' || path === '/signup' || path === '/auth/confirm');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -58,6 +61,11 @@ const AppRouter: React.FC = () => {
         const res = await completeOAuthHashSession(hashAccessToken, hashRefreshToken);
         if (!res.success) {
           navigate('/login?error=oauth_failed', { replace: true });
+          return;
+        }
+        const inviteNext = readInviteNext();
+        if (inviteNext) {
+          navigate(inviteNext, { replace: true });
           return;
         }
         navigate(res.needsOnboarding ? '/onboarding' : '/dashboard', { replace: true });

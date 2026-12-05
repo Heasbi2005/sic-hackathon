@@ -6,12 +6,13 @@ These settings live in the **Supabase Dashboard** and **Vercel / `.env.local`** 
 
 ## 1. Authentication → URL Configuration
 
-- **Site URL**: `https://<your-production-domain>` (e.g. `https://app.vinventory.com`)
+- **Site URL**: `https://hesabi-system.vercel.app` (or your production domain)
 - **Redirect URLs (allowlist)**:
   - `http://localhost:3000/api/auth/callback`
   - `http://localhost:3000/**`
-  - `https://<your-production-domain>/api/auth/callback`
-  - `https://<your-production-domain>/**`
+  - `https://hesabi-system.vercel.app/api/auth/callback`
+  - `https://hesabi-system.vercel.app/auth/confirm`
+  - `https://hesabi-system.vercel.app/**`
   - `https://*.vercel.app/**` (or your specific Vercel preview wildcard `https://<project>-*-<team>.vercel.app/**`)
 
 > **Code behavior:** `GET /api/auth/google` always sends a clean `redirectTo` of `<request-origin>/api/auth/callback` (storing `next` in an HttpOnly cookie) so the PKCE cookie and callback share the exact same origin and match strict allowlists. As a fallback, if Supabase redirects to `/?code=...`, the SPA immediately forwards it to `/api/auth/callback`.
@@ -22,18 +23,18 @@ These settings live in the **Supabase Dashboard** and **Vercel / `.env.local`** 
 
 Replace the default Supabase email bodies with the bilingual HTML templates generated in this repository:
 
-### A) Magic Link / Email OTP (Required for `/signup` OTP flow)
+### A) Confirm signup (Primary for `/signup` → `/verify-email` OTP & Link)
+- **Subject (AR / Bilingual):** `{{ .Token }} رمز تأكيد حسابك — Hesabi | Confirm your email`
+- **Subject (EN-only alternative):** `{{ .Token }} is your Hesabi confirmation code`
+- **Template file:** `docs/auth/email-templates/confirm-signup.html`
+- **Required variables inside template:**
+  - `{{ .Token }}` — sends the 6-digit OTP code so users on `/verify-email` can enter the code directly.
+  - `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup` — one-click confirmation button.
+
+### B) Magic Link / Email OTP
 - **Subject (AR / Bilingual):** `{{ .Token }} رمز التحقق — Hesabi | Verification code`
 - **Template file:** `docs/auth/email-templates/otp-verification.html`
-- **Required variable inside template:** `{{ .Token }}` (Supabase sends the 6-digit OTP when `{{ .Token }}` is present in the **Magic Link** template).
-
-### B) Confirm signup
-- **Subject (AR / Bilingual):** `تأكيد بريدك الإلكتروني — V-Inventory | Confirm your email`
-- **Subject (EN-only alternative):** `Confirm your V-Inventory account`
-- **Template file:** `docs/auth/email-templates/confirm-signup.html`
-- **Required link inside template:**
-  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup`
-  *(You can also include `{{ .Token }}` here so users on `/verify-email` can enter the code directly.)*
+- **Required variable inside template:** `{{ .Token }}` (Supabase sends the 6-digit OTP when `{{ .Token }}` is present in the **Magic Link** template instead of `{{ .ConfirmationURL }}`).
 
 ### C) Reset password
 - **Subject (AR / Bilingual):** `إعادة تعيين كلمة المرور — V-Inventory | Reset your password`
