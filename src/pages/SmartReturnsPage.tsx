@@ -230,8 +230,8 @@ export const SmartReturnsPage: React.FC = () => {
     const prod = products.find(p => p.id === selectedProductId);
     if (!prod) return null;
 
-    let baseSell = prod.salePrice || 0;
-    let netSell = prod.salePrice || 0;
+    let baseSell = prod.salePrice || prod.wholesalePrice || 0;
+    let netSell = prod.salePrice || prod.wholesalePrice || 0;
     let discountPercent = 0;
     let costAtSale = prod.costPrice || 0;
     let maxReturnable = Math.max(1, customerReturnQty);

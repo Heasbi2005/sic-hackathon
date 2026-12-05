@@ -224,12 +224,19 @@ export const StockInPage: React.FC = () => {
 
   // Select existing product
   const handleSelectProduct = (rowId: string, product: Product) => {
-    const pack = Math.max(0, Number(product.piecesPerCarton) || 0);
+    const pack = Math.max(0, Math.floor(Number(product.piecesPerCarton) || 0));
     const unitCost = Number(product.costPrice) || 0;
 
     updateRow(rowId, {
       productId: product.id,
       productName: product.name,
+      barcode: product.barcode || '',
+      // Reset quantities when the product changes. Keeping the previous
+      // row's cartons/pieces against a different pack size silently multiplied
+      // the received stock.
+      purchaseMode: pack > 1 ? 'cartons' : 'pieces',
+      cartonsCount: 0,
+      piecesCount: 0,
       piecesPerCarton: pack,
       cartonPrice: pack > 0 ? roundMoney(unitCost * pack) : 0,
       piecePrice: unitCost,
@@ -1015,7 +1022,7 @@ export const StockInPage: React.FC = () => {
                                     value={row.cartonsCount || ''}
                                     onChange={e =>
                                       updateRow(row.id, {
-                                        cartonsCount: Math.max(0, Number(e.target.value)),
+                                        cartonsCount: Math.max(0, Math.floor(Number(e.target.value) || 0)),
                                       })
                                     }
                                     className="w-full h-10 px-2.5 text-center bg-white rounded-xl border border-border-default font-mono text-slate-900 text-sm font-bold"
@@ -1030,7 +1037,7 @@ export const StockInPage: React.FC = () => {
                                     value={row.piecesPerCarton || ''}
                                     onChange={e =>
                                       updateRow(row.id, {
-                                        piecesPerCarton: Math.max(0, Number(e.target.value)),
+                                        piecesPerCarton: Math.max(0, Math.floor(Number(e.target.value) || 0)),
                                       })
                                     }
                                     className="w-full h-10 px-2.5 text-center bg-white rounded-xl border border-border-default font-mono text-slate-900 text-sm font-bold"
@@ -1054,7 +1061,7 @@ export const StockInPage: React.FC = () => {
                                 value={row.piecesCount || ''}
                                 onChange={e =>
                                   updateRow(row.id, {
-                                    piecesCount: Math.max(0, Number(e.target.value)),
+                                    piecesCount: Math.max(0, Math.floor(Number(e.target.value) || 0)),
                                   })
                                 }
                                 className="w-full h-10 px-3 text-center bg-white rounded-xl border border-border-default font-mono text-slate-900 text-sm font-bold"

@@ -68,14 +68,14 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
   const [brand, setBrand] = useState(defaultBrand);
   const [category, setCategory] = useState(FMCG_CATEGORIES[0]);
   const [unit, setUnit] = useState('قطعة');
-  const [piecesPerCarton, setPiecesPerCarton] = useState(defaultPackSize || 0);
+  const [piecesPerCarton, setPiecesPerCarton] = useState(Math.max(1, Math.floor(defaultPackSize || 1)));
   const [costPrice, setCostPrice] = useState(defaultPurchasePrice || 0);
   const [purchaseCartonPrice, setPurchaseCartonPrice] = useState(
-    roundMoney((defaultPurchasePrice || 0) * (defaultPackSize || 0))
+    roundMoney((defaultPurchasePrice || 0) * Math.max(1, Math.floor(defaultPackSize || 1)))
   );
   const [salePrice, setSalePrice] = useState(defaultSalePrice || 0);
   const [saleCartonPrice, setSaleCartonPrice] = useState(
-    roundMoney((defaultSalePrice || 0) * (defaultPackSize || 0))
+    roundMoney((defaultSalePrice || 0) * Math.max(1, Math.floor(defaultPackSize || 1)))
   );
   const [minStockLimit, setMinStockLimit] = useState(0);
 
@@ -97,7 +97,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
       setBrand(defaultBrand || companies[0]?.name || 'عام');
       setCategory(FMCG_CATEGORIES[0]);
       setUnit('قطعة');
-      const pack = defaultPackSize && defaultPackSize > 0 ? defaultPackSize : 0;
+      const pack = defaultPackSize && defaultPackSize > 0 ? Math.max(1, Math.floor(defaultPackSize)) : 1;
       setPiecesPerCarton(pack);
       const buyP = defaultPurchasePrice || 0;
       setCostPrice(buyP);
@@ -145,7 +145,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
 
   // Handle Pack Size change -> update Carton Prices
   const handlePackSizeChange = (val: number) => {
-    const pack = Math.max(0, Math.floor(val));
+    const pack = Math.max(1, Math.floor(val || 1));
     setPiecesPerCarton(pack);
     setPurchaseCartonPrice(roundMoney(costPrice * pack));
     setSaleCartonPrice(roundMoney(salePrice * pack));
@@ -185,6 +185,16 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
       return;
     }
 
+    const packSize = Math.max(1, Math.floor(Number(piecesPerCarton) || 1));
+    if (!Number.isSafeInteger(packSize) || packSize < 1) {
+      setError('عدد القطع داخل الكرتونة يجب أن يكون رقماً صحيحاً لا يقل عن 1');
+      return;
+    }
+    if (invoiceType === 'sales' && salePrice <= 0) {
+      setError('أدخل سعر بيع المستهلك قبل إنشاء الصنف وبيعه');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -196,9 +206,9 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
         category,
         unit: unit.trim() || 'قطعة',
         inventoryBaseUnit: 'قطعة',
-        purchaseUnit: piecesPerCarton > 1 ? 'كرتونة' : 'قطعة',
+        purchaseUnit: packSize > 1 ? 'كرتونة' : 'قطعة',
         sellingUnit: 'قطعة',
-        piecesPerCarton,
+        piecesPerCarton: packSize,
         quantity: 0, // initially 0, invoice posting will increment or decrement
         damagedQuantity: 0,
         costPrice,

@@ -142,6 +142,44 @@ describe('Phase 1: Storage & Authoritative CRUD Matrix Unit Tests', { concurrenc
       assert.equal(outOfStockUpdate.product?.status, 'out_of_stock');
     });
 
+    test('CREATE: defaults the retail price to the wholesale price when retail is omitted', () => {
+      const created = InventoryRepository.createProduct(
+        { name: 'صنف بسعر جملة فقط', code: 'SKU-WHOLESALE-ONLY', wholesalePrice: 10, piecesPerCarton: 12 },
+        'admin'
+      );
+      assert.equal(created.success, true);
+      assert.equal(created.product?.salePrice, 10);
+      assert.equal(created.product?.saleCartonPrice, 120);
+    });
+
+    test('UPDATE: unrelated partial updates preserve explicitly configured carton prices', () => {
+      const created = InventoryRepository.createProduct(
+        {
+          name: 'صنف بسعر كرتونة خاص',
+          code: 'SKU-CARTON-PRICE',
+          quantity: 5,
+          costPrice: 5,
+          salePrice: 10,
+          piecesPerCarton: 12,
+          purchaseCartonPrice: 55,
+          saleCartonPrice: 125,
+        },
+        'admin'
+      );
+      assert.equal(created.success, true);
+      const productId = created.product!.id;
+
+      const updated = InventoryRepository.updateProduct(productId, { minStockLimit: 3 }, 'admin');
+      assert.equal(updated.success, true);
+      assert.equal(updated.product?.purchaseCartonPrice, 55);
+      assert.equal(updated.product?.saleCartonPrice, 125);
+
+      const repriced = InventoryRepository.updateProduct(productId, { salePrice: 11 }, 'admin');
+      assert.equal(repriced.success, true);
+      assert.equal(repriced.product?.saleCartonPrice, 132);
+      assert.equal(repriced.product?.purchaseCartonPrice, 55);
+    });
+
     test('DELETE: deletes product and removes it from repository lookup', () => {
       const created = InventoryRepository.createProduct(
         { name: 'صنف للحذف السريع', code: 'SKU-DELETE-ME' },
@@ -210,6 +248,8 @@ describe('Phase 1: Storage & Authoritative CRUD Matrix Unit Tests', { concurrenc
       const updatedProduct = InventoryRepository.getProductById(prod.id);
       assert.ok(updatedProduct);
       assert.equal(updatedProduct.quantity, 100);
+      // WAC = (20 × 8 + 80 × 10) / 100 = 9.6, not the latest unit cost.
+      assert.equal(updatedProduct.costPrice, 9.6);
 
       // Verify movement ledger entry was created
       const movements = InventoryRepository.getFullData().movements;

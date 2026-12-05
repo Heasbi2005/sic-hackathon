@@ -187,10 +187,10 @@ export const UnifiedInvoicePage: React.FC = () => {
             ...row,
             unitPrice: buyPrice,
             cartonPrice: prod.purchaseCartonPrice || roundMoney(buyPrice * pack),
-            secondaryPrice: prod.salePrice || 0,
+            secondaryPrice: prod.salePrice || prod.wholesalePrice || 0,
           };
         } else {
-          const sellPrice = prod.salePrice || 0;
+          const sellPrice = prod.salePrice || prod.wholesalePrice || 0;
           return {
             ...row,
             unitPrice: sellPrice,
@@ -260,12 +260,12 @@ export const UnifiedInvoicePage: React.FC = () => {
             piecesPerCarton: pack,
             unitPrice: buyUnit,
             cartonPrice: buyCarton,
-            secondaryPrice: product.salePrice || 0,
+            secondaryPrice: product.salePrice || product.wholesalePrice || 0,
             availableStock: product.quantity || 0,
             totalPieces: r.cartonsCount * pack + r.loosePiecesCount,
           };
         } else {
-          const sellUnit = product.salePrice || 0;
+          const sellUnit = product.salePrice || product.wholesalePrice || 0;
           const sellCarton = product.saleCartonPrice || roundMoney(sellUnit * pack);
           return {
             ...r,

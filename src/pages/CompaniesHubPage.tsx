@@ -410,7 +410,7 @@ export const CompaniesHubPage: React.FC = () => {
       productName: prod.name,
       piecesPerCarton: prod.piecesPerCarton || 1,
       baseUnitPrice: prod.costPrice || 0,
-      suggestedSellPrice: prod.salePrice || 0,
+      suggestedSellPrice: prod.salePrice || prod.wholesalePrice || 0,
       isExisting: true,
     });
   };
@@ -656,7 +656,7 @@ export const CompaniesHubPage: React.FC = () => {
       totalPieces: 0,
       cartonPrice: roundMoney(unitCost * pack),
       baseUnitPrice: unitCost,
-      suggestedSellPrice: prod.salePrice || 0,
+      suggestedSellPrice: prod.salePrice || prod.wholesalePrice || 0,
       isExisting: true,
     });
   };
@@ -1882,7 +1882,7 @@ export const CompaniesHubPage: React.FC = () => {
                                 {(p.costPrice || 0).toFixed(2)} ج
                               </td>
                               <td className="py-3.5 px-3 font-mono font-bold text-emerald-700">
-                                {(p.salePrice || 0).toFixed(2)} ج
+                                {(p.salePrice || p.wholesalePrice || 0).toFixed(2)} ج
                               </td>
                               <td className="py-3.5 px-3 font-mono font-extrabold text-slate-900">
                                 {roundMoney(p.quantity * (p.costPrice || 0)).toLocaleString('en-US')} ج
@@ -1933,7 +1933,7 @@ export const CompaniesHubPage: React.FC = () => {
                             <div>
                               <span className="text-[10px] text-slate-400 block">سعر البيع:</span>
                               <span className="font-mono text-emerald-700 font-bold">
-                                {(p.salePrice || 0).toFixed(2)} ج
+                                {(p.salePrice || p.wholesalePrice || 0).toFixed(2)} ج
                               </span>
                             </div>
                             <div>

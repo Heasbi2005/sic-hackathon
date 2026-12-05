@@ -435,10 +435,10 @@ export function calculatePackagePurchase(input: PackagePurchaseInput): PackagePu
     };
   }
 
-  let totalUnits = pieces;
-  if (totalUnits <= 0 && cartons > 0 && unitsPerCarton > 0) {
-    totalUnits = cartons * unitsPerCarton;
-  }
+  // In explicit pieces mode the piece count is the source of truth. Carton
+  // fields may still hold values from a previous mode, so never derive the
+  // received quantity from them behind the user's back.
+  const totalUnits = pieces;
 
   let effectiveUnitPriceCents = unitPriceCents;
   if (effectiveUnitPriceCents <= 0 && cartonPriceCents > 0 && unitsPerCarton > 0) {
@@ -508,7 +508,8 @@ export function calculatePreliminaryPurchaseLine(
   let lineDiscountPercent = 0;
 
   if (lineDiscountType === 'PERCENT') {
-    lineDiscountPercent = roundMoney(lineDiscountValue);
+    // A percentage discount can never exceed the full line value.
+    lineDiscountPercent = Math.min(100, roundMoney(lineDiscountValue));
     lineDiscountAmount = roundMoney(grossLineTotal * (lineDiscountPercent / 100));
   } else {
     lineDiscountAmount = roundMoney(Math.min(grossLineTotal, lineDiscountValue));
@@ -577,7 +578,8 @@ export function distributeInvoiceDiscountProRata(
   let invoiceDiscountPercent = 0;
 
   if (discType === 'PERCENT') {
-    invoiceDiscountPercent = roundMoney(rawVal);
+    // Clamp to 100% so a typo cannot create a discount larger than the invoice.
+    invoiceDiscountPercent = Math.min(100, roundMoney(rawVal));
     invoiceDiscountAmount = roundMoney(subTotalBeforeInvoiceDiscount * (invoiceDiscountPercent / 100));
   } else {
     invoiceDiscountAmount = roundMoney(Math.min(subTotalBeforeInvoiceDiscount, rawVal));
@@ -735,7 +737,8 @@ export function calculateSaleLineItemWithGuardrail(
   let lineDiscountPercent = 0;
 
   if (lineDiscountType === 'PERCENT') {
-    lineDiscountPercent = roundMoney(lineDiscountValue);
+    // Clamp sale-side percentages for the same reason as purchase lines.
+    lineDiscountPercent = Math.min(100, roundMoney(lineDiscountValue));
     lineDiscountAmount = roundMoney(grossLineTotal * (lineDiscountPercent / 100));
   } else {
     lineDiscountAmount = roundMoney(Math.min(grossLineTotal, lineDiscountValue));
@@ -840,7 +843,8 @@ export function distributeSaleInvoiceDiscountProRata(
   let invoiceDiscountPercent = 0;
 
   if (discType === 'PERCENT') {
-    invoiceDiscountPercent = roundMoney(rawVal);
+    // Clamp to 100% so a typo cannot create a discount larger than the invoice.
+    invoiceDiscountPercent = Math.min(100, roundMoney(rawVal));
     invoiceDiscountAmount = roundMoney(subTotalBeforeInvoiceDiscount * (invoiceDiscountPercent / 100));
   } else {
     invoiceDiscountAmount = roundMoney(Math.min(subTotalBeforeInvoiceDiscount, rawVal));

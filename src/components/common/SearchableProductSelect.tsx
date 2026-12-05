@@ -415,7 +415,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                       <span className="text-emerald-700 font-bold whitespace-nowrap">
                         {invoiceType === 'purchase'
                           ? `شراء: ${(selectedProduct.costPrice || 0).toFixed(2)} ج`
-                          : `بيع: ${(selectedProduct.salePrice || 0).toFixed(2)} ج`}
+                          : `بيع: ${(selectedProduct.salePrice || selectedProduct.wholesalePrice || 0).toFixed(2)} ج`}
                       </span>
                     )}
                   </div>
@@ -520,11 +520,11 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                         const isActive = idx === activeIndex;
 
                         const unitPrice =
-                          invoiceType === 'purchase' ? p.costPrice || 0 : p.salePrice || 0;
+                          invoiceType === 'purchase' ? p.costPrice || 0 : p.salePrice || p.wholesalePrice || 0;
                         const cartonPrice =
                           invoiceType === 'purchase'
                             ? p.purchaseCartonPrice || (p.costPrice || 0) * (p.piecesPerCarton || 1)
-                            : p.saleCartonPrice || (p.salePrice || 0) * (p.piecesPerCarton || 1);
+                            : p.saleCartonPrice || (p.salePrice || p.wholesalePrice || 0) * (p.piecesPerCarton || 1);
 
                         return (
                           <div

@@ -93,27 +93,29 @@ export const ProductNewPage: React.FC = () => {
 
   // Handle carton <-> piece conversion
   const handleCartonsChange = (val: string) => {
-    setCartonsCount(val);
-    const c = Math.max(0, Number(val) || 0);
-    const p = Math.max(1, Number(piecesPerCarton) || 1);
+    // Cartons are whole units: never let a decimal carton leak a fractional
+    // piece count into inventory (the server rejects fractional stock).
+    const c = Math.max(0, Math.floor(Number(val) || 0));
+    setCartonsCount(val === '' ? '' : String(c));
+    const p = Math.max(1, Math.floor(Number(piecesPerCarton) || 1));
     setPiecesCount((c * p).toString());
   };
 
   const handlePiecesChange = (val: string) => {
     setPiecesCount(val);
-    const p = Math.max(1, Number(piecesPerCarton) || 1);
-    const totalP = Math.max(0, Number(val) || 0);
+    const p = Math.max(1, Math.floor(Number(piecesPerCarton) || 1));
+    const totalP = Math.max(0, Math.floor(Number(val) || 0));
     setCartonsCount((totalP / p).toFixed(1));
   };
 
   const handlePiecesPerCartonChange = (val: string) => {
     setPiecesPerCarton(val);
-    const p = Math.max(1, Number(val) || 1);
+    const p = Math.max(1, Math.floor(Number(val) || 1));
     if (quantityInputType === 'cartons') {
-      const c = Math.max(0, Number(cartonsCount) || 0);
+      const c = Math.max(0, Math.floor(Number(cartonsCount) || 0));
       setPiecesCount((c * p).toString());
     } else {
-      const totalP = Math.max(0, Number(piecesCount) || 0);
+      const totalP = Math.max(0, Math.floor(Number(piecesCount) || 0));
       setCartonsCount((totalP / p).toFixed(1));
     }
     setSaleCartonPrice(((Number(wholesalePrice) || 0) * p).toFixed(2));
@@ -158,14 +160,21 @@ export const ProductNewPage: React.FC = () => {
     }
 
     if (barcode.trim()) { const duplicate=await lookupBarcode(barcode.trim());if(duplicate.found){setErrorMessage('الباركود مسجل مسبقاً؛ اختر الصنف الموجود');return;} }
-    if(quantityInputType==='cartons' && Number(cartonsCount)>0 && (!Number.isSafeInteger(Number(piecesPerCarton)) || Number(piecesPerCarton)<=0)){setErrorMessage('أدخل عدد القطع الفعلي بالكرتونة');return;}
+    if(quantityInputType==='cartons' && Math.floor(Number(cartonsCount)||0)>0 && (!Number.isSafeInteger(Number(piecesPerCarton)) || Number(piecesPerCarton)<=0)){setErrorMessage('أدخل عدد القطع الفعلي بالكرتونة');return;}
     const selectedSupplier = suppliers.find(s => s.id === supplierId);
-    const finalQuantity = Number(piecesCount) || 0;
-    const packSize = Number(piecesPerCarton);
+    // Pack size is optional in the form. A product that is not sold in
+    // cartons still needs a safe 1:1 pack size, otherwise the server rejects
+    // the product (and the creation flow appears "broken").
+    const packSize = piecesPerCarton.trim()
+      ? Math.floor(Number(piecesPerCarton))
+      : 1;
     if (!Number.isSafeInteger(packSize) || packSize < 1) {
       setErrorMessage('عدد القطع داخل الكرتونة يجب أن يكون رقماً صحيحاً لا يقل عن 1');
       return;
     }
+    const finalQuantity = Math.max(0, Math.floor(Number(piecesCount) || 0));
+    const wholesaleValue = Math.max(0, Number(wholesalePrice) || 0);
+    const saleValue = Math.max(0, Number(salePrice) || 0) || wholesaleValue;
 
     setIsSubmitting(true);
     const res = await addProduct({
@@ -182,9 +191,9 @@ export const ProductNewPage: React.FC = () => {
       costPrice: Math.max(0, Number(costPrice) || 0),
       purchaseCartonPrice: Math.max(0, Number(costPrice) || 0) * packSize,
       defaultDiscountPercent: Math.max(0, Number(defaultDiscountPercent) || 0),
-      salePrice: Math.max(0, Number(salePrice) || 0),
-      saleCartonPrice: Math.max(0, Number(saleCartonPrice) || 0),
-      wholesalePrice: Math.max(0, Number(wholesalePrice) || 0),
+      salePrice: saleValue,
+      saleCartonPrice: Math.max(0, Number(saleCartonPrice) || 0) || saleValue * packSize,
+      wholesalePrice: wholesaleValue,
       location: location.trim(),
       supplierId: supplierId || undefined,
       supplierName: selectedSupplier?.name,

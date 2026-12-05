@@ -755,6 +755,10 @@ const InventoryRepository = {
     const minLimit = Math.max(0, Number(data.minStockLimit) || 0);
     const baseUnit = data.unit?.trim() || 'قطعة';
     const packSize = Math.max(1, Number(data.piecesPerCarton) || 1);
+    const wholesalePrice = Math.max(0, Number(data.wholesalePrice) || 0);
+    // A product with a wholesale price but no retail price must not be sold at
+    // zero. Retail defaults to the wholesale price until explicitly changed.
+    const salePrice = Math.max(0, Number(data.salePrice) || 0) || wholesalePrice;
 
     const newProduct: Product = {
       id: generateUniqueEntityId('PRD'),
@@ -775,9 +779,9 @@ const InventoryRepository = {
       costPrice: Math.max(0, Number(data.costPrice) || 0),
       purchaseCartonPrice: round2(Math.max(0, Number(data.purchaseCartonPrice) || (Number(data.costPrice) || 0) * packSize)),
       defaultDiscountPercent: data.defaultDiscountPercent !== undefined ? Math.max(0, Number(data.defaultDiscountPercent) || 0) : 0,
-      salePrice: Math.max(0, Number(data.salePrice) || 0),
-      saleCartonPrice: round2(Math.max(0, Number(data.saleCartonPrice) || (Number(data.salePrice) || 0) * packSize)),
-      wholesalePrice: Math.max(0, Number(data.wholesalePrice) || 0),
+      salePrice,
+      saleCartonPrice: round2(Math.max(0, Number(data.saleCartonPrice) || 0) || salePrice * packSize),
+      wholesalePrice,
       location: data.location?.trim() || 'مخزن الجملة الرئيسي',
       supplierId: data.supplierId,
       supplierName: data.supplierName,
@@ -850,14 +854,36 @@ const InventoryRepository = {
     const now = new Date().toISOString();
     const updatedQty = updates.quantity !== undefined ? Number(updates.quantity) : existing.quantity;
     const updatedMin = updates.minStockLimit !== undefined ? updates.minStockLimit : existing.minStockLimit;
+    const nextPack = Math.max(1, Number(updates.piecesPerCarton ?? existing.piecesPerCarton) || 1);
+    const nextCost = Math.max(0, Number(updates.costPrice ?? existing.costPrice) || 0);
+    const nextWholesale = Math.max(0, Number(updates.wholesalePrice ?? existing.wholesalePrice) || 0);
+    const nextSale = Math.max(0, Number(updates.salePrice ?? existing.salePrice) || 0) || nextWholesale;
+
+    // Recompute carton prices only when their inputs actually changed. Partial
+    // updates (archive, barcode, ...) must not silently overwrite a custom
+    // carton price with a freshly derived value.
+    const purchaseCartonPrice = updates.purchaseCartonPrice !== undefined
+      ? round2(Math.max(0, Number(updates.purchaseCartonPrice) || 0))
+      : updates.costPrice !== undefined || updates.piecesPerCarton !== undefined
+        ? round2(nextCost * nextPack)
+        : existing.purchaseCartonPrice;
+    const saleCartonPrice = updates.saleCartonPrice !== undefined
+      ? round2(Math.max(0, Number(updates.saleCartonPrice) || 0))
+      : updates.salePrice !== undefined || updates.piecesPerCarton !== undefined
+        ? round2(nextSale * nextPack)
+        : existing.saleCartonPrice;
 
     const updatedProduct: Product = {
       ...existing,
       ...updates,
       id: existing.id,
       inventoryBaseUnit: 'قطعة',
-      purchaseCartonPrice: round2(Number(updates.purchaseCartonPrice) || (Number(updates.costPrice ?? existing.costPrice) * Number(updates.piecesPerCarton ?? existing.piecesPerCarton))),
-      saleCartonPrice: round2(Number(updates.saleCartonPrice) || (Number(updates.salePrice ?? existing.salePrice) * Number(updates.piecesPerCarton ?? existing.piecesPerCarton))),
+      piecesPerCarton: nextPack,
+      costPrice: nextCost,
+      salePrice: nextSale,
+      wholesalePrice: nextWholesale,
+      purchaseCartonPrice,
+      saleCartonPrice,
       createdAt: existing.createdAt,
       status: determineStockStatus(updatedQty, updatedMin),
       updatedAt: now,
@@ -959,7 +985,10 @@ const InventoryRepository = {
     if (!product) return { success: false, error: 'الصنف غير موجود' };
     if (product.isArchived) return { success: false, error: 'الصنف موقوف. أعد تفعيله قبل استلام بضاعة جديدة.' };
 
-    if(params.expiryDate && !validExpiryDate(params.expiryDate))return {success:false,error:'تاريخ الصلاحية غير صالح'};
+    if (params.expiryDate && !validExpiryDate(params.expiryDate)) return { success: false, error: 'تاريخ الصلاحية غير صالح' };
+    if (params.unitCost !== undefined && (!Number.isFinite(params.unitCost) || params.unitCost < 0)) {
+      return { success: false, error: 'تكلفة القطعة يجب أن تكون رقماً غير سالب' };
+    }
     if(params.expiryDate && !params.batchNumber)params.batchNumber=generateUniqueEntityId('LOT');
     const linkedBatch=product.batches?.find(batch=>batch.batchNumber===params.batchNumber);
     if(linkedBatch?.expiryDate && params.expiryDate && linkedBatch.expiryDate!==params.expiryDate)return {success:false,error:'تاريخ الصلاحية يتعارض مع التشغيلة الموجودة'};
@@ -976,7 +1005,13 @@ const InventoryRepository = {
     product.quantity = newStock;
     product.status = determineStockStatus(newStock, product.minStockLimit);
     product.updatedAt = now;
-    if (params.unitCost && params.unitCost > 0) product.costPrice = params.unitCost;
+    if (params.unitCost !== undefined && params.unitCost > 0) {
+      // Keep valuation consistent with purchase invoices: receiving stock at a
+      // new cost updates the weighted average cost, not the latest price.
+      product.costPrice = previousStock > 0
+        ? Math.round((((previousStock * product.costPrice) + (qty * params.unitCost)) / (previousStock + qty)) * 10000) / 10000
+        : params.unitCost;
+    }
     if (params.batchNumber) {
       const bNum = params.batchNumber.trim();
       product.batchNumber = bNum;

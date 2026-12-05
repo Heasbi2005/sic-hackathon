@@ -168,6 +168,22 @@ describe('Phase 1: Financial & Math Engine Unit Tests', () => {
       assert.equal(result.totalUnits, 60);
       assert.equal(result.totalPrice, 600);
     });
+
+    test('calculatePackagePurchase: explicit pieces mode never derives quantity from stale carton fields', () => {
+      const result = calculatePackagePurchase({
+        mode: 'pieces',
+        cartons: 5, // left over from the carton mode
+        unitsPerCarton: 12,
+        cartonPrice: 240,
+        pieces: 0,
+        unitPrice: 10,
+      });
+
+      assert.equal(result.mode, 'pieces');
+      assert.equal(result.totalUnits, 0);
+      assert.equal(result.totalPrice, 0);
+      assert.equal(result.autoFellBackToPieces, false);
+    });
   });
 
   // ==========================================================================
@@ -230,6 +246,41 @@ describe('Phase 1: Financial & Math Engine Unit Tests', () => {
 
       // Verify penny adjustment discrepancy is zero
       assert.equal(distributed.pennyAdjustmentDiscrepancy, 0);
+    });
+
+    test('clamps line and invoice percentage discounts to 100%', () => {
+      const line = calculatePreliminaryPurchaseLine({
+        productName: 'صنف مبالغ في خصمه',
+        totalPieces: 10,
+        baseUnitPrice: 10,
+        lineDiscountType: 'PERCENT',
+        lineDiscountValue: 150,
+      });
+
+      assert.equal(line.grossLineTotal, 100);
+      assert.equal(line.lineDiscountPercent, 100);
+      assert.equal(line.lineDiscountAmount, 100);
+      assert.equal(line.subTotalAfterLineDiscount, 0);
+      assert.equal(line.finalNetLineTotal, 0);
+
+      const invoice = distributeInvoiceDiscountProRata(
+        [
+          {
+            productName: 'صنف مبالغ في خصمه',
+            totalPieces: 10,
+            baseUnitPrice: 10,
+            lineDiscountType: 'PERCENT',
+            lineDiscountValue: 0,
+          },
+        ],
+        'PERCENT',
+        150
+      );
+
+      assert.equal(invoice.invoiceDiscountPercent, 100);
+      assert.equal(invoice.invoiceDiscountAmount, 100);
+      assert.equal(invoice.finalNetTotal, 0);
+      assert.equal(invoice.totalEffectiveDiscountAmount, 100);
     });
   });
 

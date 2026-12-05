@@ -314,7 +314,7 @@ export const QuickSellPage: React.FC = () => {
 
     const effectiveUnitCost = prod.costPrice || 0;
 
-    const effectiveSellPrice = prod.salePrice ?? 0;
+    const effectiveSellPrice = prod.salePrice || prod.wholesalePrice || 0;
 
     updateRow(rowId, {
       productId: prod.id,
@@ -451,7 +451,7 @@ export const QuickSellPage: React.FC = () => {
           cartonsCount: 0,
           loosePiecesCount: 0,
           totalPieces: 0,
-          baseSellPrice: newProd.salePrice ?? 0,
+          baseSellPrice: newProd.salePrice || newProd.wholesalePrice || 0,
           lineDiscountType: 'FIXED',
           lineDiscountValue: 0,
           baseBuyPrice: newProd.costPrice || 0,
