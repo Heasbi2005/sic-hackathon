@@ -13,9 +13,9 @@
   /* ── Raw Neutral Surfaces ────────────────────────────────── */
   --color-cream: #F3F1EA;
   --color-white: #FFFFFF;
-  --color-navy: #14213D;
-  --color-navy-deep: #101A31;
-  --color-navy-hover: #1E2D4F;
+  --color-navy: #16211E;
+  --color-navy-deep: #111A17;
+  --color-navy-hover: #22302C;
   --color-dark: #231E23;
   --color-dark-2: #282828;
   --color-black: #000000;
@@ -32,16 +32,16 @@
   --color-surface-dark: var(--color-dark);
   --color-surface-sunken: var(--color-black);
   --color-surface-band: var(--color-tint-blue);
-  --color-surface-topbar: #FBFAF7;
+  --color-surface-topbar: #FFFFFF;
   --color-surface-muted: var(--color-surface-subtle);
 
   /* ── Semantic Text ───────────────────────────────────────── */
-  --color-text-heading: #0F172A;
-  --color-text-body: #334155;
-  --color-text-muted: #64748B;
-  --color-text-subtle: #94A3B8;
+  --color-text-heading: #1C1917;
+  --color-text-body: #3F3A36;
+  --color-text-muted: #78716C;
+  --color-text-subtle: #A8A29E;
   --color-text-on-dark: #FFFFFF;
-  --color-text-on-dark-muted: #AEB8CC;
+  --color-text-on-dark-muted: #A9B5B0;
   --color-text-on-brand: #FFFFFF;
 
   /* ── Semantic Borders ────────────────────────────────────── */
@@ -49,15 +49,15 @@
   --color-border-input: #D9D6CE;
   --color-border-strong: #C8C8C8;
   --color-border-dark: #272727;
-  --color-border-dark-subtle: #263556;
+  --color-border-dark-subtle: #2C3A36;
   --color-border-brand: #14917F;
 
   /* ── Accent & Semantic Status ────────────────────────────── */
   --color-accent-yellow: #F59E0B;
 
-  --color-info: #2F6FD6;
-  --color-info-text: #2358B0;
-  --color-info-bg: #EAF1FB;
+  --color-info: #57534E;
+  --color-info-text: #44403C;
+  --color-info-bg: #F2F0EC;
 
   --color-success: #2FA463;
   --color-success-text: #1E7545;
@@ -76,8 +76,8 @@
   --color-backdrop: #00000066;
 
   /* ── Typography ──────────────────────────────────────────── */
-  --font-sans: "Outfit", "Somar Rounded", system-ui, sans-serif;
-  --font-mono: "Outfit", "Somar Rounded", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Arabic", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Sans Arabic", ui-monospace, "Segoe UI", sans-serif;
   --font-ar-heading: "Quicksand", "Readex Pro", system-ui, sans-serif;
 
   --text-display: 3.125rem;
@@ -130,10 +130,10 @@
   --radius-full: 9999px;
 
   /* ── Elevation Shadows ───────────────────────────────────── */
-  --shadow-xs: 0 1px 2px #0f172a0d;
-  --shadow-sm: 0 1px 3px #0f172a14, 0 1px 2px #0f172a0a;
-  --shadow-md: 0 4px 12px -2px #0f172a14, 0 2px 4px -2px #0f172a0a;
-  --shadow-lg: 0 12px 32px -6px #0f172a26;
+  --shadow-xs: 0 1px 2px #1c19170d;
+  --shadow-sm: 0 1px 3px #1c191714, 0 1px 2px #1c19170a;
+  --shadow-md: 0 4px 12px -2px #1c191714, 0 2px 4px -2px #1c19170a;
+  --shadow-lg: 0 12px 32px -6px #1c191726;
 
   /* ── Breakpoints ─────────────────────────────────────────── */
   --bp-xs: 480px;
@@ -145,4 +145,75 @@
   /* ── Layout Dimensions ───────────────────────────────────── */
   --sidebar-width: 240px;
   --topbar-height: 56px;
+}
+
+/* Brand remap: hard-coded indigo/blue/sky/violet/purple classes follow the
+ * emerald brand, and blue-tinted slate becomes warm stone gray. */
+@theme {
+  --color-indigo-50: #F0F7F5;
+  --color-indigo-100: #D5EBE6;
+  --color-indigo-200: #ABD6CD;
+  --color-indigo-300: #7BBDB0;
+  --color-indigo-400: #4A9E8F;
+  --color-indigo-500: #1F8475;
+  --color-indigo-600: #0F766E;
+  --color-indigo-700: #0B5D57;
+  --color-indigo-800: #0A4B47;
+  --color-indigo-900: #093D3A;
+  --color-indigo-950: #042624;
+  --color-blue-50: #F0F7F5;
+  --color-blue-100: #D5EBE6;
+  --color-blue-200: #ABD6CD;
+  --color-blue-300: #7BBDB0;
+  --color-blue-400: #4A9E8F;
+  --color-blue-500: #1F8475;
+  --color-blue-600: #0F766E;
+  --color-blue-700: #0B5D57;
+  --color-blue-800: #0A4B47;
+  --color-blue-900: #093D3A;
+  --color-blue-950: #042624;
+  --color-sky-50: #F0F7F5;
+  --color-sky-100: #D5EBE6;
+  --color-sky-200: #ABD6CD;
+  --color-sky-300: #7BBDB0;
+  --color-sky-400: #4A9E8F;
+  --color-sky-500: #1F8475;
+  --color-sky-600: #0F766E;
+  --color-sky-700: #0B5D57;
+  --color-sky-800: #0A4B47;
+  --color-sky-900: #093D3A;
+  --color-sky-950: #042624;
+  --color-violet-50: #F0F7F5;
+  --color-violet-100: #D5EBE6;
+  --color-violet-200: #ABD6CD;
+  --color-violet-300: #7BBDB0;
+  --color-violet-400: #4A9E8F;
+  --color-violet-500: #1F8475;
+  --color-violet-600: #0F766E;
+  --color-violet-700: #0B5D57;
+  --color-violet-800: #0A4B47;
+  --color-violet-900: #093D3A;
+  --color-violet-950: #042624;
+  --color-purple-50: #F0F7F5;
+  --color-purple-100: #D5EBE6;
+  --color-purple-200: #ABD6CD;
+  --color-purple-300: #7BBDB0;
+  --color-purple-400: #4A9E8F;
+  --color-purple-500: #1F8475;
+  --color-purple-600: #0F766E;
+  --color-purple-700: #0B5D57;
+  --color-purple-800: #0A4B47;
+  --color-purple-900: #093D3A;
+  --color-purple-950: #042624;
+  --color-slate-50: #FAFAF9;
+  --color-slate-100: #F5F5F4;
+  --color-slate-200: #E7E5E4;
+  --color-slate-300: #D6D3D1;
+  --color-slate-400: #A8A29E;
+  --color-slate-500: #78716C;
+  --color-slate-600: #57534E;
+  --color-slate-700: #44403C;
+  --color-slate-800: #292524;
+  --color-slate-900: #1C1917;
+  --color-slate-950: #0C0A09;
 }
