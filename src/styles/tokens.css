@@ -78,6 +78,7 @@
   /* ── Typography ──────────────────────────────────────────── */
   --font-sans: "IBM Plex Sans Arabic", system-ui, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Sans Arabic", ui-monospace, "Segoe UI", sans-serif;
+  --font-table: "Somar Rounded Full", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-ar-heading: "Quicksand", "Readex Pro", system-ui, sans-serif;
 
   --text-display: 3.125rem;
