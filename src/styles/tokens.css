@@ -146,3 +146,63 @@
   --sidebar-width: 240px;
   --topbar-height: 56px;
 }
+
+/* Off-brand accents: older screens hard-code indigo/blue/violet/purple.
+ * Fold them into the brand navy so every page stays on-brand. */
+@theme {
+  --color-indigo-50: #F4F5F8;
+  --color-indigo-100: #E9EBF1;
+  --color-indigo-200: #D5D8E2;
+  --color-indigo-300: #B4B8C8;
+  --color-indigo-400: #7F849C;
+  --color-indigo-500: #4F5470;
+  --color-indigo-600: #232639;
+  --color-indigo-700: #1B1E2E;
+  --color-indigo-800: #151826;
+  --color-indigo-900: #10121D;
+  --color-indigo-950: #0A0B12;
+  --color-blue-50: #F4F5F8;
+  --color-blue-100: #E9EBF1;
+  --color-blue-200: #D5D8E2;
+  --color-blue-300: #B4B8C8;
+  --color-blue-400: #7F849C;
+  --color-blue-500: #4F5470;
+  --color-blue-600: #232639;
+  --color-blue-700: #1B1E2E;
+  --color-blue-800: #151826;
+  --color-blue-900: #10121D;
+  --color-blue-950: #0A0B12;
+  --color-sky-50: #F4F5F8;
+  --color-sky-100: #E9EBF1;
+  --color-sky-200: #D5D8E2;
+  --color-sky-300: #B4B8C8;
+  --color-sky-400: #7F849C;
+  --color-sky-500: #4F5470;
+  --color-sky-600: #232639;
+  --color-sky-700: #1B1E2E;
+  --color-sky-800: #151826;
+  --color-sky-900: #10121D;
+  --color-sky-950: #0A0B12;
+  --color-violet-50: #F4F5F8;
+  --color-violet-100: #E9EBF1;
+  --color-violet-200: #D5D8E2;
+  --color-violet-300: #B4B8C8;
+  --color-violet-400: #7F849C;
+  --color-violet-500: #4F5470;
+  --color-violet-600: #232639;
+  --color-violet-700: #1B1E2E;
+  --color-violet-800: #151826;
+  --color-violet-900: #10121D;
+  --color-violet-950: #0A0B12;
+  --color-purple-50: #F4F5F8;
+  --color-purple-100: #E9EBF1;
+  --color-purple-200: #D5D8E2;
+  --color-purple-300: #B4B8C8;
+  --color-purple-400: #7F849C;
+  --color-purple-500: #4F5470;
+  --color-purple-600: #232639;
+  --color-purple-700: #1B1E2E;
+  --color-purple-800: #151826;
+  --color-purple-900: #10121D;
+  --color-purple-950: #0A0B12;
+}

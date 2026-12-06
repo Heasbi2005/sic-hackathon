@@ -557,7 +557,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h2 className="font-bold text-slate-800">قائمة الفواتير المحفوظة</h2>
-            <span className="px-2 py-0.5 text-xs font-semibold bg-indigo-50 text-indigo-700 rounded-full">
+            <span className="px-2 py-0.5 text-xs font-semibold bg-surface-muted text-text-muted rounded-full">
               {filteredInvoices.length} فاتورة
             </span>
           </div>
@@ -582,156 +582,79 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
             </p>
           </div>
         ) : (
-          <div className="@container divide-y divide-slate-100 text-xs">
-            {filteredInvoices.map((inv) => {
-              const isPurchase = inv.type === 'purchase';
-              const isPayment = inv.type === 'payment';
-              return (
-                <article
-                  key={inv.id}
-                  className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 hover:bg-slate-50/80 transition cursor-pointer @xl:grid-cols-3 @4xl:grid-cols-5"
-                  onClick={() => openInvoiceDetails(inv)}
-                >
-                  <div className="min-w-0 wrap-anywhere">
-                    <div className="mb-1 text-[11px] font-semibold text-slate-500">رقم الفاتورة</div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-bold text-slate-800 text-sm">{inv.invoiceNumber}</span>
-                      {(inv.status === 'reversed' || inv.status === 'cancelled') && (
-                        <span className="rounded-md border border-danger/30 bg-danger-bg px-1.5 py-0.5 text-[10px] font-bold text-danger-text">معكوس</span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-400 font-sans">بواسطة: {inv.performedBy}</div>
-                  </div>
-
-                  <div className="min-w-0 wrap-anywhere">
-                    <div className="mb-1 text-[11px] font-semibold text-slate-500">النوع</div>
-                    {isPurchase ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <ArrowDownLeft className="w-3.5 h-3.5" />
-                        {documentLabel(inv)}
-                      </span>
-                    ) : isPayment ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-violet-50 text-violet-700 border border-violet-200">
-                        <DollarSign className="w-3.5 h-3.5" />
-                        {documentLabel(inv)}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                        {documentLabel(inv)}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 wrap-anywhere text-slate-600">
-                    <div className="mb-1 text-[11px] font-semibold text-slate-500">التاريخ</div>
-                    {inv.date ? formatDateArabic(inv.date) : '-'}
-                  </div>
-
-                  <div className="min-w-0 wrap-anywhere">
-                    <div className="mb-1 text-[11px] font-semibold text-slate-500">الطرف (العميل / المورد)</div>
-                    <div className="font-semibold text-slate-800">{inv.partyName}</div>
-                    {inv.partyPhone && (
-                      <div className="text-[11px] text-slate-400 font-mono">{inv.partyPhone}</div>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 wrap-anywhere">
-                    <div className="mb-1 text-[11px] font-semibold text-slate-500">الأصناف والقطع</div>
-                    <div className="font-medium text-slate-700">{isPayment ? 'حركة مالية' : `${inv.itemsCount} صنف`}</div>
-                    <div className="text-[11px] text-slate-400">{isPayment ? 'بدون حركة مخزون' : `${inv.totalPieces} قطعة`}</div>
-                  </div>
-
-                  <div className="min-w-0 wrap-anywhere text-slate-600">
-                    <div className="mb-1 text-[11px] font-semibold text-slate-500">المجموع قبل الخصم</div>
-                    {formatEGP(inv.grossSubtotal)}
-                  </div>
-
-                  <div className="min-w-0 wrap-anywhere">
-                    <div className="mb-1 text-[11px] font-semibold text-slate-500">إجمالي الخصم</div>
-                    {inv.totalDiscount > 0 ? (
-                      <span className="text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-md">
-                        -{formatEGP(inv.totalDiscount)}
-                      </span>
-                    ) : inv.paymentStatus === 'overpaid' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-violet-100 text-violet-800">
-                        دفعة زيادة
-                      </span>
-                    ) : (
-                      <span className="text-slate-400">-</span>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 wrap-anywhere">
-                    <div className="mb-1 text-[11px] font-semibold text-slate-500">الصافي النهائي</div>
-                    <span className="font-bold text-slate-900 text-sm">{formatEGP(inv.finalTotal)}</span>
-                  </div>
-
-                  <div className="min-w-0 wrap-anywhere">
-                    <div className="mb-1 text-[11px] font-semibold text-slate-500">حالة السداد</div>
-                    {inv.isVoid ? <span className="text-slate-500 font-bold">ملغي</span> : inv.paymentStatus === 'paid' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-100 text-emerald-800">
-                        <CheckCircle2 className="w-3 h-3" />
-                        مسدد نقدياً
-                      </span>
-                    ) : inv.paymentStatus === 'credit' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-rose-100 text-rose-800">
-                        <Clock className="w-3 h-3" />
-                        آجل
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-amber-100 text-amber-800">
-                        سداد جزئي
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="col-span-2 border-t border-slate-100 pt-2 @xl:col-span-3 @4xl:col-span-5" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openInvoiceDetails(inv);
-                        }}
-                        className="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition inline-flex items-center gap-1 cursor-pointer"
-                        title="معاينة الفاتورة وطباعتها كـ PDF"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span className="text-xs font-bold">عرض</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDirectExportInvoicePdf(inv);
-                        }}
-                        disabled={exportingInvoiceId === inv.id}
-                        className="p-1.5 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 rounded-lg transition inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        title="تصدير هذه الفاتورة مباشرة إلى PDF"
-                      >
-                        <Download className={`w-3.5 h-3.5 ${exportingInvoiceId === inv.id ? 'animate-bounce' : ''}`} />
-                        <span className="text-xs font-bold">{exportingInvoiceId === inv.id ? 'جاري...' : 'PDF'}</span>
-                      </button>
-                      {isAdmin && !isPayment && inv.status === 'confirmed' && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setInvoiceToDelete(inv);
-                          }}
-                          className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition inline-flex items-center gap-1 cursor-pointer"
-                          title="عكس هذه الفاتورة مع الاحتفاظ بسجلها"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span className="text-xs font-bold">عكس</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+          <div className="data-grid-wrap">
+            <table className="data-grid">
+              <thead>
+                <tr>
+                  <th>رقم الفاتورة</th>
+                  <th>النوع</th>
+                  <th>التاريخ</th>
+                  <th>الطرف</th>
+                  <th className="num">الأصناف</th>
+                  <th className="num">القطع</th>
+                  <th className="num">قبل الخصم</th>
+                  <th className="num">الخصم</th>
+                  <th className="num">الصافي</th>
+                  <th>السداد</th>
+                  <th className="actions">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredInvoices.map((inv) => {
+                  const isPurchase = inv.type === 'purchase';
+                  const isPayment = inv.type === 'payment';
+                  const isReversed = inv.status === 'reversed' || inv.status === 'cancelled';
+                  return (
+                    <tr key={inv.id} className="cursor-pointer" onClick={() => openInvoiceDetails(inv)}>
+                      <td className="font-mono font-bold text-text-heading whitespace-nowrap">
+                        {inv.invoiceNumber}
+                        {isReversed && (
+                          <span className="ms-2 rounded-md border border-danger/30 bg-danger-bg px-1.5 py-0.5 text-[10px] font-bold text-danger-text">معكوس</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-text-body">
+                          {isPurchase ? <ArrowDownLeft className="w-3.5 h-3.5 text-text-muted" /> : isPayment ? <DollarSign className="w-3.5 h-3.5 text-text-muted" /> : <ArrowUpRight className="w-3.5 h-3.5 text-text-muted" />}
+                          {documentLabel(inv)}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap text-text-muted">{inv.date ? formatDateArabic(inv.date) : '-'}</td>
+                      <td>
+                        <div className="font-semibold text-text-heading">{inv.partyName}</div>
+                        {inv.partyPhone && <div className="text-[11px] text-text-muted font-mono">{inv.partyPhone}</div>}
+                      </td>
+                      <td className="num">{isPayment ? '—' : inv.itemsCount}</td>
+                      <td className="num">{isPayment ? '—' : inv.totalPieces}</td>
+                      <td className="num">{formatEGP(inv.grossSubtotal)}</td>
+                      <td className="num">{inv.totalDiscount > 0 ? <span className="text-warning-text">-{formatEGP(inv.totalDiscount)}</span> : '—'}</td>
+                      <td className="num font-bold text-text-heading">{formatEGP(inv.finalTotal)}</td>
+                      <td className="whitespace-nowrap">
+                        {inv.isVoid ? <span className="text-text-muted font-bold">ملغي</span>
+                          : inv.paymentStatus === 'paid' ? <span className="status-dot status-ok">مسدد</span>
+                          : inv.paymentStatus === 'credit' ? <span className="status-dot status-bad">آجل</span>
+                          : inv.paymentStatus === 'overpaid' ? <span className="status-dot status-ok">دفعة زيادة</span>
+                          : <span className="status-dot status-warn">سداد جزئي</span>}
+                      </td>
+                      <td className="actions" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1">
+                          <button type="button" onClick={() => openInvoiceDetails(inv)} className="grid-action" title="معاينة الفاتورة وطباعتها">
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button type="button" onClick={() => handleDirectExportInvoicePdf(inv)} disabled={exportingInvoiceId === inv.id} className="grid-action" title="تصدير PDF">
+                            <Download className={`w-4 h-4 ${exportingInvoiceId === inv.id ? 'animate-bounce' : ''}`} />
+                          </button>
+                          {isAdmin && !isPayment && inv.status === 'confirmed' && (
+                            <button type="button" onClick={() => setInvoiceToDelete(inv)} className="grid-action grid-action-danger" title="عكس هذه الفاتورة مع الاحتفاظ بسجلها">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

@@ -349,178 +349,88 @@ export const SuppliersPage: React.FC = () => {
         </div>
       </div>
 
-      {/* TAB 1: DELEGATES GRID */}
+      {/* TAB 1: DELEGATES TABLE */}
       {activeTab === 'delegates' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredDelegates.map(del => (
-            <div
-              key={del.id}
-              className="bg-white border border-border-default rounded-2xl p-5 shadow-[0_1px_3px_rgba(21,29,59,0.02)] hover:border-info transition-colors flex flex-col justify-between space-y-4"
-            >
-              <div>
-                {/* Header: Name & Company */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-info-bg border border-info/20 flex items-center justify-center text-info font-bold text-xs">
-                      {del.name.slice(0, 2)}
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-text-heading text-sm">{del.name}</h3>
-                      <span className="inline-block mt-0.5 px-2 py-0.5 bg-surface-muted text-text-muted text-[11px] font-medium rounded-md border border-border-default">
-                        {del.companyName}
-                      </span>
-                    </div>
-                  </div>
-
-                  {currentUser?.role === 'admin' && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditDelegate(del)}
-                        title="تعديل بيانات المندوب"
-                        className="p-1.5 text-text-muted hover:text-info hover:bg-info-bg rounded-lg transition"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDelegateToDelete(del)}
-                        title="حذف المندوب نهائياً"
-                        className="p-1.5 text-text-muted hover:text-danger-text hover:bg-danger-bg rounded-lg transition cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Details list */}
-                <div className="mt-4 space-y-2 text-xs text-text-muted bg-surface-muted p-3 rounded-xl border border-border-default">
-                  <div className="flex items-center justify-between">
-                    <span className="text-text-muted">رقم الهاتف:</span>
-                    <span className="font-mono font-bold text-text-heading" dir="ltr">{del.phone}</span>
-                  </div>
-                  {del.route && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-text-muted">خط السير:</span>
-                      <span className="text-text-heading font-medium">{del.route}</span>
-                    </div>
-                  )}
-                  {del.vehiclePlate && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-text-muted flex items-center gap-1">
-                        <Car className="w-3 h-3" />
-                        السيارة / اللوحة:
-                      </span>
-                      <span className="font-mono text-text-heading">{del.vehiclePlate}</span>
-                    </div>
-                  )}
-                  {del.notes && (
-                    <div className="pt-1 border-t border-border-default text-[11px] text-text-muted">
-                      {del.notes}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Action Buttons: Call, WhatsApp, Stock In */}
-              <div className="pt-2 border-t border-border-default flex items-center gap-2">
-                <a
-                  href={`tel:${del.phone}`}
-                  className="flex-1 py-2.5 sm:py-1.5 min-h-[40px] sm:min-h-0 px-2 bg-white hover:bg-surface-muted text-text-heading rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 border border-border-default shadow-2xs"
-                >
-                  <Phone className="w-3.5 h-3.5 text-text-muted" />
-                  <span>اتصال</span>
-                </a>
-
-                <a
-                  href={`https://wa.me/2${del.phone.replace(/[^0-9]/g, '')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 py-2.5 sm:py-1.5 min-h-[40px] sm:min-h-0 px-2 bg-white hover:bg-success-bg text-success-text rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 border border-border-default shadow-2xs"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 text-success-text" />
-                  <span>واتساب</span>
-                </a>
-
-                <button
-                  type="button"
-                  onClick={() => navigate('/stock-in')}
-                  title="تسجيل فاتورة وارد من هذا المندوب"
-                  className="py-2.5 sm:py-1.5 min-h-[40px] sm:min-h-0 px-3 bg-info-bg hover:bg-info-bg text-info rounded-xl text-xs font-semibold transition flex items-center gap-1 border border-border-default cursor-pointer"
-                >
-                  <ArrowDownLeft className="w-3.5 h-3.5 text-info" />
-                  <span>فاتورة</span>
-                </button>
-              </div>
-            </div>
-          ))}
+        <div className="bg-surface-card rounded-xl border border-border-default shadow-xs overflow-hidden">
+          <div className="data-grid-wrap">
+            <table className="data-grid">
+              <thead>
+                <tr>
+                  <th>المندوب</th>
+                  <th>الشركة</th>
+                  <th>الهاتف</th>
+                  <th>خط السير</th>
+                  <th>السيارة</th>
+                  <th>ملاحظات</th>
+                  <th className="actions">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredDelegates.map(del => (
+                  <tr key={del.id}>
+                    <td className="font-bold text-text-heading whitespace-nowrap">{del.name}</td>
+                    <td className="whitespace-nowrap">{del.companyName}</td>
+                    <td className="font-mono whitespace-nowrap" dir="ltr">{del.phone}</td>
+                    <td>{del.route || '—'}</td>
+                    <td className="font-mono whitespace-nowrap">{del.vehiclePlate || '—'}</td>
+                    <td className="text-text-muted text-xs max-w-64">{del.notes || '—'}</td>
+                    <td className="actions">
+                      <div className="inline-flex items-center gap-1">
+                        <a href={`tel:${del.phone}`} className="grid-action" title="اتصال"><Phone className="w-4 h-4" /></a>
+                        <a href={`https://wa.me/2${del.phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="grid-action" title="واتساب"><MessageCircle className="w-4 h-4" /></a>
+                        <button type="button" onClick={() => navigate('/stock-in')} className="grid-action" title="تسجيل فاتورة وارد من هذا المندوب"><ArrowDownLeft className="w-4 h-4" /></button>
+                        {currentUser?.role === 'admin' && (
+                          <>
+                            <button type="button" onClick={() => handleOpenEditDelegate(del)} className="grid-action" title="تعديل بيانات المندوب"><Edit2 className="w-4 h-4" /></button>
+                            <button type="button" onClick={() => setDelegateToDelete(del)} className="grid-action grid-action-danger" title="حذف المندوب نهائياً"><Trash2 className="w-4 h-4" /></button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
-      {/* TAB 2: COMPANIES & SUPPLIERS GRID */}
+      {/* TAB 2: COMPANIES & SUPPLIERS TABLE */}
       {activeTab === 'companies' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {allCompaniesList.map((comp, idx) => (
-            <div
-              key={idx}
-              className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:border-indigo-300 transition space-y-3"
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 font-bold">
-                    <Building className="w-5 h-5 text-indigo-600" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-sm">{comp.name}</h3>
-                    <span className="text-[11px] text-slate-500">{comp.type}</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-bold rounded-md border border-emerald-200">
-                    معتمد
-                  </span>
-                  {currentUser?.role === 'admin' && (
-                    <button
-                      type="button"
-                      onClick={() => setCompanyToDelete({ id: comp.id, name: comp.name, isSupplierOnly: comp.isSupplierOnly })}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                      title="حذف الشركة أو المورد"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1.5 text-xs text-slate-600 bg-slate-50/70 p-3 rounded-xl border border-slate-100">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">المدينة / النطاق:</span>
-                  <span className="font-medium text-slate-800">{comp.city}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">رقم الهاتف:</span>
-                  <span className="font-mono text-slate-800" dir="ltr">{comp.phone}</span>
-                </div>
-                {comp.notes && (
-                  <div className="text-[11px] text-slate-500 pt-1 border-t border-slate-200/50">
-                    {comp.notes}
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-2 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => navigate(`/stock-in?supplier=${encodeURIComponent(comp.id)}`)}
-                  className="w-full py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 border border-slate-200 cursor-pointer"
-                >
-                  <ArrowDownLeft className="w-3.5 h-3.5 text-indigo-600" />
-                  تسجيل فاتورة وارد من هذه الشركة
-                </button>
-              </div>
-            </div>
-          ))}
+        <div className="bg-surface-card rounded-xl border border-border-default shadow-xs overflow-hidden">
+          <div className="data-grid-wrap">
+            <table className="data-grid">
+              <thead>
+                <tr>
+                  <th>الشركة / المورد</th>
+                  <th>النوع</th>
+                  <th>المدينة</th>
+                  <th>الهاتف</th>
+                  <th>ملاحظات</th>
+                  <th className="actions">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {allCompaniesList.map((comp, idx) => (
+                  <tr key={comp.id || idx}>
+                    <td className="font-bold text-text-heading whitespace-nowrap">{comp.name}</td>
+                    <td className="whitespace-nowrap text-text-muted">{comp.type}</td>
+                    <td className="whitespace-nowrap">{comp.city}</td>
+                    <td className="font-mono whitespace-nowrap" dir="ltr">{comp.phone}</td>
+                    <td className="text-text-muted text-xs max-w-64">{comp.notes || '—'}</td>
+                    <td className="actions">
+                      <div className="inline-flex items-center gap-1">
+                        <button type="button" onClick={() => navigate(`/stock-in?supplier=${encodeURIComponent(comp.id)}`)} className="grid-action" title="تسجيل فاتورة وارد من هذه الشركة"><ArrowDownLeft className="w-4 h-4" /></button>
+                        {currentUser?.role === 'admin' && (
+                          <button type="button" onClick={() => setCompanyToDelete({ id: comp.id, name: comp.name, isSupplierOnly: comp.isSupplierOnly })} className="grid-action grid-action-danger" title="حذف الشركة أو المورد"><Trash2 className="w-4 h-4" /></button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
