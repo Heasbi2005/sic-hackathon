@@ -4,9 +4,6 @@ import {
   Mail,
   RotateCcw,
   Send,
-  Sparkles,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -33,66 +30,91 @@ function makeId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/**
- * Plays a refined, welcoming 3-note ascending chime via Web Audio API when
- * the floating assistant opens. Runs inside the click gesture so browser
- * autoplay policies permit playback with zero external audio assets.
- */
-function playChatOpenChime(): void {
+interface ChimeNote {
+  readonly freq: number;
+  readonly start: number;
+  readonly duration: number;
+  readonly gain: number;
+}
+
+let sharedAudioCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-
-    const ctx = new AudioCtx();
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
     }
+    if (sharedAudioCtx.state === 'suspended') {
+      void sharedAudioCtx.resume();
+    }
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function playToneSequence(notes: readonly ChimeNote[]): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-14, ctx.currentTime);
+    compressor.ratio.setValueAtTime(4, ctx.currentTime);
+    compressor.connect(ctx.destination);
 
     const now = ctx.currentTime;
-    const notes: ReadonlyArray<{ freq: number; start: number; duration: number; gain: number }> = [
-      { freq: 587.33, start: 0, duration: 0.16, gain: 0.055 }, // D5
-      { freq: 739.99, start: 0.075, duration: 0.18, gain: 0.06 }, // F#5
-      { freq: 880.0, start: 0.15, duration: 0.28, gain: 0.065 }, // A5
-    ];
-
     for (const n of notes) {
       const osc = ctx.createOscillator();
-      const sub = ctx.createOscillator();
+      const shimmer = ctx.createOscillator();
       const gainNode = ctx.createGain();
+      const shimmerGain = ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(n.freq, now + n.start);
 
-      // Gentle octave shimmer for a warm, glassy tone
-      sub.type = 'triangle';
-      sub.frequency.setValueAtTime(n.freq * 2, now + n.start);
-
-      const subGain = ctx.createGain();
-      subGain.gain.setValueAtTime(0.18, now + n.start);
+      shimmer.type = 'triangle';
+      shimmer.frequency.setValueAtTime(n.freq * 2, now + n.start);
+      shimmerGain.gain.setValueAtTime(0.22, now + n.start);
 
       gainNode.gain.setValueAtTime(0.0001, now + n.start);
-      gainNode.gain.exponentialRampToValueAtTime(n.gain, now + n.start + 0.014);
+      gainNode.gain.exponentialRampToValueAtTime(n.gain, now + n.start + 0.015);
       gainNode.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.duration);
 
       osc.connect(gainNode);
-      sub.connect(subGain);
-      subGain.connect(gainNode);
-      gainNode.connect(ctx.destination);
+      shimmer.connect(shimmerGain);
+      shimmerGain.connect(gainNode);
+      gainNode.connect(compressor);
 
       osc.start(now + n.start);
-      sub.start(now + n.start);
-      osc.stop(now + n.start + n.duration + 0.02);
-      sub.stop(now + n.start + n.duration + 0.02);
+      shimmer.start(now + n.start);
+      osc.stop(now + n.start + n.duration + 0.03);
+      shimmer.stop(now + n.start + n.duration + 0.03);
     }
-
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 650);
   } catch {
     // Ignore audio errors when Web Audio is unavailable or blocked.
   }
+}
+
+/** Plays a clear, welcoming 3-note ascending chime when opening the chat. */
+function playChatOpenChime(): void {
+  playToneSequence([
+    { freq: 587.33, start: 0, duration: 0.18, gain: 0.24 }, // D5
+    { freq: 739.99, start: 0.075, duration: 0.2, gain: 0.26 }, // F#5
+    { freq: 880.0, start: 0.15, duration: 0.32, gain: 0.28 }, // A5
+  ]);
+}
+
+/** Plays a crisp 2-note chime whenever the assistant delivers a reply. */
+function playChatReplySound(): void {
+  playToneSequence([
+    { freq: 783.99, start: 0, duration: 0.14, gain: 0.2 }, // G5
+    { freq: 987.77, start: 0.065, duration: 0.24, gain: 0.22 }, // B5
+  ]);
 }
 
 /** Renders inline `**bold**` segments safely without innerHTML. */
@@ -146,7 +168,6 @@ export const FloatingHesabiAssistant: React.FC = () => {
   const shouldReduceMotion = useReducedMotion();
 
   const [open, setOpen] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
   const [messages, setMessages] = useState<PublicChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -191,6 +212,8 @@ export const FloatingHesabiAssistant: React.FC = () => {
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed || sending) return;
+    // Unlock/resume AudioContext synchronously inside the user send gesture.
+    getAudioContext();
 
     const userMsg: PublicChatMessage = {
       id: makeId(),
@@ -244,6 +267,7 @@ export const FloatingHesabiAssistant: React.FC = () => {
           action: data.action,
         },
       ]);
+      playChatReplySound();
     } catch {
       // Seamless local knowledge fallback when offline or in static preview builds.
       const fallback = answerHesabiQuestion(trimmed, locale);
@@ -257,6 +281,7 @@ export const FloatingHesabiAssistant: React.FC = () => {
           action: fallback.action,
         },
       ]);
+      playChatReplySound();
     } finally {
       setSending(false);
     }
@@ -274,9 +299,7 @@ export const FloatingHesabiAssistant: React.FC = () => {
   };
 
   const handleOpenChat = () => {
-    if (soundEnabled) {
-      playChatOpenChime();
-    }
+    playChatOpenChime();
     setOpen(true);
   };
 
@@ -337,37 +360,6 @@ export const FloatingHesabiAssistant: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    onClick={() => setSoundEnabled((prev) => !prev)}
-                    aria-label={
-                      soundEnabled
-                        ? isAr
-                          ? 'كتم صوت المساعد'
-                          : 'Mute assistant sound'
-                        : isAr
-                          ? 'تفعيل صوت المساعد'
-                          : 'Enable assistant sound'
-                    }
-                    title={
-                      soundEnabled
-                        ? isAr
-                          ? 'كتم الصوت'
-                          : 'Mute sound'
-                        : isAr
-                          ? 'تفعيل الصوت'
-                          : 'Unmute sound'
-                    }
-                    className="text-text-on-dark-muted hover:text-text-on-dark hover:bg-surface-card/10"
-                  >
-                    {soundEnabled ? (
-                      <Volume2 className="size-4" aria-hidden="true" />
-                    ) : (
-                      <VolumeX className="size-4" aria-hidden="true" />
-                    )}
-                  </Button>
                   {messages.length > 0 && (
                     <Button
                       variant="ghost"
@@ -397,23 +389,6 @@ export const FloatingHesabiAssistant: React.FC = () => {
 
             {/* Transcript */}
             <div className="h-80 sm:h-96 overflow-y-auto bg-surface-page p-4 space-y-3">
-              {/* Welcome Card */}
-              <div className="rounded-xl border border-border-default bg-surface-cream p-3.5 space-y-2.5 text-start">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex size-6 items-center justify-center rounded-md bg-brand-50 text-brand-600">
-                    <Sparkles className="size-3.5" aria-hidden="true" />
-                  </span>
-                  <p className="text-xs font-bold text-text-heading">
-                    {isAr ? 'أهلاً بك في Hesabi' : 'Welcome to Hesabi'}
-                  </p>
-                </div>
-                <p className="text-xs leading-relaxed text-text-body">
-                  {isAr
-                    ? 'أنا هنا أساعدك تتعرف على منصة Hesabi، المميزات وإدارة المخزون والفواتير، تفاصيل الباقات والأسعار، أو إزاي تبدأ متجرك.'
-                    : 'I can help you explore Hesabi’s inventory & invoice features, pricing plans, AI safety model, or how to get started.'}
-                </p>
-              </div>
-
               {/* Starter Prompts when empty */}
               {messages.length === 0 && (
                 <div className="space-y-1.5 text-start">
@@ -591,21 +566,21 @@ export const FloatingHesabiAssistant: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Floating Launcher Pill */}
+      {/* Floating Launcher Icon */}
       <AnimatePresence>
         {!open && (
           <motion.div
-            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12, scale: 0.94 }}
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12, scale: 0.92 }}
             animate={
               shouldReduceMotion
                 ? { opacity: 1 }
                 : {
                     opacity: 1,
-                    y: [0, -5, 0],
+                    y: [0, -6, 0],
                     scale: 1,
                   }
             }
-            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.94 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.92 }}
             transition={
               shouldReduceMotion
                 ? { duration: 0 }
@@ -615,45 +590,36 @@ export const FloatingHesabiAssistant: React.FC = () => {
                     y: { duration: 3.4, repeat: Infinity, ease: 'easeInOut' },
                   }
             }
-            whileHover={shouldReduceMotion ? undefined : { y: -3, scale: 1.02 }}
-            whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
+            whileHover={shouldReduceMotion ? undefined : { y: -3, scale: 1.05 }}
+            whileTap={shouldReduceMotion ? undefined : { scale: 0.95 }}
             className="fixed bottom-5 end-5 z-40"
           >
             {/* Ambient floating shadow underneath */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-4 -bottom-1.5 h-3 rounded-full bg-surface-sunken/30 blur-md"
+              className="pointer-events-none absolute inset-x-2 -bottom-2 h-3 rounded-full bg-surface-sunken/30 blur-md"
             />
             <Button
-              variant="dark"
+              variant="ghost"
               size="lg"
+              iconOnly
               onClick={handleOpenChat}
               aria-label={isAr ? 'فتح مساعد Hesabi الذكي' : 'Open Hesabi AI Assistant'}
               aria-expanded={open}
-              className="relative rounded-2xl border border-border-dark-subtle bg-surface-dark/95 backdrop-blur-md ps-2 pe-4 py-2 shadow-lg ring-1 ring-brand-500/25 hover:bg-surface-sunken hover:ring-brand-500/45 gap-3"
+              className="relative size-14 rounded-2xl border-0 bg-transparent p-0 shadow-lg hover:bg-transparent active:bg-transparent"
             >
-              <span className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 ring-surface-card/15">
-                <img
-                  src={HESABI_AI_LOGO}
-                  alt=""
-                  aria-hidden="true"
-                  className="size-full rounded-xl object-cover"
-                />
-                <span
-                  className="absolute -top-1 -end-1 flex size-3"
-                  aria-hidden="true"
-                >
-                  <span className="absolute inline-flex h-full w-full rounded-full bg-success opacity-75 animate-ping" />
-                  <span className="relative inline-flex size-3 rounded-full bg-success ring-2 ring-surface-dark" />
-                </span>
-              </span>
-              <span className="flex flex-col items-start text-start leading-tight">
-                <span className="text-xs font-bold text-text-on-dark">
-                  {isAr ? 'اسأل مساعد Hesabi' : 'Ask Hesabi AI'}
-                </span>
-                <span className="text-[11px] font-medium text-accent-yellow">
-                  {isAr ? 'الخدمات والأسعار الفورية' : 'Features & instant pricing'}
-                </span>
+              <img
+                src={HESABI_AI_LOGO}
+                alt=""
+                aria-hidden="true"
+                className="size-full rounded-2xl object-cover"
+              />
+              <span
+                className="absolute -top-1 -end-1 flex size-3"
+                aria-hidden="true"
+              >
+                <span className="absolute inline-flex h-full w-full rounded-full bg-success opacity-75 animate-ping" />
+                <span className="relative inline-flex size-3 rounded-full bg-success ring-2 ring-surface-page" />
               </span>
             </Button>
           </motion.div>
