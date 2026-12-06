@@ -5,25 +5,25 @@
 
 :root {
   /* ── Brand Palette ───────────────────────────────────────── */
-  --color-brand-50: #E6F4F1;
-  --color-brand-500: #14917F;
-  --color-brand-600: #0F766E;
-  --color-brand-700: #0B5D57;
+  --color-brand-50: #FFE4DE;
+  --color-brand-500: #F94049;
+  --color-brand-600: #E42527;
+  --color-brand-700: #C21F21;
 
   /* ── Raw Neutral Surfaces ────────────────────────────────── */
-  --color-cream: #F3F1EA;
+  --color-cream: #F2F0E9;
   --color-white: #FFFFFF;
-  --color-navy: #16211E;
-  --color-navy-deep: #111A17;
-  --color-navy-hover: #22302C;
+  --color-navy: #232639;
+  --color-navy-deep: #21263E;
+  --color-navy-hover: #2E324B;
   --color-dark: #231E23;
   --color-dark-2: #282828;
   --color-black: #000000;
-  --color-tint-blue: #EEF5F3;
+  --color-tint-blue: #EDF1FA;
   --color-surface-subtle: #F7F7F7;
 
   /* ── Semantic Surfaces ───────────────────────────────────── */
-  --color-surface-page: #F7F6F2;
+  --color-surface-page: #F9F8F5;
   --color-surface-card: var(--color-white);
   --color-surface-raised: var(--color-white);
   --color-surface-cream: var(--color-cream);
@@ -32,44 +32,44 @@
   --color-surface-dark: var(--color-dark);
   --color-surface-sunken: var(--color-black);
   --color-surface-band: var(--color-tint-blue);
-  --color-surface-topbar: #FFFFFF;
+  --color-surface-topbar: #F6F7FB;
   --color-surface-muted: var(--color-surface-subtle);
 
   /* ── Semantic Text ───────────────────────────────────────── */
-  --color-text-heading: #1C1917;
-  --color-text-body: #3F3A36;
-  --color-text-muted: #78716C;
-  --color-text-subtle: #A8A29E;
+  --color-text-heading: #000000;
+  --color-text-body: #333333;
+  --color-text-muted: #808080;
+  --color-text-subtle: #AAAAAA;
   --color-text-on-dark: #FFFFFF;
-  --color-text-on-dark-muted: #A9B5B0;
+  --color-text-on-dark-muted: #B8BCD0;
   --color-text-on-brand: #FFFFFF;
 
   /* ── Semantic Borders ────────────────────────────────────── */
-  --color-border-default: #ECEAE4;
-  --color-border-input: #D9D6CE;
+  --color-border-default: #EFEFEF;
+  --color-border-input: #DCDCDC;
   --color-border-strong: #C8C8C8;
   --color-border-dark: #272727;
-  --color-border-dark-subtle: #2C3A36;
-  --color-border-brand: #14917F;
+  --color-border-dark-subtle: #353952;
+  --color-border-brand: #FA393A;
 
   /* ── Accent & Semantic Status ────────────────────────────── */
-  --color-accent-yellow: #F59E0B;
+  --color-accent-yellow: #FFCA1F;
 
-  --color-info: #57534E;
-  --color-info-text: #44403C;
-  --color-info-bg: #F2F0EC;
+  --color-info: #2F6FD6;
+  --color-info-text: #2358B0;
+  --color-info-bg: #EAF1FB;
 
   --color-success: #2FA463;
   --color-success-text: #1E7545;
   --color-success-bg: #EAF7EE;
 
   --color-warning: var(--color-accent-yellow);
-  --color-warning-text: #92400E;
-  --color-warning-bg: #FEF3C7;
+  --color-warning-text: #7A5800;
+  --color-warning-bg: #FFF7DB;
 
-  --color-danger: #DC2626;
-  --color-danger-text: #B91C1C;
-  --color-danger-bg: #FEECEC;
+  --color-danger: var(--color-brand-600);
+  --color-danger-text: var(--color-brand-700);
+  --color-danger-bg: var(--color-brand-50);
 
   /* ── Focus & Overlay ─────────────────────────────────────── */
   --color-focus-ring: var(--color-brand-600);
@@ -125,15 +125,15 @@
   /* ── Border Radius ───────────────────────────────────────── */
   --radius-sm: 4px;
   --radius-md: 8px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-full: 9999px;
 
   /* ── Elevation Shadows ───────────────────────────────────── */
-  --shadow-xs: 0 1px 2px #1c19170d;
-  --shadow-sm: 0 1px 3px #1c191714, 0 1px 2px #1c19170a;
-  --shadow-md: 0 4px 12px -2px #1c191714, 0 2px 4px -2px #1c19170a;
-  --shadow-lg: 0 12px 32px -6px #1c191726;
+  --shadow-xs: 0 1px 2px #0000000d;
+  --shadow-sm: 0 1px 3px #00000014, 0 1px 2px #0000000a;
+  --shadow-md: 0 4px 12px -2px #00000014, 0 2px 4px -2px #0000000a;
+  --shadow-lg: 0 12px 32px -6px #00000026;
 
   /* ── Breakpoints ─────────────────────────────────────────── */
   --bp-xs: 480px;
@@ -145,75 +145,4 @@
   /* ── Layout Dimensions ───────────────────────────────────── */
   --sidebar-width: 240px;
   --topbar-height: 56px;
-}
-
-/* Brand remap: hard-coded indigo/blue/sky/violet/purple classes follow the
- * emerald brand, and blue-tinted slate becomes warm stone gray. */
-@theme {
-  --color-indigo-50: #F0F7F5;
-  --color-indigo-100: #D5EBE6;
-  --color-indigo-200: #ABD6CD;
-  --color-indigo-300: #7BBDB0;
-  --color-indigo-400: #4A9E8F;
-  --color-indigo-500: #1F8475;
-  --color-indigo-600: #0F766E;
-  --color-indigo-700: #0B5D57;
-  --color-indigo-800: #0A4B47;
-  --color-indigo-900: #093D3A;
-  --color-indigo-950: #042624;
-  --color-blue-50: #F0F7F5;
-  --color-blue-100: #D5EBE6;
-  --color-blue-200: #ABD6CD;
-  --color-blue-300: #7BBDB0;
-  --color-blue-400: #4A9E8F;
-  --color-blue-500: #1F8475;
-  --color-blue-600: #0F766E;
-  --color-blue-700: #0B5D57;
-  --color-blue-800: #0A4B47;
-  --color-blue-900: #093D3A;
-  --color-blue-950: #042624;
-  --color-sky-50: #F0F7F5;
-  --color-sky-100: #D5EBE6;
-  --color-sky-200: #ABD6CD;
-  --color-sky-300: #7BBDB0;
-  --color-sky-400: #4A9E8F;
-  --color-sky-500: #1F8475;
-  --color-sky-600: #0F766E;
-  --color-sky-700: #0B5D57;
-  --color-sky-800: #0A4B47;
-  --color-sky-900: #093D3A;
-  --color-sky-950: #042624;
-  --color-violet-50: #F0F7F5;
-  --color-violet-100: #D5EBE6;
-  --color-violet-200: #ABD6CD;
-  --color-violet-300: #7BBDB0;
-  --color-violet-400: #4A9E8F;
-  --color-violet-500: #1F8475;
-  --color-violet-600: #0F766E;
-  --color-violet-700: #0B5D57;
-  --color-violet-800: #0A4B47;
-  --color-violet-900: #093D3A;
-  --color-violet-950: #042624;
-  --color-purple-50: #F0F7F5;
-  --color-purple-100: #D5EBE6;
-  --color-purple-200: #ABD6CD;
-  --color-purple-300: #7BBDB0;
-  --color-purple-400: #4A9E8F;
-  --color-purple-500: #1F8475;
-  --color-purple-600: #0F766E;
-  --color-purple-700: #0B5D57;
-  --color-purple-800: #0A4B47;
-  --color-purple-900: #093D3A;
-  --color-purple-950: #042624;
-  --color-slate-50: #FAFAF9;
-  --color-slate-100: #F5F5F4;
-  --color-slate-200: #E7E5E4;
-  --color-slate-300: #D6D3D1;
-  --color-slate-400: #A8A29E;
-  --color-slate-500: #78716C;
-  --color-slate-600: #57534E;
-  --color-slate-700: #44403C;
-  --color-slate-800: #292524;
-  --color-slate-900: #1C1917;
-  --color-slate-950: #0C0A09;
 }

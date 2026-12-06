@@ -2,7 +2,6 @@
 @import "./styles/tokens.css";
 @import "./styles/print.css";
 
-
 @theme inline {
   /* Fonts */
   --font-sans: var(--font-sans);
