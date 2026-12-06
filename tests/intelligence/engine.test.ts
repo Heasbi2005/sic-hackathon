@@ -291,6 +291,36 @@ describe('deterministic rule evaluation and actions', () => {
     assert.equal(replenish.approvalRequired, true);
   });
 
+  test('overlapping batch expiry and product overstock never allocate the same units twice', () => {
+    const plan = planOf({
+      products: [
+        product({
+          quantity: 1000,
+          batches: [
+            batch({ id: 'B-SOON', expiryDate: '2026-12-10', remainingQuantity: 900 }),
+            batch({ id: 'B-LATER', expiryDate: '2027-12-31', remainingQuantity: 100 }),
+          ],
+        }),
+      ],
+      stockOutInvoices: [sale({ quantity: 600 })],
+    });
+
+    const expiry = plan.actions.find(action => action.condition === 'expiry_risk')!;
+    const overstock = plan.actions.find(action => action.condition === 'overstock')!;
+    assert.ok(expiry);
+    assert.ok(overstock);
+    // 900 expiring units − 100 expected demand = 800 at risk.
+    assert.equal(expiry.proposedQuantityMilli, 800 * 1000);
+    // The overstock finding asked for 400 units, but only 200 remain unclaimed.
+    assert.equal(overstock.proposedQuantityMilli, 200 * 1000);
+
+    const claimed = plan.actions
+      .filter(action => action.proposedQuantityMilli !== null && !['replenish', 'stop_replenishment'].includes(action.actionType))
+      .reduce((sum, action) => sum + (action.proposedQuantityMilli || 0), 0);
+    assert.equal(claimed, 1000 * 1000);
+    assert.ok(claimed <= plan.actions[0].sourceState.productAvailableMilli);
+  });
+
   test('margin floor breach is flagged and never discounted further', () => {
     const plan = planOf({
       products: [product({ costPrice: 7.5, salePrice: 8, batches: [] })],

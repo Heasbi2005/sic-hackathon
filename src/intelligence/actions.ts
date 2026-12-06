@@ -1,10 +1,11 @@
 /**
- * Candidate action generation and the deterministic optimizer.
+ * Candidate action generation and deterministic selection.
  *
- * The optimizer is an exact greedy selection for the modeled action space:
- * candidate actions are separable per condition, and mutually exclusive units
- * of one product/batch may only appear in one selected action. Selection is by
- * (net benefit, deterministic preference, id), so ties cannot resolve randomly.
+ * Findings first reserve disjoint physical quantities through a canonical
+ * allocation ledger, so batch-level and product-level rules cannot claim the
+ * same units. Selection is then lexicographic (priority, condition, evidence,
+ * action preference, economic value, stable ids), not a mixed-basis monetary
+ * maximization.
  */
 
 import {
@@ -18,10 +19,14 @@ import {
   stableHash,
 } from './decimal';
 import type { Finding } from './rules';
+import type { BatchAssessment } from './metrics';
 import type { SnapshotProduct } from './snapshot';
+import { priorityRank } from './priority';
 import type {
   ActionType,
   CalculationTrace,
+  ConditionType,
+  DataQualityStatus,
   FinancialImpact,
   InventoryPlanAction,
   PlanActionStatus,
@@ -44,6 +49,148 @@ export interface Candidate {
   /** Units covered by the same exclusivity constraint compete with each other. */
   exclusivityKey: string;
   preference: number;
+}
+
+const CONDITION_RANK: Record<ConditionType, number> = {
+  expired_stock: 0,
+  expiry_risk: 1,
+  replenishment_shortage: 2,
+  overstock: 3,
+  slow_moving: 4,
+  dead_stock: 5,
+  margin_floor_breach: 6,
+  warehouse_imbalance: 7,
+};
+
+const DATA_QUALITY_RANK: Record<DataQualityStatus, number> = {
+  validated: 0,
+  partially_validated: 1,
+  insufficient_data: 2,
+  blocked: 3,
+};
+
+const PHYSICAL_CONDITIONS = new Set<ConditionType>([
+  'expired_stock',
+  'expiry_risk',
+  'overstock',
+  'slow_moving',
+  'dead_stock',
+]);
+
+function batchPoolKey(batch: BatchAssessment, index: number): string {
+  return batch.batch.id || `synthetic:${index}:${batch.batch.expiryDate || ''}`;
+}
+
+/** One decision per batch, or one product-level decision per product. */
+function decisionKey(finding: Finding): string {
+  if (finding.batch) {
+    const index = finding.metrics.batches.indexOf(finding.batch);
+    return `${finding.product.id}:batch:${batchPoolKey(finding.batch, index)}`;
+  }
+  if (finding.condition === 'replenishment_shortage') return `${finding.product.id}:replenishment`;
+  if (finding.condition === 'margin_floor_breach') return `${finding.product.id}:pricing`;
+  return `${finding.product.id}:product`;
+}
+
+function compareFindings(a: Finding, b: Finding): number {
+  return (
+    priorityRank(a.priority.class) - priorityRank(b.priority.class) ||
+    CONDITION_RANK[a.condition] - CONDITION_RANK[b.condition] ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/**
+ * Canonical quantity allocation.
+ *
+ * Findings from different rules can describe the same physical units (for
+ * example an expiring batch and product-level overstock). Allocate each stock
+ * pool once, in decision priority order, so selected actions never claim the
+ * same unit twice. Product-level actions draw FEFO from non-expired batches
+ * and then from any unbatched balance; expired units remain reserved for the
+ * disposal path.
+ */
+export function allocateFindingQuantities(findings: Finding[]): Finding[] {
+  const byProduct = new Map<string, Finding[]>();
+  for (const finding of findings) {
+    const list = byProduct.get(finding.product.id) || [];
+    list.push(finding);
+    byProduct.set(finding.product.id, list);
+  }
+
+  const allocated: Finding[] = [];
+  for (const list of byProduct.values()) {
+    const ordered = [...list].sort(compareFindings);
+    const kept: Finding[] = [];
+    const seen = new Set<string>();
+    for (const finding of ordered) {
+      const key = decisionKey(finding);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      kept.push(finding);
+    }
+    if (!kept.length) continue;
+
+    const batches = kept[0].metrics.batches;
+    const remainingBatch = new Map<string, number>();
+    let batchTotal = 0;
+    batches.forEach((batch, index) => {
+      remainingBatch.set(batchPoolKey(batch, index), batch.effectiveMilli);
+      batchTotal += batch.effectiveMilli;
+    });
+    let unbatchedMilli = Math.max(0, kept[0].product.availableMilli - batchTotal);
+
+    for (const finding of kept) {
+      let quantityMilli = finding.atRiskMilli;
+
+      if (finding.condition === 'expired_stock' || finding.condition === 'expiry_risk') {
+        const index = finding.batch ? batches.indexOf(finding.batch) : -1;
+        const key = index >= 0 && finding.batch ? batchPoolKey(finding.batch, index) : null;
+        const available = key ? remainingBatch.get(key) || 0 : 0;
+        quantityMilli = Math.min(finding.atRiskMilli, available);
+        if (key) remainingBatch.set(key, available - quantityMilli);
+      } else if (PHYSICAL_CONDITIONS.has(finding.condition)) {
+        let request = finding.atRiskMilli;
+        quantityMilli = 0;
+        for (let index = 0; index < batches.length && request > 0; index++) {
+          if (batches[index].expired) continue;
+          const key = batchPoolKey(batches[index], index);
+          const available = remainingBatch.get(key) || 0;
+          const take = Math.min(request, available);
+          remainingBatch.set(key, available - take);
+          quantityMilli += take;
+          request -= take;
+        }
+        if (request > 0) {
+          const take = Math.min(request, unbatchedMilli);
+          unbatchedMilli -= take;
+          quantityMilli += take;
+        }
+      }
+
+      if (PHYSICAL_CONDITIONS.has(finding.condition) && quantityMilli <= 0) continue;
+
+      allocated.push({
+        ...finding,
+        allocatedMilli: quantityMilli,
+        exposureCents: PHYSICAL_CONDITIONS.has(finding.condition)
+          ? moneyForQuantity(finding.product.costCents, quantityMilli)
+          : finding.exposureCents,
+        evidence: PHYSICAL_CONDITIONS.has(finding.condition)
+          ? [
+              ...finding.evidence,
+              {
+                label: 'Allocated quantity after overlap check',
+                value: formatQty(quantityMilli),
+                source: 'canonical allocation ledger',
+              },
+            ]
+          : finding.evidence,
+      });
+    }
+  }
+
+  return allocated.sort((a, b) => a.product.id.localeCompare(b.product.id) || compareFindings(a, b));
 }
 
 const ACTION_PREFERENCE: Record<ActionType, number> = {
@@ -178,7 +325,7 @@ function supplierReturnCandidate(
   if (!config.supplierReturns.enabled) return null;
   const batch = finding.batch?.batch;
   if (!batch || !batch.id) return null;
-  const returnable = Math.min(finding.atRiskMilli, batch.returnableMilli || 0);
+      const returnable = Math.min(finding.allocatedMilli, batch.returnableMilli || 0);
   if (returnable < 1000) return null;
   const product = finding.product;
   const unitCost = batch.unitCostCents || product.costCents;
@@ -252,7 +399,7 @@ function holdCandidate(finding: Finding, reason: string): Candidate {
   return {
     actionType: 'hold_review',
     finding,
-    quantityMilli: finding.atRiskMilli || null,
+    quantityMilli: finding.allocatedMilli || null,
     priceCents: null,
     exclusivityKey: `${product.id}:${finding.batch?.batch.id || 'product'}:units`,
     preference: ACTION_PREFERENCE.hold_review,
@@ -261,7 +408,7 @@ function holdCandidate(finding: Finding, reason: string): Candidate {
     executionNote: 'No inventory operation is required; execution only acknowledges the review decision.',
     financial: conditionalImpact({
       product,
-      quantityMilli: finding.atRiskMilli,
+      quantityMilli: finding.allocatedMilli,
       unitCostCents: product.costCents,
       unitPriceCents: null,
       currentPriceCents: product.priceCents || null,
@@ -345,7 +492,7 @@ export function generateCandidates(finding: Finding, config: ResolvedRuleConfig)
   if (finding.condition === 'expiry_risk' || finding.condition === 'overstock' || finding.condition === 'slow_moving') {
     const supplier = supplierReturnCandidate(finding, config);
     if (supplier) candidates.push(supplier);
-    const price = priceReductionCandidate(finding, config, finding.atRiskMilli);
+    const price = priceReductionCandidate(finding, config, finding.allocatedMilli);
     if (price) candidates.push(price);
   }
 
@@ -353,7 +500,7 @@ export function generateCandidates(finding: Finding, config: ResolvedRuleConfig)
     candidates.push({
       actionType: 'quarantine_disposal',
       finding,
-      quantityMilli: finding.atRiskMilli,
+      quantityMilli: finding.allocatedMilli,
       priceCents: null,
       exclusivityKey: `${product.id}:${finding.batch?.batch.id || 'product'}:units`,
       preference: ACTION_PREFERENCE.quarantine_disposal,
@@ -363,7 +510,7 @@ export function generateCandidates(finding: Finding, config: ResolvedRuleConfig)
         'Expired stock must follow the existing quarantine/disposal compliance workflow. It cannot be sold.',
       financial: conditionalImpact({
         product,
-        quantityMilli: finding.atRiskMilli,
+        quantityMilli: finding.allocatedMilli,
         unitCostCents: product.costCents,
         unitPriceCents: null,
         currentPriceCents: null,
@@ -391,7 +538,7 @@ export function generateCandidates(finding: Finding, config: ResolvedRuleConfig)
     candidates.push({
       actionType: 'promotion_review',
       finding,
-      quantityMilli: product.availableMilli,
+      quantityMilli: finding.allocatedMilli,
       priceCents: null,
       exclusivityKey: `${product.id}:product:units`,
       preference: ACTION_PREFERENCE.promotion_review,
@@ -401,7 +548,7 @@ export function generateCandidates(finding: Finding, config: ResolvedRuleConfig)
         'No promotion/bundle engine exists. Review the item manually; no automatic markdown is justified without demand evidence.',
       financial: conditionalImpact({
         product,
-        quantityMilli: product.availableMilli,
+        quantityMilli: finding.allocatedMilli,
         unitCostCents: product.costCents,
         unitPriceCents: null,
         currentPriceCents: product.priceCents || null,
@@ -464,10 +611,17 @@ export function generateCandidates(finding: Finding, config: ResolvedRuleConfig)
 export function selectCandidateEntries(
   all: Array<{ candidate: Candidate; finding: Finding }>,
 ): Array<{ candidate: Candidate; finding: Finding }> {
+  // Lexicographic policy: severity first, then evidence quality, then action
+  // family preference. Money is a tie-break only within comparable families;
+  // a conditional markdown cannot outrank a modeled supplier credit merely
+  // because its optimistic scenario value is larger.
   all.sort(
     (a, b) =>
-      b.candidate.financial.netBenefitCents - a.candidate.financial.netBenefitCents ||
+      priorityRank(a.candidate.finding.priority.class) - priorityRank(b.candidate.finding.priority.class) ||
+      CONDITION_RANK[a.candidate.finding.condition] - CONDITION_RANK[b.candidate.finding.condition] ||
+      DATA_QUALITY_RANK[a.candidate.finding.dataQuality] - DATA_QUALITY_RANK[b.candidate.finding.dataQuality] ||
       a.candidate.preference - b.candidate.preference ||
+      b.candidate.financial.netBenefitCents - a.candidate.financial.netBenefitCents ||
       a.candidate.finding.product.id.localeCompare(b.candidate.finding.product.id) ||
       String(a.candidate.finding.batch?.batch.id || '').localeCompare(String(b.candidate.finding.batch?.batch.id || '')) ||
       a.candidate.actionType.localeCompare(b.candidate.actionType),

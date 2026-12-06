@@ -39,7 +39,7 @@ integration gaps remain.
 7. No margin-floor violation — **yes** (invariant).
 8. No selling expired inventory — **yes** (rule + invariant).
 9. No transferring unavailable stock — **yes** (transfers not generated).
-10. No double allocation — **yes** (exclusivity + FEFO cap).
+10. No double allocation — **yes** (canonical allocation ledger, aggregate product/batch invariant, overlap regression test).
 11. No executing stale plans — **yes** (revalidation).
 12. No bypassing approvals — **server role check**; no multi-step chain yet.
 13. No cross-tenant access — **RLS + tenantId check**; not separately tested.
@@ -108,7 +108,7 @@ integration gaps remain.
 
 - `npx tsc --noEmit` — pass.
 - `npm run build` — pass.
-- `npm run test:intelligence` — 19/19 pass (math, FEFO, rules, actions,
+- `npm run test:intelligence` — 20/20 pass (math, FEFO, rules, actions,
   invariants, determinism, stale detection).
 - Not verified: real Supabase requests, RLS enforcement, browser interaction,
   concurrent reviewers, large datasets, execution through the repository in a

@@ -13,13 +13,19 @@ milli-units and cents.
 
 ## 2. Objective
 
-Maximize total modeled net benefit subject to feasibility:
+Selection is a lexicographic policy, not a single monetary objective:
 
-```
-max Σ_{i,b,a} x_{i,b,a} · NetBenefit_{i,b,a}
-```
+1. hard feasibility and compliance (expired stock, price floor, data quality);
+2. priority class (critical → high → medium → low);
+3. evidence quality (validated → partial → insufficient → blocked);
+4. action-family preference (return before markdown, hold last);
+5. modeled economic value, used as a tie-break only;
+6. stable product/batch/action identifiers.
 
-with
+A conditional markdown cannot outrank a modeled supplier credit merely
+because its optimistic scenario value is larger. The objective is therefore
+"best policy-compliant action per decision pool", not "maximize a mixed-basis
+benefit total".
 
 ```
 NetBenefit =
@@ -39,49 +45,55 @@ For `price_reduction` and `replenish`, demand impact is not modeled
 
 | ID | Constraint | Implementation |
 | --- | --- | --- |
-| C1 | `q ≤ available` for price/hold/return actions | quantity derived from effective batch/product quantity; invariant assertion |
-| C2 | `q ≤ batch remaining` | FEFO effective quantity |
+| C1 | `Σq ≤ available` per product | canonical allocation ledger + aggregate invariant assertion |
+| C2 | `Σq ≤ batch remaining` per batch | canonical allocation ledger + batch invariant |
 | C3 | expired batch ⇒ no sell/price action | rule R-01, action generator guard, invariant |
 | C4 | `proposedPrice ≥ Pmin` | `max(Pmin, discounted)` + invariant |
 | C5 | `proposedPrice ≤ currentPrice` for a markdown | invariant |
-| C6 | one action per unit | `exclusivityKey = product:batch:units` |
+| C6 | one action per unit | quantities are reserved per finding before candidates are generated; batch keys and product keys draw from the same pool |
 | C7 | transfer ≤ source surplus and destination shortage | not applicable (no warehouse dimension) |
 | C8 | supplier return ≤ recorded returnable quantity | `returnableMilli` from purchase line |
-| C9 | replenishment order is not limited by on-hand stock | separate exclusivity key, invariant exemption |
-| C10 | one action per replenishment need | `product:replenishment` |
+| C9 | replenishment order is not limited by on-hand stock | non-physical action, excluded from allocation |
+| C10 | one action per replenishment need | `product:replenishment` decision key |
 | C11 | no duplicate plan action ids | invariant assertion |
 
 ## 4. Why no MILP/LP solver
 
-The audited data has **one stock location per product** and actions are
-separable by product/batch. The only coupling is the per-unit exclusivity
-constraint C6, which makes the problem a set of independent "choose the best
-action per exclusive unit pool" decisions.
+The audited data has **one stock location per product**. Batch-level and
+product-level findings can nevertheless describe the same physical units, so the
+engine first reserves disjoint quantities in a canonical allocation ledger:
 
-For that structure, sorting all candidate actions by
-`(netBenefit desc, preference, productId, batchId, actionType)` and greedily
-taking the first action per exclusivity key is **exact**, not a heuristic:
-choosing an action for one pool never changes the benefit or feasibility of a
-different pool, and each pool contributes at most one action. Greedy on a
-matroid-like partition is optimal.
+- expired and expiring findings claim their own batch pool first;
+- product-level overstock/slow-moving/dead-stock findings draw FEFO from the
+  remaining non-expired batch pools and then from any unbatched balance;
+- expired units are never consumed by a sell action;
+- replenishment and pricing-review actions are non-physical and do not consume
+  units.
+
+After allocation, each decision pool (batch or product) has at most one selected
+action. Because the remaining problem is separable by product and there are no
+shared budgets, warehouse capacities, supplier capacities or transfer lanes,
+lexicographic selection per pool is exact **for the generated candidate set**.
+It is not a global optimum over every possible discount/quantity combination.
 
 A MILP would add a solver dependency, numeric tolerances, time limits and
-non-determinism risk without changing the selected actions. The specification
-explicitly forbids introducing solver complexity without a measurable benefit.
-If per-warehouse allocation or shared budget constraints are added, this is the
+non-determinism risk without changing the selected actions. If per-warehouse
+allocation, shared budgets or multi-period decisions are added, this is the
 point where an LP/MILP or min-cost-flow model becomes justified.
 
 ## 5. Tie-breaking
 
-Candidates can tie on net benefit. The fixed lexicographic order is:
+Candidates are ordered lexicographically:
 
-1. higher `netBenefitCents`
-2. action preference:
+1. priority class: critical → high → medium → low
+2. condition: expired → expiry → replenishment → overstock → slow-moving →
+   dead stock → margin floor
+3. evidence quality: validated → partial → insufficient → blocked
+4. action preference:
    `supplier_return < warehouse_transfer < price_reduction < quarantine_disposal
    < replenish < stop_replenishment < promotion_review < margin_review < hold_review`
-3. product id (lexicographic, stable)
-4. batch id (lexicographic; empty before non-empty)
-5. action type (lexicographic)
+5. higher `netBenefitCents` (only within the same family/class)
+6. product id, batch id, action type (lexicographic, stable)
 
 No random tie-breaking and no dependence on input array order (verified by test).
 

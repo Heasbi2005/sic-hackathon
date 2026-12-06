@@ -101,8 +101,9 @@ constraint `transfer ≤ source surplus` and `transfer ≤ destination shortage`
 ## Exclusion and combination rules
 
 1. Expired batches are excluded from expected demand and price actions.
-2. A batch's quantity can appear in at most one selected action
-   (`exclusivityKey = product:batch:units`).
+2. Physical quantity is allocated once per product/batch pool before candidate
+   generation. Batch-level and product-level findings cannot claim the same
+   units; `exclusivityKey` then allows at most one action per decision pool.
 3. Replenishment quantity is not bounded by current stock (it is an order).
 4. Replenishment uses a usable position net of stock expected to expire inside
    the lead-time + safety horizon.

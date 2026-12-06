@@ -9,7 +9,7 @@ Engine: `engine-1.0.0` · Math: `math-1.0.0` · Rules: `rules-2026-12-05.1`
 | --- | --- | --- |
 | TypeScript | `npx tsc --noEmit` | **pass** (0 errors) |
 | Production build | `npm run build` | **pass** |
-| Engine tests | `npm run test:intelligence` (`tsx --test tests/intelligence/*.test.ts`) | **19/19 pass** |
+| Engine tests | `npm run test:intelligence` (`tsx --test tests/intelligence/*.test.ts`) | **20/20 pass** |
 
 The engine test suite is hermetic: fixed `analysisDate`, no network, no database,
 no clock dependence.
@@ -21,6 +21,13 @@ no clock dependence.
 - rate/quantity conversions (`rateFromQuantity`, `quantityForDays`).
 - canonical hashing is key-order independent.
 - date arithmetic at day precision.
+
+### Allocation and overlap
+- a 900-unit expiring batch plus product overstock: the overstock action is
+  reduced from 400 to 200 units, and total selected physical quantity equals the
+  1,000 available units (no double allocation).
+- aggregate product and batch allocation invariants are asserted even when a
+  batch-level and a product-level finding target the same stock.
 
 ### Inventory state
 - net sales subtract line returned quantity; cancelled and reversed invoices

@@ -26,7 +26,10 @@ export interface Finding {
   metrics: ProductMetrics;
   batch: BatchAssessment | null;
   priority: PriorityAssessment;
+  /** Quantity the condition exposes before overlap resolution. */
   atRiskMilli: number;
+  /** Quantity this finding may claim after canonical allocation; never overlaps another finding. */
+  allocatedMilli: number;
   exposureCents: number;
   dataQuality: DataQualityStatus;
   evidence: EvidenceItem[];
@@ -108,6 +111,7 @@ export function evaluateRules(
       batch: assessment,
       priority,
       atRiskMilli: assessment.effectiveMilli,
+      allocatedMilli: assessment.effectiveMilli,
       exposureCents: exposure,
       dataQuality: product.quality === 'blocked' ? 'blocked' : 'validated',
       evidence: [
@@ -166,6 +170,7 @@ export function evaluateRules(
       batch: assessment,
       priority,
       atRiskMilli: assessment.atRiskMilli,
+      allocatedMilli: assessment.atRiskMilli,
       exposureCents: exposure,
       dataQuality: product.demand.quality,
       evidence: [
@@ -226,6 +231,7 @@ export function evaluateRules(
       batch: null,
       priority,
       atRiskMilli: metrics.excessMilli,
+      allocatedMilli: metrics.excessMilli,
       exposureCents: exposure,
       dataQuality: product.demand.quality,
       evidence: [
@@ -276,6 +282,7 @@ export function evaluateRules(
       batch: null,
       priority,
       atRiskMilli: product.availableMilli,
+      allocatedMilli: product.availableMilli,
       exposureCents: exposure,
       dataQuality: product.demand.quality,
       evidence: [
@@ -324,6 +331,7 @@ export function evaluateRules(
       batch: null,
       priority,
       atRiskMilli: product.availableMilli,
+      allocatedMilli: product.availableMilli,
       exposureCents: exposure,
       dataQuality: 'validated',
       evidence: [
@@ -378,6 +386,7 @@ export function evaluateRules(
       batch: null,
       priority,
       atRiskMilli: metrics.shortfallMilli,
+      allocatedMilli: metrics.shortfallMilli,
       exposureCents: exposure,
       dataQuality: product.hasCost ? 'validated' : 'partially_validated',
       evidence: [
@@ -438,6 +447,7 @@ export function evaluateRules(
       batch: null,
       priority,
       atRiskMilli: 0,
+      allocatedMilli: 0,
       exposureCents: 0,
       dataQuality: 'validated',
       evidence: [

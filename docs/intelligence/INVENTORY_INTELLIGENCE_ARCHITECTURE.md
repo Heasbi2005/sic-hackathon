@@ -58,7 +58,7 @@ The engine has no I/O. Persistence and authorization live in the API layer.
 5. Build the snapshot at a fixed `analysisDate`.
 6. Compute metrics and evaluate rules.
 7. Generate feasible candidate actions per finding.
-8. Apply exclusivity constraints and rank deterministically.
+8. Allocate disjoint quantities across overlapping findings and rank deterministically.
 9. Calculate financial impact and summary.
 10. Assert invariants; compute `snapshotHash`, `planHash`.
 11. Persist the plan in the tenant's `inventoryPlans` collection.

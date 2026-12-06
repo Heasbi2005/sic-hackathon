@@ -15,7 +15,12 @@ import {
 } from './config';
 import { canonicalJson, formatQty, moneyForQuantity, stableHash } from './decimal';
 import { computeProductMetrics } from './metrics';
-import { generateCandidates, materializeAction, selectCandidateEntries } from './actions';
+import {
+  allocateFindingQuantities,
+  generateCandidates,
+  materializeAction,
+  selectCandidateEntries,
+} from './actions';
 import { comparePriority } from './priority';
 import { evaluateRules } from './rules';
 import {
@@ -183,6 +188,49 @@ export function assertPlanInvariants(plan: InventoryPlan): void {
       throw new Error(`Action ${action.id} attempts to sell expired stock`);
     }
   }
+
+  // Canonical allocation invariant: selected physical actions may never claim
+  // more than the recorded stock, even when batch-level and product-level
+  // findings refer to the same units.
+  const physicalActions = plan.actions.filter(
+    action =>
+      action.proposedQuantityMilli !== null &&
+      !['replenish', 'stop_replenishment', 'margin_review'].includes(action.actionType),
+  );
+  const byProduct = new Map<string, { quantity: number; available: number }>();
+  const byBatch = new Map<string, { quantity: number; available: number }>();
+  for (const action of physicalActions) {
+    const quantity = action.proposedQuantityMilli || 0;
+    const productEntry = byProduct.get(action.productId) || {
+      quantity: 0,
+      available: action.sourceState.productAvailableMilli,
+    };
+    productEntry.quantity += quantity;
+    byProduct.set(action.productId, productEntry);
+
+    if (action.batchId) {
+      const key = `${action.productId}:${action.batchId}`;
+      const batchEntry = byBatch.get(key) || {
+        quantity: 0,
+        available: Math.min(
+          action.sourceState.batchRemainingMilli ?? quantity,
+          action.sourceState.productAvailableMilli,
+        ),
+      };
+      batchEntry.quantity += quantity;
+      byBatch.set(key, batchEntry);
+    }
+  }
+  for (const [productId, entry] of byProduct) {
+    if (entry.quantity > entry.available) {
+      throw new Error(`Allocated quantity for product ${productId} exceeds available stock`);
+    }
+  }
+  for (const [key, entry] of byBatch) {
+    if (entry.quantity > entry.available) {
+      throw new Error(`Allocated quantity for batch ${key} exceeds batch availability`);
+    }
+  }
 }
 
 export function computePlanHash(plan: InventoryPlan): string {
@@ -242,10 +290,16 @@ export function generatePlan(input: PlanBuildInput): InventoryPlan {
     value => `${value.filter(entry => entry.metrics.daysOfCover !== null).length} products with demand coverage`,
   );
 
-  const findings = stageRunner.run(
+  const rawFindings = stageRunner.run(
     'Evaluate deterministic rules',
     () => analyses.flatMap(({ product, config, metrics }) => evaluateRules(product, metrics, config)),
     value => `${value.length} condition findings`,
+  );
+
+  const findings = stageRunner.run(
+    'Allocate quantities across overlapping findings',
+    () => allocateFindingQuantities(rawFindings),
+    value => `${value.length} findings claim disjoint physical quantities`,
   );
 
   const selected = stageRunner.run(

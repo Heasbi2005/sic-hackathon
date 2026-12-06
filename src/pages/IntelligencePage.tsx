@@ -11,7 +11,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Clock,
   Download,
   ListChecks,
   Package,
@@ -29,8 +28,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
   EmptyState,
   PageContainer,
   PageHeader,
@@ -113,6 +110,33 @@ function qty(milli: number | null): string {
   if (milli === null) return '—';
   const value = milli / 1000;
   return Number.isInteger(value) ? String(value) : value.toFixed(3);
+}
+
+function evidenceValue(action: InventoryPlanAction, label: string): string | null {
+  return action.evidence.find(item => item.label === label)?.value ?? null;
+}
+
+/** Short deterministic Arabic explanation built only from the action's own evidence. */
+function whyNow(action: InventoryPlanAction): string {
+  const value = (label: string) => evidenceValue(action, label) ?? '—';
+  switch (action.condition) {
+    case 'expired_stock':
+      return `الصلاحية انتهت في ${value('Expiry date')}؛ ${value('Batch quantity')} وحدة لا يجوز بيعها.`;
+    case 'expiry_risk':
+      return `متبقي ${value('Remaining shelf life')} على الصلاحية؛ من ${value('Batch quantity')} وحدة يُتوقع تصريف ${value('Expected demand before expiry')}، والباقي معرض للخطر.`;
+    case 'overstock':
+      return `المخزون ${value('Available quantity')} يتجاوز الحد الأقصى ${value('Maximum stock (configured cover)')} بـ ${value('Excess above maximum')}.`;
+    case 'slow_moving':
+      return `تغطية ${value('Days of cover')} يوم بمتوسط بيع ${value('Sales velocity (selling days)')}.`;
+    case 'dead_stock':
+      return `لا توجد مبيعات مسجلة، وعمر المخزون ${value('Age since last confirmed stock-in')} منذ آخر توريد.`;
+    case 'replenishment_shortage':
+      return `المخزون القابل للاستخدام ${value('Inventory position')} أقل من نقطة إعادة الطلب ${value('Reorder point')}؛ المقترح ${qty(action.proposedQuantityMilli)} وحدة.`;
+    case 'margin_floor_breach':
+      return `السعر الحالي ${value('Current selling price')} أقل من الحد الأدنى المسموح ${value('Minimum permitted price')}.`;
+    default:
+      return `${CONDITION_LABELS[action.condition]} — ${ACTION_LABELS[action.actionType]}.`;
+  }
 }
 
 export const IntelligencePage: React.FC = () => {
@@ -322,13 +346,50 @@ export const IntelligencePage: React.FC = () => {
     [plan, filter],
   );
 
+  const activeActions = useMemo(
+    () => (plan?.actions || []).filter(action => !['rejected', 'executed', 'expired'].includes(action.status)),
+    [plan],
+  );
+
+  const topActions = useMemo(() => activeActions.slice(0, 3), [activeActions]);
+  const topActionIds = useMemo(() => new Set(topActions.map(action => action.id)), [topActions]);
+  const remainingActions = useMemo(
+    () => activeActions.filter(action => !topActionIds.has(action.id)),
+    [activeActions, topActionIds],
+  );
+
+  const groupedActions = useMemo(() => {
+    const source = filter === 'all' ? remainingActions : visibleActions;
+    const groups = new Map<ConditionType, InventoryPlanAction[]>();
+    for (const action of source) {
+      const list = groups.get(action.condition) || [];
+      list.push(action);
+      groups.set(action.condition, list);
+    }
+    return [...groups.entries()];
+  }, [filter, remainingActions, visibleActions]);
+
+  const executableActions = useMemo(
+    () => activeActions.filter(action => action.executionSupported && action.actionType !== 'hold_review'),
+    [activeActions],
+  );
+  const manualActions = useMemo(
+    () => activeActions.filter(action => !action.executionSupported || action.actionType === 'hold_review'),
+    [activeActions],
+  );
+  const planIsStale = useMemo(() => (plan?.actions || []).some(action => action.status === 'stale'), [plan]);
+  const planConditionalRecovery = useMemo(
+    () => (plan?.actions || []).reduce((sum, action) => sum + action.financial.potentialRecoveryCents, 0),
+    [plan],
+  );
+
   const previousPlan = plans.find(entry => entry.id !== plan?.id);
 
   return (
     <PageContainer className="gap-5">
       <PageHeader
-        title="خطة العمل الذكية"
-        description="محرك قرارات حتمي يقرأ المخزون الحقيقي، يطبّق قواعد رياضية، ويقارن بدائل الإجراءات. لا يقرر الذكاء الاصطناعي أي كمية أو سعر."
+        title="خطة المخزون"
+        description="قرارات تشغيلية مبنية على بيانات المخزن الحالية، مع دليل وحساب لكل إجراء. المحرك حتمي ولا يحدد الذكاء الاصطناعي أي كمية أو سعر."
         icon={<BrainCircuit className="size-5" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -348,7 +409,7 @@ export const IntelligencePage: React.FC = () => {
               onClick={() => void startPlan()}
               disabled={starting || isViewer}
             >
-              {starting ? 'جاري التخطيط…' : 'ابدأ الخطة'}
+              {starting ? 'جاري التخطيط…' : 'إنشاء خطة جديدة'}
             </Button>
           </div>
         }
@@ -403,6 +464,9 @@ export const IntelligencePage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-default bg-surface-band px-3.5 py-2.5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
               <span className="font-bold text-text-heading">خطة {plan.analysisDate}</span>
+              <span className={`rounded-full px-2 py-0.5 font-bold ${planIsStale || plan.status === 'superseded' ? 'bg-warning-bg text-warning-text' : 'bg-success-bg text-success-text'}`}>
+                {plan.status === 'superseded' ? 'مستبدلة' : planIsStale ? 'تحتاج إعادة تحليل' : 'محدثة'}
+              </span>
               <span className="rounded-md bg-surface-muted px-2 py-0.5 ltr-isolate" title={plan.planHash}>
                 بصمة {plan.planHash.slice(0, 12)}
               </span>
@@ -461,26 +525,83 @@ export const IntelligencePage: React.FC = () => {
 
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
             <StatCard label="أصناف تم تحليلها" value={plan.summary.productsAnalyzed} icon={<Package className="size-3.5" />} />
-            <StatCard label="أصناف تحتاج إجراء" value={plan.summary.productsRequiringAttention} tone="warning" icon={<ListChecks className="size-3.5" />} />
-            <StatCard label="مشكلات حرجة" value={plan.summary.criticalIssues} tone="danger" icon={<ShieldAlert className="size-3.5" />} />
-            <StatCard label="إجراءات مقترحة" value={plan.summary.actionsProposed} tone="brand" icon={<ListChecks className="size-3.5" />} />
-            <StatCard label="قيمة معرضة للخطر (بالتكلفة)" value={money(plan.summary.totalInventoryValueAtRiskCents)} tone="warning" />
-            <StatCard label="استرداد مشروط إذا نفدت الكمية" value={money(plan.summary.totalPotentialRecoveryCents)} tone="info" />
+            <StatCard label="أصناف تحتاج متابعة" value={plan.summary.productsRequiringAttention} tone="warning" icon={<ListChecks className="size-3.5" />} />
+            <StatCard label="حالات حرجة" value={plan.summary.criticalIssues} tone="danger" icon={<ShieldAlert className="size-3.5" />} />
+            <StatCard label="مدعومة بالتنفيذ داخل النظام" value={executableActions.length} tone="success" icon={<Check className="size-3.5" />} />
+            <StatCard label="تحتاج تدخلًا يدويًا" value={manualActions.length} icon={<ListChecks className="size-3.5" />} />
+            <StatCard label="قيمة المخزون المعرضة (بالتكلفة)" value={money(plan.summary.totalInventoryValueAtRiskCents)} tone="warning" />
           </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <Clock className="size-4 text-text-muted" />
-                  مراحل التنفيذ الفعلية
+          <div className="rounded-xl border border-border-default bg-surface-muted/40 px-3.5 py-2.5 text-[11px] leading-relaxed text-text-muted">
+            <span className="font-bold text-text-heading">العائد المشروط: </span>
+            {money(planConditionalRecovery)} إذا بيعت الكميات المقترحة بالكامل وبالأسعار المقترحة. هذا ليس نقدًا محققًا ولا
+            ربحًا مضمونًا؛ أثر الخصم على الطلب غير معروف في البيانات الحالية.
+          </div>
+
+          {filter === 'all' && topActions.length > 0 && (
+            <section className="space-y-3" aria-labelledby="start-here-heading">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 id="start-here-heading" className="text-base font-bold text-text-heading">ابدأ من هنا</h2>
+                  <p className="text-xs text-text-muted">أهم ثلاث قرارات حسب الأولوية، ثم تبقى بقية الإجراءات مجمّعة بالأسفل.</p>
+                </div>
+                <span className="rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-semibold text-text-muted">
+                  {topActions.length} من {activeActions.length} إجراء
                 </span>
-                <span className="text-xs font-medium text-text-muted">
-                  {plan.summary.batchesAnalyzed} تشغيلة · {plan.summary.expiredBatchCount} منتهية · {plan.dataQuality.length} تحذيرات بيانات
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+              </div>
+              <div className="grid gap-3 lg:grid-cols-3">
+                {topActions.map(action => (
+                  <Card key={action.id} className="border-brand-600/30">
+                    <CardContent className="flex h-full flex-col gap-2 py-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-bold text-text-heading">{action.productName}</div>
+                          <div className="text-[11px] text-text-muted ltr-isolate">
+                            {action.sku}
+                            {action.batchNumber ? ` · ${action.batchNumber}` : ''}
+                          </div>
+                        </div>
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${PRIORITY_CLASSES[action.priority.class]}`}>
+                          {PRIORITY_LABELS[action.priority.class]}
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold text-text-heading">
+                        {ACTION_LABELS[action.actionType]}{action.proposedQuantityMilli !== null ? ` · ${qty(action.proposedQuantityMilli)} وحدة` : ''}
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-text-muted">{whyNow(action)}</p>
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border-default pt-2">
+                        <span className="text-[11px] text-text-muted">
+                          قيمة معرضة <span className="font-bold text-text-heading ltr-isolate">{money(action.financial.inventoryValueAtRiskCents)}</span>
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setExpanded(action.id);
+                            const target = document.getElementById(`action-${action.id}`);
+                            const group = target?.closest('details');
+                            if (group instanceof HTMLDetailsElement) group.open = true;
+                            target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }}
+                        >
+                          مراجعة الإجراء
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <details className="rounded-xl border border-border-default bg-surface-card px-4 py-3">
+            <summary className="cursor-pointer text-sm font-bold text-text-heading">
+              كيف وصلنا للنتيجة؟
+              <span className="ms-2 text-xs font-medium text-text-muted">
+                {plan.stages.length} مراحل · {plan.summary.batchesAnalyzed} تشغيلة · {plan.summary.expiredBatchCount} منتهية · {plan.dataQuality.length} تحذيرات بيانات
+              </span>
+            </summary>
+            <div className="mt-3 space-y-3">
               <ol className="grid gap-1.5 sm:grid-cols-2">
                 {plan.stages.map(stage => (
                   <li key={stage.stage} className={`rounded-md border px-2.5 py-2 text-xs ${stage.status === 'failed' ? 'border-danger/30 bg-danger-bg/40' : 'border-border-default bg-surface-muted/40'}`}>
@@ -492,26 +613,26 @@ export const IntelligencePage: React.FC = () => {
                   </li>
                 ))}
               </ol>
-            </CardContent>
-          </Card>
-
-          {plan.dataQuality.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">حدود البيانات المستخدمة (لم يتم افتراض أي بيانات ناقصة)</CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-1.5 sm:grid-cols-2">
-                {plan.dataQuality.slice(0, 12).map((warning, index) => (
-                  <div key={`${warning.code}-${index}`} className="text-[11px] leading-relaxed text-text-muted">
-                    <span className={`me-1 inline-block rounded px-1 font-bold ${warning.severity === 'blocking' ? 'bg-danger-bg text-danger-text' : warning.severity === 'warning' ? 'bg-warning-bg text-warning-text' : 'bg-info-bg text-info-text'}`}>
-                      {warning.severity === 'blocking' ? 'حاجب' : warning.severity === 'warning' ? 'تحذير' : 'معلومة'}
-                    </span>
-                    {warning.message}
+              {plan.dataQuality.length > 0 && (
+                <div className="space-y-1.5 border-t border-border-default pt-3">
+                  <h3 className="text-xs font-bold text-text-heading">حدود البيانات المستخدمة (لم يتم افتراض أي بيانات ناقصة)</h3>
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {plan.dataQuality.slice(0, 12).map((warning, index) => (
+                      <div key={`${warning.code}-${index}`} className="text-[11px] leading-relaxed text-text-muted">
+                        <span className={`me-1 inline-block rounded px-1 font-bold ${warning.severity === 'blocking' ? 'bg-danger-bg text-danger-text' : warning.severity === 'warning' ? 'bg-warning-bg text-warning-text' : 'bg-info-bg text-info-text'}`}>
+                          {warning.severity === 'blocking' ? 'حاجب' : warning.severity === 'warning' ? 'تحذير' : 'معلومة'}
+                        </span>
+                        {warning.message}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+                </div>
+              )}
+              <p className="text-[10px] text-text-muted ltr-isolate">
+                snapshot {plan.snapshotHash.slice(0, 16)} · plan {plan.planHash.slice(0, 16)} · {plan.rulesetVersion} · {plan.algorithmVersion}
+              </p>
+            </div>
+          </details>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -533,18 +654,43 @@ export const IntelligencePage: React.FC = () => {
             ))}
           </div>
 
-          {visibleActions.length === 0 ? (
-            <EmptyState
-              title="لا توجد إجراءات لهذا التصنيف"
-              description="المحرك لا يولّد إجراءات لتحسين المظهر؛ عدم وجود إجراء هو نتيجة صحيحة عند عدم تحقق الشروط."
-            />
+          {groupedActions.length === 0 ? (
+            filter === 'all' && topActions.length > 0 ? null : (
+              <EmptyState
+                title="لا توجد إجراءات لهذا التصنيف"
+                description="المحرك لا يولّد إجراءات لتحسين المظهر؛ عدم وجود إجراء هو نتيجة صحيحة عند عدم تحقق الشروط."
+              />
+            )
           ) : (
             <div className="space-y-3">
-              {visibleActions.map(action => {
-                const isOpen = expanded === action.id;
-                const canExecute = action.status === 'accepted' && action.executionSupported;
+              {groupedActions.map(([condition, groupActions]) => {
+                const groupExposure = groupActions.reduce(
+                  (sum, action) => sum + action.financial.inventoryValueAtRiskCents,
+                  0,
+                );
                 return (
-                  <Card key={action.id} className={action.status === 'stale' ? 'border-warning/40' : undefined}>
+                  <details
+                    key={condition}
+                    open={filter !== 'all' ? true : undefined}
+                    className="rounded-xl border border-border-default bg-surface-card px-4 py-3"
+                  >
+                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-bold text-text-heading">
+                      <span>
+                        {CONDITION_LABELS[condition]}
+                        <span className="ms-2 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-text-muted">
+                          {groupActions.length}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-medium text-text-muted">
+                        قيمة معرضة <span className="font-bold text-text-heading ltr-isolate">{money(groupExposure)}</span>
+                      </span>
+                    </summary>
+                    <div className="space-y-3 pt-3">
+                      {groupActions.map(action => {
+                        const isOpen = expanded === action.id;
+                        const canExecute = action.status === 'accepted' && action.executionSupported;
+                        return (
+                          <Card key={action.id} id={`action-${action.id}`} className={action.status === 'stale' ? 'border-warning/40' : undefined}>
                     <CardContent className="space-y-3 py-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -566,6 +712,7 @@ export const IntelligencePage: React.FC = () => {
                               <span className="ltr-isolate"> · السعر المقترح {money(action.proposedPriceCents)}</span>
                             )}
                           </p>
+                          <p className="mt-1 text-[11px] leading-relaxed text-text-muted">{whyNow(action)}</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${PRIORITY_CLASSES[action.priority.class]}`}>
@@ -588,21 +735,36 @@ export const IntelligencePage: React.FC = () => {
 
                       <div className="grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
                         <div className="rounded-md bg-surface-muted/60 px-2 py-1.5">
-                          <div className="text-text-muted">القيمة المعرضة للخطر</div>
+                          <div className="text-text-muted">قيمة المخزون المعرضة (بالتكلفة)</div>
                           <div className="font-bold text-text-heading ltr-isolate">{money(action.financial.inventoryValueAtRiskCents)}</div>
                         </div>
                         <div className="rounded-md bg-surface-muted/60 px-2 py-1.5">
-                          <div className="text-text-muted">استرداد مشروط</div>
+                          <div className="text-text-muted">
+                            {action.financial.benefitBasis === 'modeled' ? 'قيمة مستردة محسوبة' : 'عائد مشروط إذا بيعت الكمية'}
+                          </div>
                           <div className="font-bold text-text-heading ltr-isolate">{money(action.financial.potentialRecoveryCents)}</div>
                         </div>
                         <div className="rounded-md bg-surface-muted/60 px-2 py-1.5">
-                          <div className="text-text-muted">صافي الأثر (أساسه معلن)</div>
+                          <div className="text-text-muted">الفرق النظري (ليس ربحًا محققًا)</div>
                           <div className="font-bold text-text-heading ltr-isolate">{money(action.financial.netBenefitCents)}</div>
                         </div>
                         <div className="rounded-md bg-surface-muted/60 px-2 py-1.5">
-                          <div className="text-text-muted">أثر الطلب</div>
-                          <div className="font-bold text-text-heading">{action.financial.demandImpact === 'unknown' ? 'غير معروف' : 'محسوب من الطلب التاريخي'}</div>
+                          <div className="text-text-muted">التنفيذ</div>
+                          <div className="font-bold text-text-heading">
+                            {!action.executionSupported
+                              ? 'تدخل يدوي'
+                              : action.actionType === 'hold_review'
+                                ? 'إقرار فقط'
+                                : action.status === 'accepted' && isAdmin
+                                  ? 'جاهز للتنفيذ'
+                                  : 'يحتاج اعتمادًا'}
+                          </div>
                         </div>
+                      </div>
+                      <div className="text-[10px] text-text-muted">
+                        أساس القيمة: {action.financial.benefitBasis === 'modeled'
+                          ? 'محسوب من بيانات مسجلة، ويظل مشروطًا بقبول المورد'
+                          : 'مشروط ببيع الكمية كاملة — أثر الطلب غير معروف'}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -698,6 +860,8 @@ export const IntelligencePage: React.FC = () => {
                                 <p>التكلفة/الوحدة: <span className="font-semibold text-text-heading ltr-isolate">{money(action.financial.unitCostCents)}</span></p>
                                 <p>الخصم المقترح: <span className="font-semibold text-text-heading ltr-isolate">{action.financial.proposedDiscountPct === null ? '—' : `${action.financial.proposedDiscountPct}%`}</span></p>
                                 <p>وحدات استرداد التكلفة: <span className="font-semibold text-text-heading ltr-isolate">{action.financial.requiredUnitsToRecoverCost ?? '—'}</span></p>
+                                <p>أثر الطلب: <span className="font-semibold text-text-heading">{action.financial.demandImpact === 'unknown' ? 'غير معروف' : 'محسوب من الطلب التاريخي'}</span></p>
+                                <p>أساس القيمة: <span className="font-semibold text-text-heading">{action.financial.benefitBasis === 'modeled' ? 'محسوب (modeled)' : 'مشروط بطلب غير معروف'}</span></p>
                               </div>
                             </div>
                             <div>
@@ -711,8 +875,12 @@ export const IntelligencePage: React.FC = () => {
                           </div>
                         </div>
                       )}
-                    </CardContent>
-                  </Card>
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  </details>
                 );
               })}
             </div>

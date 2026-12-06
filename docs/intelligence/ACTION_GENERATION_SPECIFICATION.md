@@ -61,16 +61,29 @@ assumed.
 ### margin_floor_breach
 - `margin_review` only; no markdown.
 
-## Exclusivity
+## Allocation and exclusivity
 
-Candidates carry `exclusivityKey`:
+Before candidates are generated, findings are sorted by decision priority and
+claim disjoint quantities from a canonical allocation ledger:
+
+- expired and expiring findings claim their own batch pool first;
+- product-level overstock/slow-moving/dead-stock findings draw FEFO from the
+  remaining non-expired batch pools, then from unbatched stock;
+- a product-level finding never consumes expired units;
+- replenishment and pricing-review findings are non-physical and do not consume
+  units.
+
+Candidates then carry `exclusivityKey`:
 
 - unit actions: `productId:batchId|"product":units`
 - replenishment: `productId:replenishment`
 - pricing review: `productId:pricing`
 
-Only the first candidate per key (after deterministic sorting) is selected. This
-guarantees the same units are never discounted and returned simultaneously.
+Only the first candidate per key (after lexicographic policy sorting) is
+selected. Allocation makes batch-level and product-level actions share the same
+physical stock, so the same units are never discounted and returned, or counted
+in two overlapping findings. Aggregate product and batch limits are asserted by
+`assertPlanInvariants`.
 
 ## Preference order (tie-break)
 

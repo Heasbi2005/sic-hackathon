@@ -2136,6 +2136,10 @@ const InventoryRepository = {
         paymentVouchers: Array.isArray(backupData.paymentVouchers) ? backupData.paymentVouchers : [],
         inventoryAudits: Array.isArray(backupData.inventoryAudits) ? backupData.inventoryAudits : [],
         auditLogs: Array.isArray(backupData.auditLogs) ? backupData.auditLogs : [],
+        financialEntries: Array.isArray(backupData.financialEntries) ? backupData.financialEntries : [],
+        expiryAlertDays: Number.isFinite(Number(backupData.expiryAlertDays))
+          ? Math.max(60, Number(backupData.expiryAlertDays))
+          : 60,
         storeName: backupData.storeName || 'مخازن Hesabi',
         currency: backupData.currency || 'ج.م',
         updatedAt: new Date().toISOString(),
