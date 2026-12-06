@@ -265,19 +265,9 @@ th {
   .grid-action:disabled {
     opacity: 0.5;
   }
-  .status-dot {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
+  .status-text {
     font-weight: 600;
-    font-size: 0.75rem;
-  }
-  .status-dot::before {
-    content: "";
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 9999px;
-    background: currentColor;
+    font-size: 0.8125rem;
   }
   .status-ok { color: var(--color-success-text); }
   .status-warn { color: var(--color-warning-text); }

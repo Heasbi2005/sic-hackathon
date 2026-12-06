@@ -10,6 +10,7 @@ import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
+import { RowActionsMenu } from '../components/ui/RowActionsMenu';
 import { Button } from '../components/ui/Button';
 import { Pagination } from '../components/ui/Pagination';
 import {
@@ -985,87 +986,32 @@ export const InventoryPage: React.FC = () => {
                         {formatEGP(product.salePrice || product.wholesalePrice || 0)}
                       </td>
 
-                      <td >
+                      <td className="whitespace-nowrap">
                         {isOutOfStock ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold text-xs">
-                            <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" />
-                            نفد المخزون
-                          </span>
+                          <span className="status-text status-bad">نفد المخزون</span>
                         ) : isLow ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-xs">
-                            <span className="w-2 h-2 rounded-full bg-amber-500" />
-                            تحت حد الطلب ({product.quantity}/{product.minStockLimit})
-                          </span>
+                          <span className="status-text status-warn">تحت حد الطلب ({product.quantity}/{product.minStockLimit})</span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                            متوفر
-                          </span>
+                          <span className="status-text status-ok">متوفر</span>
                         )}
                       </td>
 
                       <td className="actions" onClick={e => e.stopPropagation()}>
-                        <div className="flex items-center justify-center gap-1.5">
-                          {isAdmin && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/stock-in?productId=${product.id}`);
-                                }}
-                                className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
-                                title="توريد بضاعة"
-                              >
-                                <ArrowDownLeft className="w-4 h-4 stroke-[2.2]" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/stock-out?productId=${product.id}`);
-                                }}
-                                className="p-1.5 text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                title="صرف لماركت"
-                              >
-                                <ArrowUpRight className="w-4 h-4 stroke-[2.2]" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/products/${product.id}/edit`);
-                                }}
-                                className="p-1.5 text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
-                                title="تعديل الصنف"
-                              >
-                                <Edit2 className="w-4 h-4 stroke-[2.2]" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setProductToChangeStatus(product);
-                                }}
-                                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${product.isArchived ? 'text-emerald-700 hover:bg-emerald-50' : 'text-amber-700 hover:bg-amber-50'}`}
-                                title={product.isArchived ? 'إعادة تفعيل الصنف' : 'إيقاف الصنف'}
-                              >
-                                {product.isArchived ? <ArchiveRestore className="w-4 h-4 stroke-[2.2]" /> : <Archive className="w-4 h-4 stroke-[2.2]" />}
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              navigate(`/products/${product.id}`);
-                            }}
-                            className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                            title="عرض التفاصيل"
-                          >
-                            <Eye className="w-4 h-4 stroke-[2.2]" />
-                          </button>
-                        </div>
+                        <RowActionsMenu
+                          actions={[
+                            { label: 'عرض التفاصيل', icon: <Eye />, onSelect: () => navigate(`/products/${product.id}`) },
+                            { label: 'توريد بضاعة', icon: <ArrowDownLeft />, onSelect: () => navigate(`/stock-in?productId=${product.id}`), hidden: !isAdmin },
+                            { label: 'صرف بضاعة', icon: <ArrowUpRight />, onSelect: () => navigate(`/stock-out?productId=${product.id}`), hidden: !isAdmin },
+                            { label: 'تعديل الصنف', icon: <Edit2 />, onSelect: () => navigate(`/products/${product.id}/edit`), hidden: !isAdmin },
+                            {
+                              label: product.isArchived ? 'إعادة تفعيل الصنف' : 'إيقاف الصنف',
+                              icon: product.isArchived ? <ArchiveRestore /> : <Archive />,
+                              onSelect: () => setProductToChangeStatus(product),
+                              hidden: !isAdmin,
+                              danger: !product.isArchived,
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

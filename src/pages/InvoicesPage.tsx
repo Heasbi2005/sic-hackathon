@@ -35,6 +35,7 @@ import { exportReportPdf, exportInvoicePdf, printCustomReportPdf, ReportPdfConfi
 import { InvoiceViewModal, PrintableInvoice } from '../components/invoices/InvoiceViewModal';
 import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
+import { RowActionsMenu } from '../components/ui/RowActionsMenu';
 import { Button } from '../components/ui/Button';
 import { getDocumentLabel, getUnifiedInvoiceDocumentType } from '../domain/documentRegistry';
 import { PaymentVoucher, UnifiedInvoiceSummary } from '../types/inventory';
@@ -630,25 +631,19 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
                       <td className="num font-bold text-text-heading">{formatEGP(inv.finalTotal)}</td>
                       <td className="whitespace-nowrap">
                         {inv.isVoid ? <span className="text-text-muted font-bold">ملغي</span>
-                          : inv.paymentStatus === 'paid' ? <span className="status-dot status-ok">مسدد</span>
-                          : inv.paymentStatus === 'credit' ? <span className="status-dot status-bad">آجل</span>
-                          : inv.paymentStatus === 'overpaid' ? <span className="status-dot status-ok">دفعة زيادة</span>
-                          : <span className="status-dot status-warn">سداد جزئي</span>}
+                          : inv.paymentStatus === 'paid' ? <span className="status-text status-ok">مسدد</span>
+                          : inv.paymentStatus === 'credit' ? <span className="status-text status-bad">آجل</span>
+                          : inv.paymentStatus === 'overpaid' ? <span className="status-text status-ok">دفعة زيادة</span>
+                          : <span className="status-text status-warn">سداد جزئي</span>}
                       </td>
                       <td className="actions" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-flex items-center gap-1">
-                          <button type="button" onClick={() => openInvoiceDetails(inv)} className="grid-action" title="معاينة الفاتورة وطباعتها">
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          <button type="button" onClick={() => handleDirectExportInvoicePdf(inv)} disabled={exportingInvoiceId === inv.id} className="grid-action" title="تصدير PDF">
-                            <Download className={`w-4 h-4 ${exportingInvoiceId === inv.id ? 'animate-bounce' : ''}`} />
-                          </button>
-                          {isAdmin && !isPayment && inv.status === 'confirmed' && (
-                            <button type="button" onClick={() => setInvoiceToDelete(inv)} className="grid-action grid-action-danger" title="عكس هذه الفاتورة مع الاحتفاظ بسجلها">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
+                        <RowActionsMenu
+                          actions={[
+                            { label: 'عرض وطباعة', icon: <Eye />, onSelect: () => openInvoiceDetails(inv) },
+                            { label: exportingInvoiceId === inv.id ? 'جاري التصدير...' : 'تصدير PDF', icon: <Download />, onSelect: () => handleDirectExportInvoicePdf(inv), disabled: exportingInvoiceId === inv.id },
+                            { label: 'عكس الفاتورة', icon: <Trash2 />, onSelect: () => setInvoiceToDelete(inv), danger: true, hidden: !(isAdmin && !isPayment && inv.status === 'confirmed') },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

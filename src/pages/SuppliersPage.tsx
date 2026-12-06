@@ -31,6 +31,7 @@ import {
 import { SalesDelegate } from '../types/inventory';
 import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
+import { RowActionsMenu } from '../components/ui/RowActionsMenu';
 import { Button } from '../components/ui/Button';
 import { QuickAddCompanyCard } from '../components/common/QuickAddCompanyCard';
 
@@ -375,17 +376,15 @@ export const SuppliersPage: React.FC = () => {
                     <td className="font-mono whitespace-nowrap">{del.vehiclePlate || '—'}</td>
                     <td className="text-text-muted text-xs max-w-64">{del.notes || '—'}</td>
                     <td className="actions">
-                      <div className="inline-flex items-center gap-1">
-                        <a href={`tel:${del.phone}`} className="grid-action" title="اتصال"><Phone className="w-4 h-4" /></a>
-                        <a href={`https://wa.me/2${del.phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="grid-action" title="واتساب"><MessageCircle className="w-4 h-4" /></a>
-                        <button type="button" onClick={() => navigate('/stock-in')} className="grid-action" title="تسجيل فاتورة وارد من هذا المندوب"><ArrowDownLeft className="w-4 h-4" /></button>
-                        {currentUser?.role === 'admin' && (
-                          <>
-                            <button type="button" onClick={() => handleOpenEditDelegate(del)} className="grid-action" title="تعديل بيانات المندوب"><Edit2 className="w-4 h-4" /></button>
-                            <button type="button" onClick={() => setDelegateToDelete(del)} className="grid-action grid-action-danger" title="حذف المندوب نهائياً"><Trash2 className="w-4 h-4" /></button>
-                          </>
-                        )}
-                      </div>
+                      <RowActionsMenu
+                        actions={[
+                          { label: 'اتصال', icon: <Phone />, onSelect: () => { window.location.href = `tel:${del.phone}`; } },
+                          { label: 'واتساب', icon: <MessageCircle />, onSelect: () => { window.open(`https://wa.me/2${del.phone.replace(/[^0-9]/g, '')}`, '_blank', 'noopener'); } },
+                          { label: 'تسجيل فاتورة وارد', icon: <ArrowDownLeft />, onSelect: () => navigate('/stock-in') },
+                          { label: 'تعديل البيانات', icon: <Edit2 />, onSelect: () => handleOpenEditDelegate(del), hidden: currentUser?.role !== 'admin' },
+                          { label: 'حذف المندوب', icon: <Trash2 />, onSelect: () => setDelegateToDelete(del), danger: true, hidden: currentUser?.role !== 'admin' },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -419,12 +418,12 @@ export const SuppliersPage: React.FC = () => {
                     <td className="font-mono whitespace-nowrap" dir="ltr">{comp.phone}</td>
                     <td className="text-text-muted text-xs max-w-64">{comp.notes || '—'}</td>
                     <td className="actions">
-                      <div className="inline-flex items-center gap-1">
-                        <button type="button" onClick={() => navigate(`/stock-in?supplier=${encodeURIComponent(comp.id)}`)} className="grid-action" title="تسجيل فاتورة وارد من هذه الشركة"><ArrowDownLeft className="w-4 h-4" /></button>
-                        {currentUser?.role === 'admin' && (
-                          <button type="button" onClick={() => setCompanyToDelete({ id: comp.id, name: comp.name, isSupplierOnly: comp.isSupplierOnly })} className="grid-action grid-action-danger" title="حذف الشركة أو المورد"><Trash2 className="w-4 h-4" /></button>
-                        )}
-                      </div>
+                      <RowActionsMenu
+                        actions={[
+                          { label: 'تسجيل فاتورة وارد', icon: <ArrowDownLeft />, onSelect: () => navigate(`/stock-in?supplier=${encodeURIComponent(comp.id)}`) },
+                          { label: 'حذف', icon: <Trash2 />, onSelect: () => setCompanyToDelete({ id: comp.id, name: comp.name, isSupplierOnly: comp.isSupplierOnly }), danger: true, hidden: currentUser?.role !== 'admin' },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))}
