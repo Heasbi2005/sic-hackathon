@@ -165,6 +165,251 @@ describe('run orchestrator', () => {
     assert.equal(result.error?.code, '22023');
   });
 
+  test('follow-up receives the real user/assistant history, not assistant-only prose', async () => {
+    let seen: ReadonlyArray<{ role: string; text: string }> = [];
+    const model: ModelPort = {
+      async complete() {
+        return {
+          text: '',
+          calls: [{ name: 'inventory.search_products', params: { query: 'هوهوز' } }],
+        };
+      },
+      async followUp({ history }) {
+        seen = history;
+        return { text: '', calls: [] };
+      },
+    };
+    const run = createRunOrchestrator({ model });
+    await run({
+      message: 'أضف 5 من هوهوز',
+      history: [
+        { role: 'user', text: 'هاتلي المنتجات القريبة من الانتهاء' },
+        { role: 'assistant', text: 'لقيت هوهوز وحليب.' },
+        { role: 'user', text: 'أضف 5 من هوهوز' },
+      ],
+      ctx: fakeCtx('admin'),
+    });
+    assert.deepEqual(seen.map((turn) => turn.role), ['user', 'assistant', 'user']);
+    assert.equal(seen[2].text, 'أضف 5 من هوهوز');
+  });
+
+  test('multi-round continuation: search → stock → write proposal', async () => {
+    const rounds: number[] = [];
+    const model: ModelPort = {
+      async complete() {
+        return {
+          text: '',
+          calls: [{ name: 'inventory.search_products', params: { query: 'هوهوز' } }],
+        };
+      },
+      async followUp({ round }) {
+        rounds.push(round ?? 0);
+        if (round === 1) {
+          return {
+            text: '',
+            calls: [{ name: 'inventory.get_stock', params: { item_record_id: 'PRD-001' } }],
+          };
+        }
+        return {
+          text: '',
+          calls: [
+            {
+              name: 'inventory.stock_adjustment',
+              params: { item_record_id: 'PRD-001', delta: '5', reason: 'استلام' },
+            },
+          ],
+        };
+      },
+    };
+    const run = createRunOrchestrator({ model });
+    const result = await run({ message: 'أضف 5 من هوهوز', ctx: fakeCtx('admin') });
+    assert.deepEqual(rounds, [1, 2], 'two continuations before the write');
+    assert.equal(result.reads.length, 2);
+    assert.equal(result.proposals.length, 1);
+    assert.equal(result.error, undefined);
+    const steps = result.events.filter((e) => e.type === 'run.step');
+    assert.equal(steps.length, 2);
+    assert.deepEqual(steps.map((e) => e.data.round), [1, 2]);
+  });
+
+  test('continuation stops once a proposal exists', async () => {
+    let followUps = 0;
+    const model: ModelPort = {
+      async complete() {
+        return {
+          text: '',
+          calls: [{ name: 'inventory.search_products', params: { query: 'هوهوز' } }],
+        };
+      },
+      async followUp() {
+        followUps += 1;
+        return {
+          text: '',
+          calls: [
+            {
+              name: 'inventory.stock_adjustment',
+              params: { item_record_id: 'PRD-001', delta: '5', reason: 'استلام' },
+            },
+          ],
+        };
+      },
+    };
+    const result = await createRunOrchestrator({ model })({
+      message: 'أضف 5 من هوهوز',
+      ctx: fakeCtx('admin'),
+    });
+    assert.equal(result.proposals.length, 1);
+    assert.equal(followUps, 1, 'must not stack a second write after the first proposal');
+  });
+
+  test('a repeated identical call is not re-dispatched and ends the loop', async () => {
+    let previews = 0;
+    const ctx = fakeCtx('admin');
+    const counting: AgentContext = {
+      ...ctx,
+      ports: {
+        ...ctx.ports,
+        async preview(tool, params) {
+          previews += 1;
+          return ctx.ports.preview(tool, params);
+        },
+      },
+    };
+    let followUps = 0;
+    const model: ModelPort = {
+      async complete() {
+        return { text: '', calls: [{ name: 'reports.stock_summary', params: {} }] };
+      },
+      async followUp() {
+        followUps += 1;
+        return { text: '', calls: [{ name: 'reports.stock_summary', params: {} }] };
+      },
+    };
+    const result = await createRunOrchestrator({ model })({
+      message: 'تعديل ملخص المخزون',
+      ctx: counting,
+    });
+    assert.equal(previews, 1, 'duplicate call must not hit the port twice');
+    assert.equal(followUps, 1);
+    assert.equal(result.reads.length, 1);
+    assert.equal(result.proposals.length, 0);
+  });
+
+  test('continuation rounds are bounded', async () => {
+    let followUps = 0;
+    const model: ModelPort = {
+      async complete() {
+        return {
+          text: '',
+          calls: [{ name: 'inventory.search_products', params: { query: 'أ' } }],
+        };
+      },
+      async followUp() {
+        followUps += 1;
+        return {
+          text: '',
+          calls: [{ name: 'inventory.search_products', params: { query: `صنف-${followUps}` } }],
+        };
+      },
+    };
+    const result = await createRunOrchestrator({ model, maxFollowUpRounds: 2 })({
+      message: 'أضف 5 من الصنف',
+      ctx: fakeCtx('admin'),
+    });
+    assert.equal(followUps, 2, 'round limit must stop a model that never finishes');
+    assert.equal(result.reads.length, 3);
+    assert.equal(result.proposals.length, 0);
+  });
+
+  test('total tool-call budget caps a single wide turn', async () => {
+    let previews = 0;
+    const base = fakeCtx('admin');
+    const ctx: AgentContext = {
+      ...base,
+      ports: {
+        ...base.ports,
+        async preview(tool, params) {
+          previews += 1;
+          return base.ports.preview(tool, params);
+        },
+      },
+    };
+    const model: ModelPort = {
+      async complete() {
+        return {
+          text: '',
+          calls: [1, 2, 3, 4, 5].map((n) => ({
+            name: 'inventory.search_products',
+            params: { query: `صنف-${n}` },
+          })),
+        };
+      },
+      async followUp() {
+        throw new Error('must not be called once the budget is exhausted');
+      },
+    };
+    const result = await createRunOrchestrator({ model, maxToolCalls: 2 })({
+      message: 'أضف 5 من الصنف',
+      ctx,
+    });
+    assert.equal(previews, 2);
+    assert.equal(result.reads.length, 2);
+    assert.equal(result.error, undefined);
+  });
+
+  test('ambiguous anaphora blocks the write and asks instead of guessing', async () => {
+    let followUps = 0;
+    const ambiguous = fakeCtx('admin');
+    const ctx: AgentContext = {
+      ...ambiguous,
+      ports: {
+        ...ambiguous.ports,
+        async preview(tool, params) {
+          const meta = getToolMeta(tool)!;
+          if (meta.mode === 'read') {
+            return {
+              ok: true,
+              mode: 'read',
+              tool,
+              result: [
+                { record_id: 'PRD-001', name: 'هوهوز كبير' },
+                { record_id: 'PRD-002', name: 'هوهوز صغير' },
+              ],
+            };
+          }
+          return ambiguous.ports.preview(tool, params);
+        },
+      },
+    };
+    const model: ModelPort = {
+      async complete() {
+        return {
+          text: '',
+          calls: [{ name: 'inventory.search_products', params: { query: 'هوهوز' } }],
+        };
+      },
+      async followUp() {
+        followUps += 1;
+        return {
+          text: '',
+          calls: [
+            {
+              name: 'inventory.stock_adjustment',
+              params: { item_record_id: 'PRD-001', delta: '-5', reason: 'تالف' },
+            },
+          ],
+        };
+      },
+    };
+    const result = await createRunOrchestrator({ model })({
+      message: 'اخصم 5 من هذا الصنف',
+      ctx,
+    });
+    assert.equal(followUps, 0, 'no id hint when the reference matches several items');
+    assert.equal(result.proposals.length, 0, 'must never pick one of several matches');
+    assert.ok(result.text.includes('هوهوز كبير'));
+  });
+
   test('pure chat turn (no calls) completes cleanly', async () => {
     const run = createRunOrchestrator({
       model: scriptedModel([{ text: 'أهلاً! كيف أساعدك؟', calls: [] }]),

@@ -39,13 +39,27 @@ export interface ModelTurn {
 }
 
 /**
+ * One prior conversational turn. History must preserve the real user/assistant
+ * sequence: flattening it to assistant-only text breaks references such as
+ * "the second one" or "do the same for it".
+ */
+export interface ConversationTurn {
+  readonly role: 'user' | 'assistant';
+  readonly text: string;
+  /** Tool calls proposed/executed in this assistant turn (bounded by the API). */
+  readonly calls?: readonly ToolCall[];
+  /** Compact, client-supplied context from prior tool results (untrusted). */
+  readonly toolSummary?: string;
+}
+
+/**
  * The model port. Production: @ai-sdk/google generateObject with the tool
  * catalogue as the schema. Tests/evals: a scripted implementation.
  */
 export interface ModelPort {
   complete(input: {
     message: string;
-    history: readonly ModelTurn[];
+    history: readonly ConversationTurn[];
     ctx: AgentContext;
   }): Promise<ModelTurn>;
 
@@ -66,12 +80,18 @@ export interface ModelPort {
   /**
    * Optional continuation after reads, used when the first step only resolved
    * an entity (e.g. searched for the product) but the user asked for a write.
-   * The returned calls go through the exact same gate as the first turn.
+   * May be called more than once (bounded by the orchestrator); each returned
+   * call goes through the exact same gate as the first turn.
    */
   followUp?(input: {
     message: string;
-    history: readonly ModelTurn[];
+    history: readonly ConversationTurn[];
+    /** Everything read so far in this run, in execution order. */
     reads: readonly ReadEnvelope[];
+    /** Calls already dispatched this run — implementations must not repeat them. */
+    calls?: readonly ToolCall[];
+    /** 1-based continuation round (1 = the first follow-up). */
+    round?: number;
     ctx: AgentContext;
   }): Promise<ModelTurn>;
 }
@@ -86,11 +106,22 @@ function looksLikeWrite(message: string): boolean {
 /** Anaphora words (Arabic + English) that refer to a previously mentioned item. */
 const ANAPHORA_RE = /(ذلك|هذا|هذه|ذلك الصنف|هذا الصنف|هذه السلعة|ذلك المنتج|هذا المنتج|الصنف السابق|المنتج السابق|السلعة السابقة|الذي فوق|المذكور|it|that|this|the previous|the item|the product)/i;
 
-/** Resolves anaphora to the most relevant item from read results. */
+/**
+ * Resolves anaphora to the most relevant item from read results. When the
+ * reads contain several distinct record ids the reference is AMBIGUOUS: no id
+ * hint is injected, so the model cannot silently pick the wrong item and the
+ * run stops to ask the user instead.
+ */
 function resolveAnaphora(
   message: string,
   reads: readonly ReadEnvelope[],
-): { resolved: boolean; itemName?: string; itemId?: string; itemCode?: string } {
+): {
+  resolved: boolean;
+  ambiguous?: boolean;
+  itemName?: string;
+  itemId?: string;
+  itemCode?: string;
+} {
   if (!ANAPHORA_RE.test(message)) return { resolved: false };
   const rows: Array<Record<string, unknown>> = [];
   for (const read of reads) {
@@ -104,14 +135,35 @@ function resolveAnaphora(
     }
   }
   if (rows.length === 0) return { resolved: false };
+  const idOf = (row: Record<string, unknown>): string =>
+    String(row.record_id ?? row.item_record_id ?? row.product_id ?? '');
+  const ids = new Set(rows.map(idOf).filter((id) => id.length > 0));
+  if (ids.size > 1) return { resolved: false, ambiguous: true };
   // Prefer the first non-empty row; if multiple, the first with a name.
   const row = rows.find((r) => String(r.name ?? r.product_name ?? r.item_name ?? '').length > 0) ?? rows[0];
   return {
     resolved: true,
     itemName: String(row.name ?? row.product_name ?? row.item_name ?? row.record_id ?? ''),
-    itemId: String(row.record_id ?? row.item_record_id ?? row.product_id ?? ''),
+    itemId: idOf(row),
     itemCode: String(row.code ?? ''),
   };
+}
+
+/** Stable JSON of tool params, used to detect a repeated (looping) call. */
+function stableParams(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableParams).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableParams(obj[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+function callKey(call: ToolCall): string {
+  return `${call.name}:${stableParams(call.params)}`;
 }
 
 /** Deterministic Arabic answer when the model produced no text of its own. */
@@ -201,7 +253,7 @@ function fallbackSummary(
 
   if (parts.length === 0) {
     parts.push(
-      '**مرحباً بك**\nيمكنني مساعدتك في عرض ملخص مخزونك، البحث عن أصناف، أو تجهيز تسوية مخزون.',
+      'اختر ما تحتاجه: عرض المخزون، البحث عن صنف، أو تجهيز تسوية مخزون.',
     );
   }
   return parts.join('\n\n');
@@ -216,7 +268,8 @@ export interface RunEvent {
     | 'run.failed'
     | 'tool.read'
     | 'proposal.previewed'
-    | 'tool.denied';
+    | 'tool.denied'
+    | 'run.step';
   readonly data: Record<string, unknown>;
 }
 
@@ -237,7 +290,14 @@ export interface RunOrchestratorOptions {
   killSwitchActive?: boolean;
   /** Random run-id source (defaults to crypto.randomUUID). */
   newRunId?: () => string;
+  /** Max continuation rounds after the first model turn (default 3). */
+  maxFollowUpRounds?: number;
+  /** Hard cap on dispatched tool calls per run (default 12). */
+  maxToolCalls?: number;
 }
+
+const DEFAULT_MAX_FOLLOW_UP_ROUNDS = 3;
+const DEFAULT_MAX_TOOL_CALLS = 12;
 
 /**
  * Creates the run orchestrator. One instance per server; runs are stateless
@@ -245,11 +305,23 @@ export interface RunOrchestratorOptions {
  */
 export function createRunOrchestrator(options: RunOrchestratorOptions) {
   const core = new AgentCore();
-  const { model, killSwitchActive = false, newRunId = () => crypto.randomUUID() } = options;
+  const {
+    model,
+    killSwitchActive = false,
+    newRunId = () => crypto.randomUUID(),
+    maxFollowUpRounds = DEFAULT_MAX_FOLLOW_UP_ROUNDS,
+    maxToolCalls = DEFAULT_MAX_TOOL_CALLS,
+  } = options;
+  const roundLimit = Number.isFinite(maxFollowUpRounds) && maxFollowUpRounds >= 0
+    ? Math.floor(maxFollowUpRounds)
+    : DEFAULT_MAX_FOLLOW_UP_ROUNDS;
+  const callLimit = Number.isFinite(maxToolCalls) && maxToolCalls > 0
+    ? Math.floor(maxToolCalls)
+    : DEFAULT_MAX_TOOL_CALLS;
 
   return async function run(input: {
     message: string;
-    history?: readonly ModelTurn[];
+    history?: readonly ConversationTurn[];
     ctx: AgentContext;
   }): Promise<RunResult> {
     const runId = newRunId();
@@ -306,15 +378,38 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
     // Steps 4-6: route each call through the same server-side gate.
     const reads: ReadEnvelope[] = [];
     const proposals: ProposalEnvelope[] = [];
+    const dispatchedCalls: ToolCall[] = [];
+    // Repeated identical calls are never re-dispatched (a looping model must
+    // not burn reads/writes or duplicate a proposal) and total calls are
+    // capped per run.
+    const seenCalls = new Set<string>();
+    let callBudgetReached = false;
 
-    const dispatch = async (calls: readonly ToolCall[]): Promise<void> => {
+    const dispatch = async (
+      calls: readonly ToolCall[],
+    ): Promise<{ executed: number; duplicates: number }> => {
+      let executed = 0;
+      let duplicates = 0;
       for (const call of calls) {
+        const key = callKey(call);
+        if (seenCalls.has(key)) {
+          duplicates += 1;
+          continue;
+        }
+        if (dispatchedCalls.length >= callLimit) {
+          callBudgetReached = true;
+          break;
+        }
+        seenCalls.add(key);
+        dispatchedCalls.push(call);
+
         const meta = core.getTool(call.name);
         if (meta?.mode === 'write') {
           // Fail-fast pre-flight (the SQL layer re-checks inside the tx).
           assertWriteAllowed(input.ctx, killSwitchActive);
         }
         const outcome: ToolCallOutcome = await core.call(call, input.ctx, runId);
+        executed += 1;
         if (outcome.kind === 'read') {
           // Sanitise the result before it re-enters the conversation.
           const safe = sanitizeResultDeep(outcome.envelope.result);
@@ -330,41 +425,66 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
           });
         }
       }
+      return { executed, duplicates };
     };
 
     try {
       await dispatch(turn.calls);
 
-      // One continuation round: a single-step tool model may have resolved the
-      // product (search) while the user actually asked for a write. Feed the
-      // reads back and let it propose the write with the real record id.
-      if (
+      // Bounded continuation loop. A single-step tool model often resolves the
+      // product first (search → get_stock) and only then can propose the write
+      // with the real record id. Every round still goes through `dispatch`,
+      // so the gate, role check, kill switch and dedupe apply identically.
+      let round = 0;
+      while (
         model.followUp &&
-        looksLikeWrite(input.message) &&
+        round < roundLimit &&
+        !callBudgetReached &&
+        proposals.length === 0 &&
         reads.length > 0 &&
-        proposals.length === 0
+        looksLikeWrite(input.message)
       ) {
-        try {
-          // Resolve anaphora ("ذلك", "هذا الصنف", "the previous item") to the
-          // most recent read result so the model can propose the write without
-          // the user repeating the product name.
-          let followUpMessage = input.message;
-          const ana = resolveAnaphora(input.message, reads);
-          if (ana.resolved && ana.itemId) {
-            followUpMessage = `${input.message}\n\n[تلميح: "${ana.itemName}"${ana.itemCode ? ` (الكود: ${ana.itemCode})` : ''} (المعرف: ${ana.itemId})]`;
-          }
+        // Resolve anaphora ("ذلك", "هذا الصنف", "the previous item") to the
+        // most recent read result so the model can propose the write without
+        // the user repeating the product name. Ambiguous reads inject NO id:
+        // the run stops and the answer lists the candidates instead of
+        // silently acting on the wrong product.
+        let followUpMessage = input.message;
+        const ana = resolveAnaphora(input.message, reads);
+        if (ana.ambiguous) break;
+        if (ana.resolved && ana.itemId) {
+          followUpMessage = `${input.message}\n\n[تلميح: "${ana.itemName}"${ana.itemCode ? ` (الكود: ${ana.itemCode})` : ''} (المعرف: ${ana.itemId})]`;
+        }
 
-          const follow = await model.followUp({
+        let follow: ModelTurn;
+        try {
+          follow = await model.followUp({
             message: followUpMessage,
             history: input.history ?? [],
             reads,
+            calls: dispatchedCalls,
+            round: round + 1,
             ctx: input.ctx,
           });
-          if (follow.calls.length > 0) await dispatch(follow.calls);
-          if (!turn.text.trim() && follow.text.trim()) turn = { ...turn, text: follow.text };
         } catch {
-          // The follow-up is best-effort; the read results remain available.
+          // The continuation is best-effort; earlier reads remain available.
+          break;
         }
+
+        round += 1;
+        const outcome = await dispatch(follow.calls);
+        emit('run.step', {
+          round,
+          executed: outcome.executed,
+          duplicates: outcome.duplicates,
+          reads: reads.length,
+          proposals: proposals.length,
+        });
+        if (!turn.text.trim() && follow.text.trim()) turn = { ...turn, text: follow.text };
+
+        // No new work means the model is done: asking again would just repeat
+        // the same (already-known) observation.
+        if (outcome.executed === 0) break;
       }
     } catch (e) {
       const err = e instanceof AgentRpcError ? e : null;

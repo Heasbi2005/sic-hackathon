@@ -1,0 +1,416 @@
+/**
+ * Deterministic Inventory Intelligence engine — mathematical and reproducibility tests.
+ * These tests do not touch the network, database or clock: analysisDate is fixed.
+ */
+
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import type {
+  Product,
+  ProductBatch,
+  StockMovement,
+  StockOutInvoice,
+} from '../../src/types/inventory';
+import {
+  maxDiscountPct,
+  minimumPriceCents,
+  moneyForQuantity,
+  quantityForDays,
+  rateFromQuantity,
+  stableHash,
+} from '../../src/intelligence/decimal';
+import { buildSnapshot, daysBetween } from '../../src/intelligence/snapshot';
+import { assessBatches, computeProductMetrics } from '../../src/intelligence/metrics';
+import { generatePlan, computePlanHash } from '../../src/intelligence/plan';
+import { checkActionFreshness, decideAction } from '../../src/intelligence/lifecycle';
+import { SYSTEM_CONFIG } from '../../src/intelligence/config';
+import type { SnapshotInput } from '../../src/intelligence/snapshot';
+
+const ANALYSIS_DATE = '2026-12-05';
+
+function batch(overrides: Partial<ProductBatch> = {}): ProductBatch {
+  return {
+    id: 'BATCH-1',
+    productId: 'P1',
+    batchNumber: 'B-1',
+    expiryDate: '2026-12-10',
+    receivedQuantity: 200,
+    remainingQuantity: 200,
+    unitCost: 6.25,
+    status: 'active',
+    createdAt: '2026-11-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function product(overrides: Partial<Product> = {}): Product {
+  return {
+    id: 'P1',
+    code: 'SKU-1',
+    barcode: '6221000000001',
+    name: 'Orange Juice 1L',
+    brand: 'Brand',
+    category: 'beverages',
+    unit: 'piece',
+    piecesPerCarton: 12,
+    quantity: 200,
+    minStockLimit: 20,
+    costPrice: 6.25,
+    salePrice: 8,
+    location: 'main',
+    status: 'available',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function sale(params: {
+  productId?: string;
+  quantity: number;
+  returnedQuantity?: number;
+  date?: string;
+  unitCostAtSale?: number;
+  status?: StockOutInvoice['status'];
+  id?: string;
+}): StockOutInvoice {
+  const id = params.id || `INV-${Math.random().toString(36).slice(2)}`;
+  return {
+    id,
+    invoiceNumber: id,
+    customerName: 'Customer',
+    date: params.date || '2026-12-01',
+    items: [
+      {
+        id: `${id}-1`,
+        productId: params.productId || 'P1',
+        productName: 'Orange Juice 1L',
+        productCode: 'SKU-1',
+        unit: 'piece',
+        quantityMode: 'pieces',
+        cartons: 0,
+        pieces: params.quantity,
+        quantity: params.quantity,
+        piecesPerCarton: 12,
+        originalUnitPrice: 8,
+        discountType: 'fixed',
+        discountValue: 0,
+        discountPercentage: 0,
+        discountAmount: 0,
+        netUnitPrice: 8,
+        lineSubtotal: params.quantity * 8,
+        lineDiscount: 0,
+        lineNetTotal: params.quantity * 8,
+        returnedQuantity: params.returnedQuantity || 0,
+        unitCostAtSale: params.unitCostAtSale ?? 6.25,
+      },
+    ],
+    itemsCount: 1,
+    totalPieces: params.quantity,
+    subtotal: params.quantity * 8,
+    totalDiscount: 0,
+    finalTotal: params.quantity * 8,
+    status: params.status || 'confirmed',
+    paymentStatus: 'paid',
+    performedBy: 'tester',
+    createdAt: `${params.date || '2026-12-01'}T09:00:00.000Z`,
+  } as StockOutInvoice;
+}
+
+function movement(overrides: Partial<StockMovement> = {}): StockMovement {
+  return {
+    id: 'M1',
+    type: 'initial',
+    productId: 'P1',
+    productCode: 'SKU-1',
+    productName: 'Orange Juice 1L',
+    quantity: 500,
+    previousStock: 0,
+    newStock: 500,
+    reference: 'initial',
+    party: '',
+    performedBy: 'tester',
+    timestamp: '2026-10-01T08:00:00.000Z',
+    ...overrides,
+  } as StockMovement;
+}
+
+function snapshotOf(data: SnapshotInput) {
+  return buildSnapshot(data, ANALYSIS_DATE, SYSTEM_CONFIG);
+}
+
+function planOf(data: SnapshotInput, planId = 'plan-test') {
+  return generatePlan({
+    data,
+    analysisDate: ANALYSIS_DATE,
+    tenantId: 'tenant-1',
+    createdBy: 'tester',
+    planId,
+  });
+}
+
+describe('shared decimal math', () => {
+  test('minimum price and max discount match the documented example', () => {
+    const floor = minimumPriceCents(7000, 10);
+    assert.equal(floor, 7778);
+    assert.equal(maxDiscountPct(10000, floor!), 22.22);
+    assert.equal(moneyForQuantity(7778, 1000), 7778);
+  });
+
+  test('rate and quantity conversions round deterministically', () => {
+    const rate = rateFromQuantity(600 * 1000, 30);
+    assert.equal(rate, 20_000_000);
+    assert.equal(quantityForDays(rate, 5), 100 * 1000);
+    assert.equal(rateFromQuantity(1 * 1000, 3), 333333);
+    assert.equal(stableHash({ b: 2, a: 1 }), stableHash({ a: 1, b: 2 }));
+  });
+});
+
+describe('inventory state analysis', () => {
+  test('sales demand nets returned quantities and ignores cancelled invoices', () => {
+    const snapshot = snapshotOf({
+      products: [product()],
+      stockOutInvoices: [
+        sale({ quantity: 600, returnedQuantity: 60 }),
+        sale({ quantity: 500, status: 'cancelled' }),
+        sale({ quantity: 300, status: 'reversed' }),
+      ],
+    });
+    const item = snapshot.products[0];
+    assert.equal(item.demand.netUnitsMilli, 540 * 1000);
+    assert.equal(item.demand.dailyRateMicro, 18_000_000);
+  });
+
+  test('zero demand does not divide by zero', () => {
+    const snapshot = snapshotOf({ products: [product()], stockOutInvoices: [] });
+    const metrics = computeProductMetrics(snapshot.products[0], SYSTEM_CONFIG, null);
+    assert.equal(metrics.daysOfCover, null);
+    assert.equal(metrics.dailyRate, 0);
+    assert.equal(snapshot.products[0].demand.quality, 'insufficient_data');
+  });
+
+  test('stockout days are reconstructed from the movement ledger', () => {
+    const snapshot = snapshotOf({
+      products: [product({ batchNumber: undefined, batches: [] })],
+      stockOutInvoices: [sale({ quantity: 60 })],
+      movements: [
+        movement({ id: 'M1', newStock: 100, timestamp: '2026-11-01T08:00:00.000Z' }),
+        movement({ id: 'M2', previousStock: 100, newStock: 0, timestamp: '2026-11-15T08:00:00.000Z', type: 'stock_out', quantity: 100 }),
+        movement({ id: 'M3', previousStock: 0, newStock: 200, timestamp: '2026-11-25T08:00:00.000Z', type: 'stock_in', quantity: 200 }),
+      ],
+    });
+    assert.equal(snapshot.products[0].demand.stockoutDays, 10);
+    assert.equal(snapshot.products[0].demand.quality, 'partially_validated');
+  });
+
+  test('FEFO allocation never assigns demand to an expired batch', () => {
+    const snapshot = snapshotOf({
+      products: [
+        product({
+          quantity: 300,
+          batches: [
+            batch({ id: 'B-EXPIRED', expiryDate: '2026-11-01', remainingQuantity: 50 }),
+            batch({ id: 'B-SOON', expiryDate: '2026-12-10', remainingQuantity: 200 }),
+            batch({ id: 'B-LATER', expiryDate: '2026-12-30', remainingQuantity: 50 }),
+          ],
+        }),
+      ],
+      stockOutInvoices: [sale({ quantity: 600 })],
+    });
+    const metrics = computeProductMetrics(snapshot.products[0], SYSTEM_CONFIG, null);
+    const expired = metrics.batches.find(item => item.batch.id === 'B-EXPIRED')!;
+    const soon = metrics.batches.find(item => item.batch.id === 'B-SOON')!;
+    const later = metrics.batches.find(item => item.batch.id === 'B-LATER')!;
+    assert.equal(expired.expired, true);
+    assert.equal(expired.expectedDemandMilli, 0);
+    assert.equal(expired.atRiskMilli, 50 * 1000);
+    assert.equal(soon.expectedDemandMilli, 100 * 1000);
+    assert.equal(soon.atRiskMilli, 100 * 1000);
+    assert.equal(later.expectedDemandMilli, 50 * 1000);
+    assert.equal(later.atRiskMilli, 0);
+  });
+
+  test('missing cost and missing expiry are reported, never fabricated', () => {
+    const snapshot = snapshotOf({
+      products: [product({ costPrice: 0, expiryDate: undefined, batches: [] })],
+      stockOutInvoices: [sale({ quantity: 30 })],
+    });
+    const codes = snapshot.warnings.map(warning => warning.code);
+    assert.ok(codes.includes('missing_cost'));
+    assert.equal(snapshot.products[0].batches.length, 0);
+    assert.equal(snapshot.products[0].hasCost, false);
+  });
+});
+
+describe('deterministic rule evaluation and actions', () => {
+  test('expiring batch example: 200 units, 5 days, 20/day → 100 at risk', () => {
+    const plan = planOf({
+      products: [product({ batches: [batch()] })],
+      stockOutInvoices: [sale({ quantity: 600 })],
+    });
+    const action = plan.actions.find(item => item.condition === 'expiry_risk')!;
+    assert.ok(action);
+    assert.equal(action.proposedQuantityMilli, 100 * 1000);
+    assert.equal(action.actionType, 'price_reduction');
+    assert.equal(action.priority.class, 'critical');
+    assert.ok(action.calculationTrace.result.includes('100'));
+    assert.ok(action.proposedPriceCents! >= action.financial.minimumPriceCents!);
+  });
+
+  test('zero sales prevents an automatic discount', () => {
+    const plan = planOf({ products: [product({ batches: [batch()] })], stockOutInvoices: [] });
+    const priceActions = plan.actions.filter(item => item.actionType === 'price_reduction');
+    assert.equal(priceActions.length, 0);
+    const hold = plan.actions.find(item => item.condition === 'expiry_risk')!;
+    assert.equal(hold.actionType, 'hold_review');
+    assert.equal(hold.dataQuality, 'insufficient_data');
+  });
+
+  test('expired stock can never receive a sell recommendation', () => {
+    const plan = planOf({
+      products: [product({ batches: [batch({ expiryDate: '2026-12-01' })] })],
+      stockOutInvoices: [sale({ quantity: 600 })],
+    });
+
+    const expired = plan.actions.filter(item => item.condition === 'expired_stock');
+    assert.ok(expired.length >= 1);
+    assert.ok(expired.every(item => item.actionType !== 'price_reduction'));
+    assert.ok(expired.some(item => item.actionType === 'quarantine_disposal'));
+  });
+
+  test('replenishment uses lead time, safety stock and carton rounding', () => {
+    const plan = planOf({
+      products: [product({ quantity: 5, minStockLimit: 10, piecesPerCarton: 12, batches: [] })],
+      stockOutInvoices: [sale({ quantity: 600 })],
+    });
+    const replenish = plan.actions.find(item => item.actionType === 'replenish')!;
+    assert.ok(replenish);
+    // D=20/day, lead=7, safety=7 -> reorder point 280; target max(280,600)=600
+    assert.equal(replenish.proposedQuantityMilli, 600 * 1000);
+    assert.equal(replenish.executionSupported, false);
+    assert.equal(replenish.approvalRequired, true);
+  });
+
+  test('margin floor breach is flagged and never discounted further', () => {
+    const plan = planOf({
+      products: [product({ costPrice: 7.5, salePrice: 8, batches: [] })],
+      stockOutInvoices: [sale({ quantity: 600 })],
+    });
+    const breach = plan.actions.find(item => item.condition === 'margin_floor_breach')!;
+    assert.ok(breach);
+    assert.equal(breach.actionType, 'margin_review');
+    assert.equal(plan.actions.some(item => item.actionType === 'price_reduction'), false);
+  });
+});
+
+describe('reproducibility and invariants', () => {
+  test('same snapshot and configuration produce an identical plan hash', () => {
+    const data: SnapshotInput = {
+      products: [product({ batches: [batch()] })],
+      stockOutInvoices: [sale({ quantity: 600, id: 'S1' })],
+    };
+    const first = planOf(data, 'plan-a');
+    const second = planOf(data, 'plan-b');
+    assert.equal(first.planHash, second.planHash);
+    const decisionContent = (plan: typeof first) =>
+      plan.actions.map(action => ({
+        id: action.id,
+        condition: action.condition,
+        actionType: action.actionType,
+        quantity: action.proposedQuantityMilli,
+        price: action.proposedPriceCents,
+        priority: action.priority,
+        financial: action.financial,
+        trace: action.calculationTrace,
+      }));
+    assert.equal(stableHash(decisionContent(first)), stableHash(decisionContent(second)));
+    assert.equal(computePlanHash(first), first.planHash);
+  });
+
+  test('input array order does not change the decision', () => {
+    const p1 = product();
+    const p2 = product({ id: 'P2', code: 'SKU-2', barcode: '6221000000002', name: 'Milk', quantity: 0, batches: [], minStockLimit: 20 });
+    const sales = [sale({ quantity: 600, id: 'S1' }), sale({ productId: 'P2', quantity: 300, id: 'S2' })];
+    const a = planOf({ products: [p1, p2], stockOutInvoices: sales }, 'plan-a');
+    const b = planOf({ products: [p2, p1], stockOutInvoices: [...sales].reverse() }, 'plan-b');
+    assert.equal(a.planHash, b.planHash);
+  });
+
+  test('price actions respect every invariant', () => {
+    const plan = planOf({
+      products: [product({ batches: [batch()] })],
+      stockOutInvoices: [sale({ quantity: 600 })],
+    });
+    for (const action of plan.actions) {
+      if (action.proposedQuantityMilli !== null) {
+        assert.ok(
+          action.proposedQuantityMilli <= action.sourceState.productAvailableMilli ||
+            ['quarantine_disposal', 'replenish', 'stop_replenishment'].includes(action.actionType),
+        );
+      }
+      if (action.actionType === 'price_reduction') {
+        assert.ok(action.proposedPriceCents! >= action.financial.minimumPriceCents!);
+        assert.ok(action.proposedPriceCents! <= action.financial.currentPriceCents!);
+        assert.ok(action.financial.proposedDiscountPct! <= SYSTEM_CONFIG.margin.maxDiscountPct);
+      }
+    }
+  });
+
+  test('stale detection blocks execution after stock or price changes', () => {
+    const data: SnapshotInput = {
+      products: [product({ batches: [batch()] })],
+      stockOutInvoices: [sale({ quantity: 600 })],
+    };
+    const plan = planOf(data);
+    const action = plan.actions.find(item => item.actionType === 'price_reduction')!;
+    assert.equal(checkActionFreshness(action, data).fresh, true);
+    const changedStock = structuredClone(data);
+    changedStock.products[0].quantity = 150;
+    assert.equal(checkActionFreshness(action, changedStock).fresh, false);
+    const changedBatch = structuredClone(data);
+    changedBatch.products[0].batches![0].remainingQuantity = 150;
+    assert.equal(checkActionFreshness(action, changedBatch).fresh, false);
+  });
+
+  test('review decisions are per action and preserve the rest of the plan', () => {
+    const plan = planOf({
+      products: [
+        product({ quantity: 5, minStockLimit: 10, batches: [] }),
+        product({ id: 'P2', code: 'SKU-2', name: 'Milk', quantity: 0, minStockLimit: 10, batches: [] }),
+      ],
+      stockOutInvoices: [sale({ quantity: 600 }), sale({ productId: 'P2', quantity: 300 })],
+    });
+    assert.ok(plan.actions.length >= 2);
+    const { plan: reviewed, action } = decideAction(plan, plan.actions[0].id, 'accept', 'manager');
+    assert.equal(action?.status, 'accepted');
+    assert.equal(reviewed.status, 'partially_reviewed');
+    assert.equal(reviewed.actions.length, plan.actions.length);
+    assert.equal(plan.actions[0].status, 'proposed');
+  });
+});
+
+describe('mathematical invariants', () => {
+  test('batch allocation never exceeds availability', () => {
+    const snapshot = snapshotOf({
+      products: [
+        product({
+          quantity: 120,
+          batches: [
+            batch({ id: 'B1', remainingQuantity: 100, expiryDate: '2026-12-10' }),
+            batch({ id: 'B2', remainingQuantity: 100, expiryDate: '2026-12-20' }),
+          ],
+        }),
+      ],
+      stockOutInvoices: [sale({ quantity: 300 })],
+    });
+    const metrics = computeProductMetrics(snapshot.products[0], SYSTEM_CONFIG, null);
+    const allocated = metrics.batches.reduce((sum, item) => sum + item.effectiveMilli, 0);
+    assert.ok(allocated <= snapshot.products[0].availableMilli);
+    assert.ok(metrics.batches.every(item => item.effectiveMilli <= item.batch.remainingMilli));
+  });
+
+  test('date arithmetic is timezone-independent at day precision', () => {
+    assert.equal(daysBetween('2026-12-05', '2026-12-10'), 5);
+    assert.equal(daysBetween('2026-12-05', '2026-12-01'), -4);
+  });
+});

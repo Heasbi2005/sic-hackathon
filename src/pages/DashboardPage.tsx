@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
+  BrainCircuit,
   ArrowUpRight,
   Boxes,
   Clock,
@@ -245,6 +246,30 @@ export const DashboardPage: React.FC = () => {
             {t('dash.refresh')}
           </Button>
         </div>
+      </div>
+
+      {/* Deterministic planning entry point */}
+      <div className="flex flex-col gap-3 rounded-xl border border-brand-600/25 bg-brand-600/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-600/10 text-brand-600">
+            <BrainCircuit className="size-5" />
+          </span>
+          <div className="text-start">
+            <h2 className="text-sm font-bold text-text-heading">{t('nav.intelligence')}</h2>
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-text-muted">
+              حلّل المخزون بقواعد حتمية: الصلاحية، التكدس، البطء، والتموين — مع دليل حساب وأثر مالي لكل إجراء قبل اعتماده.
+            </p>
+          </div>
+        </div>
+        <Button
+          variant="primary"
+          size="sm"
+          icon={<BrainCircuit className="size-4" />}
+          onClick={() => navigate('/intelligence')}
+          className="shrink-0"
+        >
+          ابدأ الخطة
+        </Button>
       </div>
 
       {loading && !data ? (

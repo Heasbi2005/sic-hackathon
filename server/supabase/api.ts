@@ -38,6 +38,7 @@ import {
   planLimitMessage,
 } from '../entitlements/entitlements';
 import { acceptInvitation, handleSaaS } from '../team/http';
+import { handleIntelligence } from './intelligence';
 
 export type { ApiEnv };
 
@@ -529,6 +530,10 @@ async function route(ctx: Ctx): Promise<Response> {
   if (path.startsWith('/api/ai/')) {
     const response = await handlePendingActions(authed, body);
     if (response) return response;
+  }
+  if (path.startsWith('/api/intelligence/')) {
+    const intelligence = await handleIntelligence(authed, body);
+    if (intelligence) return intelligence;
   }
   if (path.startsWith('/api/inventory/')) return handleInventory(authed, body);
   const saas = await handleSaaS(authed, body);

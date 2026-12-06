@@ -21,6 +21,7 @@ export const COLLECTIONS = [
 /** Extra collections owned by the API itself (not part of DatabaseSchema). */
 export const FILES = 'files';
 export const OPERATIONS = 'operations';
+export const PLANS = 'inventoryPlans';
 
 export interface TenantInfo {
   id: string;

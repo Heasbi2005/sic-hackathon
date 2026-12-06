@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Bot,
   Boxes,
+  BrainCircuit,
   Building2,
   ClipboardCheck,
   FileText,
@@ -53,6 +54,12 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         path: '/agent',
         labelKey: 'nav.agent',
         icon: Bot,
+      },
+      {
+        id: 'intelligence',
+        path: '/intelligence',
+        labelKey: 'nav.intelligence',
+        icon: BrainCircuit,
       },
     ],
   },

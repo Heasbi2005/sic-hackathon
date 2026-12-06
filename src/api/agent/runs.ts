@@ -22,7 +22,8 @@
  */
 
 import type { AgentContext, ExecuteEnvelope } from '../../agent/core/types.ts';
-import type { ModelTurn, RunResult } from '../../agent/orchestration/run.ts';
+import type { ToolCall } from '../../agent/core/agent.ts';
+import type { ConversationTurn, RunResult } from '../../agent/orchestration/run.ts';
 import { createRunOrchestrator } from '../../agent/orchestration/run.ts';
 import {
   agentBackendConfigured,
@@ -44,22 +45,48 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 /** The orchestrator re-emits run.started; we persisted it before the model. */
 const SKIP_PERSIST = new Set(['run.started']);
 
-/** Validates + trims the request body ({message, history?}). */
-export function parseRunBody(body: unknown): { message: string; history: readonly ModelTurn[] } | string {
+const MAX_HISTORY_TURNS = 20;
+const MAX_HISTORY_CHARS = 12_000;
+const MAX_TURN_TEXT = 4_000;
+const MAX_TOOL_SUMMARY = 2_000;
+const DEFAULT_MAX_FOLLOW_UP_ROUNDS = 3;
+const DEFAULT_MAX_TOOL_CALLS = 12;
+
+/** Integer env override (>= min), else the default. */
+function envInt(name: string, fallback: number, min = 0): number {
+  const n = Number(process.env[name] || fallback);
+  return Number.isFinite(n) && n >= min ? Math.floor(n) : fallback;
+}
+
+/**
+ * Validates the request body ({message, history?}). History keeps the real
+ * user/assistant sequence. A missing role is accepted as legacy assistant
+ * history; an unknown role is rejected rather than silently coerced.
+ */
+export function parseRunBody(body: unknown): { message: string; history: ConversationTurn[] } | string {
   if (typeof body !== 'object' || body === null) return 'body must be a JSON object';
   const { message, history } = body as { message?: unknown; history?: unknown };
   if (typeof message !== 'string' || message.trim().length === 0) {
     return 'message is required (non-empty string)';
   }
   if (message.length > 4000) return 'message too long (max 4000 chars)';
-  const turns: ModelTurn[] = [];
+  const turns: ConversationTurn[] = [];
   if (history !== undefined) {
-    if (!Array.isArray(history) || history.length > 20) return 'history must be an array (max 20 turns)';
+    if (!Array.isArray(history) || history.length > MAX_HISTORY_TURNS) {
+      return `history must be an array (max ${MAX_HISTORY_TURNS} turns)`;
+    }
     for (const turn of history) {
       if (typeof turn !== 'object' || turn === null) return 'history turn must be an object';
-      const t = turn as { text?: unknown; calls?: unknown };
-      if (typeof t.text !== 'string' || t.text.length > 4000) return 'history turn text invalid';
-      const calls: Array<{ name: string; params: Record<string, unknown> }> = [];
+      const t = turn as { role?: unknown; text?: unknown; calls?: unknown; toolSummary?: unknown };
+      if (t.role !== undefined && t.role !== 'user' && t.role !== 'assistant') {
+        return 'history role must be user or assistant';
+      }
+      const role: ConversationTurn['role'] = t.role === 'user' ? 'user' : 'assistant';
+      if (typeof t.text !== 'string' || t.text.length > MAX_TURN_TEXT) return 'history turn text invalid';
+      if (t.toolSummary !== undefined && (typeof t.toolSummary !== 'string' || t.toolSummary.length > MAX_TOOL_SUMMARY)) {
+        return 'history tool summary invalid';
+      }
+      const calls: ToolCall[] = [];
       if (t.calls !== undefined) {
         if (!Array.isArray(t.calls) || t.calls.length > 10) return 'history turn calls invalid';
         for (const c of t.calls) {
@@ -75,10 +102,54 @@ export function parseRunBody(body: unknown): { message: string; history: readonl
           });
         }
       }
-      turns.push({ text: t.text, calls });
+      turns.push({ role, text: t.text, calls, toolSummary: typeof t.toolSummary === 'string' ? t.toolSummary : undefined });
     }
   }
   return { message: message.trim(), history: turns };
+}
+
+/**
+ * Bounds prior context by both turn count and serialized size. When older
+ * turns are dropped, a compact deterministic summary is kept so references and
+ * intent survive instead of relying solely on assistant prose.
+ */
+export function boundHistory(
+  history: readonly ConversationTurn[],
+  maxTurns = MAX_HISTORY_TURNS,
+  maxChars = MAX_HISTORY_CHARS,
+): ConversationTurn[] {
+  if (history.length === 0) return [];
+  const recent = history.slice(-Math.max(1, maxTurns));
+  const dropped = history.slice(0, Math.max(0, history.length - recent.length));
+  const sizeOf = (turn: ConversationTurn) => turn.text.length + (turn.toolSummary?.length ?? 0);
+
+  let start = 0;
+  let total = recent.reduce((sum, turn) => sum + sizeOf(turn), 0);
+  while (start < recent.length - 1 && total > maxChars) {
+    total -= sizeOf(recent[start]);
+    start += 1;
+  }
+  const kept = recent.slice(start).map((turn) => ({ ...turn }));
+  const summarized = [...dropped, ...recent.slice(0, start)];
+  if (summarized.length > 0) {
+    const summary = summarized
+      .filter((turn) => turn.text.trim().length > 0)
+      .map((turn) => `${turn.role === 'user' ? 'المستخدم' : 'المساعد'}: ${turn.text.trim()}`)
+      .join(' | ')
+      .slice(0, 600);
+    if (summary) {
+      const prefix = '[ملخص المحادثة السابقة — مرجعي فقط] ';
+      const budget = Math.max(0, maxChars - kept.reduce((sum, turn) => sum + sizeOf(turn), 0) - prefix.length);
+      if (budget > 0) {
+        kept.unshift({
+          role: 'assistant',
+          text: `${prefix}${summary.slice(0, budget)}`,
+          calls: [],
+        });
+      }
+    }
+  }
+  return kept;
 }
 
 /** POST /api/agent/runs — one orchestrated user turn. */
@@ -121,12 +192,19 @@ export async function handleRunCreate(req: Request, session: AgentSession): Prom
     });
 
     // Orchestrate (model proposes; SQL disposes).
-    const maxHistoryTurns = Number(process.env.AGENT_MAX_HISTORY_TURNS || 10);
-    const trimmedHistory = parsed.history.slice(-maxHistoryTurns);
+    const maxHistoryTurns = Number(process.env.AGENT_MAX_HISTORY_TURNS || MAX_HISTORY_TURNS);
+    const maxHistoryChars = Number(process.env.AGENT_MAX_HISTORY_CHARS || MAX_HISTORY_CHARS);
+    const trimmedHistory = boundHistory(
+      parsed.history,
+      Number.isFinite(maxHistoryTurns) && maxHistoryTurns > 0 ? maxHistoryTurns : MAX_HISTORY_TURNS,
+      Number.isFinite(maxHistoryChars) && maxHistoryChars > 0 ? maxHistoryChars : MAX_HISTORY_CHARS,
+    );
     const orchestrator = createRunOrchestrator({
       model: getAgentModel(),
       killSwitchActive: false, // pre-checked above; SQL re-checks per tool
       newRunId: () => runId,
+      maxFollowUpRounds: envInt('AGENT_MAX_FOLLOW_UP_ROUNDS', DEFAULT_MAX_FOLLOW_UP_ROUNDS),
+      maxToolCalls: envInt('AGENT_MAX_TOOL_CALLS', DEFAULT_MAX_TOOL_CALLS, 1),
     });
     const result: RunResult = await orchestrator({
       message: parsed.message,

@@ -30,6 +30,7 @@ const InventoryAuditPage = lazy(() => import('../../pages/InventoryAuditPage').t
 const AccountsPage = lazy(() => import('../../pages/AccountsPage').then(m => ({ default: m.AccountsPage })));
 const MaintenancePage = lazy(() => import('../../pages/MaintenancePage').then(m => ({ default: m.MaintenancePage })));
 const AgentPage = lazy(() => import('../../pages/AgentPage').then(m => ({ default: m.AgentPage })));
+const IntelligencePage = lazy(() => import('../../pages/IntelligencePage').then(m => ({ default: m.IntelligencePage })));
 const TeamPage = lazy(() => import('../../pages/TeamPage').then(m => ({ default: m.TeamPage })));
 
 const AuthenticatedShellInner: React.FC = () => {
@@ -78,6 +79,10 @@ const AuthenticatedShellInner: React.FC = () => {
 
     if (path === '/agent' || path.startsWith('/agent/')) {
       return <AgentPage initialApprovals={path.startsWith('/agent/approvals')} />;
+    }
+
+    if (path === '/intelligence' || path.startsWith('/intelligence')) {
+      return <IntelligencePage />;
     }
 
     if (path.startsWith('/companies') || path.startsWith('/company')) {

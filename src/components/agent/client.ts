@@ -107,7 +107,7 @@ async function parseError(res: Response): Promise<AgentApiError> {
 /** POST /api/agent/runs — one orchestrated turn. */
 export async function postRun(
   message: string,
-  history: ReadonlyArray<{ text: string }> = [],
+  history: ReadonlyArray<{ role: 'user' | 'assistant'; text: string; toolSummary?: string }> = [],
   signal?: AbortSignal,
 ): Promise<RunResponse> {
   const res = await fetch('/api/agent/runs', {

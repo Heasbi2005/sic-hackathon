@@ -39,6 +39,7 @@ import {
 import { AgentMessageContent } from './AgentMessageContent';
 import { ResultTable, hasDisplayableReadData } from './ResultTable';
 import { ApprovalCard } from './ApprovalCard';
+import { buildConversationHistory, summarizeToolResults } from './history';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 
@@ -219,10 +220,15 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
       { id: `u-${Date.now()}`, role: 'user', text: message, ts: Date.now() },
     ]);
 
-    const history = messages
-      .filter((m) => m.role === 'agent' && m.text)
-      .slice(-6)
-      .map((m) => ({ text: m.text }));
+    // Preserve the real chronological user/assistant sequence. Previously only
+    // assistant prose was sent, which broke references like "the second one".
+    const history = buildConversationHistory(
+      messages.map((m) => ({
+        role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
+        text: m.text,
+        toolSummary: m.run ? summarizeToolResults(m.run.reads) : undefined,
+      })),
+    );
 
     try {
       const run = await postRun(message, history);
