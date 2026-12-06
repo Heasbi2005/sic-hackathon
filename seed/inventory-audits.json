@@ -1,0 +1,73 @@
+[
+  {
+    "id": "AUD-2026-001",
+    "auditNumber": "AUD-2026-001",
+    "periodType": "monthly",
+    "startDate": "2026-11-01",
+    "endDate": "2026-11-30",
+    "auditDate": "2026-11-28",
+    "title": "جرد شهري نوفمبر 2026 - عينة",
+    "items": [
+      {
+        "productId": "PRD-001",
+        "productCode": "ED-HOH-24",
+        "productName": "هوهوز كيك شوكولاتة مغلف بحشوة الكريمة",
+        "barcode": "6221001010111",
+        "unit": "قطعة",
+        "piecesPerCarton": 24,
+        "costPrice": 6.25,
+        "salePrice": 8,
+        "expectedQuantity": 126,
+        "countedQuantity": 126,
+        "difference": 0,
+        "valuationDifference": 0,
+        "notes": "",
+        "status": "matched"
+      },
+      {
+        "productId": "PRD-002",
+        "productCode": "ED-TWN-24",
+        "productName": "توينكيز كيك محشو بالكريمة الغنية",
+        "barcode": "6221001010222",
+        "unit": "قطعة",
+        "piecesPerCarton": 24,
+        "costPrice": 6.5,
+        "salePrice": 8.5,
+        "expectedQuantity": 96,
+        "countedQuantity": 94,
+        "difference": -2,
+        "valuationDifference": -13,
+        "notes": "قطعتان تالفتان لم يتم تسجيلهما",
+        "status": "shortage"
+      },
+      {
+        "productId": "PRD-006",
+        "productCode": "CHP-CHS-12",
+        "productName": "شيبسي عائلي سوبر بالجبنة المتبلة",
+        "barcode": "6221004112233",
+        "unit": "كيس",
+        "piecesPerCarton": 12,
+        "costPrice": 9,
+        "salePrice": 12,
+        "expectedQuantity": 120,
+        "countedQuantity": 122,
+        "difference": 2,
+        "valuationDifference": 18,
+        "notes": "كيسان زائدان من توريد سابق",
+        "status": "surplus"
+      }
+    ],
+    "totalExpectedPieces": 342,
+    "totalCountedPieces": 342,
+    "totalSurplusPieces": 2,
+    "totalShortagePieces": 2,
+    "netPiecesDifference": 0,
+    "totalSurplusValuation": 18,
+    "totalShortageValuation": 13,
+    "netValuationDifference": 5,
+    "status": "draft",
+    "notes": "محضر جرد تجريبي لعينة من الأصناف، بانتظار المراجعة والاعتماد",
+    "conductedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "createdAt": "2026-11-28T18:00:00.000Z"
+  }
+]

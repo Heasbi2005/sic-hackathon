@@ -1,0 +1,56 @@
+[
+  {
+    "id": "LOG-001",
+    "action": "create",
+    "entity": "product",
+    "entityId": "PRD-001",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "timestamp": "2026-09-01T08:05:00.000Z",
+    "details": "إضافة الصنف هوهوز كيك شوكولاتة"
+  },
+  {
+    "id": "LOG-002",
+    "action": "create",
+    "entity": "purchase_invoice",
+    "entityId": "PI-2026-001",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "timestamp": "2026-11-02T09:35:00.000Z",
+    "details": "تسجيل فاتورة توريد من إيديتا"
+  },
+  {
+    "id": "LOG-003",
+    "action": "create",
+    "entity": "stock_out_invoice",
+    "entityId": "SI-2026-001",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "timestamp": "2026-11-15T10:05:00.000Z",
+    "details": "تسجيل فاتورة بيع لأولاد رجب"
+  },
+  {
+    "id": "LOG-004",
+    "action": "create",
+    "entity": "payment_voucher",
+    "entityId": "PV-OUT-2026-001",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "timestamp": "2026-11-21T09:05:00.000Z",
+    "details": "سداد جزء من مستحقات إيديتا"
+  },
+  {
+    "id": "LOG-005",
+    "action": "create",
+    "entity": "return",
+    "entityId": "RET-C-01",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "timestamp": "2026-11-19T10:35:00.000Z",
+    "details": "تسجيل مرتجع عميل صالح لإعادة البيع"
+  },
+  {
+    "id": "LOG-006",
+    "action": "create",
+    "entity": "inventory_audit",
+    "entityId": "AUD-2026-001",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "timestamp": "2026-11-28T18:05:00.000Z",
+    "details": "إنشاء محضر جرد شهري (مسودة)"
+  }
+]

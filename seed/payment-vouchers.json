@@ -1,0 +1,134 @@
+[
+  {
+    "id": "PV-IN-2026-001",
+    "voucherNumber": "PV-IN-2026-001",
+    "direction": "IN",
+    "partyType": "customer",
+    "partyId": "CUS-01",
+    "partyName": "سوبرماركت أولاد رجب - فرع فيصل",
+    "linkedInvoiceId": "SI-2026-001",
+    "linkedInvoiceNumber": "SI-2026-001",
+    "linkedInvoiceType": "stock_out",
+    "isGeneralPayment": false,
+    "amount": 200,
+    "allocatedAmount": 200,
+    "unallocatedAmount": 0,
+    "balanceBefore": 1092,
+    "balanceAfter": 892,
+    "allocations": [
+      {
+        "invoiceId": "SI-2026-001",
+        "invoiceNumber": "SI-2026-001",
+        "invoiceType": "stock_out",
+        "amount": 200,
+        "balanceBefore": 1092,
+        "balanceAfter": 892
+      }
+    ],
+    "paymentMethod": "cash",
+    "notes": "تحصيل جزء من فاتورة البيع",
+    "status": "confirmed",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "date": "2026-11-20",
+    "createdAt": "2026-11-20T10:00:00.000Z"
+  },
+  {
+    "id": "PV-IN-2026-002",
+    "voucherNumber": "PV-IN-2026-002",
+    "direction": "IN",
+    "partyType": "customer",
+    "partyId": "CUS-02",
+    "partyName": "هايبر كازيون - فرع المعادي",
+    "linkedInvoiceId": "SI-2026-002",
+    "linkedInvoiceNumber": "SI-2026-002",
+    "linkedInvoiceType": "stock_out",
+    "isGeneralPayment": false,
+    "amount": 500,
+    "allocatedAmount": 300,
+    "unallocatedAmount": 200,
+    "balanceBefore": 2290,
+    "balanceAfter": 1990,
+    "allocations": [
+      {
+        "invoiceId": "SI-2026-002",
+        "invoiceNumber": "SI-2026-002",
+        "invoiceType": "stock_out",
+        "amount": 300,
+        "balanceBefore": 2290,
+        "balanceAfter": 1990
+      }
+    ],
+    "paymentMethod": "bank_transfer",
+    "notes": "دفعة من هايبر كازيون مع رصيد مقدم",
+    "status": "confirmed",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "date": "2026-11-23",
+    "createdAt": "2026-11-23T13:30:00.000Z"
+  },
+  {
+    "id": "PV-OUT-2026-001",
+    "voucherNumber": "PV-OUT-2026-001",
+    "direction": "OUT",
+    "partyType": "supplier",
+    "partyId": "SUP-01",
+    "partyName": "شركة إيديتا للصناعات الغذائية",
+    "linkedInvoiceId": "PI-2026-001",
+    "linkedInvoiceNumber": "PI-2026-001",
+    "linkedInvoiceType": "purchase",
+    "isGeneralPayment": false,
+    "amount": 500,
+    "allocatedAmount": 500,
+    "unallocatedAmount": 0,
+    "balanceBefore": 974,
+    "balanceAfter": 474,
+    "allocations": [
+      {
+        "invoiceId": "PI-2026-001",
+        "invoiceNumber": "PI-2026-001",
+        "invoiceType": "purchase",
+        "amount": 500,
+        "balanceBefore": 974,
+        "balanceAfter": 474
+      }
+    ],
+    "paymentMethod": "bank_transfer",
+    "notes": "سداد جزء من فاتورة التوريد",
+    "status": "confirmed",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "date": "2026-11-21",
+    "createdAt": "2026-11-21T09:00:00.000Z"
+  },
+  {
+    "id": "PV-OUT-2026-002",
+    "voucherNumber": "PV-OUT-2026-002",
+    "direction": "OUT",
+    "partyType": "supplier",
+    "partyId": "SUP-02",
+    "partyName": "شركة بيبسيكو مصر (شيبسي ومشروبات)",
+    "linkedInvoiceId": "PI-2026-002",
+    "linkedInvoiceNumber": "PI-2026-002",
+    "linkedInvoiceType": "purchase",
+    "isGeneralPayment": false,
+    "amount": 800,
+    "allocatedAmount": 800,
+    "unallocatedAmount": 0,
+    "balanceBefore": 4210.5,
+    "balanceAfter": 3410.5,
+    "allocations": [
+      {
+        "invoiceId": "PI-2026-002",
+        "invoiceNumber": "PI-2026-002",
+        "invoiceType": "purchase",
+        "amount": 800,
+        "balanceBefore": 4210.5,
+        "balanceAfter": 3410.5
+      }
+    ],
+    "paymentMethod": "cheque",
+    "notes": "سداد شيك من مستحقات بيبسيكو",
+    "status": "confirmed",
+    "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
+    "date": "2026-11-24",
+    "createdAt": "2026-11-24T11:15:00.000Z"
+  }
+]
