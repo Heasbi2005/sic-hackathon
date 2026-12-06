@@ -16,6 +16,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createDeterministicModelPort } from '../../src/api/agent/model.ts';
+import { stripDecorativeEmojis } from '../../src/components/agent/AgentMessageContent.tsx';
 import type { AgentContext, PreviewResponse } from '../../src/agent/core/types.ts';
 
 interface SeededProduct {
@@ -183,5 +184,47 @@ describe('deterministic port: entity resolution (contiguous LIKE match)', () => 
     });
     assert.equal(turn.calls.length, 0);
     assert.match(turn.text, /لم أتمكن من تحديد الصنف/);
+  });
+});
+
+describe('formatted emoji-free summaries', () => {
+  const EMOJI_TEST_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
+
+  test('deterministic summarize produces structured markdown without emojis', async () => {
+    const { ctx } = fakeCtx();
+    const port = createDeterministicModelPort();
+    const emptyLowStock = await port.summarize!({
+      message: 'اعرض الأصناف تحت حد الطلب',
+      text: '',
+      reads: [{ ok: true, mode: 'read', tool: 'reports.low_stock', result: [] }],
+      proposals: [],
+      ctx,
+    });
+    assert.ok(!EMOJI_TEST_RE.test(emptyLowStock), `unexpected emoji in: ${emptyLowStock}`);
+    assert.match(emptyLowStock, /\*\*حالة المخزون مستقرة\*\*/);
+
+    const stockSummary = await port.summarize!({
+      message: 'ملخص المخزون',
+      text: '',
+      reads: [
+        {
+          ok: true,
+          mode: 'read',
+          tool: 'reports.stock_summary',
+          result: [{ name: 'شاي', quantity: '10', min_stock_limit: '2', cost_price: '5', sale_price: '8', unit: 'علبة' }],
+        },
+      ],
+      proposals: [],
+      ctx,
+    });
+    assert.ok(!EMOJI_TEST_RE.test(stockSummary), `unexpected emoji in: ${stockSummary}`);
+    assert.match(stockSummary, /\*\*ملخص المخزون\*\*/);
+    assert.match(stockSummary, /\n- /);
+  });
+
+  test('stripDecorativeEmojis removes default icons while keeping Arabic text intact', () => {
+    const raw = '📊 مفيش أي أصناف ناقصة\n\n🟢 اطمن، كل الأصناف متوفرة.';
+    const cleaned = stripDecorativeEmojis(raw);
+    assert.equal(cleaned, 'مفيش أي أصناف ناقصة\n\nاطمن، كل الأصناف متوفرة.');
   });
 });

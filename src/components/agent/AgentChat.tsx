@@ -22,6 +22,7 @@ import {
   FileText,
   Package,
   Paperclip,
+  RotateCcw,
   Send,
   ShoppingCart,
   User,
@@ -35,7 +36,8 @@ import {
   type RunResponse,
   type ProposalItem,
 } from './client';
-import { ResultTable } from './ResultTable';
+import { AgentMessageContent } from './AgentMessageContent';
+import { ResultTable, hasDisplayableReadData } from './ResultTable';
 import { ApprovalCard } from './ApprovalCard';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
@@ -298,8 +300,11 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
       {/* Transcript */}
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-gradient-to-b from-indigo-50/50 via-transparent to-transparent p-4 pb-6 sm:p-5">
         {resumedRun && messages.length === 0 && (
-          <div className="rounded-full bg-indigo-50 px-4 py-2 text-center text-[11px] text-indigo-700" role="status">
-            🔁 {t('agent.resumed')} ({resumedRun.slice(0, 8)}…). {t('agent.resumedHint')}
+          <div className="flex items-center justify-center gap-1.5 rounded-full bg-indigo-50 px-4 py-2 text-center text-[11px] text-indigo-700" role="status">
+            <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {t('agent.resumed')} ({resumedRun.slice(0, 8)}…). {t('agent.resumedHint')}
+            </span>
           </div>
         )}
 
@@ -337,7 +342,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
             <div key={m.id} className={`flex items-end gap-2 ${isRtl ? 'justify-start' : 'justify-end'}`}>
               {isRtl ? userAvatar : null}
               <div className="max-w-[80%]">
-                <div className="rounded-2xl rounded-br-md bg-teal-700 px-4 py-2.5 text-sm text-white shadow-sm">
+                <div className="rounded-2xl rounded-ee-md bg-teal-700 px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
                   {m.text}
                 </div>
                 <div className={`mt-1 flex items-center gap-1 text-[10px] text-slate-400 ${isRtl ? 'flex-row-reverse' : ''}`}>
@@ -352,23 +357,25 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
               {agentAvatar}
               <div className="w-full max-w-[90%] min-w-0 space-y-2">
                 {m.error && (
-                  <div className="rounded-2xl rounded-bl-md border border-rose-100 bg-rose-50 px-4 py-2.5 text-xs text-rose-700" role="alert">
+                  <div className="rounded-2xl rounded-es-md border border-rose-100 bg-rose-50 px-4 py-2.5 text-xs text-rose-700" role="alert">
                     {m.error}
                   </div>
                 )}
                 {m.text && (
-                  <div className="w-fit max-w-full rounded-2xl rounded-bl-md border border-slate-100 bg-white px-4 py-2.5 text-sm whitespace-pre-wrap text-slate-800 shadow-sm">
-                    {m.text}
+                  <div className="w-fit max-w-full rounded-2xl rounded-es-md border border-slate-200/80 bg-white px-4 py-3 shadow-xs">
+                    <AgentMessageContent text={m.text} />
                   </div>
                 )}
                 {m.run?.error && !m.text && (
-                  <div className="rounded-2xl rounded-bl-md border border-rose-100 bg-rose-50 px-4 py-2.5 text-xs text-rose-700" role="alert">
+                  <div className="rounded-2xl rounded-es-md border border-rose-100 bg-rose-50 px-4 py-2.5 text-xs text-rose-700" role="alert">
                     {errorText(m.run.error, locale)}
                   </div>
                 )}
-                {(m.run?.reads ?? []).map((r, i) => (
-                  <ResultTable key={`${m.id}-read-${i}`} tool={r.tool} result={r.result} />
-                ))}
+                {(m.run?.reads ?? [])
+                  .filter((r) => !m.text.trim() || hasDisplayableReadData(r.tool, r.result))
+                  .map((r, i) => (
+                    <ResultTable key={`${m.id}-read-${i}`} tool={r.tool} result={r.result} />
+                  ))}
                 {(m.run?.executed ?? []).map((ex, i) => {
                   const tier = ex.risk_tier ?? 0;
                   if (tier > 1) return null;
@@ -452,7 +459,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
         {sending && (
           <div className={`flex items-end gap-2 ${isRtl ? 'justify-end' : 'justify-start'}`}>
             {agentAvatar}
-            <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md border border-slate-100 bg-white px-4 py-3 shadow-sm" role="status" aria-label={t('agent.thinking')}>
+            <div className="flex items-center gap-1.5 rounded-2xl rounded-es-md border border-slate-200/80 bg-white px-4 py-3 shadow-xs" role="status" aria-label={t('agent.thinking')}>
               <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:0ms]" />
               <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:150ms]" />
               <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:300ms]" />

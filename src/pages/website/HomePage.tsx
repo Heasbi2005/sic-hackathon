@@ -28,8 +28,10 @@ const FinalCtaSection = lazy(() =>
 const WebsiteFooter = lazy(() =>
   import('../../components/website/WebsiteFooter').then(m => ({ default: m.WebsiteFooter }))
 );
-const FloatingContactBubble = lazy(() =>
-  import('../../components/website/WebsiteFooter').then(m => ({ default: m.FloatingContactBubble }))
+const FloatingHesabiAssistant = lazy(() =>
+  import('../../components/website/FloatingHesabiAssistant').then(m => ({
+    default: m.FloatingHesabiAssistant,
+  }))
 );
 
 const SectionFallback = (
@@ -63,7 +65,7 @@ export const HomePage: React.FC = () => {
       </main>
       <Suspense fallback={null}>
         <WebsiteFooter />
-        <FloatingContactBubble />
+        <FloatingHesabiAssistant />
       </Suspense>
     </div>
   );

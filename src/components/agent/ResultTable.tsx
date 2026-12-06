@@ -11,6 +11,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { CheckCircle2, Inbox } from 'lucide-react';
 import { useRouter } from '../../router/Router';
 import { useLocale } from '../../context/LocaleContext';
 
@@ -149,6 +150,26 @@ function rowLink(row: Record<string, unknown>): string | null {
   return typeof id === 'string' && id ? `/products/${encodeURIComponent(id)}` : null;
 }
 
+export function extractReadRows(result: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
+  if (result !== null && typeof result === 'object') {
+    const obj = result as Record<string, unknown>;
+    for (const key of ['rows', 'items', 'products', 'batches', 'data']) {
+      if (Array.isArray(obj[key])) return obj[key] as Array<Record<string, unknown>>;
+    }
+  }
+  return [];
+}
+
+/** Whether a read envelope carries summary stats or non-empty rows to display as a table/grid. */
+export function hasDisplayableReadData(tool: string, result: unknown): boolean {
+  if (tool === 'reports.stock_summary' && result !== null && typeof result === 'object' && !Array.isArray(result)) {
+    const obj = result as Record<string, unknown>;
+    if (SUMMARY_KEYS.some((k) => obj[k] !== undefined)) return true;
+  }
+  return extractReadRows(result).length > 0;
+}
+
 interface ResultTableProps {
   readonly tool: string;
   readonly result: unknown;
@@ -174,16 +195,7 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
   }, [tool, result, labels, locale]);
 
   // Everything else → array of rows.
-  const rows = useMemo<Array<Record<string, unknown>>>(() => {
-    if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
-    if (result !== null && typeof result === 'object') {
-      const obj = result as Record<string, unknown>;
-      for (const key of ['rows', 'items', 'products', 'batches', 'data']) {
-        if (Array.isArray(obj[key])) return obj[key] as Array<Record<string, unknown>>;
-      }
-    }
-    return [];
-  }, [result]);
+  const rows = useMemo<Array<Record<string, unknown>>>(() => extractReadRows(result), [result]);
 
   const columns = useMemo(() => {
     const keys: string[] = [];
@@ -218,9 +230,15 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
   }
 
   if (rows.length === 0) {
+    const isHealthyCheck = tool === 'reports.low_stock' || tool === 'reports.expiring_batches';
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
-        {t('agent.noResults')}
+      <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-xs text-slate-600 shadow-xs">
+        {isHealthyCheck ? (
+          <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+        ) : (
+          <Inbox className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+        )}
+        <span>{t('agent.noResults')}</span>
       </div>
     );
   }

@@ -28,6 +28,7 @@ import {
 // ship. routes.ts imports nothing from server/ — no cycle.
 import { handleAgentRoute } from '../../src/api/agent/routes';
 import { configureAgentBackend } from '../../src/api/agent/db';
+import { handlePublicAssistant } from '../../src/api/agent/publicAssistant';
 import { computeDashboardAnalytics } from '../analytics/dashboard';
 import {
   countInvoicesInMonth,
@@ -453,10 +454,6 @@ async function route(ctx: Ctx): Promise<Response> {
   const { path, method, request, env } = ctx;
   if (method === 'OPTIONS') return new Response(null, { status: 204 });
   if (path === '/api/health' || path === '/health') return json({ status: 'ok', runtime: 'supabase' });
-  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) {
-    return json({ error: 'الخادم غير مهيأ: أضف SUPABASE_URL و SUPABASE_PUBLISHABLE_KEY إلى متغيرات البيئة.' }, 503);
-  }
-  if (path === '/api/ready' || path === '/ready') return json({ ready: true, storage: 'supabase' });
 
   // Same-origin check for anything that changes data (cookies are SameSite=Lax as well).
   if (!['GET', 'HEAD'].includes(method)) {
@@ -470,6 +467,16 @@ async function route(ctx: Ctx): Promise<Response> {
       }
     }
   }
+
+  // Public homepage AI concierge (no login or Supabase tenant context required).
+  if (path === '/api/public/assistant') {
+    return handlePublicAssistant(request, env);
+  }
+
+  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) {
+    return json({ error: 'الخادم غير مهيأ: أضف SUPABASE_URL و SUPABASE_PUBLISHABLE_KEY إلى متغيرات البيئة.' }, 503);
+  }
+  if (path === '/api/ready' || path === '/ready') return json({ ready: true, storage: 'supabase' });
 
   const authResponse = await handleAuth(ctx);
   if (authResponse) return authResponse;

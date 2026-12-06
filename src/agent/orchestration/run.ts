@@ -148,40 +148,40 @@ function fallbackSummary(
       const low = rows.filter((row) => num(row.quantity ?? row.quantity_on_hand) <= num(row.min_stock_limit)).length;
       const unit = rows[0]?.unit ?? 'قطعة';
       parts.push(
-        `📊 ملخص المخزون: ${rows.length} صنف، إجمالي الكمية ${totalQty} ${unit}${
-          low > 0 ? `\n⚠️ ${low} صنف تحت حد الطلب وتحتاج إعادة توريد` : ''
+        `**ملخص المخزون**\n- الأصناف المسجلة: **${rows.length} صنف**\n- إجمالي الكمية: **${totalQty} ${unit}**${
+          low > 0 ? `\n- أصناف تحت حد الطلب: **${low} صنف** تحتاج إعادة توريد [تحت الحد]` : ''
         }`,
       );
     } else if (read.tool === 'reports.low_stock') {
       if (rows.length === 0) {
-        parts.push('✅ لا توجد أصناف تحت حد الطلب.');
+        parts.push('**حالة المخزون مستقرة**\nلا توجد أي أصناف تحت حد الطلب حالياً؛ جميع الأصناف متوفرة ضمن المستويات الآمنة.');
         continue;
       }
       const list = rows
         .slice(0, 5)
-        .map((row) => `• ${name(row)}: ${num(row.quantity ?? row.quantity_on_hand)} من ${num(row.min_stock_limit)}`)
+        .map((row) => `- **${name(row)}**: ${num(row.quantity ?? row.quantity_on_hand)} من ${num(row.min_stock_limit)}`)
         .join('\n');
-      parts.push(`⚠️ يوجد ${rows.length} صنف تحت حد الطلب:\n${list}`);
+      parts.push(`**تنبيه حد الطلب (${rows.length} صنف)**\n${list}`);
     } else if (read.tool === 'reports.expiring_batches') {
       if (rows.length === 0) {
-        parts.push('✅ لا توجد دفعات قادمة على الانتهاء.');
+        parts.push('**صلاحية التشغيلات مستقرة**\nلا توجد دفعات قريبة من الانتهاء.');
         continue;
       }
       const list = rows
         .slice(0, 5)
-        .map((row) => `• ${name(row)} — تنتهي بعد ${num(row.days_left)} يوماً`)
+        .map((row) => `- **${name(row)}** — تنتهي بعد **${num(row.days_left)} يوماً**`)
         .join('\n');
-      parts.push(`⏰ يوجد ${rows.length} دفعة قادمة على الانتهاء:\n${list}`);
+      parts.push(`**دفعات قريبة من الانتهاء (${rows.length} دفعة)**\n${list}`);
     } else if (read.tool === 'inventory.search_products' || read.tool === 'inventory.get_stock') {
       if (rows.length === 0) {
-        parts.push('لم أجد أصنافاً مطابقة لبحثك.');
+        parts.push('لم يتم العثور على أصناف مطابقة لبحثك.');
         continue;
       }
       const list = rows
         .slice(0, 5)
-        .map((row) => `• ${name(row)}: ${num(row.quantity ?? row.quantity_on_hand)} ${String(row.unit ?? '')}`)
+        .map((row) => `- **${name(row)}**: **${num(row.quantity ?? row.quantity_on_hand)}** ${String(row.unit ?? '')}`)
         .join('\n');
-      parts.push(`${rows.length > 1 ? `أظهرت البحث ${rows.length} نتيجة:` : 'النتيجة:'}\n${list}`);
+      parts.push(`${rows.length > 1 ? `**نتائج البحث (${rows.length})**` : '**النتيجة**'}\n${list}`);
     }
   }
 
@@ -193,15 +193,15 @@ function fallbackSummary(
           ? 'طبقة ٢ (مالية)'
           : 'طبقة ٣ (جماعية)';
     if (proposal.status === 'pending_approval') {
-      parts.push(`📋 تم تجهيز مقترح العملية (${tierLabel}) وهو بانتظار موافقتك.`);
+      parts.push(`**مقترح عملية بانتظار الموافقة (${tierLabel})**\nيرجى مراجعته من بطاقة الموافقة واعتماده للتنفيذ.`);
     } else {
-      parts.push(`✅ تم اعتماد مقترح العملية (${tierLabel}) وجاري تنفيذه.`);
+      parts.push(`**تم اعتماد مقترح العملية (${tierLabel})**\nتمت الموافقة وجارٍ تنفيذ العملية.`);
     }
   }
 
   if (parts.length === 0) {
     parts.push(
-      'أهلاً 👋 يمكنني مساعدتك في عرض مخزونك، البحث عن أصناف، أو تجهيز تسوية مخزون.',
+      '**مرحباً بك**\nيمكنني مساعدتك في عرض ملخص مخزونك، البحث عن أصناف، أو تجهيز تسوية مخزون.',
     );
   }
   return parts.join('\n\n');

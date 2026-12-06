@@ -7,7 +7,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Bell, MessageSquare, Settings, Sparkles } from 'lucide-react';
+import { Bell, MessageSquare, Settings, ShieldAlert, Sparkles } from 'lucide-react';
 import { useRouter } from '../router/Router';
 import { useLocale } from '../context/LocaleContext';
 import { AgentChat } from '../components/agent/AgentChat';
@@ -129,10 +129,13 @@ export const AgentPage: React.FC<AgentPageProps> = ({ initialApprovals = false }
 
       {/* Kill-switch banner */}
       {killScope !== 'none' && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800" role="status">
-          ⛔ <b>{t('agent.killPrefix')}</b> {t('agent.killWrites')}
-          {killScope === 'all' ? ` (${t('agent.killScopeAll')})` : killScope === 'writes' ? ` (${t('agent.killScopeWrites')})` : ` (${t('agent.killScopeTool')})`}.
-          {' '}{t('agent.killReads')}
+        <div className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800" role="status">
+          <ShieldAlert className="size-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <span>
+            <b>{t('agent.killPrefix')}</b> {t('agent.killWrites')}
+            {killScope === 'all' ? ` (${t('agent.killScopeAll')})` : killScope === 'writes' ? ` (${t('agent.killScopeWrites')})` : ` (${t('agent.killScopeTool')})`}.
+            {' '}{t('agent.killReads')}
+          </span>
         </div>
       )}
 

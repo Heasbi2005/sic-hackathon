@@ -240,13 +240,14 @@ async function summarizeWithSdkModel(
     model,
     system: [
       'أنت مساعد عمليات مخزون محترف داخل تطبيق ERP عربي.',
-      'اكتب إجابة عربية طبيعية، واضحة وموجزة (٢–٦ أسطر) تعتمد حصراً على البيانات المرفقة.',
+      'اكتب إجابة عربية احترافية، واضحة وموجزة (٢–٦ أسطر) تعتمد حصراً على البيانات المرفقة. إذا كتب المستخدم بالإنجليزية فأجب بالإنجليزية.',
       'لا تخترع أصنافاً أو أرقاماً غير موجودة. لا تذكر أسماء الأدوات التقنية أو تفاصيل SQL.',
-      'استخدم علامات التوضيح (✅, ⚠️, 📊, 🔴, 🟡, 🟢, ⏰, 📋) لجعل الرد أكثر وضوحاً.',
+      'ممنوع تماماً استخدام أي رموز تعبيرية أو إيموجي (مثل ✅ أو ⚠️ أو 📊 أو 🔴 أو 🟡 أو 🟢 أو ⏰ أو 📋 أو غيرها).',
+      'نسّق الرد بشكل احترافي ومنظم باستخدام Markdown خفيف عند الحاجة: عنوان قصير أو خلاصة واضحة بخط عريض (**...**)، ونقاط مرتبة (- ...) عند عرض تفاصيل أو توصيات.',
       'أضف الأرقام مع الوحدة (قطعة، كرتونة، إلخ) والقيم المالية عند توفرها.',
-      'إن كانت النتائج فارغة فقل بوضوح إنه لا توجد بيانات مطابقة واقترح خطوة تالية.',
-      'إن وُجد مقترح كتابة فاذكر حالته (بانتظار الموافقة / منفذ) وما يجب على المستخدم فعله.',
-      'أجب بلهجة مصرية مبسطة ومنطوقة إن أمكن، مع الحفاظ على الفصاحة في الأرقام والمصطلحات.',
+      'إن لم توجد بيانات مطابقة أو كانت القائمة فارغة (مثل عدم وجود أصناف ناقصة)، صِغ الحالة التشغيلية بوضوح ومهنية بدون عبارات تقنية مثل "(النتائج فارغة)" واقترح خطوة تالية مفيدة.',
+      'إن وُجد مقترح كتابة فاذكر حالته (بانتظار الموافقة / منفّذ) وما يجب على المستخدم فعله.',
+      'استخدم لغة عربية مهنية واضحة ومباشرة مناسبة لبيئة الأعمال.',
     ].join('\n'),
     prompt: summaryPayload(input),
     temperature: 0.2,
@@ -367,7 +368,7 @@ function withDeterministicFallback(live: ModelPort): ModelPort {
         if (!(e instanceof AgentProviderNetworkError) || !fallbackEnabled()) throw e;
         const turn = await fallback.complete(input);
         return {
-          text: `⚠️ تعذّر الاتصال بمزود النموذج — هذا الرد من الوضع المحلي المدمج.\n\n${turn.text}`,
+          text: `تنبيه: تعذّر الاتصال بمزود النموذج — هذا الرد من الوضع المحلي المدمج.\n\n${turn.text}`,
           calls: turn.calls,
         };
       }
@@ -575,51 +576,55 @@ function deterministicSummary(input: {
       const out = rows.filter((row) => num(row.quantity ?? row.quantity_on_hand) <= 0).length;
       const expiring = rows.filter((row) => String(row.expiry_date ?? '')).length;
       const lines = [
-        `📊 *ملخص المخزون*`,
-        `• الأصناف المسجلة: ${rows.length} صنف`,
-        `• إجمالي الكمية المتوفرة: ${fmt(totalQty)} ${String(rows[0]?.unit ?? 'قطعة')}`,
-        `• قيمة المخزون بتكلفة الشراء: ${fmt(totalCost)}`,
-        `• قيمة المخزون بسعر البيع: ${fmt(totalSale)}`,
+        `**ملخص المخزون**`,
+        `- الأصناف المسجلة: **${rows.length} صنف**`,
+        `- إجمالي الكمية المتوفرة: **${fmt(totalQty)} ${String(rows[0]?.unit ?? 'قطعة')}**`,
+        `- قيمة المخزون بتكلفة الشراء: **${fmt(totalCost)}**`,
+        `- قيمة المخزون بسعر البيع: **${fmt(totalSale)}**`,
       ];
-      if (low > 0) lines.push(`• ⚠️ ${low} صنف تحت حد الطلب وتحتاج إعادة توريد`);
-      if (out > 0) lines.push(`• 🔴 ${out} صنف نفد رصيده بالكامل`);
+      if (low > 0) lines.push(`- أصناف تحت حد الطلب: **${low} صنف** تحتاج إعادة توريد [تحت الحد]`);
+      if (out > 0) lines.push(`- أصناف نافدة الرصيد: **${out} صنف** [عاجل]`);
       parts.push(lines.join('\n'));
       continue;
     }
 
     if (read.tool === 'reports.low_stock') {
       if (rows.length === 0) {
-        parts.push('✅ لا توجد أصناف تحت حد الطلب — جميع الأصناف بمستويات آمنة.');
+        parts.push(
+          '**حالة المخزون مستقرة**\nلا توجد أي أصناف ناقصة أو تحت حد الطلب حالياً؛ جميع الأصناف متوفرة ضمن المستويات الآمنة.\n- يمكنك مراجعة ملخص المخزون الشامل للاطلاع على أرصدة كافة الأقسام.',
+        );
         continue;
       }
       const list = rows
         .slice(0, 8)
         .map((row) => {
           const deficit = Math.max(0, num(row.min_stock_limit) - num(row.quantity ?? row.quantity_on_hand));
-          return `• ${name(row)}${row.code ? ` (${String(row.code)})` : ''}: الرصيد ${fmt(num(row.quantity ?? row.quantity_on_hand))}، الحد الأدنى ${fmt(num(row.min_stock_limit))}${deficit > 0 ? `، العجز ${fmt(deficit)}` : ''}`;
+          return `- **${name(row)}**${row.code ? ` (\`${String(row.code)}\`)` : ''}: الرصيد ${fmt(num(row.quantity ?? row.quantity_on_hand))}، الحد الأدنى ${fmt(num(row.min_stock_limit))}${deficit > 0 ? `، العجز ${fmt(deficit)}` : ''}`;
         })
         .join('\n');
       parts.push(
-        `⚠️ يوجد ${rows.length} صنف تحت حد الطلب:\n${list}${rows.length > 8 ? `\n…و${rows.length - 8} صنف إضافي` : ''}`,
+        `**تنبيه حد الطلب (${rows.length} صنف)**\n${list}${rows.length > 8 ? `\n- …و**${rows.length - 8}** صنف إضافي` : ''}`,
       );
       continue;
     }
 
     if (read.tool === 'reports.expiring_batches') {
       if (rows.length === 0) {
-        parts.push('✅ لا توجد دفعات قادمة على الانتهاء خلال الفترة المحددة.');
+        parts.push(
+          '**صلاحية التشغيلات مستقرة**\nلا توجد دفعات قريبة من انتهاء الصلاحية خلال الفترة المحددة.',
+        );
         continue;
       }
       const list = rows
         .slice(0, 8)
         .map((row) => {
           const days = num(row.days_left);
-          const tag = days <= 7 ? '🔴 عاجل' : days <= 15 ? '🟡 قريب' : '🟢 طبيعي';
-          return `• ${name(row)}${row.batch_number ? ` (الدفعة: ${String(row.batch_number)})` : ''}: تنتهي بعد ${days} يوماً ${tag}`;
+          const tag = days <= 7 ? '[عاجل]' : days <= 15 ? '[قريب]' : '[طبيعي]';
+          return `- **${name(row)}**${row.batch_number ? ` (الدفعة: \`${String(row.batch_number)}\`)` : ''}: تنتهي بعد **${days} يوماً** ${tag}`;
         })
         .join('\n');
       parts.push(
-        `⏰ يوجد ${rows.length} دفعة قادمة على الانتهاء:\n${list}${rows.length > 8 ? `\n…و${rows.length - 8} دفعة إضافية` : ''}`,
+        `**دفعات قريبة من الانتهاء (${rows.length} دفعة)**\n${list}${rows.length > 8 ? `\n- …و**${rows.length - 8}** دفعة إضافية` : ''}`,
       );
       continue;
     }
@@ -627,7 +632,7 @@ function deterministicSummary(input: {
     if (read.tool === 'inventory.search_products' || read.tool === 'inventory.get_stock') {
       if (rows.length === 0) {
         parts.push(
-          'لم أجد أي أصناف مطابقة لبحثك. حاول البحث باسم الصنف أو كوده أو باركوده.',
+          'لم يتم العثور على أصناف مطابقة لبحثك. جرّب البحث باسم الصنف أو الكود أو الباركود.',
         );
         continue;
       }
@@ -636,14 +641,14 @@ function deterministicSummary(input: {
         .map((row) => {
           const lowTag =
             num(row.quantity ?? row.quantity_on_hand) <= num(row.min_stock_limit)
-              ? ' ⚠️ تحت الحد'
+              ? ' [تحت الحد]'
               : '';
-          return `• ${name(row)}${row.code ? ` (${String(row.code)})` : ''}: ${fmt(num(row.quantity ?? row.quantity_on_hand))} ${String(row.unit ?? '')}${lowTag}`;
+          return `- **${name(row)}**${row.code ? ` (\`${String(row.code)}\`)` : ''}: **${fmt(num(row.quantity ?? row.quantity_on_hand))}** ${String(row.unit ?? '')}${lowTag}`;
         })
         .join('\n');
       const header =
-        rows.length === 1 ? 'نتيجة البحث:' : `أظهرت البحث ${rows.length} نتيجة، أقربها:`;
-      parts.push(`${header}\n${list}${rows.length > 8 ? `\n…و${rows.length - 8} نتيجة إضافية` : ''}`);
+        rows.length === 1 ? '**نتيجة البحث**' : `**نتائج البحث (${rows.length})**`;
+      parts.push(`${header}\n${list}${rows.length > 8 ? `\n- …و**${rows.length - 8}** نتيجة إضافية` : ''}`);
       continue;
     }
   }
@@ -657,18 +662,18 @@ function deterministicSummary(input: {
           : 'طبقة ٣ (جماعية/أسعار)';
     if (proposal.status === 'pending_approval') {
       parts.push(
-        `📋 تم تجهيز مقترح العملية (${tierLabel}) وهو بانتظار موافقتك. راجعه من بطاقة الموافقة واعتمد لتنفيذه.`,
+        `**مقترح عملية بانتظار الموافقة (${tierLabel})**\nتم تجهيز المقترح؛ يرجى مراجعته من بطاقة الموافقة أدناه واعتماده للتنفيذ.`,
       );
     } else if (proposal.status === 'approved') {
-      parts.push(`✅ تم اعتماد مقترح العملية (${tierLabel}) وجاري تنفيذه.`);
+      parts.push(`**تم اعتماد مقترح العملية (${tierLabel})**\nتمت الموافقة وجارٍ تنفيذ العملية.`);
     } else {
-      parts.push(`📋 تم تجهيز مقترح العملية (${tierLabel}) — راجع بطاقة الموافقة للتفاصيل.`);
+      parts.push(`**مقترح عملية (${tierLabel})**\nيرجى مراجعة بطاقة الموافقة للاطلاع على التفاصيل.`);
     }
   }
 
   if (parts.length === 0) {
     parts.push(
-      'أهلاً 👋 يمكنني مساعدتك في: عرض ملخص المخزون، الأصناف تحت حد الطلب، الدفعات القريبة من الانتهاء، البحث عن صنف، أو تجهيز تسوية مخزون.',
+      '**مرحباً بك في مساعد عمليات المخزون**\nيمكنني مساعدتك في:\n- عرض ملخص المخزون\n- متابعة الأصناف تحت حد الطلب\n- مراجعة الدفعات القريبة من الانتهاء\n- البحث عن صنف أو تجهيز تسوية مخزون',
     );
   }
   return parts.join('\n\n');
@@ -833,7 +838,7 @@ export function createDeterministicModelPort(): ModelPort {
           text = `يوجد أكثر من صنف مطابق — أيهما تقصد؟\n${listOf(picked.candidates)}`;
         } else if (picked.kind === 'none') {
           text =
-            'أهلاً 👋 يمكنني: عرض ملخص المخزون، الأصناف تحت حد الطلب، الدفعات القريبة من الانتهاء، البحث عن صنف، أو تجهيز تسوية/إعدام مخزون.';
+            '**مرحباً بك في مساعد عمليات المخزون**\nيمكنني مساعدتك في:\n- عرض ملخص المخزون\n- متابعة الأصناف تحت حد الطلب\n- مراجعة الدفعات القريبة من الانتهاء\n- البحث عن صنف أو تجهيز تسوية/إعدام مخزون';
         } else {
           calls.push({ name: 'inventory.get_stock', params: { item_record_id: String(picked.row.record_id ?? '') } });
           text = 'جارٍ جلب رصيد الصنف…';
