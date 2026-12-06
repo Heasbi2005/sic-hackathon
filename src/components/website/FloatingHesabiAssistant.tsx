@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
-  Bot,
   Mail,
   RotateCcw,
   Send,
   Sparkles,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -26,8 +27,72 @@ interface PublicChatMessage {
   readonly action?: HesabiPublicAction;
 }
 
+const HESABI_AI_LOGO = `${import.meta.env.BASE_URL || '/'}assets/hesabi-ai-logo.png`;
+
 function makeId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Plays a refined, welcoming 3-note ascending chime via Web Audio API when
+ * the floating assistant opens. Runs inside the click gesture so browser
+ * autoplay policies permit playback with zero external audio assets.
+ */
+function playChatOpenChime(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+
+    const now = ctx.currentTime;
+    const notes: ReadonlyArray<{ freq: number; start: number; duration: number; gain: number }> = [
+      { freq: 587.33, start: 0, duration: 0.16, gain: 0.055 }, // D5
+      { freq: 739.99, start: 0.075, duration: 0.18, gain: 0.06 }, // F#5
+      { freq: 880.0, start: 0.15, duration: 0.28, gain: 0.065 }, // A5
+    ];
+
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const sub = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+
+      // Gentle octave shimmer for a warm, glassy tone
+      sub.type = 'triangle';
+      sub.frequency.setValueAtTime(n.freq * 2, now + n.start);
+
+      const subGain = ctx.createGain();
+      subGain.gain.setValueAtTime(0.18, now + n.start);
+
+      gainNode.gain.setValueAtTime(0.0001, now + n.start);
+      gainNode.gain.exponentialRampToValueAtTime(n.gain, now + n.start + 0.014);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.duration);
+
+      osc.connect(gainNode);
+      sub.connect(subGain);
+      subGain.connect(gainNode);
+      gainNode.connect(ctx.destination);
+
+      osc.start(now + n.start);
+      sub.start(now + n.start);
+      osc.stop(now + n.start + n.duration + 0.02);
+      sub.stop(now + n.start + n.duration + 0.02);
+    }
+
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 650);
+  } catch {
+    // Ignore audio errors when Web Audio is unavailable or blocked.
+  }
 }
 
 /** Renders inline `**bold**` segments safely without innerHTML. */
@@ -81,6 +146,7 @@ export const FloatingHesabiAssistant: React.FC = () => {
   const shouldReduceMotion = useReducedMotion();
 
   const [open, setOpen] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [messages, setMessages] = useState<PublicChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -207,6 +273,13 @@ export const FloatingHesabiAssistant: React.FC = () => {
     }
   };
 
+  const handleOpenChat = () => {
+    if (soundEnabled) {
+      playChatOpenChime();
+    }
+    setOpen(true);
+  };
+
   const handleReset = () => {
     setMessages([]);
     setInput('');
@@ -240,23 +313,21 @@ export const FloatingHesabiAssistant: React.FC = () => {
             <div className="bg-surface-dark text-text-on-dark px-4 py-3.5 border-b border-border-dark-subtle">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-text-on-brand shadow-xs">
-                    <Bot className="size-5" aria-hidden="true" />
+                  <span className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface-card/10 p-0.5 shadow-xs ring-1 ring-border-dark-subtle">
+                    <img
+                      src={HESABI_AI_LOGO}
+                      alt="Hesabi"
+                      className="size-full rounded-lg object-cover"
+                    />
                     <span
                       className="absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full bg-success ring-2 ring-surface-dark"
                       aria-hidden="true"
                     />
                   </span>
                   <div className="min-w-0 text-start">
-                    <div className="flex items-center gap-2">
-                      <h2 className="truncate text-sm font-bold text-text-on-dark">
-                        {isAr ? 'مساعد Hesabi الذكي' : 'Hesabi AI Concierge'}
-                      </h2>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-600/20 px-2 py-0.5 text-[10px] font-semibold text-accent-yellow">
-                        <Sparkles className="size-2.5" aria-hidden="true" />
-                        <span>AI</span>
-                      </span>
-                    </div>
+                    <h2 className="truncate text-sm font-bold text-text-on-dark">
+                      {isAr ? 'مساعد Hesabi الذكي' : 'Hesabi AI Concierge'}
+                    </h2>
                     <p className="truncate text-[11px] text-text-on-dark-muted">
                       {isAr
                         ? 'اسأل عن الخدمات، الأسعار، أو طريقة العمل'
@@ -266,6 +337,37 @@ export const FloatingHesabiAssistant: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    onClick={() => setSoundEnabled((prev) => !prev)}
+                    aria-label={
+                      soundEnabled
+                        ? isAr
+                          ? 'كتم صوت المساعد'
+                          : 'Mute assistant sound'
+                        : isAr
+                          ? 'تفعيل صوت المساعد'
+                          : 'Enable assistant sound'
+                    }
+                    title={
+                      soundEnabled
+                        ? isAr
+                          ? 'كتم الصوت'
+                          : 'Mute sound'
+                        : isAr
+                          ? 'تفعيل الصوت'
+                          : 'Unmute sound'
+                    }
+                    className="text-text-on-dark-muted hover:text-text-on-dark hover:bg-surface-card/10"
+                  >
+                    {soundEnabled ? (
+                      <Volume2 className="size-4" aria-hidden="true" />
+                    ) : (
+                      <VolumeX className="size-4" aria-hidden="true" />
+                    )}
+                  </Button>
                   {messages.length > 0 && (
                     <Button
                       variant="ghost"
@@ -490,34 +592,73 @@ export const FloatingHesabiAssistant: React.FC = () => {
       </AnimatePresence>
 
       {/* Floating Launcher Pill */}
-      {!open && (
-        <div className="fixed bottom-5 end-5 z-40">
-          <Button
-            variant="dark"
-            size="lg"
-            onClick={() => setOpen(true)}
-            aria-label={isAr ? 'فتح مساعد Hesabi الذكي' : 'Open Hesabi AI Assistant'}
-            aria-expanded={open}
-            className="rounded-full border border-border-dark-subtle ps-2.5 pe-4 py-2 shadow-lg hover:bg-surface-sunken gap-2.5"
+      <AnimatePresence>
+        {!open && (
+          <motion.div
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12, scale: 0.94 }}
+            animate={
+              shouldReduceMotion
+                ? { opacity: 1 }
+                : {
+                    opacity: 1,
+                    y: [0, -5, 0],
+                    scale: 1,
+                  }
+            }
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.94 }}
+            transition={
+              shouldReduceMotion
+                ? { duration: 0 }
+                : {
+                    opacity: { duration: 0.2 },
+                    scale: { duration: 0.2 },
+                    y: { duration: 3.4, repeat: Infinity, ease: 'easeInOut' },
+                  }
+            }
+            whileHover={shouldReduceMotion ? undefined : { y: -3, scale: 1.02 }}
+            whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
+            className="fixed bottom-5 end-5 z-40"
           >
-            <span className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-600 text-text-on-brand">
-              <Bot className="size-4.5" aria-hidden="true" />
-              <span
-                className="absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full bg-success ring-2 ring-surface-dark"
-                aria-hidden="true"
-              />
-            </span>
-            <span className="flex flex-col items-start text-start leading-tight">
-              <span className="text-xs font-bold text-text-on-dark">
-                {isAr ? 'اسأل مساعد Hesabi' : 'Ask Hesabi AI'}
+            {/* Ambient floating shadow underneath */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-4 -bottom-1.5 h-3 rounded-full bg-surface-sunken/30 blur-md"
+            />
+            <Button
+              variant="dark"
+              size="lg"
+              onClick={handleOpenChat}
+              aria-label={isAr ? 'فتح مساعد Hesabi الذكي' : 'Open Hesabi AI Assistant'}
+              aria-expanded={open}
+              className="relative rounded-2xl border border-border-dark-subtle bg-surface-dark/95 backdrop-blur-md ps-2 pe-4 py-2 shadow-lg ring-1 ring-brand-500/25 hover:bg-surface-sunken hover:ring-brand-500/45 gap-3"
+            >
+              <span className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 ring-surface-card/15">
+                <img
+                  src={HESABI_AI_LOGO}
+                  alt=""
+                  aria-hidden="true"
+                  className="size-full rounded-xl object-cover"
+                />
+                <span
+                  className="absolute -top-1 -end-1 flex size-3"
+                  aria-hidden="true"
+                >
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-success opacity-75 animate-ping" />
+                  <span className="relative inline-flex size-3 rounded-full bg-success ring-2 ring-surface-dark" />
+                </span>
               </span>
-              <span className="text-[10px] font-medium text-accent-yellow">
-                {isAr ? 'الخدمات والأسعار الفورية' : 'Features & instant pricing'}
+              <span className="flex flex-col items-start text-start leading-tight">
+                <span className="text-xs font-bold text-text-on-dark">
+                  {isAr ? 'اسأل مساعد Hesabi' : 'Ask Hesabi AI'}
+                </span>
+                <span className="text-[11px] font-medium text-accent-yellow">
+                  {isAr ? 'الخدمات والأسعار الفورية' : 'Features & instant pricing'}
+                </span>
               </span>
-            </span>
-          </Button>
-        </div>
-      )}
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
