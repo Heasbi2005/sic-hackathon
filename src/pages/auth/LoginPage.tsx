@@ -36,7 +36,7 @@ export const LoginPage: React.FC = () => {
   const { navigate, params } = useRouter();
   const errorText = useAuthErrorMessage();
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => (params.email || '').trim().toLowerCase());
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
@@ -48,7 +48,13 @@ export const LoginPage: React.FC = () => {
   const passwordRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (params.error === 'oauth_disabled' || params.error === 'oauth_failed') {
+    if (params.email) {
+      setEmail(params.email.trim().toLowerCase());
+    }
+  }, [params.email]);
+
+  useEffect(() => {
+    if (params.error === 'oauth_disabled' || params.error === 'oauth_failed' || params.error === 'link_expired') {
       setFormError(errorText(params.error));
     }
   }, [params.error]);

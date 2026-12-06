@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Button, Card } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
@@ -11,7 +11,7 @@ import { AuthLayout, useAuthErrorMessage } from './AuthLayout';
 type ConfirmState = 'idle' | 'verifying' | 'expired';
 
 export const AuthConfirmPage: React.FC = () => {
-  const { verifyTokenHash } = useAuth();
+  const { status, verifyTokenHash } = useAuth();
   const { t } = useLocale();
   const { navigate, params } = useRouter();
   const errorText = useAuthErrorMessage();
@@ -41,6 +41,9 @@ export const AuthConfirmPage: React.FC = () => {
     navigate(inviteNext || safeRedirect(result.next, fallback), { replace: true });
   };
 
+  const alreadyConfirmed = status === 'authenticated' && type !== 'recovery';
+  const confirmedNext = readInviteNext() || '/dashboard';
+
   return (
     <AuthLayout
       title={t('auth.confirm.title')}
@@ -51,7 +54,22 @@ export const AuthConfirmPage: React.FC = () => {
       }
       formError={formError}
     >
-      {state === 'expired' ? (
+      {alreadyConfirmed ? (
+        <Card variant="cream" className="space-y-4 text-start">
+          <div className="flex items-start gap-2.5 text-success-text font-bold text-sm">
+            <CheckCircle2 className="size-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{t('auth.confirm.alreadyConfirmedTitle')}</span>
+          </div>
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={() => navigate(confirmedNext, { replace: true })}
+            className="w-full"
+          >
+            {t('auth.confirm.goToDashboard')}
+          </Button>
+        </Card>
+      ) : state === 'expired' ? (
         <Card variant="cream" className="space-y-4 text-start">
           <div className="flex items-start gap-2.5 text-danger-text font-bold text-sm">
             <AlertCircle className="size-5 shrink-0 mt-0.5" aria-hidden="true" />
@@ -68,6 +86,18 @@ export const AuthConfirmPage: React.FC = () => {
               ? t('auth.confirm.requestResetLink')
               : t('auth.confirm.requestSignupLink')}
           </Button>
+          <p className="text-center text-sm text-text-muted pt-1">
+            <a
+              href="/login"
+              onClick={e => {
+                e.preventDefault();
+                navigate('/login');
+              }}
+              className="font-semibold text-brand-600 hover:text-brand-700 hover:underline"
+            >
+              {t('auth.verify.backToLogin')}
+            </a>
+          </p>
         </Card>
       ) : (
         <Button

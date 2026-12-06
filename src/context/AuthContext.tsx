@@ -9,6 +9,8 @@ export type AuthErrorCode =
   | 'invalid_input'
   | 'invalid_credentials'
   | 'email_not_confirmed'
+  | 'account_exists'
+  | 'email_delivery_failed'
   | 'weak_password'
   | 'same_password'
   | 'link_expired'
@@ -32,6 +34,9 @@ export interface AuthActionResult {
 
 export interface SignupResult extends AuthActionResult {
   needsConfirmation?: boolean;
+  existingUnconfirmed?: boolean;
+  emailSent?: boolean;
+  retryAfterSeconds?: number;
 }
 
 export interface LoginInput {
@@ -207,7 +212,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, error: parseErrorInfo(data) };
       }
       if (data.needsConfirmation) {
-        return { success: true, needsConfirmation: true };
+        return {
+          success: true,
+          needsConfirmation: true,
+          existingUnconfirmed: Boolean(data.existingUnconfirmed),
+          emailSent: data.emailSent !== false,
+          retryAfterSeconds: typeof data.retryAfterSeconds === 'number' ? data.retryAfterSeconds : undefined,
+        };
       }
       applyAuthenticatedPayload(data);
       return { success: true, needsConfirmation: false };

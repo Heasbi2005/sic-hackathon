@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { Button, Card, Input } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -11,16 +11,22 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export const ForgotPasswordPage: React.FC = () => {
   const { requestPasswordReset } = useAuth();
   const { t } = useLocale();
-  const { navigate } = useRouter();
+  const { navigate, params } = useRouter();
   const errorText = useAuthErrorMessage();
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => (params.email || '').trim().toLowerCase());
   const [emailError, setEmailError] = useState('');
   const [formError, setFormError] = useState('');
   const [sent, setSent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const emailRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (params.email) {
+      setEmail(params.email.trim().toLowerCase());
+    }
+  }, [params.email]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();

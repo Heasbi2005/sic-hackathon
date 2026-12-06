@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Badge, Button, Checkbox, Input, PasswordInput } from '../../components/ui';
+import { AlertCircle } from 'lucide-react';
+import { Badge, Button, Card, Checkbox, Input, PasswordInput } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
@@ -52,12 +53,21 @@ export const SignupPage: React.FC = () => {
   const [passwordError, setPasswordError] = useState('');
   const [termsError, setTermsError] = useState('');
   const [formError, setFormError] = useState('');
+  const [existingAccountEmail, setExistingAccountEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const storeRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const termsRef = useRef<HTMLInputElement>(null);
+
+  const buildLoginUrl = (prefillEmail?: string) => {
+    const q = new URLSearchParams();
+    if (prefillEmail) q.set('email', prefillEmail);
+    if (inviteMode && params.next) q.set('next', safeRedirect(params.next, '/invite'));
+    const qs = q.toString();
+    return qs ? `/login?${qs}` : '/login';
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -68,6 +78,7 @@ export const SignupPage: React.FC = () => {
     setPasswordError('');
     setTermsError('');
     setFormError('');
+    setExistingAccountEmail('');
 
     const trimmedStore = storeName.trim();
     const trimmedEmail = email.trim().toLowerCase();
@@ -107,12 +118,24 @@ export const SignupPage: React.FC = () => {
       });
 
       if (!result.success) {
+        if (result.error?.code === 'account_exists') {
+          setExistingAccountEmail(trimmedEmail);
+          setEmailError(t('auth.error.account_exists'));
+          emailRef.current?.focus();
+          return;
+        }
         setFormError(errorText(result.error?.code, result.error?.retryAfterSeconds));
         return;
       }
 
       if (result.needsConfirmation) {
-        navigate(`/verify-email?email=${encodeURIComponent(trimmedEmail)}`, { replace: true });
+        const verifyParams = new URLSearchParams({
+          email: trimmedEmail,
+          sent: result.emailSent === false ? '0' : '1',
+        });
+        if (result.existingUnconfirmed) verifyParams.set('pending', '1');
+        if (result.retryAfterSeconds) verifyParams.set('cooldown', String(result.retryAfterSeconds));
+        navigate(`/verify-email?${verifyParams.toString()}`, { replace: true });
         return;
       }
 
@@ -139,6 +162,36 @@ export const SignupPage: React.FC = () => {
           <Badge variant="brand">{selectedPlan.displayName[locale]}</Badge>
           <span className="text-text-muted">{t('auth.signup.planNoticeSuffix')}</span>
         </div>
+      )}
+
+      {existingAccountEmail && (
+        <Card variant="cream" className="space-y-3 text-start border-warning/40">
+          <div className="flex items-start gap-2.5 text-text-heading font-bold text-sm">
+            <AlertCircle className="size-4.5 shrink-0 text-warning-text mt-0.5" aria-hidden="true" />
+            <span>{t('auth.signup.existingAccountTitle')}</span>
+          </div>
+          <p className="text-xs text-text-body leading-relaxed">
+            {t('auth.signup.existingAccountBody')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => navigate(buildLoginUrl(existingAccountEmail))}
+            >
+              {t('auth.signup.signIn')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate(`/forgot-password?email=${encodeURIComponent(existingAccountEmail)}`)}
+            >
+              {t('auth.signup.resetPasswordLink')}
+            </Button>
+          </div>
+        </Card>
       )}
 
       <div className="space-y-4">
@@ -199,7 +252,10 @@ export const SignupPage: React.FC = () => {
             autoComplete="email"
             label={t('auth.signup.email')}
             value={email}
-            onChange={e => setEmail(e.target.value)}
+            onChange={e => {
+              setEmail(e.target.value);
+              if (existingAccountEmail) setExistingAccountEmail('');
+            }}
             error={emailError}
             className="ltr-isolate text-start"
             required
@@ -267,10 +323,10 @@ export const SignupPage: React.FC = () => {
       <p className="text-center text-sm text-text-muted">
         {t('auth.signup.hasAccount')}{' '}
         <a
-          href="/login"
+          href={buildLoginUrl(existingAccountEmail || undefined)}
           onClick={e => {
             e.preventDefault();
-            navigate('/login');
+            navigate(buildLoginUrl(existingAccountEmail || undefined));
           }}
           className="font-semibold text-brand-600 hover:text-brand-700 hover:underline"
         >

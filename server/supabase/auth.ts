@@ -23,6 +23,8 @@ export type AuthErrorCode =
   | 'invalid_input'
   | 'invalid_credentials'
   | 'email_not_confirmed'
+  | 'account_exists'
+  | 'email_delivery_failed'
   | 'weak_password'
   | 'same_password'
   | 'link_expired'
@@ -144,11 +146,25 @@ export function isValidEmail(email: unknown): email is string {
   return typeof email === 'string' && EMAIL_RE.test(email) && email.length <= 254;
 }
 
+function isLoopbackOrigin(origin: string): boolean {
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || host === '0.0.0.0';
+  } catch {
+    return false;
+  }
+}
+
 export function appOrigin(ctx: Ctx): string {
   const configured = (ctx.env.APP_URL || '').trim().replace(/\/+$/, '');
   if (configured) {
     try {
-      return new URL(configured).origin;
+      const configuredOrigin = new URL(configured).origin;
+      // Never let a leftover localhost APP_URL override a real deployed request origin.
+      if (isLoopbackOrigin(configuredOrigin) && !isLoopbackOrigin(ctx.url.origin)) {
+        return ctx.url.origin;
+      }
+      return configuredOrigin;
     } catch {
       // Fallback to request origin if APP_URL is malformed
     }
@@ -228,13 +244,24 @@ export function mapSupabaseAuthError(
     case 'session_expired':
     case 'session_not_found':
       return { code: 'unauthenticated', status: 401 };
+    case 'email_exists':
+    case 'user_already_exists':
+      return { code: 'account_exists', status: 409 };
     case 'email_address_not_authorized':
-    case 'signup_disabled':
     case 'email_provider_disabled':
+      if (operation === 'resend') {
+        return { code: 'email_delivery_failed', status: providerStatus >= 500 ? 502 : 400 };
+      }
+      return { code: 'server_error', status: providerStatus >= 500 ? 500 : 400 };
+    case 'signup_disabled':
     case 'unexpected_failure':
       return { code: 'server_error', status: providerStatus >= 500 ? 500 : 400 };
   }
 
+  if (/already registered|already exists/i.test(message)) return { code: 'account_exists', status: 409 };
+  if (/error sending.*email|smtp|email.*not authorized/i.test(message)) {
+    return { code: 'email_delivery_failed', status: providerStatus >= 500 ? 502 : 400 };
+  }
   if (/invalid login credentials/i.test(message)) return { code: 'invalid_credentials', status: 401 };
   if (/email not confirmed/i.test(message)) return { code: 'email_not_confirmed', status: 401 };
   if (/same password|different from the old/i.test(message)) return { code: 'same_password', status: 400 };
@@ -590,42 +617,114 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
       return authErrorResponse('weak_password', 400);
     }
 
+    const userMetadata = inviteSignup
+      ? {
+          full_name: fullName || undefined,
+          locale,
+          invite_pending: true,
+          terms_accepted_at: new Date().toISOString(),
+        }
+      : {
+          store_name: storeName,
+          full_name: fullName || undefined,
+          locale,
+          terms_accepted_at: new Date().toISOString(),
+        };
+
+    const redirectUrl = `${appOrigin(ctx)}/auth/confirm`;
     const { data, error } = await publicClient(ctx.env).auth.signUp({
       email,
       password,
       options: {
-        data: inviteSignup
-          ? {
-              full_name: fullName || undefined,
-              locale,
-              invite_pending: true,
-              terms_accepted_at: new Date().toISOString(),
-            }
-          : {
-              store_name: storeName,
-              full_name: fullName || undefined,
-              locale,
-              terms_accepted_at: new Date().toISOString(),
-            },
-        emailRedirectTo: `${appOrigin(ctx)}/auth/confirm`,
+        data: userMetadata,
+        emailRedirectTo: redirectUrl,
       },
     });
 
     if (error) {
-      const rawCode = String(error.code || '').toLowerCase();
-      if (
-        rawCode === 'email_exists' ||
-        rawCode === 'user_already_exists' ||
-        /already registered|already exists/i.test(error.message || '')
-      ) {
-        // Behave identically whether or not the email already exists.
-        return json({ success: true, needsConfirmation: true });
+      const mapped = mapSupabaseAuthError(error, 'signup');
+      if (mapped.code === 'account_exists') {
+        return authErrorResponse('account_exists', 409);
       }
       return authFailureResponse(error, 'signup', 400);
     }
 
     if (!data.session) {
-      return json({ success: true, needsConfirmation: true });
+      const returnedUser = data.user as (User & { confirmed_at?: string }) | null;
+      const hasObfuscatedIdentities =
+        Array.isArray(returnedUser?.identities) && returnedUser.identities.length === 0;
+      const isAlreadyConfirmed =
+        !returnedUser ||
+        hasObfuscatedIdentities ||
+        Boolean(returnedUser.email_confirmed_at || returnedUser.confirmed_at);
+
+      if (isAlreadyConfirmed) {
+        return authErrorResponse('account_exists', 409);
+      }
+
+      let effectiveUser: User = returnedUser;
+      const backend = backendClient(ctx.env);
+      if (backend && returnedUser.id) {
+        try {
+          const { data: adminData } = await backend.auth.admin.getUserById(returnedUser.id);
+          if (adminData?.user) {
+            if (adminData.user.email_confirmed_at || (adminData.user as any).confirmed_at) {
+              return authErrorResponse('account_exists', 409);
+            }
+            effectiveUser = adminData.user;
+          }
+        } catch {
+          // Best-effort lookup; continue with returned user object
+        }
+      }
+
+      const createdAtMs = Date.parse(effectiveUser.created_at || '');
+      const isExistingUnconfirmed = Number.isFinite(createdAtMs) && Date.now() - createdAtMs > 10_000;
+
+      if (isExistingUnconfirmed && backend && effectiveUser.id) {
+        try {
+          await backend.auth.admin.updateUserById(effectiveUser.id, {
+            password,
+            user_metadata: userMetadata,
+          });
+        } catch {
+          // Best-effort sync of latest metadata/password while account is unconfirmed
+        }
+      }
+
+      const sentAtMs = Date.parse(effectiveUser.confirmation_sent_at || '');
+      let emailSent = true;
+      let retryAfterSeconds: number | undefined;
+      if (isExistingUnconfirmed && Number.isFinite(sentAtMs)) {
+        const ageSec = Math.floor((Date.now() - sentAtMs) / 1000);
+        if (ageSec >= 10 && ageSec < 60) {
+          emailSent = false;
+          retryAfterSeconds = Math.max(1, 60 - ageSec);
+        } else if (ageSec >= 60) {
+          const { error: resendErr } = await publicClient(ctx.env).auth.resend({
+            type: 'signup',
+            email,
+            options: { emailRedirectTo: redirectUrl },
+          });
+          if (resendErr) {
+            const mapped = mapSupabaseAuthError(resendErr, 'resend');
+            if (mapped.code === 'rate_limited') {
+              emailSent = false;
+              retryAfterSeconds = mapped.retryAfterSeconds || 60;
+            } else if (mapped.code === 'email_delivery_failed' || mapped.status >= 500) {
+              return authFailureResponse(resendErr, 'resend', mapped.status);
+            }
+          }
+        }
+      }
+
+      return json({
+        success: true,
+        needsConfirmation: true,
+        ...(isExistingUnconfirmed ? { existingUnconfirmed: true } : {}),
+        emailSent,
+        ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+      });
     }
 
     setSessionCookies(ctx, data.session);
@@ -656,6 +755,9 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
       const mapped = mapSupabaseAuthError(error, 'resend');
       if (mapped.code === 'rate_limited') {
         return authErrorResponse('rate_limited', 429, mapped.retryAfterSeconds);
+      }
+      if (mapped.code === 'email_delivery_failed' || mapped.status >= 500) {
+        return authErrorResponse(mapped.code, mapped.status);
       }
     }
     return json({ success: true });
@@ -761,10 +863,23 @@ export async function handleAuth(ctx: Ctx): Promise<Response | null> {
     if (!tokenHash || (type !== 'signup' && type !== 'recovery' && type !== 'email')) {
       return authErrorResponse('invalid_input', 400);
     }
-    const { data, error } = await publicClient(ctx.env).auth.verifyOtp({
+    let result = await publicClient(ctx.env).auth.verifyOtp({
       token_hash: tokenHash,
       type,
     });
+    if (result.error && type === 'signup') {
+      const mapped = mapSupabaseAuthError(result.error, 'verify');
+      if (mapped.code !== 'rate_limited') {
+        const fallback = await publicClient(ctx.env).auth.verifyOtp({
+          token_hash: tokenHash,
+          type: 'email',
+        });
+        if (!fallback.error && fallback.data?.session && fallback.data?.user) {
+          result = fallback;
+        }
+      }
+    }
+    const { data, error } = result;
     if (error || !data.session || !data.user) {
       return authFailureResponse(error, 'verify', 400);
     }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleApi } from '../server/supabase/api';
 import {
+  appOrigin,
   mapSupabaseAuthError,
   resolveTenant,
   userClient,
@@ -70,6 +71,31 @@ test('mapSupabaseAuthError maps Supabase codes to Phase 2 error contract', () =>
   assert.equal(mapSupabaseAuthError({ code: 'email_address_invalid', status: 422 }, 'signup').code, 'invalid_input');
   assert.equal(mapSupabaseAuthError({ code: 'bad_jwt', status: 401 }, 'login').code, 'unauthenticated');
   assert.equal(mapSupabaseAuthError({ code: 'unexpected_failure', status: 500 }, 'signup').code, 'server_error');
+  assert.equal(mapSupabaseAuthError({ code: 'user_already_exists', status: 422 }, 'signup').code, 'account_exists');
+  assert.equal(mapSupabaseAuthError({ code: 'email_exists', status: 400 }, 'signup').code, 'account_exists');
+  assert.equal(mapSupabaseAuthError({ code: 'email_address_not_authorized', status: 400 }, 'resend').code, 'email_delivery_failed');
+  assert.equal(mapSupabaseAuthError({ code: 'email_address_not_authorized', status: 400 }, 'signup').code, 'server_error');
+});
+
+test('appOrigin ignores localhost APP_URL when serving a deployed non-local origin', () => {
+  const prodCtx: Ctx = {
+    request: new Request('https://hesabi-system.vercel.app/api/auth/signup'),
+    url: new URL('https://hesabi-system.vercel.app/api/auth/signup'),
+    path: '/api/auth/signup',
+    method: 'POST',
+    env: { APP_URL: 'http://localhost:3000' },
+    secure: true,
+    setCookies: [],
+  };
+  assert.equal(appOrigin(prodCtx), 'https://hesabi-system.vercel.app');
+
+  const localCtx: Ctx = {
+    ...prodCtx,
+    request: new Request('http://localhost:3000/api/auth/signup'),
+    url: new URL('http://localhost:3000/api/auth/signup'),
+    secure: false,
+  };
+  assert.equal(appOrigin(localCtx), 'http://localhost:3000');
 });
 
 test('resolveRouteRedirect enforces anonymous, needs-onboarding, and authenticated guards', () => {
@@ -101,14 +127,25 @@ test('i18n dictionary has identical keys in ar and en', () => {
   assert.deepEqual(arKeys, enKeys);
 });
 
-test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboarding, refresh coalescing, OAuth flag', async () => {
+test('Auth API handlers: signup modes, duplicate account scenarios, verify, reset, onboarding, refresh coalescing, OAuth flag', async () => {
   const originalFetch = globalThis.fetch;
 
   let confirmEmailEnabled = false;
   let refreshCalls = 0;
   let signOutOthersCalled = false;
+  let lastSignupRedirectTo = '';
+  let adminUpdateCalls = 0;
 
-  const users = new Map<string, { id: string; email: string; password: string; meta: Record<string, any>; appMeta?: Record<string, any> }>();
+  const users = new Map<string, {
+    id: string;
+    email: string;
+    password: string;
+    meta: Record<string, any>;
+    appMeta?: Record<string, any>;
+    confirmed?: boolean;
+    createdAt?: string;
+    confirmationSentAt?: string;
+  }>();
   const accessTokens = new Map<string, string>();
   const refreshTokens = new Map<string, string>();
   const tenants: Array<{ id: string; name: string; currency: string; expiry_alert_days: number }> = [];
@@ -144,14 +181,61 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
     const authedUser = authedUserId ? users.get(authedUserId) : undefined;
 
     if (url.pathname === '/auth/v1/signup') {
+      lastSignupRedirectTo = url.searchParams.get('redirect_to') || '';
       const existing = [...users.values()].find(x => x.email === body.email);
       if (existing) {
-        return jsonRes({ code: 'user_already_exists', msg: 'User already registered' }, 422);
+        if (!confirmEmailEnabled) {
+          return jsonRes({ code: 'user_already_exists', msg: 'User already registered' }, 422);
+        }
+        if (existing.confirmed !== false) {
+          // Real Supabase GoTrue returns an obfuscated user with identities: [] for confirmed users.
+          return jsonRes({
+            user: {
+              id: uid(),
+              email: body.email,
+              identities: [],
+              user_metadata: {},
+              created_at: new Date().toISOString(),
+            },
+            session: null,
+          });
+        }
+        // Existing unconfirmed user: returns same user with identities, does NOT overwrite password/meta on GoTrue.
+        return jsonRes({
+          user: {
+            id: existing.id,
+            email: existing.email,
+            identities: [{ id: existing.id, user_id: existing.id, provider: 'email' }],
+            user_metadata: existing.meta,
+            created_at: existing.createdAt || new Date().toISOString(),
+            confirmation_sent_at: existing.confirmationSentAt || new Date().toISOString(),
+          },
+          session: null,
+        });
       }
-      const u = { id: uid(), email: body.email, password: body.password, meta: body.data || {} };
+      const nowIso = new Date().toISOString();
+      const u = {
+        id: uid(),
+        email: body.email,
+        password: body.password,
+        meta: body.data || {},
+        confirmed: !confirmEmailEnabled,
+        createdAt: nowIso,
+        confirmationSentAt: nowIso,
+      };
       users.set(u.id, u);
       if (confirmEmailEnabled) {
-        return jsonRes({ user: { id: u.id, email: u.email, user_metadata: u.meta }, session: null });
+        return jsonRes({
+          user: {
+            id: u.id,
+            email: u.email,
+            identities: [{ id: u.id, user_id: u.id, provider: 'email' }],
+            user_metadata: u.meta,
+            created_at: u.createdAt,
+            confirmation_sent_at: u.confirmationSentAt,
+          },
+          session: null,
+        });
       }
       return jsonRes(issueSession(u));
     }
@@ -198,12 +282,38 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
     }
 
     if (url.pathname === '/auth/v1/recover' || url.pathname === '/auth/v1/resend') {
+      if (url.pathname === '/auth/v1/resend' && body?.email === 'unauthorized@store.test') {
+        return jsonRes({ code: 'email_address_not_authorized', msg: 'Email address not authorized' }, 400);
+      }
       return jsonRes({});
+    }
+
+    if (url.pathname.startsWith('/auth/v1/admin/users/')) {
+      const targetId = url.pathname.split('/').pop()!;
+      const target = users.get(targetId);
+      if (!target) return jsonRes({ msg: 'User not found' }, 404);
+      if (req.method === 'PUT') {
+        adminUpdateCalls += 1;
+        if (body.password) target.password = body.password;
+        if (body.user_metadata) target.meta = { ...target.meta, ...body.user_metadata };
+      }
+      return jsonRes({
+        id: target.id,
+        email: target.email,
+        user_metadata: target.meta,
+        app_metadata: target.appMeta || {},
+        created_at: target.createdAt || new Date().toISOString(),
+        confirmation_sent_at: target.confirmationSentAt || new Date().toISOString(),
+        email_confirmed_at: target.confirmed === false ? null : (target.createdAt || new Date().toISOString()),
+      });
     }
 
     if (url.pathname === '/auth/v1/verify') {
       if (body.token_hash === 'expired' || body.token === '000000') {
         return jsonRes({ code: 'otp_expired', msg: 'Token has expired' }, 400);
+      }
+      if (body.token_hash === 'email_template_tok' && body.type === 'signup') {
+        return jsonRes({ code: 'otp_expired', msg: 'Token mismatch for signup type' }, 400);
       }
       if (body.email && body.token) {
         if (body.token !== '123456') {
@@ -320,15 +430,74 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
     assert.equal(immediateSignup.body.authenticated, true);
     assert.ok(immediateSignup.cookies.some(c => c.includes('sb_access_token=') && c.includes('HttpOnly') && c.includes('SameSite=Lax')));
 
-    // 3. Signup confirmation-on mode & anti-enumeration for existing email
+    // 3. Signup confirmation-on mode & existing account scenarios (never create duplicate account)
     confirmEmailEnabled = true;
     const b2 = new BrowserClient();
+    const userCountBeforeDup = users.size;
     const newUnconfirmed = await b2.call('/api/auth/signup', 'POST', { email: 'new@store.test', password: 'Password123', storeName: 'متجر 2', acceptTerms: true, locale: 'en' });
-    const existingEmail = await b2.call('/api/auth/signup', 'POST', { email: 'u1@store.test', password: 'Password123', storeName: 'متجر 1', acceptTerms: true, locale: 'en' });
-    assert.deepEqual(newUnconfirmed.body, { success: true, needsConfirmation: true });
-    assert.deepEqual(existingEmail.body, { success: true, needsConfirmation: true });
+    assert.deepEqual(newUnconfirmed.body, { success: true, needsConfirmation: true, emailSent: true });
+    assert.equal(lastSignupRedirectTo, 'http://localhost:3000/auth/confirm');
+    assert.equal(users.size, userCountBeforeDup + 1);
 
-    // 4. Forgot password & resend confirmation: identical responses for known and unknown emails
+    // 3a. Existing confirmed email+password user gets 409 account_exists (and no new user is created)
+    const existingEmail = await b2.call('/api/auth/signup', 'POST', { email: 'u1@store.test', password: 'Password123', storeName: 'متجر 1', acceptTerms: true, locale: 'en' });
+    assert.equal(existingEmail.status, 409);
+    assert.deepEqual(existingEmail.body, { success: false, error: { code: 'account_exists' } });
+    assert.equal(users.size, userCountBeforeDup + 1);
+
+    // 3b. Existing confirmed Google OAuth user also gets 409 account_exists
+    const googleId = uid();
+    users.set(googleId, {
+      id: googleId,
+      email: 'googleonly@store.test',
+      password: '',
+      meta: { full_name: 'Google User' },
+      appMeta: { provider: 'google', providers: ['google'] },
+      confirmed: true,
+    });
+    const existingGoogleSignup = await b2.call('/api/auth/signup', 'POST', { email: 'googleonly@store.test', password: 'Password123', storeName: 'متجر 3', acceptTerms: true, locale: 'ar' });
+    assert.equal(existingGoogleSignup.status, 409);
+    assert.deepEqual(existingGoogleSignup.body, { success: false, error: { code: 'account_exists' } });
+
+    // 3c. Existing unconfirmed user within cooldown: no duplicate user, reports existingUnconfirmed & throttled cooldown,
+    // and syncs latest password/store metadata when SUPABASE_SECRET_KEY is configured.
+    const staleUnconfirmedId = uid();
+    users.set(staleUnconfirmedId, {
+      id: staleUnconfirmedId,
+      email: 'pending@store.test',
+      password: 'OldPassword123',
+      meta: { store_name: 'متجر قديم' },
+      confirmed: false,
+      createdAt: new Date(Date.now() - 120_000).toISOString(),
+      confirmationSentAt: new Date(Date.now() - 25_000).toISOString(),
+    });
+    const usersBeforePending = users.size;
+    const pendingRes = await b2.call(
+      '/api/auth/signup',
+      'POST',
+      { email: 'pending@store.test', password: 'NewPassword123', storeName: 'متجر محدث', acceptTerms: true, locale: 'ar' },
+      {},
+      { SUPABASE_SECRET_KEY: 'sb_secret_test' },
+    );
+    assert.equal(users.size, usersBeforePending);
+    assert.equal(pendingRes.status, 200);
+    assert.equal(pendingRes.body.needsConfirmation, true);
+    assert.equal(pendingRes.body.existingUnconfirmed, true);
+    assert.equal(pendingRes.body.emailSent, false);
+    assert.ok(pendingRes.body.retryAfterSeconds >= 1 && pendingRes.body.retryAfterSeconds <= 40);
+    assert.equal(adminUpdateCalls, 1);
+    assert.equal(users.get(staleUnconfirmedId)?.password, 'NewPassword123');
+    assert.equal(users.get(staleUnconfirmedId)?.meta.store_name, 'متجر محدث');
+
+    // 3d. Confirmation-off mode also returns 409 account_exists for existing email
+    confirmEmailEnabled = false;
+    const dupConfirmOff = await b2.call('/api/auth/signup', 'POST', { email: 'u1@store.test', password: 'Password123', storeName: 'متجر 1', acceptTerms: true, locale: 'en' });
+    assert.equal(dupConfirmOff.status, 409);
+    assert.deepEqual(dupConfirmOff.body, { success: false, error: { code: 'account_exists' } });
+    confirmEmailEnabled = true;
+
+    // 4. Forgot password & resend confirmation: identical responses for known and unknown emails,
+    // while surfacing real email delivery errors.
     const forgotKnown = await b2.call('/api/auth/forgot-password', 'POST', { email: 'u1@store.test' });
     const forgotUnknown = await b2.call('/api/auth/forgot-password', 'POST', { email: 'nobody@store.test' });
     assert.equal(forgotKnown.status, 200);
@@ -340,6 +509,15 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
     assert.equal(resendKnown.status, 200);
     assert.equal(resendUnknown.status, 200);
     assert.deepEqual(resendKnown.body, resendUnknown.body);
+
+    const resendUnauthorized = await b2.call('/api/auth/resend-confirmation', 'POST', { email: 'unauthorized@store.test' });
+    assert.equal(resendUnauthorized.status, 400);
+    assert.equal(resendUnauthorized.body.error.code, 'email_delivery_failed');
+
+    // Verify supports fallback from type=signup to type=email
+    const verifyFallback = await b2.call('/api/auth/verify', 'POST', { tokenHash: 'email_template_tok', type: 'signup' });
+    assert.equal(verifyFallback.status, 200);
+    assert.equal(verifyFallback.body.next, '/dashboard');
 
     // 5. Legacy user with <8 char password can still log in
     const legacyId = uid();
@@ -519,6 +697,7 @@ test('Auth API handlers: signup modes, anti-enumeration, verify, reset, onboardi
     });
     assert.equal(fullSignupRes.status, 200);
     assert.equal(fullSignupRes.body.needsConfirmation, true);
+    assert.equal(fullSignupRes.body.emailSent, true);
 
     const fullOtpVerify = await fullSignupBrowser.call('/api/auth/signup-otp/verify', 'POST', {
       email: 'fullotp@store.test',
