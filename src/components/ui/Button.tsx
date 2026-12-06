@@ -35,7 +35,7 @@ const variantStyles: Record<ButtonVariant, string> = {
   link:
     'bg-transparent text-info hover:text-info-text underline-offset-4 hover:underline border border-transparent shadow-none px-0 h-auto',
   danger:
-    'bg-danger hover:bg-brand-700 active:bg-brand-700 text-text-on-brand border border-danger shadow-xs',
+    'bg-danger hover:bg-danger-text active:bg-danger-text text-text-on-brand border border-danger shadow-xs',
 };
 
 const sizeStyles: Record<ButtonSize, string> = {

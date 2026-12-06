@@ -26,6 +26,7 @@ import {
   Percent,
   Trash2,
 } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import { formatEGP, formatDateArabic } from '../utils/inventory';
@@ -323,6 +324,11 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
           <>
             <Button variant="secondary" size="sm" onClick={handleExportExcel} icon={<Download className="h-4 w-4 text-success-text" />}>Excel</Button>
             <Button variant="secondary" size="sm" onClick={handleExportPdfLedger} isLoading={isExportingLedgerPdf} icon={<Download className="h-4 w-4" />}>PDF</Button>
+            {onNavigate && (
+              <Button variant="secondary" size="sm" onClick={() => onNavigate('/smart-returns')} icon={<RotateCcw className="h-4 w-4" />}>
+                المرتجعات
+              </Button>
+            )}
             {onNavigate && (
               <Button variant="secondary" size="sm" onClick={() => onNavigate('/stock-in')} icon={<Plus className="h-4 w-4" />}>
                 {purchaseInvoiceLabel}

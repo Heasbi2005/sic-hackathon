@@ -42,6 +42,7 @@ import {
   Package,
   TrendingUp,
 } from 'lucide-react';
+import { History } from 'lucide-react';
 import { formatEGP } from '../utils/inventory';
 import { calculateShelfLifeStatus, toCartonsAndPieces } from '../utils/financialEngine';
 import { exportReportPdf, printCustomReportPdf, ReportPdfConfig } from '../utils/pdfExport';
@@ -419,6 +420,15 @@ export const InventoryPage: React.FC = () => {
             >
               <SlidersHorizontal className="w-4 h-4 text-text-muted" />
               <span>تسوية وجرد</span>
+            </Button>
+
+            <Button
+              variant="secondary"
+              onClick={() => navigate('/movements')}
+              title="سجل حركات الدخول والخروج لكل منتج"
+            >
+              <History className="w-4 h-4 text-text-muted" />
+              <span>سجل الحركات</span>
             </Button>
 
             <Button

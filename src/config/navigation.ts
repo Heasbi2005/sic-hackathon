@@ -2,20 +2,13 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Bot,
   Boxes,
-  BrainCircuit,
-  Building2,
-  ClipboardCheck,
   FileText,
-  History,
   LayoutDashboard,
   PackagePlus,
-  RotateCcw,
   Settings,
   ShoppingCart,
   TrendingUp,
-  Truck,
   Users,
-  WalletCards,
 } from 'lucide-react';
 import type { MessageKey } from '../i18n/dictionary';
 
@@ -43,141 +36,72 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     titleKey: 'nav.groupCore',
     collapsible: false,
     items: [
-      {
-        id: 'dashboard',
-        path: '/dashboard',
-        labelKey: 'nav.dashboard',
-        icon: LayoutDashboard,
-      },
-      {
-        id: 'agent',
-        path: '/agent',
-        labelKey: 'nav.agent',
-        icon: Bot,
-      },
-      {
-        id: 'intelligence',
-        path: '/intelligence',
-        labelKey: 'nav.intelligence',
-        icon: BrainCircuit,
-      },
+      { id: 'dashboard', path: '/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
+      { id: 'agent', path: '/agent', labelKey: 'nav.agent', icon: Bot },
     ],
   },
   {
     id: 'sales',
     titleKey: 'nav.groupSales',
-    collapsible: true,
+    collapsible: false,
     items: [
-      {
-        id: 'quick-sell',
-        path: '/quick-sell',
-        labelKey: 'nav.quickSell',
-        icon: ShoppingCart,
-        hideForViewer: true,
-      },
-      {
-        id: 'invoices',
-        path: '/invoices',
-        labelKey: 'nav.invoices',
-        icon: FileText,
-      },
-      {
-        id: 'smart-returns',
-        path: '/smart-returns',
-        labelKey: 'nav.returns',
-        icon: RotateCcw,
-        hideForViewer: true,
-        badgeKey: 'returns',
-        badgeTone: 'warning',
-      },
+      { id: 'quick-sell', path: '/quick-sell', labelKey: 'nav.quickSell', icon: ShoppingCart, hideForViewer: true },
+      { id: 'invoices', path: '/invoices', labelKey: 'nav.invoices', icon: FileText, badgeKey: 'returns', badgeTone: 'warning' },
     ],
   },
   {
     id: 'inventory',
     titleKey: 'nav.groupInventory',
-    collapsible: true,
+    collapsible: false,
     items: [
-      {
-        id: 'inventory',
-        path: '/inventory',
-        labelKey: 'nav.inventory',
-        icon: Boxes,
-        badgeKey: 'lowStock',
-        badgeTone: 'danger',
-      },
-      {
-        id: 'stock-in',
-        path: '/stock-in',
-        labelKey: 'nav.stockIn',
-        icon: PackagePlus,
-        hideForViewer: true,
-      },
-      {
-        id: 'inventory-audit',
-        path: '/inventory-audit',
-        labelKey: 'nav.stockCount',
-        icon: ClipboardCheck,
-      },
-      {
-        id: 'movements',
-        path: '/movements',
-        labelKey: 'nav.movements',
-        icon: History,
-      },
-      {
-        id: 'companies',
-        path: '/companies',
-        labelKey: 'nav.companies',
-        icon: Building2,
-      },
-      {
-        id: 'suppliers',
-        path: '/suppliers',
-        labelKey: 'nav.suppliers',
-        icon: Truck,
-      },
+      { id: 'inventory', path: '/inventory', labelKey: 'nav.inventory', icon: Boxes, badgeKey: 'lowStock', badgeTone: 'danger' },
+      { id: 'stock-in', path: '/stock-in', labelKey: 'nav.stockIn', icon: PackagePlus, hideForViewer: true },
     ],
   },
   {
     id: 'finance',
     titleKey: 'nav.groupFinance',
-    collapsible: true,
+    collapsible: false,
     items: [
-      {
-        id: 'accounts',
-        path: '/accounts',
-        labelKey: 'nav.accounts',
-        icon: WalletCards,
-      },
-      {
-        id: 'profit-loss',
-        path: '/profit-loss',
-        labelKey: 'nav.profitLoss',
-        icon: TrendingUp,
-      },
+      { id: 'parties', path: '/parties', labelKey: 'nav.parties', icon: Users },
+      { id: 'profit-loss', path: '/profit-loss', labelKey: 'nav.profitLoss', icon: TrendingUp },
     ],
   },
   {
     id: 'admin',
     titleKey: 'nav.groupAdmin',
-    collapsible: true,
+    collapsible: false,
     items: [
-      {
-        id: 'team',
-        path: '/team',
-        labelKey: 'nav.team',
-        icon: Users,
-        adminOnly: true,
-      },
-      {
-        id: 'settings',
-        path: '/settings',
-        labelKey: 'nav.settings',
-        icon: Settings,
-      },
+      { id: 'settings', path: '/settings', labelKey: 'nav.settings', icon: Settings },
     ],
   },
 ];
+
+/**
+ * Pages removed from the main menu to keep it simple for store owners.
+ * They stay reachable from buttons inside related pages:
+ * - /intelligence      → Dashboard header
+ * - /smart-returns     → Invoices header
+ * - /inventory-audit   → Inventory header
+ * - /movements         → Inventory header
+ * - /suppliers, /companies, /accounts → tabs inside /parties
+ * - /team              → Settings header
+ */
+export const PARENT_NAV_PATH: Record<string, string> = {
+  '/intelligence': '/dashboard',
+  '/smart-returns': '/invoices',
+  '/returns': '/invoices',
+  '/inventory-audit': '/inventory',
+  '/audit': '/inventory',
+  '/movements': '/inventory',
+  '/products': '/inventory',
+  '/suppliers': '/parties',
+  '/companies': '/parties',
+  '/company': '/parties',
+  '/accounts': '/parties',
+  '/payments': '/parties',
+  '/team': '/settings',
+};
 
 export const MOBILE_PRIMARY_TAB_PATHS = [
   '/dashboard',
@@ -199,5 +123,9 @@ export function isNavPathActive(currentPath: string, itemPath: string): boolean 
   if (itemPath === '/dashboard') {
     return currentPath === '/' || currentPath === '/dashboard';
   }
-  return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
+  if (currentPath === itemPath || currentPath.startsWith(`${itemPath}/`)) return true;
+  const parent = Object.entries(PARENT_NAV_PATH).find(
+    ([child]) => currentPath === child || currentPath.startsWith(`${child}/`)
+  )?.[1];
+  return parent === itemPath;
 }

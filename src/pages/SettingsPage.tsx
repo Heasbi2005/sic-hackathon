@@ -39,6 +39,7 @@ import {
   MessageCircle,
   X,
 } from 'lucide-react';
+import { UsersRound } from 'lucide-react';
 import { PlanUsagePanel } from '../components/team/PlanUsagePanel';
 import { TeamPanel } from '../components/team/TeamPanel';
 import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
@@ -347,6 +348,13 @@ export const SettingsPage: React.FC = () => {
         title={t('settings.title')}
         description={t('settings.subtitle')}
         icon={<Settings className="w-5 h-5" />}
+        actions={
+          isAdmin ? (
+            <Button variant="secondary" size="sm" onClick={() => navigate('/team')} icon={<UsersRound className="w-4 h-4" />}>
+              {t('nav.team')}
+            </Button>
+          ) : undefined
+        }
       />
 
       {/* Tabs */}
