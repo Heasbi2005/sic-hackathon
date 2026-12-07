@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
@@ -27,13 +27,17 @@ import {
   Search,
   Trash2,
   Edit2,
+  FileText,
 } from 'lucide-react';
+import { PartyStatementDrawer, type StatementTarget } from '../components/payments/PartyStatementDrawer';
 import { SalesDelegate } from '../types/inventory';
 import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal';
+import { DataGrid, DataGridColumn } from '../components/ui/DataGrid';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { RowActionsMenu } from '../components/ui/RowActionsMenu';
 import { Button } from '../components/ui/Button';
 import { QuickAddCompanyCard } from '../components/common/QuickAddCompanyCard';
+import { normalizeRole } from '../config/navigation';
 
 export const SuppliersPage: React.FC = () => {
   const { currentUser } = useAuth();
@@ -50,13 +54,26 @@ export const SuppliersPage: React.FC = () => {
     deleteDelegate,
     showToast,
   } = useInventory();
-  const { navigate } = useRouter();
+  const { navigate, search } = useRouter();
 
   // Active Tab: 'delegates' (المناديب) or 'companies' (الشركات والمصانع)
-  const [activeTab, setActiveTab] = useState<'delegates' | 'companies'>('delegates');
+  const [activeTab, setActiveTab] = useState<'delegates' | 'companies'>(() => {
+    const tab = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('tab');
+    return tab === 'companies' ? 'companies' : 'delegates';
+  });
 
   // Search filter
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(() => {
+    return new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('q') || '';
+  });
+
+  useEffect(() => {
+    const p = new URLSearchParams(search);
+    const tab = p.get('tab');
+    if (tab === 'companies' || tab === 'delegates') setActiveTab(tab);
+    const q = p.get('q');
+    if (q !== null) setSearchTerm(q);
+  }, [search]);
 
   // Add/Edit Delegate Modal
   const [isDelegateModalOpen, setIsDelegateModalOpen] = useState(false);
@@ -69,6 +86,7 @@ export const SuppliersPage: React.FC = () => {
   const [delNotes, setDelNotes] = useState('');
   const [isSubmittingDelegate, setIsSubmittingDelegate] = useState(false);
   const [delegateError, setDelegateError] = useState('');
+  const [statementTarget, setStatementTarget] = useState<StatementTarget | null>(null);
 
   // Add Company / Supplier Modal
   const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
@@ -262,175 +280,200 @@ export const SuppliersPage: React.FC = () => {
     showToast('تم تصدير دليل المناديب بنجاح');
   };
 
+  const canWrite = normalizeRole(currentUser?.role) !== 'viewer';
+  const isAdmin = currentUser?.role === 'admin';
+
+  const delegateColumns = useMemo<Array<DataGridColumn<SalesDelegate>>>(
+    () => [
+      {
+        id: 'name',
+        header: 'المندوب',
+        width: 170,
+        stickyStart: true,
+        accessorFn: d => d.name,
+        cell: d => <span className="font-semibold text-text-heading">{d.name}</span>,
+      },
+      {
+        id: 'company',
+        header: 'الشركة',
+        width: 150,
+        accessorFn: d => d.companyName,
+      },
+      {
+        id: 'phone',
+        header: 'الهاتف',
+        width: 130,
+        accessorFn: d => d.phone,
+        cell: d => <span className="ltr-isolate">{d.phone}</span>,
+      },
+      {
+        id: 'route',
+        header: 'خط السير',
+        width: 150,
+        accessorFn: d => d.route || '—',
+      },
+      {
+        id: 'vehicle',
+        header: 'السيارة',
+        width: 115,
+        accessorFn: d => d.vehiclePlate || '—',
+        cell: d => <span className="ltr-isolate">{d.vehiclePlate || '—'}</span>,
+      },
+      {
+        id: 'notes',
+        header: 'ملاحظات',
+        width: 180,
+        accessorFn: d => d.notes || '—',
+        cell: d => <span className="truncate text-text-muted">{d.notes || '—'}</span>,
+      },
+    ],
+    []
+  );
+
+  const companyColumns = useMemo<
+    Array<
+      DataGridColumn<{
+        id: string;
+        name: string;
+        type: string;
+        phone: string;
+        city: string;
+        notes?: string;
+        isSupplierOnly?: boolean;
+      }>
+    >
+  >(
+    () => [
+      {
+        id: 'name',
+        header: 'الشركة / المورد',
+        width: 200,
+        stickyStart: true,
+        accessorFn: c => c.name,
+        cell: c => <span className="font-semibold text-text-heading">{c.name}</span>,
+      },
+      {
+        id: 'type',
+        header: 'النوع',
+        width: 130,
+        accessorFn: c => c.type,
+      },
+      {
+        id: 'city',
+        header: 'المدينة',
+        width: 140,
+        accessorFn: c => c.city,
+      },
+      {
+        id: 'phone',
+        header: 'الهاتف',
+        width: 130,
+        accessorFn: c => c.phone,
+        cell: c => <span className="ltr-isolate">{c.phone}</span>,
+      },
+      {
+        id: 'notes',
+        header: 'ملاحظات',
+        width: 200,
+        accessorFn: c => c.notes || '—',
+        cell: c => <span className="truncate text-text-muted">{c.notes || '—'}</span>,
+      },
+    ],
+    []
+  );
+
   return (
     <PageContainer>
-      {/* Top Header */}
       <PageHeader
-        title="الشركات والمناديب"
-        description="دليل المصانع المورّدة ومناديب التوزيع والاتصال المباشر"
-        actions={
-          <>
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={handleExportDelegatesCSV}
-              icon={<Download className="w-4 h-4 text-success-text" />}
-            >
-              تصدير Excel
-            </Button>
-
-            {activeTab === 'delegates' ? (
+        title="الموردين والمناديب"
+        icon={<Truck className="size-5" />}
+        tabs={[
+          { id: 'delegates', label: 'المناديب', count: delegates.length },
+          { id: 'companies', label: 'الشركات والمصانع', count: allCompaniesList.length },
+        ]}
+        activeTab={activeTab}
+        onTabChange={next => setActiveTab(next === 'companies' ? 'companies' : 'delegates')}
+        primaryAction={
+          canWrite ? (
+            activeTab === 'delegates' ? (
               <Button
                 variant="primary"
-                size="md"
+                size="sm"
                 onClick={handleOpenAddDelegate}
-                icon={<Plus className="w-4 h-4 stroke-[2.5]" />}
+                icon={<Plus className="size-4" />}
               >
-                إضافة مندوب جديد
+                مندوب جديد
               </Button>
             ) : (
               <Button
                 variant="primary"
-                size="md"
+                size="sm"
                 onClick={() => setIsCompanyModalOpen(prev => !prev)}
-                icon={<Plus className="w-4 h-4 stroke-[2.5]" />}
+                icon={<Plus className="size-4" />}
               >
-                إضافة شركة / مورد
+                شركة / مورد جديد
               </Button>
-            )}
-          </>
+            )
+          ) : undefined
         }
+        secondaryActions={[
+          {
+            id: 'excel',
+            label: 'Excel',
+            icon: <Download className="size-4 text-success-text" />,
+            onClick: handleExportDelegatesCSV,
+          },
+        ]}
       />
 
-      {/* Quick-Add Company Inline Card (بديل الـ Popup Modal القديم) */}
       <QuickAddCompanyCard
         isOpen={isCompanyModalOpen}
         onClose={() => setIsCompanyModalOpen(false)}
         title="إضافة شركة توريد أو مصنع جديد"
       />
 
-      {/* Tabs Switcher & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-border-default shadow-[0_1px_3px_rgba(21,29,59,0.02)]">
-        <div className="flex items-center gap-1.5 bg-surface-muted p-1 rounded-xl border border-border-default overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setActiveTab('delegates')}
-            className={`px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shrink-0 flex-1 sm:flex-none ${
-              activeTab === 'delegates'
-                ? 'bg-info text-white shadow-xs'
-                : 'text-text-muted hover:text-text-heading'
-            }`}
-          >
-            <Users className="w-4 h-4 shrink-0" />
-            <span className="truncate">مناديب الشركات والتوزيع ({delegates.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('companies')}
-            className={`px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shrink-0 flex-1 sm:flex-none ${
-              activeTab === 'companies'
-                ? 'bg-info text-white shadow-xs'
-                : 'text-text-muted hover:text-text-heading'
-            }`}
-          >
-            <Building className="w-4 h-4 shrink-0" />
-            <span className="truncate">الشركات والمصانع ({allCompaniesList.length})</span>
-          </button>
-        </div>
-
-        <div className="relative w-full sm:w-80">
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            placeholder={activeTab === 'delegates' ? 'ابحث باسم المندوب، الشركة، الهاتف...' : 'ابحث باسم الشركة أو المدينة...'}
-            className="w-full ps-9 pe-3 py-2.5 sm:py-2 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-surface-card border border-border-default rounded-xl text-text-heading placeholder:text-text-subtle focus:outline-none focus:border-info focus:ring-1 focus:ring-info"
-          />
-          <Search className="w-4 h-4 text-text-muted absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-      </div>
-
-      {/* TAB 1: DELEGATES TABLE */}
-      {activeTab === 'delegates' && (
-        <div className="bg-surface-card rounded-xl border border-border-default shadow-xs overflow-hidden">
-          <div className="data-grid-wrap">
-            <table className="data-grid">
-              <thead>
-                <tr>
-                  <th>المندوب</th>
-                  <th>الشركة</th>
-                  <th>الهاتف</th>
-                  <th>خط السير</th>
-                  <th>السيارة</th>
-                  <th>ملاحظات</th>
-                  <th className="actions">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredDelegates.map(del => (
-                  <tr key={del.id}>
-                    <td className="font-bold text-text-heading whitespace-nowrap">{del.name}</td>
-                    <td className="whitespace-nowrap">{del.companyName}</td>
-                    <td className="font-mono whitespace-nowrap" dir="ltr">{del.phone}</td>
-                    <td>{del.route || '—'}</td>
-                    <td className="font-mono whitespace-nowrap">{del.vehiclePlate || '—'}</td>
-                    <td className="text-text-muted text-xs max-w-64">{del.notes || '—'}</td>
-                    <td className="actions">
-                      <RowActionsMenu
-                        actions={[
-                          { label: 'اتصال', icon: <Phone />, onSelect: () => { window.location.href = `tel:${del.phone}`; } },
-                          { label: 'واتساب', icon: <MessageCircle />, onSelect: () => { window.open(`https://wa.me/2${del.phone.replace(/[^0-9]/g, '')}`, '_blank', 'noopener'); } },
-                          { label: 'تسجيل فاتورة وارد', icon: <ArrowDownLeft />, onSelect: () => navigate('/stock-in') },
-                          { label: 'تعديل البيانات', icon: <Edit2 />, onSelect: () => handleOpenEditDelegate(del), hidden: currentUser?.role !== 'admin' },
-                          { label: 'حذف المندوب', icon: <Trash2 />, onSelect: () => setDelegateToDelete(del), danger: true, hidden: currentUser?.role !== 'admin' },
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: COMPANIES & SUPPLIERS TABLE */}
-      {activeTab === 'companies' && (
-        <div className="bg-surface-card rounded-xl border border-border-default shadow-xs overflow-hidden">
-          <div className="data-grid-wrap">
-            <table className="data-grid">
-              <thead>
-                <tr>
-                  <th>الشركة / المورد</th>
-                  <th>النوع</th>
-                  <th>المدينة</th>
-                  <th>الهاتف</th>
-                  <th>ملاحظات</th>
-                  <th className="actions">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody>
-                {allCompaniesList.map((comp, idx) => (
-                  <tr key={comp.id || idx}>
-                    <td className="font-bold text-text-heading whitespace-nowrap">{comp.name}</td>
-                    <td className="whitespace-nowrap text-text-muted">{comp.type}</td>
-                    <td className="whitespace-nowrap">{comp.city}</td>
-                    <td className="font-mono whitespace-nowrap" dir="ltr">{comp.phone}</td>
-                    <td className="text-text-muted text-xs max-w-64">{comp.notes || '—'}</td>
-                    <td className="actions">
-                      <RowActionsMenu
-                        actions={[
-                          { label: 'تسجيل فاتورة وارد', icon: <ArrowDownLeft />, onSelect: () => navigate(`/stock-in?supplier=${encodeURIComponent(comp.id)}`) },
-                          { label: 'حذف', icon: <Trash2 />, onSelect: () => setCompanyToDelete({ id: comp.id, name: comp.name, isSupplierOnly: comp.isSupplierOnly }), danger: true, hidden: currentUser?.role !== 'admin' },
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      {activeTab === 'delegates' ? (
+        <DataGrid
+          gridId="suppliers-delegates"
+          rows={filteredDelegates}
+          columns={delegateColumns}
+          getRowId={d => d.id}
+          searchValue={searchTerm}
+          onSearchChange={setSearchTerm}
+          searchPlaceholder="ابحث باسم المندوب، الشركة، الهاتف..."
+          summaryText={`${filteredDelegates.length.toLocaleString('en-US')} مندوب`}
+          rowActions={del => (
+            <RowActionsMenu
+              actions={[
+                { label: 'اتصال', icon: <Phone />, onSelect: () => { window.location.href = `tel:${del.phone}`; } },
+                { label: 'واتساب', icon: <MessageCircle />, onSelect: () => { window.open(`https://wa.me/2${del.phone.replace(/[^0-9]/g, '')}`, '_blank', 'noopener'); } },
+                { label: 'استلام بضاعة', icon: <ArrowDownLeft />, onSelect: () => navigate('/purchases/new'), hidden: !canWrite },
+                { label: 'تعديل البيانات', icon: <Edit2 />, onSelect: () => handleOpenEditDelegate(del), hidden: !isAdmin },
+                { label: 'حذف المندوب', icon: <Trash2 />, onSelect: () => setDelegateToDelete(del), danger: true, hidden: !isAdmin },
+              ]}
+            />
+          )}
+        />
+      ) : (
+        <DataGrid
+          gridId="suppliers-companies"
+          rows={allCompaniesList}
+          columns={companyColumns}
+          getRowId={(c, i) => c.id || String(i)}
+          searchValue={searchTerm}
+          onSearchChange={setSearchTerm}
+          searchPlaceholder="ابحث باسم الشركة أو المدينة..."
+          summaryText={`${allCompaniesList.length.toLocaleString('en-US')} شركة / مورد`}
+          rowActions={comp => (
+            <RowActionsMenu
+              actions={[
+                { label: 'كشف حساب', icon: <FileText />, onSelect: () => setStatementTarget({ partyKind: 'supplier', partyId: comp.id, partyName: comp.name }) },
+                { label: 'استلام بضاعة', icon: <ArrowDownLeft />, onSelect: () => navigate(`/purchases/new?supplier=${encodeURIComponent(comp.id)}`), hidden: !canWrite },
+                { label: 'حذف', icon: <Trash2 />, onSelect: () => setCompanyToDelete({ id: comp.id, name: comp.name, isSupplierOnly: comp.isSupplierOnly }), danger: true, hidden: !isAdmin },
+              ]}
+            />
+          )}
+        />
       )}
 
       {/* MODAL: ADD / EDIT DELEGATE */}
@@ -600,6 +643,11 @@ export const SuppliersPage: React.FC = () => {
           isLoading={isDeletingCompany}
         />
       )}
+
+      <PartyStatementDrawer
+        target={statementTarget}
+        onClose={() => setStatementTarget(null)}
+      />
     </PageContainer>
   );
 };

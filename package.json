@@ -46,6 +46,8 @@
     "@prisma/client": "7.10.1",
     "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-virtual": "^3.14.32",
     "@vitejs/plugin-react": "^6.1.1",
     "ai": "^7.0.188",
     "cookie-parser": "^1.4.7",

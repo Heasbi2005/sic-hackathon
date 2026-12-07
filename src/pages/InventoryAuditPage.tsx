@@ -7,6 +7,9 @@ import { parseBarcode } from '../utils/barcodeParser';
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
+import { DataGrid, DataGridColumn } from '../components/ui/DataGrid';
+import { StatusDot } from '../components/ui/StatusDot';
+import { RowActionsMenu } from '../components/ui/RowActionsMenu';
 import { Button } from '../components/ui/Button';
 import {
   ClipboardCheck,
@@ -1154,323 +1157,121 @@ export const InventoryAuditPage: React.FC = () => {
               </div>
             </div>
 
-            {inventoryAudits.length === 0 ? (
-              <div className="text-center py-16 px-4">
-                <div className="w-14 h-14 mx-auto mb-3 bg-surface-muted rounded-2xl flex items-center justify-center text-text-muted border border-border-default">
-                  <ClipboardCheck className="w-7 h-7" />
-                </div>
-                <h3 className="text-base font-bold text-text-heading mb-1">لا توجد محاضر جرد مسجلة حتى الآن</h3>
-                <p className="text-xs text-text-muted max-w-md mx-auto mb-4">
-                  يمكنك البدء بعمل أول جرد دوري فعلي للمخزن لمطابقة الأرصدة وتوثيق الفروقات.
-                </p>
-                <button
-                  hidden={currentUser?.role !== 'admin'}
-                  onClick={() => setActiveTab('new_audit')}
-                  className="px-4 py-2 text-xs font-bold text-white bg-info hover:bg-info-text rounded-xl transition-colors shadow-xs"
-                >
-                  إنشاء أول محضر جرد
-                </button>
-              </div>
-            ) : (
-              <>
-                {/* Desktop History Table */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="bg-surface-muted text-text-muted font-bold border-b border-border-default">
-                      <tr>
-                        <th className="py-3 px-4">رقم المحضر</th>
-                        <th className="py-3 px-4">عنوان الجرد والدورة</th>
-                        <th className="py-3 px-4">تاريخ التنفيذ</th>
-                        <th className="py-3 px-4">الأصناف</th>
-                        <th className="py-3 px-4 text-center">أصناف العجز</th>
-                        <th className="py-3 px-4 text-center">أصناف الفائض</th>
-                        <th className="py-3 px-4">صافي الفارق المالي</th>
-                        <th className="py-3 px-4">الحالة</th>
-                        <th className="py-3 px-4 text-center">الإجراءات</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border-default">
-                      {inventoryAudits
-                        .filter(aud => historyPeriodFilter === 'all' || aud.periodType === historyPeriodFilter)
-                        .map((aud) => {
-                        const isConfirmed = aud.status === 'confirmed';
-                        const periodLabel =
-                          aud.periodType === 'daily'
-                            ? 'جرد يومي'
-                            : aud.periodType === 'weekly'
-                            ? 'جرد أسبوعي'
-                            : aud.periodType === 'monthly'
-                            ? 'جرد شهري'
-                            : 'فترة مخصصة';
-
-                        return (
-                          <tr
-                            key={aud.id}
-                            className="hover:bg-surface-muted/50 transition cursor-pointer"
-                            onClick={() => setViewAudit(aud)}
-                          >
-                            {/* Audit Number */}
-                            <td className="py-3.5 px-4">
-                              <span className="font-mono font-bold text-info text-sm">{aud.auditNumber}</span>
-                              <div className="text-[11px] text-text-muted">بواسطة: {aud.conductedBy}</div>
-                            </td>
-
-                            {/* Title & Period */}
-                            <td className="py-3.5 px-4">
-                              <div className="font-bold text-text-heading">{aud.title}</div>
-                              <span className="inline-block mt-0.5 text-[10px] font-medium bg-surface-muted text-text-muted border border-border-default px-2 py-0.5 rounded">
-                                {periodLabel}
-                              </span>
-                            </td>
-
-                            {/* Date */}
-                            <td className="py-3.5 px-4 text-text-muted whitespace-nowrap">
-                              {formatDateArabic(aud.auditDate)}
-                            </td>
-
-                            {/* Items Count */}
-                            <td className="py-3.5 px-4 font-bold text-text-heading">
-                              {aud.items?.length || 0} صنف
-                            </td>
-
-                            {/* Shortage pieces */}
-                            <td className="py-3.5 px-4 text-center">
-                              {aud.totalShortagePieces > 0 ? (
-                                <span className="inline-block px-2 py-0.5 rounded font-mono font-bold text-danger-text bg-danger-bg">
-                                  -{aud.totalShortagePieces} قطعة
-                                </span>
-                              ) : (
-                                <span className="text-text-muted">0</span>
-                              )}
-                            </td>
-
-                            {/* Surplus pieces */}
-                            <td className="py-3.5 px-4 text-center">
-                              {aud.totalSurplusPieces > 0 ? (
-                                <span className="inline-block px-2 py-0.5 rounded font-mono font-bold text-info bg-info-bg">
-                                  +{aud.totalSurplusPieces} قطعة
-                                </span>
-                              ) : (
-                                <span className="text-text-muted">0</span>
-                              )}
-                            </td>
-
-                            {/* Net Valuation Difference */}
-                            <td className="py-3.5 px-4 font-mono font-bold whitespace-nowrap">
-                              <span
-                                className={
-                                  aud.netValuationDifference >= 0
-                                    ? 'text-success-text'
-                                    : 'text-danger-text'
-                                }
-                              >
-                                {aud.netValuationDifference > 0
-                                  ? `+${formatEGP(aud.netValuationDifference)}`
-                                  : formatEGP(aud.netValuationDifference)}
-                              </span>
-                            </td>
-
-                            {/* Status */}
-                            <td className="py-3.5 px-4">
-                              {isConfirmed ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-success-bg text-success-text">
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  معتمد ومطبق
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-warning-bg text-warning-text">
-                                  <Clock className="w-3.5 h-3.5" />
-                                  مسودة للمراجعة
-                                </span>
-                              )}
-                            </td>
-
-                            {/* Actions */}
-                            <td className="py-3.5 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex items-center justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setViewAudit(aud);
-                                  }}
-                                  className="p-1.5 text-info hover:bg-info-bg rounded-lg transition-colors cursor-pointer"
-                                  title="عرض التفاصيل والمطابقة"
-                                >
-                                  <Eye className="w-4 h-4" />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleExportAuditPdf(aud);
-                                  }}
-                                  className="p-1.5 text-info hover:bg-info-bg rounded-lg transition-colors cursor-pointer"
-                                  title="تصدير وتحميل محضر الجرد كملف PDF"
-                                >
-                                  <Download className="w-4 h-4" />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    exportAuditToExcel(aud);
-                                  }}
-                                  className="p-1.5 text-success-text hover:bg-success-bg rounded-lg transition-colors cursor-pointer"
-                                  title="تصدير إلى Excel"
-                                >
-                                  <Download className="w-4 h-4" />
-                                </button>
-
-                                {!isConfirmed && currentUser?.role === 'admin' && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setConfirmAuditTarget(aud);
-                                      }}
-                                      className="px-2 py-1 text-[11px] font-bold text-white bg-info hover:bg-info-text rounded-lg transition-colors shadow-xs cursor-pointer"
-                                      title="اعتماد وتحديث المخزن"
-                                    >
-                                      اعتماد
-                                    </button>
-
-                                    <button
-                                      onClick={() => setDeleteAuditId(aud.id)}
-                                      className="p-1.5 text-danger-text hover:bg-danger-bg rounded-lg transition-colors"
-                                      title="حذف المسودة"
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
-                                  </>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile History Cards */}
-                <div className="md:hidden p-3 space-y-3">
-                  {inventoryAudits
-                    .filter(aud => historyPeriodFilter === 'all' || aud.periodType === historyPeriodFilter)
-                    .map((aud) => {
-                      const isConfirmed = aud.status === 'confirmed';
-                      const periodLabel =
-                        aud.periodType === 'daily'
-                          ? 'جرد يومي'
-                          : aud.periodType === 'weekly'
-                          ? 'جرد أسبوعي'
-                          : aud.periodType === 'monthly'
-                          ? 'جرد شهري'
-                          : 'فترة مخصصة';
-
-                      return (
-                        <div
-                          key={aud.id}
-                          className="p-3.5 bg-white rounded-2xl border border-border-default shadow-xs space-y-2.5"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-mono font-bold text-info text-xs">
-                              {aud.auditNumber}
-                            </span>
-                            {isConfirmed ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-success-bg text-success-text">
-                                <CheckCircle2 className="w-3 h-3" />
-                                معتمد ومطبق
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-warning-bg text-warning-text">
-                                <Clock className="w-3 h-3" />
-                                مسودة للمراجعة
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="min-w-0">
-                            <div className="break-words font-bold leading-5 text-text-heading text-xs">{aud.title}</div>
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-muted">
-                              <span className="bg-surface-muted px-1.5 py-0.5 rounded border border-border-default">
-                                {periodLabel}
-                              </span>
-                              <span>·</span>
-                              <span>{formatDateArabic(aud.auditDate)}</span>
-                              <span>·</span>
-                              <span className="break-words">بواسطة: {aud.conductedBy}</span>
-                            </div>
-                          </div>
-
-                          <div className="p-2.5 bg-surface-muted rounded-xl grid grid-cols-3 gap-2 text-center text-xs">
-                            <div>
-                              <span className="block text-[10px] text-text-muted">الأصناف:</span>
-                              <span className="font-bold text-text-heading">{aud.items?.length || 0} صنف</span>
-                            </div>
-                            <div>
-                              <span className="block text-[10px] text-text-muted">العجز:</span>
-                              <span className="font-bold font-mono text-danger-text">
-                                {aud.totalShortagePieces > 0 ? `-${aud.totalShortagePieces}` : '0'}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="block text-[10px] text-text-muted">الفائض:</span>
-                              <span className="font-bold font-mono text-info">
-                                {aud.totalSurplusPieces > 0 ? `+${aud.totalSurplusPieces}` : '0'}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between text-xs font-bold pt-1">
-                            <span className="text-text-muted">صافي الفارق المالي:</span>
-                            <span
-                              className={`font-mono text-sm ${
-                                aud.netValuationDifference >= 0 ? 'text-success-text' : 'text-danger-text'
-                              }`}
-                            >
-                              {aud.netValuationDifference > 0
-                                ? `+${formatEGP(aud.netValuationDifference)}`
-                                : formatEGP(aud.netValuationDifference)}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 pt-1 border-t border-border-default">
-                            <button
-                              type="button"
-                              onClick={() => setViewAudit(aud)}
-                              className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-info-bg py-2 text-xs font-bold text-info transition-colors hover:bg-info-bg/80 cursor-pointer"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>التفاصيل</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleExportAuditPdf(aud)}
-                              className="flex size-11 items-center justify-center rounded-xl border border-border-default bg-white p-2 text-info transition-colors hover:bg-surface-muted cursor-pointer"
-                              title="تصدير PDF"
-                            >
-                              <Download className="w-4 h-4" />
-                            </button>
-                            {!isConfirmed && currentUser?.role === 'admin' && (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmAuditTarget(aud)}
-                                className="min-h-11 rounded-xl bg-info px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-info-text cursor-pointer"
-                              >
-                                اعتماد
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                </div>
-              </>
-            )}
+            <DataGrid
+              gridId="stocktake-history"
+              rows={inventoryAudits.filter(
+                aud => historyPeriodFilter === 'all' || aud.periodType === historyPeriodFilter
+              )}
+              columns={[
+                {
+                  id: 'auditNumber',
+                  header: 'رقم المحضر',
+                  width: 135,
+                  stickyStart: true,
+                  accessorFn: a => a.auditNumber,
+                  cell: a => <span className="font-semibold text-info ltr-isolate">{a.auditNumber}</span>,
+                },
+                {
+                  id: 'title',
+                  header: 'عنوان الجرد',
+                  width: 200,
+                  accessorFn: a => a.title,
+                },
+                {
+                  id: 'date',
+                  header: 'التاريخ',
+                  width: 115,
+                  accessorFn: a => a.auditDate,
+                  cell: a => <span className="text-text-muted">{formatDateArabic(a.auditDate)}</span>,
+                },
+                {
+                  id: 'items',
+                  header: 'الأصناف',
+                  width: 85,
+                  numeric: true,
+                  accessorFn: a => a.items?.length || 0,
+                  footerAggregate: 'sum',
+                },
+                {
+                  id: 'shortage',
+                  header: 'العجز (قطعة)',
+                  width: 105,
+                  numeric: true,
+                  accessorFn: a => a.totalShortagePieces || 0,
+                  footerAggregate: 'sum',
+                  cell: a =>
+                    a.totalShortagePieces > 0 ? (
+                      <span className="font-semibold text-danger-text">-{a.totalShortagePieces}</span>
+                    ) : (
+                      '0'
+                    ),
+                },
+                {
+                  id: 'surplus',
+                  header: 'الفائض (قطعة)',
+                  width: 105,
+                  numeric: true,
+                  accessorFn: a => a.totalSurplusPieces || 0,
+                  footerAggregate: 'sum',
+                  cell: a =>
+                    a.totalSurplusPieces > 0 ? (
+                      <span className="font-semibold text-info">+{a.totalSurplusPieces}</span>
+                    ) : (
+                      '0'
+                    ),
+                },
+                {
+                  id: 'valuation',
+                  header: 'صافي الفارق · ج.م',
+                  width: 135,
+                  numeric: true,
+                  accessorFn: a => a.netValuationDifference,
+                  footerAggregate: 'sum',
+                  cell: a => (
+                    <span className={a.netValuationDifference >= 0 ? 'text-success-text font-semibold' : 'text-danger-text font-semibold'}>
+                      {a.netValuationDifference.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  ),
+                },
+                {
+                  id: 'status',
+                  header: 'الحالة',
+                  width: 115,
+                  accessorFn: a => (a.status === 'confirmed' ? 'معتمد' : 'مسودة'),
+                  cell: a =>
+                    a.status === 'confirmed' ? (
+                      <StatusDot tone="success" label="معتمد" />
+                    ) : (
+                      <StatusDot tone="warning" label="مسودة" />
+                    ),
+                },
+              ] as Array<DataGridColumn<(typeof inventoryAudits)[number]>>}
+              getRowId={a => a.id}
+              onRowClick={a => setViewAudit(a)}
+              summaryText={`${inventoryAudits.length} محضر جرد`}
+              rowActions={aud => (
+                <RowActionsMenu
+                  actions={[
+                    { label: 'عرض التفاصيل', icon: <Eye />, onSelect: () => setViewAudit(aud) },
+                    { label: 'تصدير PDF', icon: <Download />, onSelect: () => handleExportAuditPdf(aud) },
+                    { label: 'تصدير Excel', icon: <Download />, onSelect: () => exportAuditToExcel(aud) },
+                    { label: 'اعتماد وتطبيق', icon: <CheckCircle2 />, onSelect: () => setConfirmAuditTarget(aud), hidden: !(aud.status !== 'confirmed' && currentUser?.role === 'admin') },
+                    { label: 'حذف المسودة', icon: <Trash2 />, onSelect: () => setDeleteAuditId(aud.id), danger: true, hidden: !(aud.status !== 'confirmed' && currentUser?.role === 'admin') },
+                  ]}
+                />
+              )}
+              emptyAction={
+                currentUser?.role === 'admin' ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('new_audit')}
+                    className="cursor-pointer rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    إنشاء أول محضر جرد
+                  </button>
+                ) : undefined
+              }
+            />
           </div>
         </div>
       )}

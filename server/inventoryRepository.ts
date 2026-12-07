@@ -1,7 +1,13 @@
 import { validExpiryDate, inventoryDay } from '../src/utils/expiry';
 import { parseBarcode } from '../src/utils/barcodeParser';
 import { accountingSummary } from '../src/utils/accounting';
-import type { FinancialEntry } from '../src/types/inventory';
+import type {
+  AppPreferencesSettings,
+  ExpenseCategory,
+  ExpenseRecord,
+  FinancialEntry,
+  OpeningBalanceConfig,
+} from '../src/types/inventory';
 import { isBatchSellable } from '../src/utils/financialEngine';
 /**
  * @license
@@ -102,6 +108,12 @@ export interface AuditLogRecord {
 // Memory cache with atomic disk persistence
 export interface DatabaseSchema {
   financialEntries?: FinancialEntry[];
+  expenses?: ExpenseRecord[];
+  expenseCategories?: ExpenseCategory[];
+  productCategories?: string[];
+  productUnits?: string[];
+  openingBalance?: OpeningBalanceConfig | null;
+  appSettings?: AppPreferencesSettings;
   localOperations?: Array<{id:string;signature:string;result:unknown}>;
   products: Product[];
   movements: StockMovement[];
@@ -121,7 +133,7 @@ export interface DatabaseSchema {
 }
 
 
-export function emptyDatabase(): DatabaseSchema { return {financialEntries:[],products:[],movements:[],returns:[],suppliers:[],companies:[],delegates:[],purchaseInvoices:[],stockOutInvoices:[],paymentVouchers:[],inventoryAudits:[],auditLogs:[],expiryAlertDays:60,storeName:'Hesabi',currency:'ج.م',updatedAt:new Date().toISOString()}; }
+export function emptyDatabase(): DatabaseSchema { return {financialEntries:[],expenses:[],expenseCategories:[],productCategories:[],productUnits:[],openingBalance:null,appSettings:{},products:[],movements:[],returns:[],suppliers:[],companies:[],delegates:[],purchaseInvoices:[],stockOutInvoices:[],paymentVouchers:[],inventoryAudits:[],auditLogs:[],expiryAlertDays:60,storeName:'Hesabi',currency:'ج.م',updatedAt:new Date().toISOString()}; }
 
 export function createInventoryRepository(initial: DatabaseSchema, save: (data: DatabaseSchema) => void = () => {}) {
 let dbCache = structuredClone(initial);
@@ -129,6 +141,11 @@ dbCache.paymentVouchers ||= [];
 dbCache.inventoryAudits ||= [];
 dbCache.auditLogs ||= [];
 dbCache.financialEntries ||= [];
+dbCache.expenses ||= [];
+dbCache.expenseCategories ||= [];
+dbCache.productCategories ||= [];
+dbCache.productUnits ||= [];
+dbCache.appSettings ||= {};
 const loadDatabase = () => dbCache;
 const saveDatabaseSync = (data: DatabaseSchema) => save(data);
 let transactionDepth=0;
@@ -513,14 +530,213 @@ function applyPurchaseStockDelta(
 // -------------------------------------------------------------
 
 const InventoryRepository = {
-  updateSettings(data:{storeName?:string;currency?:string;expiryAlertDays?:number}) {
+  updateSettings(data:{
+    storeName?:string;
+    currency?:string;
+    expiryAlertDays?:number;
+    openingBalance?: { amount: number; asOfDate: string } | null;
+    productCategories?: string[];
+    productUnits?: string[];
+    appSettings?: AppPreferencesSettings;
+    performedBy?: string;
+  }) {
     if(data.expiryAlertDays!==undefined && (!Number.isSafeInteger(data.expiryAlertDays) || data.expiryAlertDays<60 || data.expiryAlertDays>3650))return {success:false,error:'مدة تنبيه الصلاحية يجب ألا تقل عن 60 يوماً'};
-    const db=loadDatabase();if(data.storeName?.trim())db.storeName=data.storeName.trim();if(data.currency?.trim())db.currency=data.currency.trim();if(data.expiryAlertDays!==undefined)db.expiryAlertDays=data.expiryAlertDays;
-    db.updatedAt=new Date().toISOString();persistDatabaseAsync();return {success:true};
+    const db=loadDatabase();
+    if(data.storeName?.trim())db.storeName=data.storeName.trim();
+    if(data.currency?.trim())db.currency=data.currency.trim();
+    if(data.expiryAlertDays!==undefined)db.expiryAlertDays=data.expiryAlertDays;
+    if (data.openingBalance !== undefined) {
+      if (data.openingBalance === null) {
+        db.openingBalance = null;
+      } else {
+        const amt = round2(Number(data.openingBalance.amount));
+        const asOfDate = String(data.openingBalance.asOfDate || '').slice(0, 10);
+        if (!Number.isFinite(amt) || amt < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)) {
+          return { success: false, error: 'أدخل رصيداً افتتاحياً غير سالب وتاريخاً صحيحاً (YYYY-MM-DD)' };
+        }
+        db.openingBalance = {
+          amount: amt,
+          asOfDate,
+          updatedAt: new Date().toISOString(),
+          updatedBy: data.performedBy || 'admin',
+        };
+      }
+    }
+    if (Array.isArray(data.productCategories)) {
+      db.productCategories = [...new Set(data.productCategories.map(s => String(s || '').trim()).filter(Boolean))];
+    }
+    if (Array.isArray(data.productUnits)) {
+      db.productUnits = [...new Set(data.productUnits.map(s => String(s || '').trim()).filter(Boolean))];
+    }
+    if (data.appSettings && typeof data.appSettings === 'object') {
+      db.appSettings = { ...(db.appSettings || {}), ...data.appSettings };
+    }
+    db.updatedAt=new Date().toISOString();persistDatabaseAsync();return {success:true, settings: { storeName: db.storeName, currency: db.currency, expiryAlertDays: db.expiryAlertDays, openingBalance: db.openingBalance ?? null, productCategories: db.productCategories || [], productUnits: db.productUnits || [], appSettings: db.appSettings || {} }};
+  },
+  getExpenses(): ExpenseRecord[] {
+    const db = loadDatabase();
+    return [...(db.expenses || [])].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  },
+  getExpenseCategories(): ExpenseCategory[] {
+    const db = loadDatabase();
+    return db.expenseCategories || [];
+  },
+  createExpenseCategory(params: { name: string; performedBy?: string }): { success: boolean; category?: ExpenseCategory; error?: string } {
+    const db = loadDatabase();
+    const cleanName = String(params.name || '').trim();
+    if (!cleanName) return { success: false, error: 'اسم تصنيف المصروف مطلوب' };
+    db.expenseCategories ||= [];
+    const exists = db.expenseCategories.find(c => normalizeEntityName(c.name) === normalizeEntityName(cleanName));
+    if (exists) {
+      if (!exists.isActive) {
+        exists.isActive = true;
+        exists.updatedAt = new Date().toISOString();
+        db.updatedAt = exists.updatedAt;
+        persistDatabaseAsync();
+        return { success: true, category: exists };
+      }
+      return { success: false, error: 'تصنيف المصروف موجود بالفعل' };
+    }
+    const now = new Date().toISOString();
+    const category: ExpenseCategory = {
+      id: generateUniqueEntityId('EXPCAT'),
+      name: cleanName.slice(0, 100),
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.expenseCategories.push(category);
+    db.updatedAt = now;
+    this.recordAuditLog('EXPENSE_CATEGORY_CREATED', 'ExpenseCategory', category.id, params.performedBy || 'admin', cleanName);
+    persistDatabaseAsync();
+    return { success: true, category };
+  },
+  updateExpenseCategory(id: string, updates: { name?: string; isActive?: boolean; performedBy?: string }): { success: boolean; category?: ExpenseCategory; error?: string } {
+    const db = loadDatabase();
+    db.expenseCategories ||= [];
+    const category = db.expenseCategories.find(c => c.id === id);
+    if (!category) return { success: false, error: 'التصنيف غير موجود' };
+    if (updates.name !== undefined) {
+      const cleanName = String(updates.name).trim();
+      if (!cleanName) return { success: false, error: 'اسم التصنيف مطلوب' };
+      const dup = db.expenseCategories.find(c => c.id !== id && normalizeEntityName(c.name) === normalizeEntityName(cleanName));
+      if (dup) return { success: false, error: 'يوجد تصنيف آخر بنفس الاسم' };
+      const oldName = category.name;
+      category.name = cleanName.slice(0, 100);
+      for (const exp of db.expenses || []) {
+        if (exp.categoryId === id || (!exp.categoryId && exp.categoryName === oldName)) {
+          exp.categoryName = category.name;
+        }
+      }
+    }
+    if (typeof updates.isActive === 'boolean') {
+      category.isActive = updates.isActive;
+    }
+    category.updatedAt = new Date().toISOString();
+    db.updatedAt = category.updatedAt;
+    this.recordAuditLog('EXPENSE_CATEGORY_UPDATED', 'ExpenseCategory', category.id, updates.performedBy || 'admin', category.name);
+    persistDatabaseAsync();
+    return { success: true, category };
+  },
+  createExpense(params: {
+    operationId?: string;
+    date: string;
+    categoryId?: string;
+    categoryName?: string;
+    amount: number;
+    note?: string;
+    performedBy: string;
+  }): { success: boolean; expense?: ExpenseRecord; error?: string } {
+    const db = loadDatabase();
+    db.expenses ||= [];
+    db.expenseCategories ||= [];
+    if (params.operationId) {
+      const existing = db.expenses.find(e => e.operationId === params.operationId);
+      if (existing) return { success: true, expense: existing };
+    }
+    const amount = round2(Number(params.amount));
+    if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(decimalToCents(amount))) {
+      return { success: false, error: 'أدخل مبلغ مصروف صحيح أكبر من الصفر' };
+    }
+    const rawDate = String(params.date || new Date().toISOString().slice(0, 10)).trim();
+    const parsedTime = new Date(rawDate).getTime();
+    if (!Number.isFinite(parsedTime)) {
+      return { success: false, error: 'تاريخ المصروف غير صالح' };
+    }
+    const matchedCat = params.categoryId
+      ? db.expenseCategories.find(c => c.id === params.categoryId)
+      : params.categoryName
+        ? db.expenseCategories.find(c => normalizeEntityName(c.name) === normalizeEntityName(params.categoryName))
+        : undefined;
+    let resolvedCategoryId = matchedCat?.id;
+    let resolvedCategoryName = matchedCat?.name || String(params.categoryName || '').trim() || 'مصروفات عامة';
+    if (!matchedCat && resolvedCategoryName) {
+      const nowCat = new Date().toISOString();
+      const autoCat: ExpenseCategory = {
+        id: generateUniqueEntityId('EXPCAT'),
+        name: resolvedCategoryName.slice(0, 100),
+        isActive: true,
+        createdAt: nowCat,
+        updatedAt: nowCat,
+      };
+      db.expenseCategories.push(autoCat);
+      resolvedCategoryId = autoCat.id;
+      resolvedCategoryName = autoCat.name;
+    }
+    const now = new Date().toISOString();
+    const expense: ExpenseRecord = {
+      id: generateUniqueEntityId('EXP'),
+      operationId: params.operationId,
+      date: rawDate.length === 10 ? rawDate : new Date(parsedTime).toISOString().slice(0, 10),
+      categoryId: resolvedCategoryId,
+      categoryName: resolvedCategoryName,
+      amount,
+      paymentSource: 'treasury',
+      note: String(params.note || '').trim().slice(0, 1000),
+      createdBy: params.performedBy || 'admin',
+      createdAt: now,
+    };
+    db.expenses.unshift(expense);
+    db.updatedAt = now;
+    this.recordAuditLog('EXPENSE_CREATED', 'Expense', expense.id, expense.createdBy, `${expense.categoryName}: ${expense.amount}`);
+    persistDatabaseAsync();
+    return { success: true, expense };
+  },
+  deleteExpense(id: string, performedBy?: string): { success: boolean; error?: string } {
+    const db = loadDatabase();
+    db.expenses ||= [];
+    const index = db.expenses.findIndex(e => e.id === id);
+    if (index === -1) return { success: false, error: 'المصروف غير موجود' };
+    const [removed] = db.expenses.splice(index, 1);
+    db.updatedAt = new Date().toISOString();
+    this.recordAuditLog('EXPENSE_DELETED', 'Expense', id, performedBy || 'admin', `${removed.categoryName}: ${removed.amount}`);
+    persistDatabaseAsync();
+    return { success: true };
   },
   getAccountingSummary() {
     const db = loadDatabase();
-    return accountingSummary(db.purchaseInvoices,db.stockOutInvoices,db.returns,db.financialEntries || []);
+    const expenseEntries: FinancialEntry[] = (db.expenses || []).map(exp => ({
+      id: exp.id,
+      operationId: exp.operationId || exp.id,
+      kind: 'expense',
+      amount: exp.amount,
+      date: exp.date.length === 10 ? `${exp.date}T00:00:00.000Z` : exp.date,
+      notes: exp.note || exp.categoryName,
+      performedBy: exp.createdBy,
+    }));
+    const openingEntries: FinancialEntry[] = db.openingBalance
+      ? [{
+          id: 'OPENING-BALANCE',
+          operationId: 'opening-balance',
+          kind: 'opening_balance',
+          amount: db.openingBalance.amount,
+          date: `${db.openingBalance.asOfDate}T00:00:00.000Z`,
+          notes: 'الرصيد الافتتاحي للخزينة',
+          performedBy: db.openingBalance.updatedBy || 'admin',
+        }]
+      : [];
+    const legacyWithoutOpeningOverride = (db.financialEntries || []).filter(e => !(db.openingBalance && e.kind === 'opening_balance'));
+    return accountingSummary(db.purchaseInvoices,db.stockOutInvoices,db.returns,[...openingEntries, ...legacyWithoutOpeningOverride, ...expenseEntries]);
   },
 
   recordFinancialEntry(params: Omit<FinancialEntry,'id'>): {success:boolean;entry?:FinancialEntry;error?:string} {
@@ -4331,6 +4547,7 @@ for (const name of [
   'recordFinancialEntry','createPurchaseInvoice','updatePurchaseInvoice','deletePurchaseInvoice',
   'createStockOutInvoice','deleteStockOutInvoice','recordCustomerReturn','recordSupplierReturn','deleteReturn',
   'createPaymentVoucher','cancelPaymentVoucher','repairLegacyPayment','updateDocumentNotes',
+  'createExpense','deleteExpense','createExpenseCategory','updateExpenseCategory',
 ] as const) {
   const operation = InventoryRepository[name];
   (InventoryRepository as any)[name] = function (...args: any[]) {

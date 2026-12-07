@@ -144,8 +144,13 @@
   --bp-xl: 1400px;
 
   /* ── Layout Dimensions ───────────────────────────────────── */
-  --sidebar-width: 240px;
+  --sidebar-width: 248px;
+  --sidebar-collapsed-width: 64px;
   --topbar-height: 56px;
+
+  /* ── Compact ERP Density Tokens ──────────────────────────── */
+  --density-control-height: 32px;
+  --density-row-height: 36px;
 }
 
 /* Off-brand accents: older screens hard-code indigo/blue/violet/purple.

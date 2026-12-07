@@ -73,7 +73,7 @@ export const ProductDetailPage: React.FC = () => {
           تأكد من رقم الصنف أو ارجع لصفحة المخزون الرئيسية
         </p>
         <button
-          onClick={() => navigate('/inventory')}
+          onClick={() => navigate('/inventory/items')}
           className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold text-sm hover:bg-indigo-700"
         >
           الرجوع للمخزون
@@ -117,7 +117,7 @@ export const ProductDetailPage: React.FC = () => {
     setIsDeleting(false);
     setIsDeleteModalOpen(false);
     if (res.success) {
-      navigate('/inventory');
+      navigate('/inventory/items');
     }
   };
 
@@ -190,7 +190,7 @@ export const ProductDetailPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <button
-              onClick={() => navigate('/inventory')}
+              onClick={() => navigate('/inventory/items')}
               className="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
             >
               <ArrowRight className="w-3.5 h-3.5" />

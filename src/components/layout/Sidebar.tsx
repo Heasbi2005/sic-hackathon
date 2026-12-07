@@ -3,9 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
+  ChevronUp,
+  Languages,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -17,18 +19,25 @@ import { useToast } from '../../context/ToastContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { BrandLogo } from '../brand/BrandLogo';
+import { Avatar } from '../ui/Avatar';
+import { brandConfig } from '../../config/brand';
 import {
   NAV_GROUPS,
+  getNavGroupForRoute,
   isNavItemVisible,
   isNavPathActive,
+  normalizeRole,
+  type NavGroupConfig,
 } from '../../config/navigation';
+import { computeNavBadge } from '../../utils/navBadges';
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const COLLAPSE_STORAGE_KEY = 'vinventory_sidebar_collapsed';
+const COLLAPSE_STORAGE_KEY = 'hesabi_sidebar_collapsed';
+const GROUPS_STORAGE_PREFIX = 'hesabi_sidebar_groups_';
 
 function readInitialCollapsed(): boolean {
   if (typeof window === 'undefined') return false;
@@ -39,13 +48,25 @@ function readInitialCollapsed(): boolean {
   }
 }
 
+function readPersistedGroups(userId?: string): Record<string, boolean> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(`${GROUPS_STORAGE_PREFIX}${userId || 'anon'}`);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
-  const { stats, returns } = useInventory();
+  const { products, reorderAlerts, expiryAlerts, stockOutInvoices } = useInventory();
   const { logout, currentUser } = useAuth();
   const { showToast } = useToast();
-  const { dir, locale, t } = useLocale();
+  const { dir, locale, toggleLocale, t } = useLocale();
   const { path, navigate } = useRouter();
   const asideRef = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
 
   const [isDesktopShell, setIsDesktopShell] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
@@ -54,7 +75,34 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 992px)').matches : true
   );
   const [userCollapsed, setUserCollapsed] = useState<boolean>(readInitialCollapsed);
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() =>
+    readPersistedGroups(currentUser?.id)
+  );
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setCollapsedGroups(readPersistedGroups(currentUser?.id));
+  }, [currentUser?.id]);
+
+  // Auto-expand the active route's group whenever the route changes
+  useEffect(() => {
+    const activeGroup = getNavGroupForRoute(path);
+    if (activeGroup && activeGroup.collapsible) {
+      setCollapsedGroups(prev => {
+        if (!prev[activeGroup.id]) return prev;
+        const next = { ...prev, [activeGroup.id]: false };
+        try {
+          window.localStorage.setItem(
+            `${GROUPS_STORAGE_PREFIX}${currentUser?.id || 'anon'}`,
+            JSON.stringify(next)
+          );
+        } catch {
+          // Ignore storage restrictions
+        }
+        return next;
+      });
+    }
+  }, [path, currentUser?.id]);
 
   useEffect(() => {
     const mdMedia = window.matchMedia('(min-width: 768px)');
@@ -72,7 +120,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     };
   }, []);
 
-  // Lock body scroll and manage focus only for the mobile slide-over drawer
   useEffect(() => {
     if (!isOpen || isDesktopShell) return;
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -99,18 +146,30 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     });
   };
 
-  const handleNavClick = (itemPath: string) => {
-    navigate(itemPath);
+  const handleNavClick = (itemRoute: string) => {
+    navigate(itemRoute);
     if (!isDesktopShell) {
       onClose();
     }
   };
 
   const toggleGroup = (groupId: string) => {
-    setCollapsedGroups(prev => ({ ...prev, [groupId]: !prev[groupId] }));
+    setCollapsedGroups(prev => {
+      const next = { ...prev, [groupId]: !prev[groupId] };
+      try {
+        window.localStorage.setItem(
+          `${GROUPS_STORAGE_PREFIX}${currentUser?.id || 'anon'}`,
+          JSON.stringify(next)
+        );
+      } catch {
+        // Ignore storage restrictions
+      }
+      return next;
+    });
   };
 
   const handleLogout = async () => {
+    setIsUserMenuOpen(false);
     const result = await logout();
     if (result.success) {
       showToast(t('auth.logoutSuccess'), 'info');
@@ -120,19 +179,33 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const getBadgeValue = (badgeKey?: 'lowStock' | 'returns'): number | undefined => {
-    if (badgeKey === 'lowStock') {
-      return stats.lowStockCount > 0 ? stats.lowStockCount : undefined;
-    }
-    if (badgeKey === 'returns') {
-      return returns.length > 0 ? returns.length : undefined;
-    }
-    return undefined;
+  const handleGroupKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const buttons = Array.from(
+      e.currentTarget.querySelectorAll<HTMLButtonElement>('button[data-nav-item="true"]')
+    );
+    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (idx === -1 || buttons.length === 0) return;
+    e.preventDefault();
+    const nextIdx =
+      e.key === 'ArrowDown'
+        ? (idx + 1) % buttons.length
+        : (idx - 1 + buttons.length) % buttons.length;
+    buttons[nextIdx]?.focus();
   };
 
-  // Critical CSS cascade safety:
-  // On mobile (<768px), when closed, translate off-screen.
-  // On desktop (>=768px), NEVER apply off-screen translation so the sidebar is always visible.
+  const topGroups = useMemo(() => NAV_GROUPS.filter(g => !g.pinnedBottom), []);
+  const bottomGroups = useMemo(() => NAV_GROUPS.filter(g => g.pinnedBottom), []);
+
+  const userRole = normalizeRole(currentUser?.role);
+  const roleLabel =
+    userRole === 'admin'
+      ? t('topbar.roleAdmin')
+      : userRole === 'staff'
+        ? t('topbar.roleStaff')
+        : t('topbar.roleViewer');
+  const displayName = currentUser?.fullName || currentUser?.username || roleLabel;
+
   const drawerTransformClass = isDesktopShell
     ? 'translate-x-0'
     : isOpen
@@ -141,13 +214,121 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   const widthClass = isDesktopShell
     ? isCompactRail
-      ? 'w-[72px]'
-      : 'w-[252px]'
-    : 'w-[272px]';
+      ? 'w-[64px]'
+      : 'w-[248px]'
+    : 'w-[248px]';
+
+  const renderGroup = (group: NavGroupConfig, groupIndex: number) => {
+    const visibleItems = group.items.filter(item => isNavItemVisible(item, currentUser?.role));
+    if (visibleItems.length === 0) return null;
+
+    const isGroupCollapsed =
+      !isCompactRail && group.collapsible && Boolean(collapsedGroups[group.id]);
+    const groupTitle = t(group.titleKey);
+
+    return (
+      <div key={group.id} role="group" aria-label={groupTitle}>
+        {isCompactRail || group.hideTitle ? (
+          groupIndex > 0 && (
+            <div className="mx-2 my-1.5 border-t border-border-dark-subtle/70" aria-hidden="true" />
+          )
+        ) : group.collapsible ? (
+          <button
+            type="button"
+            onClick={() => toggleGroup(group.id)}
+            aria-expanded={!isGroupCollapsed}
+            className="mb-0.5 flex w-full cursor-pointer items-center justify-between px-2.5 py-1 text-xs font-medium text-text-on-dark-muted/75 transition-colors duration-150 hover:text-text-on-dark"
+          >
+            <span className="truncate">{groupTitle}</span>
+            <ChevronRight
+              className={`size-3.5 shrink-0 transition-transform duration-150 ${
+                isGroupCollapsed ? 'rtl-flip' : 'rotate-90'
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+        ) : (
+          <div className="mb-0.5 px-2.5 py-1 text-xs font-medium text-text-on-dark-muted/75">
+            {groupTitle}
+          </div>
+        )}
+
+        {!isGroupCollapsed && (
+          <div className="space-y-0.5" onKeyDown={handleGroupKeyDown}>
+            {visibleItems.map(item => {
+              const active = isNavPathActive(path, item.route);
+              const Icon = item.icon;
+              const label = t(item.labelKey);
+              const badge = computeNavBadge(item.badgeSource, {
+                products,
+                reorderAlerts,
+                expiryAlerts,
+                stockOutInvoices,
+              });
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-nav-item="true"
+                  onClick={() => handleNavClick(item.route)}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={label}
+                  title={isCompactRail ? label : undefined}
+                  className={`group relative flex h-9 w-full cursor-pointer items-center rounded-md transition-colors duration-150 ${
+                    isCompactRail ? 'justify-center px-0' : 'justify-between gap-2 px-3 text-start text-[14px]'
+                  } ${
+                    active
+                      ? 'bg-white/10 font-semibold text-text-on-dark before:absolute before:inset-y-1.5 before:start-0 before:w-[3px] before:rounded-e-full before:bg-brand-600'
+                      : 'font-medium text-text-on-dark-muted hover:bg-surface-sidebar-hover hover:text-text-on-dark'
+                  }`}
+                >
+                  <span
+                    className={`flex min-w-0 items-center ${
+                      isCompactRail ? 'justify-center' : 'gap-2.5'
+                    }`}
+                  >
+                    <Icon
+                      className={`size-[18px] shrink-0 stroke-[1.85] ${
+                        active
+                          ? 'text-text-on-dark'
+                          : 'text-text-on-dark-muted group-hover:text-text-on-dark'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {!isCompactRail && <span className="truncate">{label}</span>}
+                  </span>
+
+                  {badge &&
+                    (isCompactRail ? (
+                      <span
+                        className={`absolute top-1.5 end-1.5 size-2 rounded-full ${
+                          badge.severity === 'danger' ? 'bg-danger' : 'bg-accent-yellow'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <span
+                        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none ltr-isolate ${
+                          badge.severity === 'danger'
+                            ? 'bg-danger text-text-on-brand'
+                            : 'bg-warning-bg text-warning-text'
+                        }`}
+                      >
+                        {badge.label}
+                      </span>
+                    ))}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <>
-      {/* Mobile drawer backdrop */}
       {!isDesktopShell && isOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs md:hidden"
@@ -180,19 +361,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             first?.focus();
           }
         }}
-        className={`fixed inset-y-0 start-0 z-50 flex h-screen shrink-0 flex-col border-e border-border-dark-subtle bg-surface-sidebar text-text-on-dark transition-[width,transform] duration-200 ease-in-out md:sticky md:top-0 md:translate-x-0 ${widthClass} ${drawerTransformClass}`}
+        className={`fixed inset-y-0 start-0 z-50 flex h-screen shrink-0 flex-col border-e border-border-dark-subtle bg-surface-sidebar text-text-on-dark transition-[width,transform] duration-150 ease-out md:sticky md:top-0 md:translate-x-0 ${widthClass} ${drawerTransformClass}`}
         aria-label={t('nav.sidebarLabel')}
       >
         {/* Brand Header + Collapse/Close Control */}
         <div
           className={`flex h-[var(--topbar-height)] shrink-0 items-center border-b border-border-dark-subtle ${
-            isCompactRail ? 'justify-center px-2' : 'justify-between gap-2 px-3.5'
+            isCompactRail ? 'justify-center px-2' : 'justify-between gap-2 px-3'
           }`}
         >
           {!isCompactRail && (
             <button
               type="button"
-              className="flex min-w-0 items-center text-start cursor-pointer"
+              className="flex min-w-0 cursor-pointer items-center text-start"
               onClick={() => handleNavClick('/dashboard')}
             >
               <BrandLogo variant="dark-bg" size="sm" showTagline={false} />
@@ -206,18 +387,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 onClick={toggleDesktopCollapse}
                 title={isCompactRail ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
                 aria-label={isCompactRail ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
-                className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-on-dark-muted transition-colors hover:bg-surface-sidebar-hover hover:text-text-on-dark cursor-pointer"
+                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-on-dark-muted transition-colors duration-150 hover:bg-surface-sidebar-hover hover:text-text-on-dark"
               >
                 {isCompactRail ? (
-                  <PanelLeftOpen className="size-4.5 rtl-flip" aria-hidden="true" />
+                  <PanelLeftOpen className="size-4 rtl-flip" aria-hidden="true" />
                 ) : (
-                  <PanelLeftClose className="size-4.5 rtl-flip" aria-hidden="true" />
+                  <PanelLeftClose className="size-4 rtl-flip" aria-hidden="true" />
                 )}
               </button>
             ) : (
               <button
                 type="button"
-                className="flex size-9 items-center justify-center rounded-lg bg-brand-600 text-sm font-extrabold text-text-on-brand cursor-pointer"
+                className="flex size-9 cursor-pointer items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-text-on-brand"
                 onClick={() => handleNavClick('/dashboard')}
                 title={t('app.name')}
                 aria-label={t('nav.dashboard')}
@@ -229,175 +410,106 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="flex min-h-9 min-w-9 items-center justify-center rounded-md p-2 text-text-on-dark-muted transition-colors hover:bg-surface-sidebar-hover hover:text-text-on-dark cursor-pointer"
+              className="flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-md p-2 text-text-on-dark-muted transition-colors duration-150 hover:bg-surface-sidebar-hover hover:text-text-on-dark"
               aria-label={t('common.close')}
             >
-              <X className="size-4.5" aria-hidden="true" />
+              <X className="size-4" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        {/* Navigation Groups */}
+        {/* Scrollable Primary Nav Groups */}
         <nav
-          className={`min-h-0 flex-1 overflow-y-auto py-3 ${
-            isCompactRail ? 'space-y-2 px-2' : 'space-y-3.5 px-2.5'
+          ref={navRef}
+          className={`min-h-0 flex-1 overflow-y-auto py-2.5 ${
+            isCompactRail ? 'space-y-1.5 px-2' : 'space-y-2.5 px-2'
           }`}
           aria-label={t('nav.mainNavLabel')}
         >
-          {NAV_GROUPS.map((group, groupIndex) => {
-            const visibleItems = group.items.filter(item =>
-              isNavItemVisible(item, currentUser?.role)
-            );
-            if (visibleItems.length === 0) return null;
-
-            const isGroupCollapsed =
-              !isCompactRail && group.collapsible !== false && Boolean(collapsedGroups[group.id]);
-            const groupTitle = t(group.titleKey);
-
-            return (
-              <div key={group.id}>
-                {isCompactRail || group.hideTitle ? (
-                  groupIndex > 0 && (
-                    <div
-                      className="mx-2 my-2 border-t border-border-dark-subtle/70"
-                      aria-hidden="true"
-                    />
-                  )
-                ) : group.collapsible !== false ? (
-                  <button
-                    type="button"
-                    onClick={() => toggleGroup(group.id)}
-                    aria-expanded={!isGroupCollapsed}
-                    className={`mb-1 flex w-full items-center justify-between px-2.5 py-1 text-[11px] font-bold text-text-on-dark-muted/75 hover:text-text-on-dark transition-colors cursor-pointer ${
-                      locale === 'en' ? 'uppercase tracking-wider' : ''
-                    }`}
-                  >
-                    <span className="truncate">{groupTitle}</span>
-                    <ChevronRight
-                      className={`size-3.5 shrink-0 transition-transform duration-150 ${
-                        isGroupCollapsed ? 'rtl-flip' : 'rotate-90'
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                ) : (
-                  <div
-                    className={`mb-1 px-2.5 py-1 text-[11px] font-bold text-text-on-dark-muted/75 ${
-                      locale === 'en' ? 'uppercase tracking-wider' : ''
-                    }`}
-                  >
-                    {groupTitle}
-                  </div>
-                )}
-
-                {!isGroupCollapsed && (
-                  <div className="space-y-0.5">
-                    {visibleItems.map(item => {
-                      const active = isNavPathActive(path, item.path);
-                      const Icon = item.icon;
-                      const label = t(item.labelKey);
-                      const badge = getBadgeValue(item.badgeKey);
-
-                      return (
-                        <button
-                          key={item.path}
-                          type="button"
-                          onClick={() => handleNavClick(item.path)}
-                          aria-current={active ? 'page' : undefined}
-                          aria-label={label}
-                          title={isCompactRail ? label : undefined}
-                          className={`group relative flex w-full items-center rounded-lg transition-colors cursor-pointer ${
-                            isCompactRail
-                              ? 'justify-center h-10 px-0'
-                              : 'justify-between gap-2 px-3 py-2 min-h-9.5 text-[13px] text-start'
-                          } ${
-                            active
-                              ? 'bg-brand-600 font-semibold text-text-on-brand shadow-xs'
-                              : 'font-medium text-text-on-dark-muted hover:bg-surface-sidebar-hover hover:text-text-on-dark'
-                          }`}
-                        >
-                          <span
-                            className={`flex min-w-0 items-center ${
-                              isCompactRail ? 'justify-center' : 'gap-2.5'
-                            }`}
-                          >
-                            <Icon
-                              className={`size-[18px] shrink-0 ${
-                                active
-                                  ? 'text-text-on-brand'
-                                  : 'text-text-on-dark-muted group-hover:text-text-on-dark'
-                              }`}
-                              aria-hidden="true"
-                            />
-                            {!isCompactRail && <span className="truncate">{label}</span>}
-                          </span>
-
-                          {badge !== undefined &&
-                            (isCompactRail ? (
-                              <span
-                                className={`absolute top-1.5 end-1.5 size-2 rounded-full ${
-                                  item.badgeTone === 'danger' ? 'bg-brand-500' : 'bg-accent-yellow'
-                                }`}
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <span
-                                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ltr-isolate ${
-                                  active
-                                    ? 'bg-surface-card text-brand-600'
-                                    : item.badgeTone === 'danger'
-                                      ? 'bg-brand-600 text-text-on-brand'
-                                      : 'bg-accent-yellow text-text-heading'
-                                }`}
-                              >
-                                {badge}
-                              </span>
-                            ))}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {topGroups.map((group, idx) => renderGroup(group, idx))}
         </nav>
 
-        {/* Footer: compact inventory summary + logout */}
+        {/* Pinned Bottom Entries (Smart Inventory & Settings) */}
         <div
-          className={`shrink-0 border-t border-border-dark-subtle ${
-            isCompactRail ? 'p-2' : 'space-y-2 p-3'
+          className={`shrink-0 border-t border-border-dark-subtle py-2 ${
+            isCompactRail ? 'px-2' : 'px-2'
           }`}
         >
-          {!isCompactRail && (
-            <div className="rounded-lg border border-border-dark-subtle bg-surface-sidebar-hover/60 px-3 py-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-text-on-dark-muted">
-                <span className="truncate">{t('nav.registeredItems')}</span>
-                <span className="font-bold tabular-nums ltr-isolate text-text-on-dark">
-                  {stats.totalProducts.toLocaleString('en-US')}
+          {bottomGroups.map(group => renderGroup(group, 0))}
+        </div>
+
+        {/* Compact User / Workspace Footer Menu */}
+        <div className="relative shrink-0 border-t border-border-dark-subtle p-2">
+          {isUserMenuOpen && !isCompactRail && (
+            <div
+              role="menu"
+              className="mb-1.5 space-y-0.5 rounded-lg border border-border-dark-subtle bg-surface-sidebar-hover p-1 text-xs"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  toggleLocale();
+                  setIsUserMenuOpen(false);
+                }}
+                className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-text-on-dark-muted hover:bg-surface-sidebar hover:text-text-on-dark"
+              >
+                <span className="flex items-center gap-2">
+                  <Languages className="size-3.5" aria-hidden="true" />
+                  <span>{t('locale.languageLabel')}</span>
                 </span>
-              </div>
-              <div className="mt-1 flex items-center justify-between gap-2 text-xs text-text-on-dark-muted">
-                <span className="truncate">{t('nav.totalStock')}</span>
-                <span className="font-bold tabular-nums ltr-isolate text-text-on-dark">
-                  {stats.totalQuantity.toLocaleString('en-US')}
-                </span>
-              </div>
+                <span className="font-semibold text-text-on-dark">{t('locale.switch')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleLogout}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-brand-500 hover:bg-surface-sidebar"
+              >
+                <LogOut className="size-3.5 rtl-flip" aria-hidden="true" />
+                <span>{t('nav.logout')}</span>
+              </button>
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            title={isCompactRail ? t('nav.logout') : undefined}
-            aria-label={t('nav.logout')}
-            className={`flex w-full items-center justify-center gap-2 rounded-lg border border-border-dark-subtle bg-transparent text-xs font-semibold text-text-on-dark-muted transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-text-on-brand cursor-pointer ${
-              isCompactRail ? 'h-9 px-0' : 'px-3 py-2'
-            }`}
-          >
-            <LogOut className="size-4 rtl-flip shrink-0" aria-hidden="true" />
-            {!isCompactRail && <span>{t('nav.logout')}</span>}
-          </button>
+          {isCompactRail ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              title={`${displayName} (${roleLabel}) — ${t('nav.logout')}`}
+              aria-label={t('nav.logout')}
+              className="flex h-9 w-full cursor-pointer items-center justify-center rounded-md text-text-on-dark-muted transition-colors duration-150 hover:bg-surface-sidebar-hover hover:text-text-on-dark"
+            >
+              <LogOut className="size-[18px] rtl-flip" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsUserMenuOpen(prev => !prev)}
+              aria-expanded={isUserMenuOpen}
+              aria-haspopup="menu"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start transition-colors duration-150 hover:bg-surface-sidebar-hover"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <Avatar
+                  src={brandConfig.avatarPlaceholderSrc}
+                  name={displayName}
+                  alt={displayName}
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-text-on-dark">{displayName}</p>
+                  <p className="truncate text-[11px] text-text-on-dark-muted">{roleLabel}</p>
+                </div>
+              </div>
+              <ChevronUp
+                className={`size-3.5 shrink-0 text-text-on-dark-muted transition-transform duration-150 ${
+                  isUserMenuOpen ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+          )}
         </div>
       </aside>
     </>

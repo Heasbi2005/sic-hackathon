@@ -9,7 +9,11 @@ import { useToast, type ToastItem } from './ToastContext';
 
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, ReactNode } from 'react';
 import {
+  AppPreferencesSettings,
+  ExpenseCategory,
+  ExpenseRecord,
   FinancialEntry,
+  OpeningBalanceConfig,
   Product,
   StockMovement,
   Supplier,
@@ -47,6 +51,12 @@ interface InventoryContextType {
   expiryAlertDays: number;
   setExpiryAlertDays: (days:number)=>void;
   financialEntries: FinancialEntry[];
+  expenses: ExpenseRecord[];
+  expenseCategories: ExpenseCategory[];
+  productCategories: string[];
+  productUnits: string[];
+  openingBalance: OpeningBalanceConfig | null;
+  appSettings: AppPreferencesSettings;
   products: Product[];
   movements: StockMovement[];
   returns: InventoryReturn[];
@@ -267,6 +277,20 @@ interface InventoryContextType {
 
   importBackupData: (jsonData: string) => Promise<boolean>;
   getBackupJSON: () => string;
+
+  createExpense: (params: { date: string; categoryId?: string; categoryName?: string; amount: number; note?: string }) => Promise<{ success: boolean; expense?: ExpenseRecord; error?: string }>;
+  deleteExpense: (id: string) => Promise<{ success: boolean; error?: string }>;
+  createExpenseCategory: (name: string) => Promise<{ success: boolean; category?: ExpenseCategory; error?: string }>;
+  updateExpenseCategory: (id: string, updates: { name?: string; isActive?: boolean }) => Promise<{ success: boolean; category?: ExpenseCategory; error?: string }>;
+  updateTenantSettings: (patch: {
+    storeName?: string;
+    currency?: string;
+    expiryAlertDays?: number;
+    openingBalance?: { amount: number; asOfDate: string } | null;
+    productCategories?: string[];
+    productUnits?: string[];
+    appSettings?: AppPreferencesSettings;
+  }) => Promise<{ success: boolean; error?: string }>;
 }
 
 const InventoryContext = createContext<InventoryContextType | undefined>(undefined);
@@ -293,6 +317,12 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const [delegates, setDelegates] = useState<SalesDelegate[]>([]);
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([]);
   const [financialEntries, setFinancialEntries] = useState<FinancialEntry[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
+  const [productCategories, setProductCategories] = useState<string[]>([]);
+  const [productUnits, setProductUnits] = useState<string[]>([]);
+  const [openingBalance, setOpeningBalance] = useState<OpeningBalanceConfig | null>(null);
+  const [appSettings, setAppSettings] = useState<AppPreferencesSettings>({});
   const [stockOutInvoices, setStockOutInvoices] = useState<StockOutInvoice[]>([]);
   const [paymentVouchers, setPaymentVouchers] = useState<PaymentVoucher[]>([]);
   const [inventoryAudits, setInventoryAudits] = useState<InventoryAuditRecord[]>([]);
@@ -541,6 +571,12 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       if (requestVersion !== refreshRequestVersion.current) return;
       setExpiryAlertDays(Number.isSafeInteger(data.expiryAlertDays) ? Math.max(60, data.expiryAlertDays) : 60);
       setFinancialEntries(data.financialEntries || []);
+      setExpenses(uniqueRecords<ExpenseRecord>(data.expenses));
+      setExpenseCategories(uniqueRecords<ExpenseCategory>(data.expenseCategories));
+      setProductCategories(Array.isArray(data.productCategories) ? data.productCategories : []);
+      setProductUnits(Array.isArray(data.productUnits) ? data.productUnits : []);
+      setOpeningBalance(data.openingBalance ?? null);
+      setAppSettings(data.appSettings && typeof data.appSettings === 'object' ? data.appSettings : {});
       const normalizedProducts = (data.products || []).map((p: Product) => ({
         ...p,
         batches: Array.isArray(p?.batches) ? p.batches : [],
@@ -1684,6 +1720,111 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const createExpense = async (params: { date: string; categoryId?: string; categoryName?: string; amount: number; note?: string }) => {
+    try {
+      const res = await authFetch('/api/inventory/expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'تعذر تسجيل المصروف', 'error');
+        return { success: false, error: data.error };
+      }
+      await refreshData();
+      showToast('تم تسجيل المصروف وخصمه من الخزينة');
+      return { success: true, expense: data.expense };
+    } catch {
+      showToast('خطأ في الاتصال أثناء تسجيل المصروف', 'error');
+      return { success: false, error: 'خطأ في الشبكة' };
+    }
+  };
+
+  const deleteExpense = async (id: string) => {
+    try {
+      const res = await authFetch(`/api/inventory/expenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'تعذر حذف المصروف', 'error');
+        return { success: false, error: data.error };
+      }
+      await refreshData();
+      showToast('تم حذف المصروف وإعادة القيمة للخزينة');
+      return { success: true };
+    } catch {
+      showToast('خطأ في الاتصال أثناء حذف المصروف', 'error');
+      return { success: false, error: 'خطأ في الشبكة' };
+    }
+  };
+
+  const createExpenseCategory = async (name: string) => {
+    try {
+      const res = await authFetch('/api/inventory/expense-categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'تعذر إضافة التصنيف', 'error');
+        return { success: false, error: data.error };
+      }
+      await refreshData();
+      return { success: true, category: data.category };
+    } catch {
+      showToast('خطأ في الاتصال أثناء إضافة التصنيف', 'error');
+      return { success: false, error: 'خطأ في الشبكة' };
+    }
+  };
+
+  const updateExpenseCategory = async (id: string, updates: { name?: string; isActive?: boolean }) => {
+    try {
+      const res = await authFetch(`/api/inventory/expense-categories/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'تعذر تحديث التصنيف', 'error');
+        return { success: false, error: data.error };
+      }
+      await refreshData();
+      return { success: true, category: data.category };
+    } catch {
+      showToast('خطأ في الاتصال أثناء تحديث التصنيف', 'error');
+      return { success: false, error: 'خطأ في الشبكة' };
+    }
+  };
+
+  const updateTenantSettings: InventoryContextType['updateTenantSettings'] = async patch => {
+    try {
+      const res = await authFetch('/api/inventory/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'تعذر حفظ الإعدادات', 'error');
+        return { success: false, error: data.error };
+      }
+      if (patch.storeName?.trim()) setStoreName(patch.storeName.trim());
+      if (patch.currency?.trim()) setCurrency(patch.currency.trim());
+      if (patch.expiryAlertDays !== undefined) setExpiryAlertDays(patch.expiryAlertDays);
+      if (patch.openingBalance !== undefined) setOpeningBalance(patch.openingBalance);
+      if (patch.productCategories !== undefined) setProductCategories(patch.productCategories);
+      if (patch.productUnits !== undefined) setProductUnits(patch.productUnits);
+      if (patch.appSettings !== undefined) setAppSettings(prev => ({ ...prev, ...patch.appSettings }));
+      await refreshData();
+      return { success: true };
+    } catch {
+      showToast('خطأ في الاتصال أثناء حفظ الإعدادات', 'error');
+      return { success: false, error: 'خطأ في الشبكة' };
+    }
+  };
+
   return (
     <InventoryContext.Provider
       value={{
@@ -1734,6 +1875,12 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         invoices,
         purchaseInvoices: invoices,
         financialEntries,
+        expenses,
+        expenseCategories,
+        productCategories,
+        productUnits,
+        openingBalance,
+        appSettings,
         stockOutInvoices,
         paymentVouchers,
         unifiedInvoices,
@@ -1771,6 +1918,11 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         fetchAuditLogs,
         importBackupData,
         getBackupJSON,
+        createExpense,
+        deleteExpense,
+        createExpenseCategory,
+        updateExpenseCategory,
+        updateTenantSettings,
       }}
     >
       {children}

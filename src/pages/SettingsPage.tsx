@@ -1,1093 +1,552 @@
-import { DriveAttachments } from '../components/common/DriveAttachments';
-import { apiFetch } from '../services/api';
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import React, { useEffect, useRef, useState } from 'react';
-import { useInventory } from '../context/InventoryContext';
-import { useAuth } from '../context/AuthContext';
-import { PageContainer, PageHeader } from '../components/ui/PageHeader';
-import { Button } from '../components/ui/Button';
-import { Badge } from '../components/ui/Badge';
-import { Card } from '../components/ui/Card';
-import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import type { ReconciliationReport } from '../utils/reconciliation';
+import React, { useEffect, useState } from 'react';
 import {
-  Settings,
   Building2,
-  Users,
-  UserPlus,
-  ShieldCheck,
   Download,
-  Upload,
-  AlertTriangle,
+  Landmark,
+  Plus,
+  Printer,
   Save,
-  Database,
-  FileSpreadsheet,
-  CheckCircle2,
-  Copy,
-  Check,
-  Trash2,
-  Power,
-  RefreshCw,
-  ExternalLink,
-  HardDrive,
-  Cloud,
-  CreditCard,
-  MessageCircle,
+  Settings,
+  SlidersHorizontal,
+  Tags,
+  Users,
   X,
 } from 'lucide-react';
-import { UsersRound } from 'lucide-react';
-import { PlanUsagePanel } from '../components/team/PlanUsagePanel';
-import { TeamPanel } from '../components/team/TeamPanel';
-import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
+import { useInventory } from '../context/InventoryContext';
+import { useAuth } from '../context/AuthContext';
 import { useLocale } from '../context/LocaleContext';
 import { useRouter } from '../router/Router';
-import { Globe } from 'lucide-react';
+import { TeamPanel } from '../components/team/TeamPanel';
+import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
+import {
+  Button,
+  Checkbox,
+  Input,
+  PageContainer,
+  PageHeader,
+  Select,
+} from '../components/ui';
 
-type SettingsTab = 'general' | 'users' | 'plan' | 'sheets' | 'integrity' | 'backup';
+type SettingsTab = 'business' | 'users' | 'catalog' | 'opening' | 'printing' | 'preferences';
+
+const DEFAULT_CATEGORIES = ['مقرمشات', 'مشروبات', 'ألبان', 'شوكولاتة وبسكويت', 'سلع غذائية'];
+const DEFAULT_UNITS = ['قطعة', 'باكت', 'كرتونة', 'عبوة', 'كيلو'];
 
 export const SettingsPage: React.FC = () => {
   const { currentUser } = useAuth();
-  const { locale, t } = useLocale();
-  const { navigate } = useRouter();
+  const { t } = useLocale();
+  const { search, navigate } = useRouter();
   const {
-    expiryAlertDays,
-    setExpiryAlertDays,
     storeName,
-    setStoreName,
     currency,
-    setCurrency,
-    users,
-    fetchUsers,
-    inviteUser,
-    setUserStatus,
-    deleteUser,
-    workspaceStatus,
-    fetchWorkspaceStatus,
-    syncGoogleWorkspace,
-    createDriveBackup,
+    expiryAlertDays,
+    openingBalance,
+    productCategories,
+    productUnits,
+    appSettings,
+    isSoundEnabled,
+    toggleSound,
+    updateTenantSettings,
     getBackupJSON,
-    importBackupData,
     showToast,
   } = useInventory();
 
-  const readTabFromUrl = (): SettingsTab => {
-    const tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab === 'sheets' || tab === 'users' || tab === 'plan' || tab === 'integrity' || tab === 'backup') return tab;
-    return 'general';
-  };
-
-  const [activeTab, setActiveTab] = useState<SettingsTab>(readTabFromUrl);
-
-  useEffect(() => {
-    const syncTabFromUrl = () => setActiveTab(readTabFromUrl());
-    window.addEventListener('popstate', syncTabFromUrl);
-    return () => window.removeEventListener('popstate', syncTabFromUrl);
-  }, []);
-
-  // General settings
-  const [tempStoreName, setTempStoreName] = useState(storeName);
-  const [tempExpiryDays,setTempExpiryDays]=useState(expiryAlertDays);
-  const [tempCurrency, setTempCurrency] = useState(currency);
-  const [isSavingGeneral, setIsSavingGeneral] = useState(false);
-
-  useEffect(() => {
-    setTempStoreName(storeName);
-    setTempCurrency(currency);
-    setTempExpiryDays(expiryAlertDays);
-  }, [storeName, currency, expiryAlertDays]);
-
-  // Invite viewer
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [inviteFullName, setInviteFullName] = useState('');
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
-  const [latestInviteLink, setLatestInviteLink] = useState<string | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
-
-  // Destructive actions
-  const [userToDelete, setUserToDelete] = useState<{ id: string; fullName: string } | null>(null);
-  const [isDeletingUser, setIsDeletingUser] = useState(false);
-  const [pendingImport, setPendingImport] = useState<{ name: string; content: string } | null>(null);
-  const [isImporting, setIsImporting] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [isSyncingWorkspace, setIsSyncingWorkspace] = useState(false);
-  const [isRefreshingWorkspace, setIsRefreshingWorkspace] = useState(false);
-  const [isDriveBackupModalOpen, setIsDriveBackupModalOpen] = useState(false);
-  const [isCreatingDriveBackup, setIsCreatingDriveBackup] = useState(false);
-  const [backupNotes, setBackupNotes] = useState('');
-  const [reconciliation, setReconciliation] = useState<ReconciliationReport | null>(null);
-  const [isLoadingReconciliation, setIsLoadingReconciliation] = useState(false);
-  const [reconciliationError, setReconciliationError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (currentUser?.role === 'admin') {
-      fetchUsers();
-      fetchWorkspaceStatus();
-    }
-  }, [currentUser]);
-
-  const fetchReconciliation = async () => {
-    setIsLoadingReconciliation(true);
-    setReconciliationError(null);
-    try {
-      const response = await apiFetch('/api/inventory/reconciliation', undefined, currentUser?.id);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'تعذر تشغيل المطابقة');
-      setReconciliation(data);
-    } catch (error) {
-      setReconciliationError(error instanceof Error ? error.message : 'تعذر تشغيل المطابقة');
-    } finally {
-      setIsLoadingReconciliation(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab === 'integrity' && !reconciliation && !reconciliationError && !isLoadingReconciliation) {
-      void fetchReconciliation();
-    }
-  }, [activeTab, reconciliation, reconciliationError, isLoadingReconciliation]);
-
   const isAdmin = currentUser?.role === 'admin';
-  const isStorageConnected = Boolean(workspaceStatus?.connected || workspaceStatus?.storageMode === 'supabase');
-  const storageLabel =
-    workspaceStatus?.storageMode === 'supabase'
-      ? 'Supabase'
-      : workspaceStatus?.storageMode === 'google_workspace'
-        ? 'Google Workspace (قديم)'
-        : workspaceStatus?.storageMode || 'غير معروف';
 
-  const handleSyncWorkspace = async () => {
-    setIsSyncingWorkspace(true);
-    try {
-      await syncGoogleWorkspace();
-    } finally {
-      setIsSyncingWorkspace(false);
+  const readTab = (): SettingsTab => {
+    const tab = new URLSearchParams(search).get('tab');
+    if (
+      tab === 'business' ||
+      tab === 'users' ||
+      tab === 'catalog' ||
+      tab === 'opening' ||
+      tab === 'printing' ||
+      tab === 'preferences'
+    ) {
+      return tab;
     }
+    if (tab === 'general') return 'business';
+    return 'business';
   };
 
-  const handleRefreshWorkspace = async () => {
-    setIsRefreshingWorkspace(true);
-    try {
-      const status = await fetchWorkspaceStatus();
-      if (!status) showToast('تعذّر تحديث حالة التخزين. أعد المحاولة.', 'error');
-    } finally {
-      setIsRefreshingWorkspace(false);
+  const [activeTab, setActiveTab] = useState<SettingsTab>(readTab);
+  useEffect(() => {
+    setActiveTab(readTab());
+  }, [search]);
+
+  // 1. Business info
+  const [nameDraft, setNameDraft] = useState(storeName);
+  const [currencyDraft, setCurrencyDraft] = useState(currency);
+  const [phoneDraft, setPhoneDraft] = useState(appSettings.phone || '');
+  const [addressDraft, setAddressDraft] = useState(appSettings.address || '');
+  const [regDraft, setRegDraft] = useState(appSettings.commercialReg || '');
+  const [taxDraft, setTaxDraft] = useState(appSettings.taxId || '');
+  const [saving, setSaving] = useState(false);
+
+  // 3. Categories & Units
+  const [categoriesDraft, setCategoriesDraft] = useState<string[]>(
+    productCategories.length ? productCategories : DEFAULT_CATEGORIES
+  );
+  const [unitsDraft, setUnitsDraft] = useState<string[]>(
+    productUnits.length ? productUnits : DEFAULT_UNITS
+  );
+  const [newCatInput, setNewCatInput] = useState('');
+  const [newUnitInput, setNewUnitInput] = useState('');
+
+  // 4. Opening balance
+  const [openingAmountDraft, setOpeningAmountDraft] = useState(
+    openingBalance ? String(openingBalance.amount) : ''
+  );
+  const [openingDateDraft, setOpeningDateDraft] = useState(
+    openingBalance?.asOfDate || new Date().toISOString().slice(0, 10)
+  );
+
+  // 5. Printing
+  const [printProfileDraft, setPrintProfileDraft] = useState<
+    'A4' | 'THERMAL_80' | 'THERMAL_58' | 'STANDARD_WIDE'
+  >(appSettings.defaultPrintProfile || 'A4');
+  const [footerNoteDraft, setFooterNoteDraft] = useState(
+    appSettings.invoiceFooterNote || 'البضاعة المباعة ترد وتستبدل طبقاً للشروط'
+  );
+  const [showTaxRegDraft, setShowTaxRegDraft] = useState(
+    appSettings.showTaxAndRegOnInvoice !== false
+  );
+
+  // 6. Preferences
+  const [expiryDaysDraft, setExpiryDaysDraft] = useState(String(expiryAlertDays || 60));
+
+  useEffect(() => {
+    setNameDraft(storeName);
+    setCurrencyDraft(currency);
+    setExpiryDaysDraft(String(expiryAlertDays || 60));
+    setPhoneDraft(appSettings.phone || '');
+    setAddressDraft(appSettings.address || '');
+    setRegDraft(appSettings.commercialReg || '');
+    setTaxDraft(appSettings.taxId || '');
+    setPrintProfileDraft(appSettings.defaultPrintProfile || 'A4');
+    setFooterNoteDraft(appSettings.invoiceFooterNote || 'البضاعة المباعة ترد وتستبدل طبقاً للشروط');
+    setShowTaxRegDraft(appSettings.showTaxAndRegOnInvoice !== false);
+    if (productCategories.length) setCategoriesDraft(productCategories);
+    if (productUnits.length) setUnitsDraft(productUnits);
+    if (openingBalance) {
+      setOpeningAmountDraft(String(openingBalance.amount));
+      setOpeningDateDraft(openingBalance.asOfDate);
     }
+  }, [storeName, currency, expiryAlertDays, appSettings, productCategories, productUnits, openingBalance]);
+
+  const selectTab = (tab: SettingsTab) => {
+    setActiveTab(tab);
+    navigate(tab === 'business' ? '/settings' : `/settings?tab=${tab}`, { replace: true });
   };
 
-  const handleConfirmDriveBackup = async () => {
-    setIsCreatingDriveBackup(true);
-    try {
-      const result = await createDriveBackup(backupNotes.trim() || undefined);
-      if (result.success) {
-        setIsDriveBackupModalOpen(false);
-        setBackupNotes('');
-      }
-    } finally {
-      setIsCreatingDriveBackup(false);
-    }
-  };
-
-  const handleSaveGeneral = async (e: React.FormEvent) => {
+  const saveBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) {
-      showToast('هذه العملية تتطلب صلاحيات مدير النظام.', 'error');
-      return;
-    }
-    if (!tempStoreName.trim()) {
-      showToast('اكتب اسم المنشأة أو المستودع.', 'error');
-      return;
-    }
-    if (isSavingGeneral) return;
-    setIsSavingGeneral(true);
+    if (!isAdmin || saving || !nameDraft.trim()) return;
+    setSaving(true);
     try {
-      const expiryWindow = Math.max(60, tempExpiryDays);
-      const response = await apiFetch('/api/inventory/settings', {method:'PUT', credentials:'include', headers:{'Content-Type':'application/json'},body:JSON.stringify({storeName:tempStoreName.trim(),currency:tempCurrency.trim(),expiryAlertDays:expiryWindow})});
-      if (!response.ok) throw new Error('save');
-      setStoreName(tempStoreName.trim()); setCurrency(tempCurrency.trim()); setExpiryAlertDays(expiryWindow); setTempExpiryDays(expiryWindow);
-      showToast('تم حفظ إعدادات المنشأة بنجاح.');
-    } catch { showToast('تعذر حفظ الإعدادات. يرجى المحاولة مرة أخرى.', 'error'); }
-    finally { setIsSavingGeneral(false); }
+      const res = await updateTenantSettings({
+        storeName: nameDraft.trim(),
+        currency: currencyDraft.trim() || 'ج.م',
+        appSettings: {
+          phone: phoneDraft.trim(),
+          address: addressDraft.trim(),
+          commercialReg: regDraft.trim(),
+          taxId: taxDraft.trim(),
+        },
+      });
+      if (res.success) showToast('تم حفظ بيانات المنشأة');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveCatalog = async (nextCats: string[], nextUnits: string[]) => {
+    if (!isAdmin || saving) return;
+    setSaving(true);
+    try {
+      const res = await updateTenantSettings({
+        productCategories: nextCats,
+        productUnits: nextUnits,
+      });
+      if (res.success) showToast('تم حفظ التصنيفات والوحدات');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveOpening = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || saving) return;
+    const amt = Number(openingAmountDraft);
+    if (!Number.isFinite(amt) || amt < 0 || !openingDateDraft) {
+      showToast('أدخل مبلغاً غير سالب وتاريخاً صحيحاً', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await updateTenantSettings({
+        openingBalance: { amount: amt, asOfDate: openingDateDraft },
+      });
+      if (res.success) showToast('تم تحديث الرصيد الافتتاحي للخزينة');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const savePrinting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || saving) return;
+    setSaving(true);
+    try {
+      const res = await updateTenantSettings({
+        appSettings: {
+          defaultPrintProfile: printProfileDraft,
+          invoiceFooterNote: footerNoteDraft.trim(),
+          showTaxAndRegOnInvoice: showTaxRegDraft,
+        },
+      });
+      if (res.success) showToast('تم حفظ إعدادات الطباعة والفواتير');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const savePreferences = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || saving) return;
+    const days = Math.max(60, Math.min(3650, Math.floor(Number(expiryDaysDraft) || 60)));
+    setSaving(true);
+    try {
+      const res = await updateTenantSettings({ expiryAlertDays: days });
+      if (res.success) showToast('تم حفظ التفضيلات');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDownloadBackup = () => {
     const blob = new Blob([getBackupJSON()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `نسخة_احتياطية_مخازن_Hesabi_${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `hesabi-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
     URL.revokeObjectURL(url);
-    showToast('تم تنزيل النسخة الاحتياطية بنجاح.');
+    showToast('تم تنزيل النسخة الاحتياطية');
   };
 
-  const handleExcelBackup = async () => {
-    const XLSX = await import('xlsx');
-    const data = JSON.parse(getBackupJSON());
-    const workbook = XLSX.utils.book_new();
-    for (const [name,records] of Object.entries(data)) {
-      if (!Array.isArray(records)) continue;
-      const rows = records.map(record=>Object.fromEntries(Object.entries(record).map(([key,value])=>[key,value && typeof value === 'object' ? JSON.stringify(value) : value])));
-      XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(rows),name.slice(0,31));
-    }
-    XLSX.writeFile(workbook,`Hesabi-${new Date().toISOString().slice(0,10)}.xlsx`);
-  };
-
-  const supportMessage = [
-    'مرحباً، أريد طلب مساعدة من الشركة المطورة لمسح بيانات التشغيل أو تجهيز نسخة نظيفة.',
-    '',
-    `اسم النظام: ${storeName || 'Hesabi'}`,
-    `اسم المدير: ${currentUser?.fullName || workspaceStatus?.userName || 'غير مسجل'}`,
-    `بريد النظام: ${workspaceStatus?.userEmail || currentUser?.email || 'غير مسجل'}`,
-    `معرف الحساب: ${currentUser?.id || 'غير متاح'}`,
-    `معرف المتجر: ${workspaceStatus?.tenantId || 'غير متاح'}`,
-    `رابط النظام: ${window.location.origin}`,
-    `نوع التخزين: ${storageLabel}`,
-    `وقت الطلب: ${new Date().toLocaleString('ar-EG-u-nu-latn')}`,
-    '',
-    'برجاء التواصل معي لتأكيد النطاق وأخذ نسخة احتياطية قبل تنفيذ أي حذف.',
-  ].join('\n');
-  const developerWhatsAppUrl = `https://wa.me/201023795107?text=${encodeURIComponent(supportMessage)}`;
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!isAdmin) {
-      showToast('استيراد البيانات متاح لمدير النظام فقط.', 'error');
-      return;
-    }
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = event => {
-      const content = event.target?.result as string;
-      if (content) {
-        setPendingImport({ name: file.name, content });
-      }
-    };
-    reader.readAsText(file);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  const handleConfirmImport = async () => {
-    if (!pendingImport) return;
-    setIsImporting(true);
-    try {
-      const ok = await importBackupData(pendingImport.content);
-      if (ok) {
-        setPendingImport(null);
-      }
-    } finally {
-      setIsImporting(false);
-    }
-  };
-
-  const handleInviteSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSubmittingInvite) return;
-    setIsSubmittingInvite(true);
-    try {
-      const res = await inviteUser({
-        fullName: inviteFullName.trim(),
-        email: inviteEmail.trim(),
-        username: inviteEmail.trim(),
-      });
-      if (res.success) {
-        setLatestInviteLink('/login');
-        setInviteFullName('');
-        setInviteEmail('');
-      }
-    } finally {
-      setIsSubmittingInvite(false);
-    }
-  };
-
-  const handleCopyLink = async () => {
-    if (!latestInviteLink) return;
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}${latestInviteLink}`);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-      showToast('تم نسخ رابط الدعوة.');
-    } catch {
-      showToast('تعذّر نسخ الرابط. انسخه يدوياً.', 'error');
-    }
-  };
-
-  const handleConfirmDeleteUser = async () => {
-    if (!userToDelete) return;
-    setIsDeletingUser(true);
-    try {
-      const res = await deleteUser(userToDelete.id);
-      if (res.success) setUserToDelete(null);
-    } finally {
-      setIsDeletingUser(false);
-    }
-  };
-
-  const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
-    { id: 'general', label: t('settings.tabGeneral'), icon: <Building2 className="w-4 h-4" /> },
-    ...(isAdmin ? [{ id: 'users' as SettingsTab, label: t('settings.tabUsers'), icon: <Users className="w-4 h-4" /> }] : []),
-    { id: 'plan', label: t('settings.tabPlan'), icon: <CreditCard className="w-4 h-4" /> },
-    { id: 'sheets', label: t('settings.tabSheets'), icon: <Cloud className="w-4 h-4" /> },
-    { id: 'integrity', label: t('settings.tabIntegrity'), icon: <ShieldCheck className="w-4 h-4" /> },
-    { id: 'backup', label: t('settings.tabBackup'), icon: <Database className="w-4 h-4" /> },
+  const navTabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
+    { id: 'business', label: t('settings.tabBusiness'), icon: <Building2 className="size-4" /> },
+    { id: 'users', label: t('settings.tabUsers'), icon: <Users className="size-4" /> },
+    { id: 'catalog', label: t('settings.tabCategoriesUnits'), icon: <Tags className="size-4" /> },
+    { id: 'opening', label: t('settings.tabOpeningBalance'), icon: <Landmark className="size-4" /> },
+    { id: 'printing', label: t('settings.tabPrinting'), icon: <Printer className="size-4" /> },
+    { id: 'preferences', label: t('settings.tabPreferences'), icon: <SlidersHorizontal className="size-4" /> },
   ];
 
   return (
-    <PageContainer>
-      <PageHeader
-        title={t('settings.title')}
-        description={t('settings.subtitle')}
-        icon={<Settings className="w-5 h-5" />}
-        actions={
-          isAdmin ? (
-            <Button variant="secondary" size="sm" onClick={() => navigate('/team')} icon={<UsersRound className="w-4 h-4" />}>
-              {t('nav.team')}
-            </Button>
-          ) : undefined
-        }
-      />
+    <PageContainer className="gap-3">
+      <PageHeader title={t('settings.title')} icon={<Settings className="size-5" />} />
 
-      {/* Tabs */}
-      <div
-        role="tablist"
-        aria-label={t('settings.tabsLabel')}
-        onKeyDown={event => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-          event.preventDefault();
-          const current = tabs.findIndex(tab => tab.id === activeTab);
-          const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
-            : (current + (event.key === 'ArrowLeft' ? 1 : -1) + tabs.length) % tabs.length;
-          const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-          buttons[next]?.click();
-          buttons[next]?.focus();
-        }}
-        className="flex items-center gap-1 overflow-x-auto rounded-xl border border-border-default bg-surface-muted p-1"
-      >
-        {tabs.map(tab => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              role="tab"
-              aria-selected={active}
-              tabIndex={active ? 0 : -1}
-              onClick={() => {
-                setActiveTab(tab.id);
-                const url = new URL(window.location.href);
-                url.searchParams.set('tab', tab.id);
-                window.history.replaceState({}, '', url);
-              }}
-              className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs transition-colors cursor-pointer ${
-                active
-                  ? 'border border-border-default bg-white font-bold text-info shadow-xs'
-                  : 'font-semibold text-text-muted hover:text-text-heading'
-              }`}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-              {tab.id === 'sheets' && (
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${isStorageConnected ? 'bg-success' : 'bg-border-strong'}`}
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[220px_1fr]">
+        {/* Left/Start Tab List */}
+        <nav
+          role="tablist"
+          aria-label={t('settings.tabsLabel')}
+          className="flex flex-row gap-1 overflow-x-auto rounded-lg border border-border-default bg-surface-card p-1.5 md:flex-col md:self-start"
+        >
+          {navTabs.map(tab => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => selectTab(tab.id)}
+                className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-start text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-brand-50 text-brand-700 font-semibold'
+                    : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
+                }`}
+              >
+                {tab.icon}
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-      {/* General */}
-      {activeTab === 'general' && (
-        <div className="space-y-6">
-          <Card>
-            <div className="mb-4">
-              <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
-                <Globe className="h-5 w-5 text-brand-600" />
-                <span>{t('settings.languageTitle')}</span>
-              </h2>
-              <p className="mt-1 text-xs text-text-muted">{t('settings.languageDesc')}</p>
-            </div>
-            <LanguageSwitcher variant="card" />
-          </Card>
-
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-            <Card className="xl:col-span-2">
-            <div className="mb-5">
-              <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
-                <Building2 className="h-5 w-5 text-info" />
-                <span>{locale === 'ar' ? 'بيانات المنشأة' : 'Store Profile'}</span>
-              </h2>
-              <p className="mt-1 text-xs text-text-muted">
-                {locale === 'ar'
-                  ? 'تظهر هذه البيانات في الفواتير والتقارير المطبوعة.'
-                  : 'Shown on printed invoices and financial reports.'}
-              </p>
-            </div>
-
-            <form onSubmit={handleSaveGeneral} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="store-name" className="mb-1.5 block text-xs font-semibold text-text-heading">
-                    {locale === 'ar' ? 'اسم المنشأة أو المستودع' : 'Store or Warehouse Name'} <span className="text-danger-text">*</span>
-                  </label>
-                  <input
-                    id="store-name"
-                    type="text"
-                    required
-                    disabled={!isAdmin}
-                    value={tempStoreName}
-                    onChange={e => setTempStoreName(e.target.value)}
-                    className="w-full rounded-xl border border-border-default bg-surface-muted px-3.5 py-2.5 text-base sm:text-sm min-h-[42px] sm:min-h-0 text-text-heading transition-colors focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info disabled:opacity-60"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="store-currency" className="mb-1.5 block text-xs font-semibold text-text-heading">
-                    {locale === 'ar' ? 'رمز العملة' : 'Currency'}
-                  </label>
-                  <input
-                    id="store-currency"
-                    type="text"
-                    required
-                    disabled={!isAdmin}
-                    value={tempCurrency}
-                    onChange={e => setTempCurrency(e.target.value)}
-                    className="w-full rounded-xl border border-border-default bg-surface-muted px-3.5 py-2.5 text-base sm:text-sm min-h-[42px] sm:min-h-0 font-bold text-text-heading transition-colors focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info disabled:opacity-60"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-text-heading">
-                    {locale === 'ar' ? 'بدء تنبيهات الصلاحية قبل (أيام)' : 'Expiry Alert Window (days)'}
-                    <input
-                      type="number"
-                      min="60"
-                      max="3650"
-                      step="1"
-                      disabled={!isAdmin}
-                      value={tempExpiryDays}
-                      onChange={event => setTempExpiryDays(Math.max(60, Number(event.target.value) || 60))}
-                      className="mt-1.5 block w-full rounded-xl border border-border-default bg-surface-muted p-3 text-sm text-text-heading ltr-isolate"
-                    />
-                    <span className="mt-1 block text-xs font-normal text-text-muted">
-                      {locale === 'ar'
-                        ? 'الحد الأدنى 60 يوماً، ثم تتصاعد التنبيهات عند 30، 14، 7، و3 أيام.'
-                        : 'Minimum 60 days; alerts escalate at 30, 14, 7, and 3 days remaining.'}
-                    </span>
-                  </label>
-                </div>
+        {/* Active Section */}
+        <section className="rounded-lg border border-border-default bg-surface-card p-5">
+          {activeTab === 'business' && (
+            <form onSubmit={saveBusiness} className="max-w-xl space-y-4">
+              <div>
+                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabBusiness')}</h2>
+                <p className="text-xs text-text-muted">تظهر هذه البيانات على الفواتير والتقارير المطبوعة.</p>
               </div>
-
-              {isAdmin ? (
-                <div className="flex justify-end border-t border-border-default pt-4">
-                  <Button type="submit" disabled={isSavingGeneral} isLoading={isSavingGeneral} icon={<Save className="w-4 h-4" />}>
-                    {locale === 'ar' ? 'حفظ التغييرات' : 'Save Changes'}
-                  </Button>
-                </div>
-              ) : (
-                <p className="rounded-xl border border-border-default bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                  {locale === 'ar'
-                    ? 'تعديل بيانات المنشأة متاح لمدير النظام فقط.'
-                    : 'Editing store settings is restricted to administrators.'}
-                </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input label="اسم المنشأة" required disabled={!isAdmin} value={nameDraft} onChange={e => setNameDraft(e.target.value)} />
+                <Input label="رمز العملة" required disabled={!isAdmin} value={currencyDraft} onChange={e => setCurrencyDraft(e.target.value)} />
+                <Input label="رقم الهاتف" disabled={!isAdmin} value={phoneDraft} onChange={e => setPhoneDraft(e.target.value)} />
+                <Input label="العنوان" disabled={!isAdmin} value={addressDraft} onChange={e => setAddressDraft(e.target.value)} />
+                <Input label="السجل التجاري" disabled={!isAdmin} value={regDraft} onChange={e => setRegDraft(e.target.value)} />
+                <Input label="البطاقة الضريبية" disabled={!isAdmin} value={taxDraft} onChange={e => setTaxDraft(e.target.value)} />
+              </div>
+              {isAdmin && (
+                <Button type="submit" size="sm" isLoading={saving} icon={<Save className="size-3.5" />}>
+                  {t('common.save')}
+                </Button>
               )}
             </form>
-          </Card>
+          )}
 
-          <Card>
-            <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-text-heading">
-              <ShieldCheck className="h-5 w-5 text-success-text" />
-              <span>{locale === 'ar' ? 'الحساب الحالي' : 'Current Account'}</span>
-            </h2>
-
-            <dl className="space-y-3 text-xs">
-              <div className="rounded-xl border border-border-default bg-surface-muted p-3">
-                <dt className="text-text-muted">{locale === 'ar' ? 'الاسم' : 'Name'}</dt>
-                <dd className="mt-0.5 font-bold text-text-heading">{currentUser?.fullName}</dd>
+          {activeTab === 'users' && (
+            <div className="space-y-3">
+              <div>
+                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabUsers')}</h2>
+                <p className="text-xs text-text-muted">إدارة أعضاء المتجر والدعوات وصلاحيات الوصول.</p>
               </div>
-              <div className="rounded-xl border border-border-default bg-surface-muted p-3">
-                <dt className="text-text-muted">{locale === 'ar' ? 'اسم المستخدم' : 'Username'}</dt>
-                <dd className="mt-0.5 font-bold text-text-heading">{currentUser?.username}</dd>
-              </div>
-              <div className="rounded-xl border border-border-default bg-surface-muted p-3">
-                <dt className="text-text-muted">{locale === 'ar' ? 'الصلاحية' : 'Role'}</dt>
-                <dd className="mt-1">
-                  <Badge variant={isAdmin ? 'brand' : 'success'}>
-                    {isAdmin ? t('topbar.roleAdmin') : t('topbar.roleSubtitleViewer')}
-                  </Badge>
-                </dd>
-              </div>
-            </dl>
-          </Card>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'users' && isAdmin && (
-        <div className="space-y-3">
-          <div className="flex justify-end">
-            <Button variant="outline" size="sm" onClick={() => navigate('/team')}>
-              {t('nav.team')}
-            </Button>
-          </div>
-          <TeamPanel />
-        </div>
-      )}
-
-      {activeTab === 'plan' && <PlanUsagePanel />}
-
-      {/* Supabase storage */}
-      {activeTab === 'sheets' && (
-        <div className="space-y-6">
-          <Card className="space-y-5">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border-default bg-surface-muted">
-                  <Database className="h-5 w-5 text-info" />
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-bold text-text-heading">التخزين السحابي (Supabase)</h2>
-                    <Badge variant={isStorageConnected ? 'success' : 'neutral'} icon={<CheckCircle2 className="w-3.5 h-3.5" />}>
-                      {isStorageConnected ? 'متصل' : 'غير متصل'}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 max-w-xl text-xs leading-relaxed text-text-muted">
-                    البيانات التشغيلية في Postgres وملفات النسخ الاحتياطي والمرفقات في bucket التخزين السحابي — بدون Google Sheets أو Drive.
-                  </p>
-                </div>
-              </div>
-
-              {isAdmin && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    onClick={handleSyncWorkspace}
-                    isLoading={isSyncingWorkspace}
-                    icon={<RefreshCw className="w-4 h-4" />}
-                  >
-                    {isSyncingWorkspace ? 'جارٍ التحديث...' : 'تحديث الحالة'}
-                  </Button>
-                  <Button onClick={() => setIsDriveBackupModalOpen(true)} icon={<HardDrive className="w-4 h-4" />}>
-                    نسخة احتياطية JSON
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleRefreshWorkspace}
-                    isLoading={isRefreshingWorkspace}
-                    aria-label="تحديث حالة الاتصال"
-                    title="تحديث حالة الاتصال"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
+              {isAdmin ? (
+                <TeamPanel />
+              ) : (
+                <p className="text-xs text-text-muted">إدارة المستخدمين متاحة لمدير النظام فقط.</p>
               )}
             </div>
+          )}
 
-            {!isAdmin && (
-              <div className="rounded-xl border border-border-default bg-surface-muted px-3.5 py-2.5 text-xs text-text-muted">
-                يمكنك الاطلاع على حالة التخزين فقط. إنشاء النسخ الاحتياطية متاح لمدير النظام.
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-xl border border-border-default bg-surface-muted p-3.5">
-                <p className="text-[11px] text-text-muted">حساب المتجر</p>
-                <p className="mt-1 truncate text-xs font-bold text-text-heading" title={workspaceStatus?.userEmail || currentUser?.email || ''}>
-                  {workspaceStatus?.userEmail || currentUser?.email || '—'}
-                </p>
-              </div>
-              <div className="rounded-xl border border-border-default bg-surface-muted p-3.5">
-                <p className="text-[11px] text-text-muted">آخر حفظ / تحديث</p>
-                <p className="mt-1 text-xs font-bold text-text-heading">
-                  {workspaceStatus?.lastSyncTimestamp
-                    ? new Date(workspaceStatus.lastSyncTimestamp).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' })
-                    : '—'}
-                </p>
-              </div>
-              <div className="rounded-xl border border-border-default bg-surface-muted p-3.5">
-                <p className="text-[11px] text-text-muted">آخر نسخة احتياطية</p>
-                <p className="mt-1 text-xs font-bold text-text-heading">
-                  {workspaceStatus?.lastBackupTimestamp
-                    ? new Date(workspaceStatus.lastBackupTimestamp).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' })
-                    : 'لا توجد بعد'}
-                </p>
-              </div>
-              <div className="rounded-xl border border-border-default bg-surface-muted p-3.5">
-                <p className="text-[11px] text-text-muted">نمط التخزين</p>
-                <p className="mt-1 text-xs font-bold text-text-heading">{storageLabel}</p>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-border-default p-4">
-              <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-text-heading">
-                <Cloud className="h-4 w-4 text-info" />
-                <span>مكونات التخزين</span>
-              </h3>
-              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {[
-                  { label: 'قاعدة البيانات', description: 'Postgres — بيانات المخزون والفواتير', ready: true },
-                  { label: 'ملفات المستندات', description: 'bucket documents — نسخ JSON ومرفقات', ready: workspaceStatus?.backupsFolderReady !== false },
-                ].map(item => (
-                  <li key={item.label} className="flex items-center justify-between gap-2 rounded-xl border border-border-default bg-surface-muted px-3 py-2.5">
-                    <div>
-                      <p className="text-xs font-bold text-text-heading">{item.label}</p>
-                      <p className="text-[10px] text-text-muted">{item.description}</p>
-                    </div>
-                    <Badge variant={item.ready ? 'success' : 'warning'}>{item.ready ? 'جاهز' : 'غير مهيأ'}</Badge>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {workspaceStatus?.lastBackupUrl && (
-              <a
-                href={workspaceStatus.lastBackupUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-info hover:text-info"
-              >
-                <HardDrive className="h-4 w-4" />
-                <span>آخر نسخة: {workspaceStatus.lastBackupName}</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
-          </Card>
-
-          <DriveAttachments />
-        </div>
-      )}
-
-      {/* Read-only reconciliation: detects discrepancies and never rewrites history. */}
-      {activeTab === 'integrity' && (
-        <div className="space-y-5">
-          <Card>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          {activeTab === 'catalog' && (
+            <div className="max-w-2xl space-y-5">
               <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
-                    <ShieldCheck className="h-5 w-5 text-info" />
-                    <span>مطابقة مصادر الحقيقة</span>
-                  </h2>
-                  {reconciliation && (
-                    <Badge variant={reconciliation.healthy ? 'success' : 'error'}>
-                      {reconciliation.healthy ? 'متطابق' : 'توجد فروق تحتاج مراجعة'}
-                    </Badge>
-                  )}
+                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabCategoriesUnits')}</h2>
+                <p className="text-xs text-text-muted">التصنيفات والوحدات المتاحة عند إضافة وتعديل الأصناف.</p>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold text-text-heading">تصنيفات الأصناف</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {categoriesDraft.map(cat => (
+                    <span
+                      key={cat}
+                      className="inline-flex items-center gap-1 rounded-md border border-border-default bg-surface-muted px-2.5 py-1 text-xs"
+                    >
+                      <span>{cat}</span>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          aria-label={`حذف ${cat}`}
+                          onClick={() => {
+                            const next = categoriesDraft.filter(c => c !== cat);
+                            setCategoriesDraft(next);
+                            void saveCatalog(next, unitsDraft);
+                          }}
+                          className="cursor-pointer text-text-muted hover:text-danger-text"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
                 </div>
-                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-text-muted">
-                  فحص للقراءة فقط يطابق رصيد الصنف مع سجل حركة المخزون، ويراجع أثر الفواتير والمرتجعات وتوزيعات السداد والجرد. لا يغيّر أي سجل تلقائياً.
-                </p>
-              </div>
-              <Button
-                variant="secondary"
-                onClick={fetchReconciliation}
-                isLoading={isLoadingReconciliation}
-                icon={<RefreshCw className="h-4 w-4" />}
-              >
-                إعادة الفحص
-              </Button>
-            </div>
-
-            {reconciliationError && (
-              <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-bg p-3 text-xs text-danger-text">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{reconciliationError}</span>
-              </div>
-            )}
-
-            {reconciliation && (
-              <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
-                {[
-                  ['الأصناف المفحوصة', reconciliation.summary.productsChecked],
-                  ['حركات المخزون', reconciliation.summary.movementsChecked],
-                  ['المستندات', reconciliation.summary.documentsChecked],
-                  ['أخطاء', reconciliation.summary.errors],
-                  ['تحذيرات', reconciliation.summary.warnings],
-                ].map(([label, value]) => (
-                  <div key={String(label)} className="rounded-xl border border-border-default bg-surface-muted p-3">
-                    <p className="text-[11px] text-text-muted">{label}</p>
-                    <p className={`mt-1 font-mono text-xl font-bold ${label === 'أخطاء' && Number(value) > 0 ? 'text-danger-text' : label === 'تحذيرات' && Number(value) > 0 ? 'text-warning-text' : 'text-text-heading'}`}>{value}</p>
+                {isAdmin && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <Input
+                      placeholder="تصنيف جديد..."
+                      value={newCatInput}
+                      onChange={e => setNewCatInput(e.target.value)}
+                      className="h-8 max-w-xs text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      icon={<Plus className="size-3.5" />}
+                      onClick={() => {
+                        const val = newCatInput.trim();
+                        if (!val || categoriesDraft.includes(val)) return;
+                        const next = [...categoriesDraft, val];
+                        setCategoriesDraft(next);
+                        setNewCatInput('');
+                        void saveCatalog(next, unitsDraft);
+                      }}
+                    >
+                      إضافة
+                    </Button>
                   </div>
-                ))}
+                )}
               </div>
-            )}
-          </Card>
 
-          {reconciliation && reconciliation.issues.length === 0 && (
-            <Card className="border-success/30 bg-success-bg">
-              <div className="flex items-start gap-3 text-success-text">
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-                <div>
-                  <h3 className="text-sm font-bold">لم تُكتشف فروق</h3>
-                  <p className="mt-1 text-xs leading-relaxed">الأرصدة الحالية متوافقة مع السجلات التي يمكن للنظام مطابقتها آلياً. هذا الفحص لا يغني عن الجرد الفعلي أو مراجعة القيود المحاسبية الخارجية.</p>
+              <div className="space-y-2 border-t border-border-default pt-4">
+                <h3 className="text-xs font-semibold text-text-heading">وحدات القياس</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {unitsDraft.map(unit => (
+                    <span
+                      key={unit}
+                      className="inline-flex items-center gap-1 rounded-md border border-border-default bg-surface-muted px-2.5 py-1 text-xs"
+                    >
+                      <span>{unit}</span>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          aria-label={`حذف ${unit}`}
+                          onClick={() => {
+                            const next = unitsDraft.filter(u => u !== unit);
+                            setUnitsDraft(next);
+                            void saveCatalog(categoriesDraft, next);
+                          }}
+                          className="cursor-pointer text-text-muted hover:text-danger-text"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
                 </div>
+                {isAdmin && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <Input
+                      placeholder="وحدة جديدة..."
+                      value={newUnitInput}
+                      onChange={e => setNewUnitInput(e.target.value)}
+                      className="h-8 max-w-xs text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      icon={<Plus className="size-3.5" />}
+                      onClick={() => {
+                        const val = newUnitInput.trim();
+                        if (!val || unitsDraft.includes(val)) return;
+                        const next = [...unitsDraft, val];
+                        setUnitsDraft(next);
+                        setNewUnitInput('');
+                        void saveCatalog(categoriesDraft, next);
+                      }}
+                    >
+                      إضافة
+                    </Button>
+                  </div>
+                )}
               </div>
-            </Card>
-          )}
-
-          {reconciliation && reconciliation.issues.length > 0 && (
-            <Card noPadding>
-              <div className="border-b border-border-default p-4">
-                <h3 className="text-sm font-bold text-text-heading">الفروق المكتشفة ({reconciliation.issues.length})</h3>
-                <p className="mt-1 text-[11px] text-text-muted">راجع المستند الأصلي ونفّذ مسار التصحيح المقترح. لا تعدّل سجل حركة المخزون أو السداد يدوياً.</p>
-              </div>
-              <div className="divide-y divide-border-default">
-                {reconciliation.issues.map(issue => (
-                  <article key={issue.id} className="p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant={issue.severity === 'error' ? 'error' : 'warning'}>
-                            {issue.severity === 'error' ? 'خطأ' : 'تحذير'}
-                          </Badge>
-                          <span className="font-mono text-[10px] text-text-subtle" dir="ltr">{issue.entityType} · {issue.entityId}</span>
-                        </div>
-                        <p className="mt-2 text-xs font-bold leading-relaxed text-text-heading">{issue.message}</p>
-                        {(issue.expected !== undefined || issue.actual !== undefined) && (
-                          <p className="mt-1 font-mono text-[11px] text-text-muted" dir="ltr">expected: {String(issue.expected ?? '—')} · actual: {String(issue.actual ?? '—')}</p>
-                        )}
-                      </div>
-                      <div className="max-w-xl rounded-xl border border-border-default bg-surface-muted p-3 text-[11px] leading-relaxed text-text-muted sm:w-1/2">
-                        <strong className="mb-1 block text-text-heading">مسار التصحيح الآمن</strong>
-                        {issue.safeAction}
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </Card>
-          )}
-        </div>
-      )}
-
-      {/* Backup */}
-      {activeTab === 'backup' && (
-        <div className="space-y-6">
-          <Card>
-            <div className="mb-5">
-              <h2 className="flex items-center gap-2 text-base font-bold text-text-heading">
-                <Database className="h-5 w-5 text-info" />
-                <span>النسخ الاحتياطي والاستعادة</span>
-              </h2>
-              <p className="mt-1 text-xs text-text-muted">
-                نزّل نسخة كاملة من بيانات النظام أو استعد نسخة سابقة.
-              </p>
             </div>
+          )}
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div className="flex h-full flex-col justify-between rounded-xl border border-border-default bg-surface-muted p-4">
-                <div>
-                  <h3 className="text-sm font-bold text-text-heading">نسخة JSON كاملة</h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-                    الأصناف والحركات والمرتجعات والموردون والشركات في ملف واحد.
-                  </p>
+          {activeTab === 'opening' && (
+            <form onSubmit={saveOpening} className="max-w-md space-y-4">
+              <div>
+                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabOpeningBalance')}</h2>
+                <p className="text-xs text-text-muted">يُضاف هذا الرصيد كنقطة بداية لحساب رصيد الخزينة الفعلي.</p>
+              </div>
+              <Input
+                label={`قيمة الرصيد الافتتاحي (${currency})`}
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                disabled={!isAdmin}
+                value={openingAmountDraft}
+                onChange={e => setOpeningAmountDraft(e.target.value)}
+              />
+              <Input
+                label="بتاريخ"
+                type="date"
+                required
+                disabled={!isAdmin}
+                value={openingDateDraft}
+                onChange={e => setOpeningDateDraft(e.target.value)}
+              />
+              {isAdmin && (
+                <Button type="submit" size="sm" isLoading={saving} icon={<Save className="size-3.5" />}>
+                  {t('common.save')}
+                </Button>
+              )}
+            </form>
+          )}
+
+          {activeTab === 'printing' && (
+            <form onSubmit={savePrinting} className="max-w-lg space-y-4">
+              <div>
+                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabPrinting')}</h2>
+                <p className="text-xs text-text-muted">إعداد مقاس الطباعة الافتراضي وتذييل الفواتير والسندات.</p>
+              </div>
+              <Select
+                label="مقاس الطباعة الافتراضي"
+                disabled={!isAdmin}
+                value={printProfileDraft}
+                onChange={e => setPrintProfileDraft(e.target.value as typeof printProfileDraft)}
+              >
+                <option value="A4">A4 (مستند قياسي)</option>
+                <option value="THERMAL_80">حراري 80mm (إيصال)</option>
+                <option value="THERMAL_58">حراري 58mm (إيصال)</option>
+                <option value="STANDARD_WIDE">عريض أفقي</option>
+              </Select>
+              <Input
+                label="نص تذييل الفاتورة"
+                disabled={!isAdmin}
+                value={footerNoteDraft}
+                onChange={e => setFooterNoteDraft(e.target.value)}
+              />
+              <Checkbox
+                label="إظهار السجل التجاري والبطاقة الضريبية على الفاتورة"
+                disabled={!isAdmin}
+                checked={showTaxRegDraft}
+                onChange={e => setShowTaxRegDraft(e.target.checked)}
+              />
+              {isAdmin && (
+                <Button type="submit" size="sm" isLoading={saving} icon={<Save className="size-3.5" />}>
+                  {t('common.save')}
+                </Button>
+              )}
+            </form>
+          )}
+
+          {activeTab === 'preferences' && (
+            <div className="max-w-xl space-y-5">
+              <div>
+                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabPreferences')}</h2>
+                <p className="text-xs text-text-muted">اللغة والتنبيهات والنسخ الاحتياطي السريع.</p>
+              </div>
+
+              <div className="flex items-center justify-between border-b border-border-default pb-4">
+                <span className="text-xs font-medium text-text-heading">{t('settings.languageTitle')}</span>
+                <LanguageSwitcher variant="pill" />
+              </div>
+
+              <div className="flex items-center justify-between border-b border-border-default pb-4">
+                <span className="text-xs font-medium text-text-heading">التنبيهات الصوتية للنواقص</span>
+                <Checkbox checked={isSoundEnabled} onChange={() => toggleSound()} label={isSoundEnabled ? 'مفعّل' : 'صامت'} />
+              </div>
+
+              <form onSubmit={savePreferences} className="flex flex-wrap items-end gap-3 border-b border-border-default pb-4">
+                <div className="w-56">
+                  <Input
+                    label="بدء تنبيه الصلاحية قبل (يوم)"
+                    type="number"
+                    min="60"
+                    max="3650"
+                    disabled={!isAdmin}
+                    value={expiryDaysDraft}
+                    onChange={e => setExpiryDaysDraft(e.target.value)}
+                  />
                 </div>
-                <Button
-                  variant="secondary"
-                  className="mt-4 w-full"
-                  onClick={handleDownloadBackup}
-                  icon={<Download className="w-4 h-4" />}
-                >
-                  تنزيل نسخة JSON
+                {isAdmin && (
+                  <Button type="submit" size="sm" isLoading={saving} icon={<Save className="size-3.5" />}>
+                    {t('common.save')}
+                  </Button>
+                )}
+              </form>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-text-heading">النسخ الاحتياطي</span>
+                <Button type="button" variant="outline" size="sm" icon={<Download className="size-3.5" />} onClick={handleDownloadBackup}>
+                  تنزيل JSON
                 </Button>
               </div>
-
-              <div className="flex h-full flex-col justify-between rounded-xl border border-border-default bg-surface-muted p-4">
-                <div>
-                  <h3 className="flex items-center gap-1.5 text-sm font-bold text-text-heading">
-                    <FileSpreadsheet className="h-4 w-4 text-success-text" />
-                    <span>ملف Excel</span>
-                  </h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-                    نسخة من قاعدة البيانات موزعة على أوراق العمل الرسمية.
-                  </p>
-                </div>
-                <Button variant="secondary" className="mt-4 w-full" onClick={handleExcelBackup} icon={<Download className="h-4 w-4" />}>تنزيل ملف Excel</Button>
-              </div>
-
-              <div className="flex h-full flex-col justify-between rounded-xl border border-border-default bg-surface-muted p-4">
-                <div>
-                  <h3 className="text-sm font-bold text-text-heading">استيراد البيانات القديمة</h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-                    استورد ملف JSON مرة واحدة إلى مخزن بيانات فارغ للحفاظ على السجلات الحالية.
-                  </p>
-                </div>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  disabled={!isAdmin}
-                  onChange={handleFileUpload}
-                  className="hidden"
-                  id="backup-file-input"
-                />
-                <label
-                  htmlFor={isAdmin ? 'backup-file-input' : undefined}
-                  className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border-default bg-white px-4 py-2 text-sm font-medium text-text-heading shadow-xs transition-colors ${
-                    isAdmin ? 'cursor-pointer hover:bg-surface-muted' : 'cursor-not-allowed opacity-60'
-                  }`}
-                >
-                  <Upload className="h-4 w-4 text-info" />
-                  <span>اختيار ملف JSON</span>
-                </label>
-              </div>
             </div>
-          </Card>
-          {isAdmin && (
-            <Card className="border-amber-200 bg-amber-50/50">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h2 className="flex items-center gap-2 text-base font-bold text-amber-900">
-                    <MessageCircle className="h-5 w-5" aria-hidden="true" />
-                    <span>طلب مسح البيانات أو تجهيز نسخة نظيفة</span>
-                  </h2>
-                  <p className="mt-1 max-w-2xl text-xs leading-relaxed text-amber-800">
-                    حفاظاً على بياناتك، لا يمكن للمدير تنفيذ المسح النهائي بنفسه. تواصل مع الشركة المطورة لمراجعة المطلوب وأخذ نسخة احتياطية قبل أي حذف.
-                  </p>
-                </div>
-                <a
-                  href={developerWhatsAppUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-success/30 bg-success px-4 py-2.5 text-sm font-bold text-text-on-brand shadow-sm transition-colors hover:bg-success-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success focus-visible:ring-offset-2"
-                >
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  تواصل مع الشركة المطورة
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-              </div>
-            </Card>
           )}
-        </div>
-      )}
-
-      {/* Invite modal */}
-      {isInviteModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs"
-          dir="rtl"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="invite-title"
-          onMouseDown={event => {
-            if (event.target === event.currentTarget && !isSubmittingInvite) setIsInviteModalOpen(false);
-          }}
-        >
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border-default bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-border-default p-5">
-              <div className="flex items-center gap-2">
-                <UserPlus className="h-5 w-5 text-info" />
-                <h2 id="invite-title" className="text-base font-bold text-text-heading">
-                  دعوة مستخدم جديد
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsInviteModalOpen(false)}
-                disabled={isSubmittingInvite}
-                aria-label="إغلاق"
-                className="rounded-lg p-1 text-text-muted hover:bg-surface-muted cursor-pointer disabled:opacity-50"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {latestInviteLink ? (
-              <div className="space-y-4 p-5">
-                <div className="rounded-xl border border-success/30 bg-success-bg p-3.5 text-xs text-success-text">
-                  <p className="font-bold">تم إنشاء الحساب بنجاح.</p>
-                  <p className="mt-1 text-text-muted">
-                    شارك رابط الدعوة مع المستخدم ليتمكن من الدخول بصلاحية قراءة فقط.
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-border-default bg-surface-muted p-2.5 text-xs">
-                  <span className="truncate" dir="ltr">{window.location.origin}{latestInviteLink}</span>
-                  <button
-                    type="button"
-                    onClick={handleCopyLink}
-                    aria-label="نسخ رابط الدعوة"
-                    className="shrink-0 rounded-lg border border-border-default bg-white p-1.5 text-info hover:bg-surface-muted cursor-pointer"
-                  >
-                    {copiedLink ? <Check className="h-4 w-4 text-success-text" /> : <Copy className="h-4 w-4" />}
-                  </button>
-                </div>
-
-                <div className="flex justify-end border-t border-border-default pt-4">
-
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleInviteSubmit} className="space-y-3.5 p-5">
-                <div>
-                  <label htmlFor="invite-name" className="mb-1 block text-xs font-semibold text-text-heading">
-                    الاسم الكامل <span className="text-danger-text">*</span>
-                  </label>
-                  <input
-                    id="invite-name"
-                    type="text"
-                    required
-                    value={inviteFullName}
-                    onChange={e => setInviteFullName(e.target.value)}
-                    className="w-full rounded-xl border border-border-default bg-surface-muted px-3 py-2 text-base sm:text-sm min-h-[42px] sm:min-h-0 focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="invite-email" className="mb-1 block text-xs font-semibold text-text-heading">
-                    البريد الإلكتروني <span className="text-danger-text">*</span>
-                  </label>
-                  <input
-                    id="invite-email"
-                    type="email"
-                    required
-                    value={inviteEmail}
-                    onChange={e => setInviteEmail(e.target.value)}
-                    className="w-full rounded-xl border border-border-default bg-surface-muted px-3 py-2 text-base sm:text-sm min-h-[42px] sm:min-h-0 focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info"
-                    dir="ltr"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 border-t border-border-default pt-3.5">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setIsInviteModalOpen(false)}
-                    disabled={isSubmittingInvite}
-                  >
-                    إلغاء
-                  </Button>
-                  <Button
-                    type="submit"
-                    isLoading={isSubmittingInvite}
-                    disabled={isSubmittingInvite}
-                  >
-                    {isSubmittingInvite ? 'جارٍ الإنشاء...' : 'إنشاء الحساب'}
-                  </Button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Drive backup modal */}
-      {isDriveBackupModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs"
-          dir="rtl"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="drive-backup-title"
-          onMouseDown={event => {
-            if (event.target === event.currentTarget && !isCreatingDriveBackup) setIsDriveBackupModalOpen(false);
-          }}
-        >
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border-default bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-5">
-              <div className="mb-3 flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-info/20 bg-info-bg text-info">
-                  <HardDrive className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 id="drive-backup-title" className="text-base font-bold text-text-heading">
-                    نسخة احتياطية JSON
-                  </h2>
-                  <p className="text-[11px] text-text-muted">
-                    تُحفظ في التخزين السحابي للمتجر (Supabase Storage).
-                  </p>
-                </div>
-              </div>
-
-              <label htmlFor="backup-notes" className="mb-1.5 block text-xs font-semibold text-text-heading">
-                ملاحظات اختيارية
-              </label>
-              <input
-                id="backup-notes"
-                type="text"
-                value={backupNotes}
-                onChange={e => setBackupNotes(e.target.value)}
-                placeholder="مثال: جرد نهاية الأسبوع"
-                disabled={isCreatingDriveBackup}
-                className="w-full rounded-xl border border-border-default bg-surface-muted px-3.5 py-2 text-base sm:text-sm min-h-[42px] sm:min-h-0 focus:border-info focus:bg-white focus:outline-none focus:ring-1 focus:ring-info disabled:opacity-60"
-              />
-
-              <div className="mt-3 rounded-xl border border-border-default bg-surface-muted p-3 text-[11px] text-text-muted">
-                يتضمن الملف لقطة كاملة من بيانات المخزون الحالية بصيغة JSON.
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 border-t border-border-default bg-surface-muted p-3.5">
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setIsDriveBackupModalOpen(false);
-                  setBackupNotes('');
-                }}
-                disabled={isCreatingDriveBackup}
-              >
-                إلغاء
-              </Button>
-              <Button
-                onClick={handleConfirmDriveBackup}
-                isLoading={isCreatingDriveBackup}
-                disabled={isCreatingDriveBackup}
-                icon={<HardDrive className="w-4 h-4" />}
-              >
-                {isCreatingDriveBackup ? 'جارٍ إنشاء النسخة...' : 'إنشاء النسخة'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <ConfirmDialog
-        isOpen={Boolean(userToDelete)}
-        onClose={() => setUserToDelete(null)}
-        onConfirm={handleConfirmDeleteUser}
-        title="حذف حساب المستخدم"
-        description={
-          <>
-            سيتم حذف حساب <strong className="font-bold text-text-heading">«{userToDelete?.fullName}»</strong> وإلغاء جلساته.
-            لا يمكن التراجع عن هذا الإجراء.
-          </>
-        }
-        confirmText="حذف الحساب"
-        loadingText="جارٍ الحذف..."
-        isLoading={isDeletingUser}
-      />
-
-      <ConfirmDialog
-        isOpen={Boolean(pendingImport)}
-        onClose={() => setPendingImport(null)}
-        onConfirm={handleConfirmImport}
-        title="استيراد البيانات القديمة"
-        description={
-          <>
-            سيتم استيراد السجلات إلى مخزن البيانات الفارغ من الملف
-            {' '}
-            <strong className="font-bold text-text-heading">«{pendingImport?.name}»</strong>.
-            ننصح بتنزيل نسخة احتياطية قبل المتابعة.
-          </>
-        }
-        confirmText="استيراد البيانات"
-        loadingText="جارٍ الاستعادة..."
-        tone="warning"
-        isLoading={isImporting}
-      />
-
+        </section>
+      </div>
     </PageContainer>
   );
 };

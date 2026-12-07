@@ -1,7 +1,6 @@
 export { PageContainer, PageHeader } from '../ui/PageHeader';
 export { FilterBar } from '../ui/FilterBar';
 export { ConfirmDialog } from '../ui/ConfirmDialog';
-export * from './DataTable';
 export * from './DateRangePicker';
 export * from './DateText';
 export * from './EntityDrawer';

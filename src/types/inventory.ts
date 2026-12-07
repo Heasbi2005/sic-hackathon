@@ -643,3 +643,43 @@ export interface FinancialEntry {
   direction?: 'customer' | 'supplier';
   performedBy: string;
 }
+
+export interface ExpenseCategory {
+  id: string;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ExpenseRecord {
+  id: string;
+  operationId?: string;
+  date: string; // YYYY-MM-DD or ISO timestamp
+  categoryId?: string;
+  categoryName: string;
+  amount: number;
+  paymentSource: 'treasury';
+  note: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface OpeningBalanceConfig {
+  amount: number;
+  asOfDate: string; // YYYY-MM-DD
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface AppPreferencesSettings {
+  defaultPrintProfile?: 'A4' | 'THERMAL_80' | 'THERMAL_58' | 'STANDARD_WIDE';
+  invoiceFooterNote?: string;
+  showTaxAndRegOnInvoice?: boolean;
+  commercialReg?: string;
+  taxId?: string;
+  phone?: string;
+  address?: string;
+  lowStockDefaultLimit?: number;
+  soundAlerts?: boolean;
+}

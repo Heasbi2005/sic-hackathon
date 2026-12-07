@@ -302,11 +302,11 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white/70 shadow-sm">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface-card">
       {/* Transcript */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-gradient-to-b from-indigo-50/50 via-transparent to-transparent p-4 pb-6 sm:p-5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 pb-6">
         {resumedRun && messages.length === 0 && (
-          <div className="flex items-center justify-center gap-1.5 rounded-full bg-indigo-50 px-4 py-2 text-center text-[11px] text-indigo-700" role="status">
+          <div className="flex items-center justify-center gap-1.5 rounded-md bg-surface-muted px-3 py-1.5 text-center text-[11px] text-text-muted" role="status">
             <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
             <span>
               {t('agent.resumed')} ({resumedRun.slice(0, 8)}…). {t('agent.resumedHint')}
@@ -315,30 +315,23 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
         )}
 
         {messages.length === 0 && (
-          <div className="flex h-full flex-col items-center justify-center">
-            {/* Hero card */}
-            <div className="flex w-full max-w-2xl flex-col items-center gap-4 rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-sky-50 to-blue-100 p-5 sm:flex-row sm:p-6">
-              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-indigo-100 bg-white text-indigo-600 shadow-sm" aria-hidden="true">
-                <Bot className="size-9" />
-              </span>
-              <div className="flex-1 text-center sm:text-start">
-                <div className="text-lg font-bold text-slate-900">{t('agent.hello')}</div>
-                <div className="mt-0.5 text-xs leading-relaxed text-slate-500">{t('agent.heroDesc')}</div>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {QUICK_CHIPS.map((chip) => (
-                  <button
-                    key={chip.labelKey}
-                    type="button"
-                    onClick={() => void send(t(chip.labelKey))}
-                    disabled={sending}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm transition-colors hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-60"
-                  >
-                    <chip.icon className="size-3.5 text-indigo-500" aria-hidden="true" />
-                    {t(chip.labelKey)}
-                  </button>
-                ))}
-              </div>
+          <div className="flex flex-col items-start gap-2.5 border-b border-border-default pb-3">
+            <p className="text-xs text-text-muted">
+              <span className="font-semibold text-text-heading">{t('agent.hello')}</span> — {t('agent.heroDesc')}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {QUICK_CHIPS.map((chip) => (
+                <button
+                  key={chip.labelKey}
+                  type="button"
+                  onClick={() => void send(t(chip.labelKey))}
+                  disabled={sending}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border-default bg-surface-muted/50 px-2.5 py-1 text-xs font-medium text-text-body transition-colors hover:border-border-strong hover:text-text-heading disabled:opacity-60"
+                >
+                  <chip.icon className="size-3.5 text-brand-600" aria-hidden="true" />
+                  {t(chip.labelKey)}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -368,8 +361,16 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                   </div>
                 )}
                 {m.text && (
-                  <div className="w-fit max-w-full rounded-2xl rounded-es-md border border-slate-200/80 bg-white px-4 py-3 shadow-xs">
+                  <div className="w-fit max-w-full rounded-xl rounded-es-sm border border-border-default bg-surface-card px-3.5 py-2.5">
                     <AgentMessageContent text={m.text} />
+                    {m.run && ((m.run.reads?.length ?? 0) > 0 || (m.run.proposals?.length ?? 0) > 0) && (
+                      <p className="mt-1.5 border-t border-border-default pt-1 text-[10px] text-text-muted ltr-isolate">
+                        {locale === 'ar' ? 'مبني على: ' : 'Based on: '}
+                        {[...(m.run.reads ?? []).map(r => r.tool), ...(m.run.proposals ?? []).map(p => p.tool)]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </p>
+                    )}
                   </div>
                 )}
                 {m.run?.error && !m.text && (

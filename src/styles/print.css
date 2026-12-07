@@ -8,6 +8,11 @@
   margin: 9mm;
 }
 
+@page v-a4 {
+  size: 210mm 297mm;
+  margin: 10mm;
+}
+
 @page v-standard-wide {
   size: 355.6mm 215.9mm;
   margin: 9mm;
@@ -28,6 +33,7 @@
   margin: 2mm;
 }
 
+.vprint-profile-a4 { page: v-a4; }
 .vprint-profile-standard-wide { page: v-standard-wide; }
 .vprint-profile-auto-wide { page: v-auto-wide; }
 .vprint-profile-thermal-80 { page: v-thermal-80; }

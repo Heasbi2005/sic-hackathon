@@ -84,10 +84,48 @@ export interface ProfitabilityMetrics {
 export interface AttentionItem {
   id: string;
   type: 'expired' | 'expiring' | 'out_of_stock' | 'low_stock' | 'outstanding_invoice';
+  category: 'stock' | 'expiry' | 'receivables';
   title: string;
   subtitle: string;
   severity: 'danger' | 'warning' | 'info';
   href: string;
+}
+
+export interface SalesTrendPoint {
+  date: string;
+  netSales: number;
+}
+
+export interface TopDebtorItem {
+  key: string;
+  partyId?: string;
+  partyName: string;
+  remaining: number;
+  oldestInvoiceAgeDays: number;
+  openInvoicesCount: number;
+}
+
+export interface ReorderItemRow {
+  productId: string;
+  productName: string;
+  productCode: string;
+  available: number;
+  reorderLevel: number;
+  deficit: number;
+}
+
+export interface DashboardKPIStrip {
+  customersOwedToUs: number;
+  suppliersOwedByUs: number;
+  cashInBox: number;
+  hasOpeningBalance: boolean;
+  inventoryValueAtCost: number;
+}
+
+export interface DashboardOnboardingStatus {
+  hasAnyProduct: boolean;
+  hasAnyPurchase: boolean;
+  hasAnySale: boolean;
 }
 
 export interface DashboardAnalyticsResponse {
@@ -104,6 +142,12 @@ export interface DashboardAnalyticsResponse {
   purchasesSummary: PurchasesSummaryMetrics;
   salesByPaymentStatus: SalesPaymentStatusRow[];
   needsAttention: AttentionItem[];
+  kpis: DashboardKPIStrip;
+  salesTrend: SalesTrendPoint[];
+  topDebtors: TopDebtorItem[];
+  reorderItems: ReorderItemRow[];
+  onboarding: DashboardOnboardingStatus;
+  pendingIntelligenceCount: number;
   /** Omitted server-side for viewer role. */
   profitability?: ProfitabilityMetrics;
 }

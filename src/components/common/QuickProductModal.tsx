@@ -27,6 +27,7 @@ export interface QuickProductModalProps {
   onClose: () => void;
   onProductCreated: (product: Product) => void;
   initialName?: string;
+  initialBarcode?: string;
   defaultBrand?: string;
   defaultPurchasePrice?: number;
   defaultSalePrice?: number;
@@ -52,6 +53,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
   onClose,
   onProductCreated,
   initialName = '',
+  initialBarcode = '',
   defaultBrand = '',
   defaultPurchasePrice = 0,
   defaultSalePrice = 0,
@@ -93,7 +95,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
     if (isOpen) {
       setName(initialName || '');
       setCode(generateNewSKU());
-      setBarcode('');
+      setBarcode(initialBarcode || '');
       setBrand(defaultBrand || companies[0]?.name || 'عام');
       setCategory(FMCG_CATEGORIES[0]);
       setUnit('قطعة');
@@ -109,7 +111,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
       setError('');
       setIsSubmitting(false);
     }
-  }, [isOpen, initialName, defaultBrand, defaultPurchasePrice, defaultSalePrice, defaultPackSize, companies]);
+  }, [isOpen, initialName, initialBarcode, defaultBrand, defaultPurchasePrice, defaultSalePrice, defaultPackSize, companies]);
 
   // Handle Piece Purchase Price change -> update Carton Purchase Price
   const handleCostPriceChange = (val: number) => {

@@ -24,6 +24,7 @@ export const NotificationToast: React.FC = () => {
           <Toast
             tone={toast.type === 'error' ? 'error' : toast.type === 'info' ? 'info' : 'success'}
             message={toast.message}
+            action={toast.action}
             onClose={() => removeToast(toast.id)}
           />
         </div>

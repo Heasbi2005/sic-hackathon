@@ -7,6 +7,7 @@
  */
 
 export type PrintProfileName =
+  | 'A4'
   | 'STANDARD_WIDE'
   | 'AUTO_WIDE'
   | 'THERMAL_80'
@@ -39,6 +40,15 @@ const MAX_SAFE_WIDE_PAGE_MM = 508;
 export const V_INVENTORY_PRINT_PROFILES: Readonly<
   Record<PrintProfileName, PrintProfileDefinition>
 > = Object.freeze({
+  A4: Object.freeze({
+    name: 'A4',
+    pageWidthMm: 210,
+    pageHeightMm: 297,
+    marginMm: 10,
+    thermal: false,
+    orientation: 'portrait',
+    cssClass: 'vprint-profile-a4',
+  }),
   STANDARD_WIDE: Object.freeze({
     name: 'STANDARD_WIDE',
     pageWidthMm: LEGAL_LANDSCAPE_WIDTH_MM,

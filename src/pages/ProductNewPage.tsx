@@ -261,13 +261,13 @@ export const ProductNewPage: React.FC = () => {
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={() => navigate(`/products/${existingProductPrompt.id}`)}
+              onClick={() => navigate(`/inventory/items/${existingProductPrompt.id}`)}
               className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-bold hover:bg-amber-700 transition-colors"
             >
               عرض الصنف المسجل
             </button>
             <button
-              onClick={() => navigate('/stock-in')}
+              onClick={() => navigate('/purchases/new')}
               className="px-3 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-lg text-xs font-bold hover:bg-amber-100 transition-colors"
             >
               استلام وتوريد شحنة

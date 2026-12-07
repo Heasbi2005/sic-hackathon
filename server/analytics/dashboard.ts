@@ -6,18 +6,27 @@ import type {
   PurchaseInvoice,
   StockOutInvoice,
 } from '../../src/types/inventory';
-import { allocateDiscountProRata, getInvoicePaymentSnapshot } from '../../src/utils/accounting';
+import {
+  allocateDiscountProRata,
+  buildPartyAging,
+  calculateFinancialSummary,
+  getInvoicePaymentSnapshot,
+  hasConfiguredOpeningBalance,
+} from '../../src/utils/accounting';
 import { expiryAlerts } from '../../src/utils/expiry';
 import { centsToMoney, decimalToCents } from '../../src/utils/financialEngine';
 import { financialSummary } from '../../src/utils/financialSummary';
 import { round2 } from '../../src/utils/invoice';
-import { DEFAULT_TIMEZONE, resolveDateRanges, toDayKey } from './dateRange';
+import { addDaysToKey, DEFAULT_TIMEZONE, resolveDateRanges, toDayKey } from './dateRange';
 import type {
   AppRole,
   AttentionItem,
   DashboardAnalyticsResponse,
   MetricDelta,
+  ReorderItemRow,
   SalesPaymentStatusRow,
+  SalesTrendPoint,
+  TopDebtorItem,
   TopSellingItem,
 } from './types';
 
@@ -62,6 +71,7 @@ export interface ComputeDashboardInput {
   topLimit?: number;
   now?: Date;
   timeZone?: string;
+  pendingIntelligenceCount?: number;
 }
 
 export function computeDashboardAnalytics(input: ComputeDashboardInput): DashboardAnalyticsResponse {
@@ -195,7 +205,7 @@ export function computeDashboardAnalytics(input: ComputeDashboardInput): Dashboa
     existing.revenueCents = Math.max(0, existing.revenueCents - Math.max(0, decimalToCents(Number(ret.totalRefundAmount) || 0)));
   }
 
-  const topLimit = Math.max(1, Math.min(20, input.topLimit ?? 6));
+  const topLimit = Math.max(1, Math.min(20, input.topLimit ?? 8));
   const topSellingItems: TopSellingItem[] = [...topMap.values()]
     .filter(item => item.qty > 0)
     .sort((a, b) => b.qty - a.qty || b.revenueCents - a.revenueCents)
@@ -238,55 +248,150 @@ export function computeDashboardAnalytics(input: ComputeDashboardInput): Dashboa
     };
   });
 
-  // 6. Needs Attention list
+  // 6. Needs Attention list (expiry, stock, receivables)
   const needsAttention: AttentionItem[] = [];
-  for (const alert of alerts.slice(0, 5)) {
+  for (const alert of alerts.slice(0, 8)) {
     needsAttention.push({
       id: alert.id,
       type: alert.status === 'expired' ? 'expired' : 'expiring',
+      category: 'expiry',
       title: alert.productName,
       subtitle: `${alert.expiryDate} (${alert.quantity})`,
       severity: alert.status === 'expired' ? 'danger' : 'warning',
-      href: `/products/${encodeURIComponent(alert.productId)}`,
+      href: `/inventory/items/${encodeURIComponent(alert.productId)}`,
     });
   }
   for (const p of products) {
-    if (needsAttention.length >= 12) break;
+    if (needsAttention.length >= 20) break;
     const minLimit = Math.max(0, Number(p.minStockLimit ?? p.reorderPoint ?? 0));
     if (p.quantity <= 0) {
       needsAttention.push({
         id: `stock-out:${p.id}`,
         type: 'out_of_stock',
+        category: 'stock',
         title: p.name,
         subtitle: `0 / ${minLimit}`,
         severity: 'danger',
-        href: `/inventory?status=out`,
+        href: `/inventory/items/${encodeURIComponent(p.id)}`,
       });
     } else if (p.quantity <= minLimit) {
       needsAttention.push({
         id: `stock-low:${p.id}`,
         type: 'low_stock',
+        category: 'stock',
         title: p.name,
         subtitle: `${p.quantity} / ${minLimit}`,
         severity: 'warning',
-        href: `/inventory?status=low`,
+        href: `/inventory/items/${encodeURIComponent(p.id)}`,
       });
     }
   }
-  for (const inv of curSales) {
-    if (needsAttention.length >= 15) break;
+  for (const inv of stockOutInvoices) {
+    if (needsAttention.length >= 30) break;
     const snap = getInvoicePaymentSnapshot(inv);
     if (snap.remainingAmount > 0) {
       needsAttention.push({
         id: `outstanding:${inv.id}`,
         type: 'outstanding_invoice',
+        category: 'receivables',
         title: inv.invoiceNumber || inv.id,
         subtitle: `${inv.customerName || ''} · ${snap.remainingAmount}`.trim(),
         severity: 'info',
-        href: `/invoices?status=${snap.paymentStatus}`,
+        href: `/sales/invoices?status=${snap.paymentStatus}&q=${encodeURIComponent(inv.invoiceNumber || inv.id)}`,
       });
     }
   }
+
+  // 7. Daily Sales Trend (exact sum across days matches curNetSales)
+  const dailyCents = new Map<string, number>();
+  let cursor = range.from;
+  for (let i = 0; i < 400 && cursor <= range.to; i++) {
+    dailyCents.set(cursor, 0);
+    cursor = addDaysToKey(cursor, 1);
+  }
+  for (const inv of curSales) {
+    const dk = getDocDayKey(inv, timeZone);
+    if (dailyCents.has(dk)) {
+      dailyCents.set(dk, (dailyCents.get(dk) || 0) + getInvoiceTotalCents(inv));
+    }
+  }
+  for (const ret of curReturns) {
+    const dk = getDocDayKey(ret, timeZone);
+    if (dailyCents.has(dk)) {
+      dailyCents.set(
+        dk,
+        (dailyCents.get(dk) || 0) - Math.max(0, decimalToCents(Number(ret.totalRefundAmount) || 0))
+      );
+    }
+  }
+  const salesTrend: SalesTrendPoint[] = [...dailyCents.entries()].map(([date, cents]) => ({
+    date,
+    netSales: centsToMoney(cents),
+  }));
+
+  // 8. Financial KPIs + Top Debtors + Reorder Items
+  const finAll = calculateFinancialSummary({
+    products,
+    purchaseInvoices: input.data.purchaseInvoices || [],
+    stockOutInvoices: input.data.stockOutInvoices || [],
+    returns: input.data.returns || [],
+    paymentVouchers: input.data.paymentVouchers || [],
+    inventoryAudits: input.data.inventoryAudits || [],
+    companies: input.data.companies || [],
+    suppliers: input.data.suppliers || [],
+    delegates: input.data.delegates || [],
+    expensesList: input.data.expenses || [],
+    openingBalance: input.data.openingBalance,
+    financialEntries: input.data.financialEntries || [],
+  });
+
+  const customerAging = buildPartyAging({
+    partyKind: 'customer',
+    companies: input.data.companies || [],
+    suppliers: input.data.suppliers || [],
+    delegates: input.data.delegates || [],
+    purchaseInvoices: input.data.purchaseInvoices || [],
+    stockOutInvoices: input.data.stockOutInvoices || [],
+    returns: input.data.returns || [],
+    paymentVouchers: input.data.paymentVouchers || [],
+    now,
+  });
+
+  const topDebtors: TopDebtorItem[] = customerAging
+    .filter(row => row.remaining > 0)
+    .slice(0, 8)
+    .map(row => ({
+      key: row.key,
+      partyId: row.partyId,
+      partyName: row.partyName,
+      remaining: row.remaining,
+      oldestInvoiceAgeDays: row.oldestInvoiceAgeDays,
+      openInvoicesCount: row.openInvoicesCount,
+    }));
+
+  const reorderItems: ReorderItemRow[] = products
+    .filter(p => {
+      const reorderLevel = Math.max(0, Number(p.minStockLimit ?? p.reorderPoint ?? 0));
+      return p.quantity <= reorderLevel;
+    })
+    .map(p => {
+      const reorderLevel = Math.max(0, Number(p.minStockLimit ?? p.reorderPoint ?? 0));
+      return {
+        productId: p.id,
+        productName: p.name,
+        productCode: p.code || '',
+        available: Math.max(0, Number(p.quantity) || 0),
+        reorderLevel,
+        deficit: Math.max(0, reorderLevel - Math.max(0, Number(p.quantity) || 0)),
+      };
+    })
+    .sort((a, b) => (a.available === 0 ? -1 : b.available === 0 ? 1 : b.deficit - a.deficit))
+    .slice(0, 8);
+
+  const hasOpeningBalance = hasConfiguredOpeningBalance(
+    input.data.openingBalance,
+    input.data.financialEntries || []
+  );
 
   const response: DashboardAnalyticsResponse = {
     range,
@@ -332,6 +437,22 @@ export function computeDashboardAnalytics(input: ComputeDashboardInput): Dashboa
     },
     salesByPaymentStatus,
     needsAttention,
+    kpis: {
+      customersOwedToUs: finAll.customersOwedToUs,
+      suppliersOwedByUs: finAll.suppliersOwedByUs,
+      cashInBox: finAll.cashInBox,
+      hasOpeningBalance,
+      inventoryValueAtCost: finAll.inventoryValueAtCost,
+    },
+    salesTrend,
+    topDebtors,
+    reorderItems,
+    onboarding: {
+      hasAnyProduct: products.length > 0,
+      hasAnyPurchase: purchaseInvoices.length > 0,
+      hasAnySale: stockOutInvoices.length > 0,
+    },
+    pendingIntelligenceCount: input.pendingIntelligenceCount ?? 0,
   };
 
   // Role-based omission: viewer never sees cost / profit / margin

@@ -125,6 +125,13 @@ export function RouterProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    if (segments[0] === 'inventory' && segments[1] === 'items' && segments[2] && segments[2] !== 'new') {
+      params.productId = decodeURIComponent(segments[2]);
+      if (segments[3] === 'edit') {
+        params.isEdit = 'true';
+      }
+    }
+
     if ((segments[0] === 'companies' || segments[0] === 'company') && segments[1]) {
       params.companyId = decodeURIComponent(segments[1]);
     }

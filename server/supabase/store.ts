@@ -15,13 +15,14 @@ import type { DatabaseSchema } from '../inventoryRepository';
 export const COLLECTIONS = [
   'products', 'movements', 'returns', 'suppliers', 'companies', 'delegates',
   'purchaseInvoices', 'stockOutInvoices', 'paymentVouchers', 'inventoryAudits',
-  'auditLogs', 'financialEntries',
+  'auditLogs', 'financialEntries', 'expenses', 'expenseCategories',
 ] as const;
 
 /** Extra collections owned by the API itself (not part of DatabaseSchema). */
 export const FILES = 'files';
 export const OPERATIONS = 'operations';
 export const PLANS = 'inventoryPlans';
+export const TENANT_META = 'tenantMeta';
 
 export interface TenantInfo {
   id: string;
@@ -67,11 +68,18 @@ export async function loadStore(db: SupabaseClient, tenant: TenantInfo): Promise
   const { data: state, error: stateError } = await db
     .from('app_state').select('version').eq('tenant_id', tenant.id).maybeSingle();
   if (stateError) throw stateError;
-  const rows = await selectAll(db, tenant.id, COLLECTIONS);
+  const rows = await selectAll(db, tenant.id, [...COLLECTIONS, TENANT_META]);
   const data: any = emptyDatabase();
   const sortKeys: Record<string, Map<string, number>> = {};
   for (const name of COLLECTIONS) { data[name] = []; sortKeys[name] = new Map(); }
   for (const row of rows) {
+    if (row.collection === TENANT_META && row.record_id === 'settings' && row.data && typeof row.data === 'object') {
+      if (row.data.openingBalance !== undefined) data.openingBalance = row.data.openingBalance;
+      if (row.data.appSettings && typeof row.data.appSettings === 'object') data.appSettings = row.data.appSettings;
+      if (Array.isArray(row.data.productCategories)) data.productCategories = row.data.productCategories;
+      if (Array.isArray(row.data.productUnits)) data.productUnits = row.data.productUnits;
+      continue;
+    }
     if (!data[row.collection]) continue;
     data[row.collection].push(row.data);
     sortKeys[row.collection].set(row.record_id, Number(row.sort_key) || 0);
@@ -122,6 +130,20 @@ export function diffStore(loaded: LoadedStore, next: DatabaseSchema) {
       if (before.get(id) !== json) upserts.push({ collection, record_id: id, data: record, sort_key: keys[i]! });
     });
     for (const id of before.keys()) if (!seen.has(id)) deletes.push({ collection, record_id: id });
+  }
+  const metaOf = (d: DatabaseSchema) => JSON.stringify({
+    openingBalance: d.openingBalance ?? null,
+    appSettings: d.appSettings || {},
+    productCategories: d.productCategories || [],
+    productUnits: d.productUnits || [],
+  });
+  if (metaOf(loaded.data) !== metaOf(next)) {
+    upserts.push({
+      collection: TENANT_META,
+      record_id: 'settings',
+      data: JSON.parse(metaOf(next)),
+      sort_key: 0,
+    });
   }
   return { upserts, deletes };
 }

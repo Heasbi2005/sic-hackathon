@@ -9,6 +9,8 @@ import { InvoiceNotesField, InvoiceNotes } from '../components/invoices/InvoiceN
 import React, { useState, useMemo, useEffect } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
+import { DataGrid, DataGridColumn } from '../components/ui/DataGrid';
+import { StatusDot } from '../components/ui/StatusDot';
 import { getDocumentLabel } from '../domain/documentRegistry';
 import { Button } from '../components/ui/Button';
 import {
@@ -1231,123 +1233,88 @@ export const SmartReturnsPage: React.FC = () => {
           </span>
         </div>
 
-        {returns.length === 0 ? (
-          <p className="text-xs text-slate-500 text-center py-8">لا توجد عمليات مرتجعات مسجلة حتى الآن</p>
-        ) : (
-          <>
-            {/* Desktop / Tablet Table View (Sticky header, min-height 52px per row, tabular numbers) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-start text-xs min-w-[750px]">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/90 backdrop-blur sticky top-0 z-10 text-slate-600 font-bold">
-                    <th className="py-3 px-4">رقم المرتجع</th>
-                    <th className="py-3 px-4">النوع</th>
-                    <th className="py-3 px-4">الجهة / الطرف</th>
-                    <th className="py-3 px-4">الصنف</th>
-                    <th className="py-3 px-4 text-center">الكمية</th>
-                    <th className="py-3 px-4">السعر الصافي المقفول</th>
-                    <th className="py-3 px-4 font-bold text-slate-900">إجمالي المبلغ</th>
-                    <th className="py-3 px-4 text-center">الحالة</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {returns.map(r => (
-                    <tr key={r.id} className="hover:bg-slate-50/70 transition-colors h-[52px]">
-                      <td className="py-3.5 px-4 font-mono font-bold text-indigo-600 whitespace-nowrap"><button type="button" className="min-h-11 underline" onClick={()=>setViewReturn(r)}>{r.id} · عرض / طباعة</button></td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {r.direction === 'customer' ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-emerald-100 text-emerald-800 border border-emerald-200">
-                            مرتجع عميل (وارد)
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-indigo-100 text-indigo-800 border border-indigo-200">
-                            مرتجع لمورد (صادر)
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 font-medium text-slate-900 whitespace-nowrap">{r.party}</td>
-                      <td className="py-3.5 px-4 text-slate-900 font-bold truncate max-w-[200px]" title={r.productName}>
-                        {r.productName}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-600 text-center tabular-nums whitespace-nowrap">
-                        {r.quantity} قطعة
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-600 tabular-nums whitespace-nowrap">
-                        {(r.netRefundUnitRate || 0).toFixed(2)} ج
-                      </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                        {(r.totalRefundAmount || 0).toLocaleString('en-US')} ج
-                      </td>
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        {r.disposition === 'damaged' ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-rose-100 text-rose-800 border border-rose-200">
-                            تالف
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-emerald-100 text-emerald-800 border border-emerald-200">
-                            سليم
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Stacked Data Cards (< 768px) */}
-            <div className="md:hidden space-y-3">
-              {returns.map(r => (
-                <div
-                  key={r.id}
-                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2.5"
-                >
-                  {/* Card Header: Return ID + Status Badge */}
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                    <button type="button" className="min-h-11 font-mono font-bold text-xs text-indigo-600 underline" onClick={()=>setViewReturn(r)}>{r.id} · عرض / طباعة</button>
-                    <div className="flex items-center gap-1.5">
-                      {r.direction === 'customer' ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                          وارد من عميل
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
-                          صادر لشركة
-                        </span>
-                      )}
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        r.disposition === 'damaged' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
-                      }`}>
-                        {r.disposition === 'damaged' ? 'تالف' : 'سليم'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Card Body: Item + Party + Quantity */}
-                  <div className="space-y-1 text-xs">
-                    <div className="font-bold text-slate-900 truncate" title={r.productName}>
-                      {r.productName}
-                    </div>
-                    <div className="flex items-center justify-between text-slate-500 text-[11px]">
-                      <span>الطرف: {r.party}</span>
-                      <span className="font-mono font-bold text-slate-700">{r.quantity} قطعة</span>
-                    </div>
-                  </div>
-
-                  {/* Card Footer: Net Locked Price + Total Amount */}
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-200 text-xs">
-                    <span className="text-slate-500 font-medium">
-                      سعر الوحدة: <strong className="font-mono text-slate-700">{(r.netRefundUnitRate || 0).toFixed(2)} ج</strong>
-                    </span>
-                    <span className="font-mono font-black text-sm text-slate-900 tabular-nums whitespace-nowrap">
-                      {(r.totalRefundAmount || 0).toLocaleString('en-US')} ج
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
+        <DataGrid
+          gridId="sales-returns"
+          rows={returns}
+          columns={[
+            {
+              id: 'id',
+              header: 'رقم المرتجع',
+              width: 145,
+              stickyStart: true,
+              accessorFn: r => r.id,
+              cell: r => <span className="font-semibold text-info ltr-isolate">{r.id}</span>,
+            },
+            {
+              id: 'direction',
+              header: 'النوع',
+              width: 140,
+              accessorFn: r => (r.direction === 'customer' ? 'مرتجع عميل (وارد)' : 'مرتجع لمورد (صادر)'),
+              cell: r =>
+                r.direction === 'customer' ? (
+                  <StatusDot tone="success" label="مرتجع عميل" />
+                ) : (
+                  <StatusDot tone="info" label="مرتجع لمورد" />
+                ),
+            },
+            {
+              id: 'party',
+              header: 'الجهة / الطرف',
+              width: 165,
+              accessorFn: r => r.party,
+            },
+            {
+              id: 'productName',
+              header: 'الصنف',
+              width: 200,
+              accessorFn: r => r.productName,
+            },
+            {
+              id: 'quantity',
+              header: 'الكمية',
+              width: 90,
+              numeric: true,
+              accessorFn: r => r.quantity,
+              footerAggregate: 'sum',
+            },
+            {
+              id: 'rate',
+              header: 'سعر الوحدة · ج.م',
+              width: 120,
+              numeric: true,
+              accessorFn: r => r.netRefundUnitRate || 0,
+              cell: r => (r.netRefundUnitRate || 0).toFixed(2),
+            },
+            {
+              id: 'total',
+              header: 'الإجمالي · ج.م',
+              width: 120,
+              numeric: true,
+              accessorFn: r => r.totalRefundAmount || 0,
+              footerAggregate: 'sum',
+              cell: r =>
+                (r.totalRefundAmount || 0).toLocaleString('en-US', {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                }),
+            },
+            {
+              id: 'disposition',
+              header: 'الحالة',
+              width: 95,
+              accessorFn: r => (r.disposition === 'damaged' ? 'تالف' : 'سليم'),
+              cell: r =>
+                r.disposition === 'damaged' ? (
+                  <StatusDot tone="danger" label="تالف" />
+                ) : (
+                  <StatusDot tone="success" label="سليم" />
+                ),
+            },
+          ] as Array<DataGridColumn<(typeof returns)[number]>>}
+          getRowId={r => r.id}
+          onRowClick={r => setViewReturn(r)}
+          summaryText={`${returns.length.toLocaleString('en-US')} مرتجع`}
+        />
       </div>
       {viewReturn && <InvoiceViewModal invoice={{type:viewReturn.direction==='customer'?'customer_return':'supplier_return',data:viewReturn}} onClose={()=>setViewReturn(null)} />}
     </PageContainer>

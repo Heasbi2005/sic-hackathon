@@ -1,8 +1,10 @@
 import {
   CompanyRecord,
+  ExpenseRecord,
   FinancialEntry,
   InventoryAuditRecord,
   InventoryReturn,
+  OpeningBalanceConfig,
   PartyAccountSummary,
   PartyType,
   PaymentStatus,
@@ -151,15 +153,16 @@ export function createTransactionFingerprint(parts: Array<unknown>): string {
   return JSON.stringify(parts.map(normalize));
 }
 
-function accountKey(type: PartyType, id: string | undefined, name: string): string {
+function accountKey(type: PartyType, id: string | undefined, name?: string): string {
   return `${type}:${id?.trim() || normalizedName(name)}`;
 }
 
-function createAccount(type: PartyType, id: string | undefined, name: string): PartyAccountSummary {
+function createAccount(type: PartyType, id: string | undefined, name?: string): PartyAccountSummary {
+  const safeName = typeof name === 'string' ? name.trim() : String(name || '').trim();
   return {
-    key: accountKey(type, id, name),
+    key: accountKey(type, id, safeName),
     partyId: id,
-    partyName: name.trim() || 'Ø·Ø±Ù ØºÙŠØ± Ù…Ø³Ù…Ù‰',
+    partyName: safeName || 'Ø·Ø±Ù ØºÙŠØ± Ù…Ø³Ù…Ù‰',
     partyType: type,
     netBalance: 0,
     classification: 'settled',
@@ -185,15 +188,16 @@ export function buildPartyAccounts(input: {
   const directoryAccountKeys = new Set<string>();
   const marketHistoryAccountKeys = new Set<string>();
 
-  const ensure = (type: PartyType, id: string | undefined, name: string): PartyAccountSummary => {
-    const nameAlias = `${type}:name:${normalizedName(name)}`;
-    const requestedKey = accountKey(type, id, name);
+  const ensure = (type: PartyType, id: string | undefined, name?: string): PartyAccountSummary => {
+    const safeName = typeof name === 'string' ? name : String(name || '');
+    const nameAlias = `${type}:name:${normalizedName(safeName)}`;
+    const requestedKey = accountKey(type, id, safeName);
     const alias=aliases.get(nameAlias);
-    const registered=[...accounts.values()].filter(account=>account.partyType===type && normalizedName(account.partyName)===normalizedName(name));
+    const registered=[...accounts.values()].filter(account=>account.partyType===type && normalizedName(account.partyName)===normalizedName(safeName));
     const key = id?.trim() ? requestedKey : registered.length===1 ? registered[0].key : alias && !accounts.get(alias)?.partyId ? alias : requestedKey;
     let account = accounts.get(key);
     if (!account) {
-      account = createAccount(type, id, name);
+      account = createAccount(type, id, safeName);
       accounts.set(account.key, account);
     } else if (!account.partyId && id) {
       accounts.delete(account.key);
@@ -297,6 +301,46 @@ export function buildPartyAccounts(input: {
     .sort((a, b) => Math.abs(b.netBalance) - Math.abs(a.netBalance) || a.partyName.localeCompare(b.partyName, 'ar'));
 }
 
+export function hasConfiguredOpeningBalance(
+  openingBalance?: OpeningBalanceConfig | null,
+  financialEntries?: FinancialEntry[]
+): boolean {
+  if (openingBalance && typeof openingBalance.amount === 'number' && Number.isFinite(openingBalance.amount)) {
+    return true;
+  }
+  return Boolean(financialEntries?.some(entry => entry.kind === 'opening_balance'));
+}
+
+export function resolveOpeningCashAmount(
+  openingBalance?: OpeningBalanceConfig | null,
+  financialEntries?: FinancialEntry[],
+  explicitOpeningCash?: number
+): { amount: number; asOfDate: string | null; configured: boolean } {
+  if (openingBalance && typeof openingBalance.amount === 'number' && Number.isFinite(openingBalance.amount)) {
+    return {
+      amount: money(openingBalance.amount),
+      asOfDate: openingBalance.asOfDate || null,
+      configured: true,
+    };
+  }
+  const legacyEntries = (financialEntries || []).filter(entry => entry.kind === 'opening_balance');
+  if (legacyEntries.length > 0) {
+    return {
+      amount: money(legacyEntries.reduce((sum, entry) => sum + entry.amount, 0)),
+      asOfDate: legacyEntries[0]?.date ? legacyEntries[0].date.slice(0, 10) : null,
+      configured: true,
+    };
+  }
+  if (explicitOpeningCash !== undefined && Number.isFinite(explicitOpeningCash)) {
+    return {
+      amount: money(explicitOpeningCash),
+      asOfDate: null,
+      configured: explicitOpeningCash !== 0,
+    };
+  }
+  return { amount: 0, asOfDate: null, configured: false };
+}
+
 export function calculateFinancialSummary(input: {
   products: Product[];
   purchaseInvoices: PurchaseInvoice[];
@@ -307,8 +351,11 @@ export function calculateFinancialSummary(input: {
   companies?: CompanyRecord[];
   suppliers?: Supplier[];
   delegates?: SalesDelegate[];
+  expensesList?: ExpenseRecord[];
+  openingBalance?: OpeningBalanceConfig | null;
+  financialEntries?: FinancialEntry[];
   openingCash?: number;
-  expenses?: number;
+  expenses?: number | ExpenseRecord[];
 }): FinancialSummaryResult {
   const accounts = buildPartyAccounts(input);
   const postedPurchases = input.purchaseInvoices.filter(invoice => isPostedDocumentStatus(invoice.status));
@@ -335,10 +382,36 @@ export function calculateFinancialSummary(input: {
   const voucherOut = postedPayments.filter(v => v.direction === 'OUT').reduce((sum, v) => sum + v.amount, 0);
   const supplierCashRefunds = postedReturns.filter(r => r.direction === 'supplier').reduce((sum, r) => sum + (r.cashSettlementAmount || 0), 0);
   const customerCashRefunds = postedReturns.filter(r => r.direction === 'customer').reduce((sum, r) => sum + (r.cashSettlementAmount || 0), 0);
-  const expenses = money(input.expenses || 0);
-  const totalCashIn = money(initialSalesCash + voucherIn + supplierCashRefunds);
-  const totalCashOut = money(initialPurchaseCash + voucherOut + customerCashRefunds + expenses);
-  const cashInBox = money((input.openingCash || 0) + totalCashIn - totalCashOut);
+
+  const entries = input.financialEntries || [];
+  const legacyEntryExpenses = entries
+    .filter(entry => entry.kind === 'expense')
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  const expensesFromArray = Array.isArray(input.expenses)
+    ? input.expenses.reduce((sum, exp) => sum + exp.amount, 0)
+    : 0;
+  const recordsExpenses = (input.expensesList || []).reduce((sum, exp) => sum + exp.amount, 0);
+  const resolvedRecordsExpenses = input.expensesList !== undefined ? recordsExpenses : expensesFromArray;
+  const explicitExpenseNumber = typeof input.expenses === 'number' ? input.expenses : legacyEntryExpenses;
+  const expenses = money(resolvedRecordsExpenses + explicitExpenseNumber);
+
+  const entryCashIn = entries
+    .filter(e =>
+      ((e.kind === 'payment' || e.kind === 'payment_history') && e.direction !== 'supplier') ||
+      (e.kind === 'refund' && e.direction === 'supplier')
+    )
+    .reduce((sum, e) => sum + e.amount, 0);
+  const entryCashOut = entries
+    .filter(e =>
+      ((e.kind === 'payment' || e.kind === 'payment_history') && e.direction === 'supplier') ||
+      (e.kind === 'refund' && e.direction !== 'supplier')
+    )
+    .reduce((sum, e) => sum + e.amount, 0);
+
+  const opening = resolveOpeningCashAmount(input.openingBalance, entries, input.openingCash);
+  const totalCashIn = money(initialSalesCash + voucherIn + supplierCashRefunds + entryCashIn);
+  const totalCashOut = money(initialPurchaseCash + voucherOut + customerCashRefunds + expenses + entryCashOut);
+  const cashInBox = money(opening.amount + totalCashIn - totalCashOut);
 
   const inventoryValueAtCost = money(input.products.reduce((sum, product) => sum + product.quantity * product.costPrice, 0));
   const unlinkedCustomerReturns = postedReturns.filter(r => r.direction === 'customer' && !r.originalInvoiceId).reduce((sum, r) => sum + (r.totalRefundAmount || 0), 0);
@@ -455,4 +528,473 @@ export function formatPartyDisplay(
   const codeBadge = index !== undefined ? `#${prefix}-${String(index + 1).padStart(3, '0')}` : undefined;
 
   return { displayName: clean, codeBadge };
+}
+
+export type TreasuryLedgerType =
+  | 'opening_balance'
+  | 'sale_cash'
+  | 'purchase_cash'
+  | 'voucher_in'
+  | 'voucher_out'
+  | 'return_refund'
+  | 'expense'
+  | 'manual_entry';
+
+export interface TreasuryLedgerRow {
+  id: string;
+  date: string;
+  docNumber: string;
+  partyName: string;
+  type: TreasuryLedgerType;
+  amountIn: number;
+  amountOut: number;
+  runningBalance: number;
+  note?: string;
+  voucher?: PaymentVoucher;
+}
+
+export function buildTreasuryLedger(input: {
+  purchaseInvoices: PurchaseInvoice[];
+  stockOutInvoices: StockOutInvoice[];
+  returns: InventoryReturn[];
+  paymentVouchers: PaymentVoucher[];
+  expensesList?: ExpenseRecord[];
+  openingBalance?: OpeningBalanceConfig | null;
+  financialEntries?: FinancialEntry[];
+}): TreasuryLedgerRow[] {
+  const entries = input.financialEntries || [];
+  const opening = resolveOpeningCashAmount(input.openingBalance, entries);
+  const rawRows: Array<Omit<TreasuryLedgerRow, 'runningBalance'> & { sortOrder: number }> = [];
+
+  if (opening.configured) {
+    rawRows.push({
+      id: 'opening-balance',
+      date: opening.asOfDate ? `${opening.asOfDate}T00:00:00.000Z` : '1970-01-01T00:00:00.000Z',
+      docNumber: 'OB-001',
+      partyName: 'الخزينة',
+      type: 'opening_balance',
+      amountIn: opening.amount >= 0 ? opening.amount : 0,
+      amountOut: opening.amount < 0 ? Math.abs(opening.amount) : 0,
+      note: opening.asOfDate ? `رصيد افتتاحي بتاريخ ${opening.asOfDate}` : 'رصيد افتتاحي',
+      sortOrder: 0,
+    });
+  }
+
+  for (const inv of input.stockOutInvoices.filter(i => isPostedDocumentStatus(i.status))) {
+    const paid = getInvoicePaymentSnapshot(inv).initialPaidAmount;
+    if (paid > 0) {
+      rawRows.push({
+        id: `sale-cash-${inv.id}`,
+        date: inv.date || inv.createdAt,
+        docNumber: inv.invoiceNumber,
+        partyName: inv.customerName,
+        type: 'sale_cash',
+        amountIn: paid,
+        amountOut: 0,
+        note: inv.notes,
+        sortOrder: 1,
+      });
+    }
+  }
+
+  for (const inv of input.purchaseInvoices.filter(i => isPostedDocumentStatus(i.status))) {
+    const paid = getInvoicePaymentSnapshot(inv).initialPaidAmount;
+    if (paid > 0) {
+      rawRows.push({
+        id: `purchase-cash-${inv.id}`,
+        date: inv.date || inv.createdAt,
+        docNumber: inv.invoiceNumber,
+        partyName: inv.supplierName,
+        type: 'purchase_cash',
+        amountIn: 0,
+        amountOut: paid,
+        note: inv.notes,
+        sortOrder: 1,
+      });
+    }
+  }
+
+  for (const v of input.paymentVouchers.filter(v => v.status === 'confirmed')) {
+    rawRows.push({
+      id: `voucher-${v.id}`,
+      date: v.date || v.createdAt,
+      docNumber: v.voucherNumber,
+      partyName: v.partyName,
+      type: v.direction === 'IN' ? 'voucher_in' : 'voucher_out',
+      amountIn: v.direction === 'IN' ? v.amount : 0,
+      amountOut: v.direction === 'OUT' ? v.amount : 0,
+      note: v.notes,
+      voucher: v,
+      sortOrder: 2,
+    });
+  }
+
+  for (const ret of input.returns.filter(r => r.status === 'confirmed' && (r.cashSettlementAmount || 0) > 0)) {
+    const amt = money(ret.cashSettlementAmount || 0);
+    const isSupplier = ret.direction === 'supplier';
+    rawRows.push({
+      id: `return-cash-${ret.id}`,
+      date: ret.timestamp,
+      docNumber: ret.id,
+      partyName: ret.party,
+      type: 'return_refund',
+      amountIn: isSupplier ? amt : 0,
+      amountOut: isSupplier ? 0 : amt,
+      note: ret.reason,
+      sortOrder: 3,
+    });
+  }
+
+  for (const exp of input.expensesList || []) {
+    if (exp.amount > 0) {
+      rawRows.push({
+        id: `expense-${exp.id}`,
+        date: exp.date,
+        docNumber: exp.id,
+        partyName: exp.categoryName,
+        type: 'expense',
+        amountIn: 0,
+        amountOut: money(exp.amount),
+        note: exp.note,
+        sortOrder: 4,
+      });
+    }
+  }
+
+  for (const entry of entries) {
+    if (entry.kind === 'opening_balance' || entry.kind === 'expense_confirmation') continue;
+    if (entry.kind === 'expense') {
+      rawRows.push({
+        id: `fin-${entry.id}`,
+        date: entry.date,
+        docNumber: entry.id,
+        partyName: 'مصروف',
+        type: 'expense',
+        amountIn: 0,
+        amountOut: money(entry.amount),
+        note: entry.notes,
+        sortOrder: 4,
+      });
+      continue;
+    }
+    const isIn =
+      ((entry.kind === 'payment' || entry.kind === 'payment_history') && entry.direction !== 'supplier') ||
+      (entry.kind === 'refund' && entry.direction === 'supplier');
+    rawRows.push({
+      id: `fin-${entry.id}`,
+      date: entry.date,
+      docNumber: entry.invoiceId || entry.id,
+      partyName: entry.direction === 'supplier' ? 'مورد' : 'عميل',
+      type: 'manual_entry',
+      amountIn: isIn ? money(entry.amount) : 0,
+      amountOut: isIn ? 0 : money(entry.amount),
+      note: entry.notes,
+      sortOrder: 5,
+    });
+  }
+
+  rawRows.sort((a, b) => {
+    if (a.type === 'opening_balance' && b.type !== 'opening_balance') return -1;
+    if (b.type === 'opening_balance' && a.type !== 'opening_balance') return 1;
+    const ta = new Date(a.date).getTime() || 0;
+    const tb = new Date(b.date).getTime() || 0;
+    if (ta !== tb) return ta - tb;
+    return a.sortOrder - b.sortOrder;
+  });
+
+  let runningCents = 0;
+  return rawRows.map(({ sortOrder: _sortOrder, ...row }) => {
+    runningCents += decimalToCents(row.amountIn) - decimalToCents(row.amountOut);
+    return {
+      ...row,
+      runningBalance: centsToMoney(runningCents),
+    };
+  });
+}
+
+export interface PartyAgingRow {
+  key: string;
+  partyId?: string;
+  partyName: string;
+  partyType: PartyType;
+  totalBilled: number;
+  totalPaid: number;
+  remaining: number;
+  unappliedCredit: number;
+  bucket0to30: number;
+  bucket31to60: number;
+  bucket61Plus: number;
+  oldestInvoiceAgeDays: number;
+  openInvoicesCount: number;
+  paymentDataIncomplete: boolean;
+}
+
+export function buildPartyAging(input: {
+  partyKind: 'customer' | 'supplier';
+  companies?: CompanyRecord[];
+  suppliers?: Supplier[];
+  delegates?: SalesDelegate[];
+  purchaseInvoices: PurchaseInvoice[];
+  stockOutInvoices: StockOutInvoice[];
+  returns: InventoryReturn[];
+  paymentVouchers: PaymentVoucher[];
+  now?: Date;
+}): PartyAgingRow[] {
+  const nowMs = (input.now ?? new Date()).getTime();
+  const accounts = buildPartyAccounts(input).filter(acc =>
+    input.partyKind === 'supplier' ? acc.partyType === 'supplier' : acc.partyType !== 'supplier'
+  );
+
+  const invoices =
+    input.partyKind === 'supplier'
+      ? input.purchaseInvoices.filter(inv => isPostedDocumentStatus(inv.status))
+      : input.stockOutInvoices.filter(inv => isPostedDocumentStatus(inv.status));
+
+  const sameParty = (acc: PartyAccountSummary, inv: PurchaseInvoice | StockOutInvoice) => {
+    const id = 'supplierName' in inv ? inv.supplierId : inv.customerId;
+    const name = 'supplierName' in inv ? inv.supplierName : inv.customerName;
+    if (acc.partyId && id) return acc.partyId === id;
+    return normalizedName(acc.partyName) === normalizedName(name);
+  };
+
+  return accounts
+    .map(acc => {
+      const partyInvoices = invoices.filter(inv => sameParty(acc, inv));
+      let totalBilledCents = 0;
+      let totalPaidCents = 0;
+      let bucket0to30Cents = 0;
+      let bucket31to60Cents = 0;
+      let bucket61PlusCents = 0;
+      let oldestAge = 0;
+
+      for (const inv of partyInvoices) {
+        const snap = getInvoicePaymentSnapshot(inv);
+        totalBilledCents += decimalToCents(snap.adjustedNetTotal);
+        totalPaidCents += decimalToCents(snap.amountPaid);
+        const remCents = Math.max(0, decimalToCents(snap.remainingAmount));
+        if (remCents > 0) {
+          const invMs = new Date(inv.date || inv.createdAt).getTime();
+          const ageDays = Number.isFinite(invMs) ? Math.max(0, Math.floor((nowMs - invMs) / 86_400_000)) : 0;
+          if (ageDays > oldestAge) oldestAge = ageDays;
+          if (ageDays <= 30) bucket0to30Cents += remCents;
+          else if (ageDays <= 60) bucket31to60Cents += remCents;
+          else bucket61PlusCents += remCents;
+        }
+      }
+
+      const remaining =
+        input.partyKind === 'supplier'
+          ? money(acc.payables)
+          : money(acc.receivables);
+      const unappliedCredit =
+        input.partyKind === 'supplier'
+          ? money(acc.creditsOwedByParty)
+          : money(acc.creditsOwedToParty);
+
+      return {
+        key: acc.key,
+        partyId: acc.partyId,
+        partyName: acc.partyName,
+        partyType: acc.partyType,
+        totalBilled: centsToMoney(totalBilledCents),
+        totalPaid: centsToMoney(totalPaidCents),
+        remaining,
+        unappliedCredit,
+        bucket0to30: centsToMoney(bucket0to30Cents),
+        bucket31to60: centsToMoney(bucket31to60Cents),
+        bucket61Plus: centsToMoney(bucket61PlusCents),
+        oldestInvoiceAgeDays: oldestAge,
+        openInvoicesCount: acc.openInvoicesCount,
+        paymentDataIncomplete: Boolean(acc.paymentDataIncomplete),
+      };
+    })
+    .filter(row => row.totalBilled > 0 || row.remaining > 0 || row.unappliedCredit > 0 || row.openInvoicesCount > 0)
+    .sort((a, b) => b.remaining - a.remaining || b.oldestInvoiceAgeDays - a.oldestInvoiceAgeDays);
+}
+
+export interface PartyStatementLine {
+  id: string;
+  date: string;
+  docNumber: string;
+  kind: 'invoice' | 'initial_payment' | 'voucher' | 'return';
+  description: string;
+  debit: number; // increases what they owe us (or decreases what we owe supplier)
+  credit: number; // reduces what they owe us (or increases what we owe supplier)
+  balance: number;
+}
+
+export function buildPartyStatement(input: {
+  partyKind: 'customer' | 'supplier';
+  partyId?: string;
+  partyName: string;
+  purchaseInvoices: PurchaseInvoice[];
+  stockOutInvoices: StockOutInvoice[];
+  returns: InventoryReturn[];
+  paymentVouchers: PaymentVoucher[];
+}): { lines: PartyStatementLine[]; totalDebit: number; totalCredit: number; closingBalance: number } {
+  const matchParty = (id: string | undefined, name: string) =>
+    Boolean(input.partyId && id ? input.partyId === id : normalizedName(input.partyName) === normalizedName(name));
+
+  const raw: Array<Omit<PartyStatementLine, 'balance'> & { sortOrder: number }> = [];
+
+  if (input.partyKind === 'customer') {
+    for (const inv of input.stockOutInvoices.filter(i => isPostedDocumentStatus(i.status) && matchParty(i.customerId, i.customerName))) {
+      const snap = getInvoicePaymentSnapshot(inv);
+      raw.push({
+        id: `inv-${inv.id}`,
+        date: inv.date || inv.createdAt,
+        docNumber: inv.invoiceNumber,
+        kind: 'invoice',
+        description: `فاتورة مبيعات (${inv.itemsCount} صنف)`,
+        debit: snap.originalNetTotal,
+        credit: 0,
+        sortOrder: 0,
+      });
+      if (snap.initialPaidAmount > 0) {
+        raw.push({
+          id: `inv-paid-${inv.id}`,
+          date: inv.date || inv.createdAt,
+          docNumber: inv.invoiceNumber,
+          kind: 'initial_payment',
+          description: `دفعة مقدمة مع الفاتورة ${inv.invoiceNumber}`,
+          debit: 0,
+          credit: snap.initialPaidAmount,
+          sortOrder: 1,
+        });
+      }
+    }
+    for (const ret of input.returns.filter(r => r.status === 'confirmed' && r.direction === 'customer' && matchParty(undefined, r.party))) {
+      const amt = money(ret.totalRefundAmount || 0);
+      if (amt > 0) {
+        raw.push({
+          id: `ret-${ret.id}`,
+          date: ret.timestamp,
+          docNumber: ret.id,
+          kind: 'return',
+          description: `مرتجع عميل (${ret.productName})`,
+          debit: 0,
+          credit: amt,
+          sortOrder: 2,
+        });
+        if ((ret.cashSettlementAmount || 0) > 0) {
+          raw.push({
+            id: `ret-cash-${ret.id}`,
+            date: ret.timestamp,
+            docNumber: ret.id,
+            kind: 'return',
+            description: `صرف نقدي مقابل مرتجع ${ret.id}`,
+            debit: money(ret.cashSettlementAmount || 0),
+            credit: 0,
+            sortOrder: 3,
+          });
+        }
+      }
+    }
+    for (const v of input.paymentVouchers.filter(v => v.status === 'confirmed' && v.partyType !== 'supplier' && matchParty(v.partyId, v.partyName))) {
+      raw.push({
+        id: `v-${v.id}`,
+        date: v.date || v.createdAt,
+        docNumber: v.voucherNumber,
+        kind: 'voucher',
+        description: v.direction === 'IN' ? `سند قبض (${v.linkedInvoiceNumber || 'عام'})` : 'سند رد نقدية للعميل',
+        debit: v.direction === 'OUT' ? v.amount : 0,
+        credit: v.direction === 'IN' ? v.amount : 0,
+        sortOrder: 4,
+      });
+    }
+  } else {
+    for (const inv of input.purchaseInvoices.filter(i => isPostedDocumentStatus(i.status) && matchParty(i.supplierId, i.supplierName))) {
+      const snap = getInvoicePaymentSnapshot(inv);
+      raw.push({
+        id: `inv-${inv.id}`,
+        date: inv.date || inv.createdAt,
+        docNumber: inv.invoiceNumber,
+        kind: 'invoice',
+        description: `فاتورة مشتريات (${inv.itemsCount} صنف)`,
+        debit: 0,
+        credit: snap.originalNetTotal,
+        sortOrder: 0,
+      });
+      if (snap.initialPaidAmount > 0) {
+        raw.push({
+          id: `inv-paid-${inv.id}`,
+          date: inv.date || inv.createdAt,
+          docNumber: inv.invoiceNumber,
+          kind: 'initial_payment',
+          description: `دفعة نقدية مع الفاتورة ${inv.invoiceNumber}`,
+          debit: snap.initialPaidAmount,
+          credit: 0,
+          sortOrder: 1,
+        });
+      }
+    }
+    for (const ret of input.returns.filter(r => r.status === 'confirmed' && r.direction === 'supplier' && matchParty(undefined, r.party))) {
+      const amt = money(ret.totalRefundAmount || 0);
+      if (amt > 0) {
+        raw.push({
+          id: `ret-${ret.id}`,
+          date: ret.timestamp,
+          docNumber: ret.id,
+          kind: 'return',
+          description: `مرتجع لمورد (${ret.productName})`,
+          debit: amt,
+          credit: 0,
+          sortOrder: 2,
+        });
+        if ((ret.cashSettlementAmount || 0) > 0) {
+          raw.push({
+            id: `ret-cash-${ret.id}`,
+            date: ret.timestamp,
+            docNumber: ret.id,
+            kind: 'return',
+            description: `تحصيل نقدي من مرتجع ${ret.id}`,
+            debit: 0,
+            credit: money(ret.cashSettlementAmount || 0),
+            sortOrder: 3,
+          });
+        }
+      }
+    }
+    for (const v of input.paymentVouchers.filter(v => v.status === 'confirmed' && v.partyType === 'supplier' && matchParty(v.partyId, v.partyName))) {
+      raw.push({
+        id: `v-${v.id}`,
+        date: v.date || v.createdAt,
+        docNumber: v.voucherNumber,
+        kind: 'voucher',
+        description: v.direction === 'OUT' ? `سند صرف (${v.linkedInvoiceNumber || 'عام'})` : 'سند استرداد من المورد',
+        debit: v.direction === 'OUT' ? v.amount : 0,
+        credit: v.direction === 'IN' ? v.amount : 0,
+        sortOrder: 4,
+      });
+    }
+  }
+
+  raw.sort((a, b) => {
+    const ta = new Date(a.date).getTime() || 0;
+    const tb = new Date(b.date).getTime() || 0;
+    if (ta !== tb) return ta - tb;
+    return a.sortOrder - b.sortOrder;
+  });
+
+  let balanceCents = 0;
+  let totalDebitCents = 0;
+  let totalCreditCents = 0;
+  const lines: PartyStatementLine[] = raw.map(({ sortOrder: _sortOrder, ...row }) => {
+    const dCents = decimalToCents(row.debit);
+    const cCents = decimalToCents(row.credit);
+    totalDebitCents += dCents;
+    totalCreditCents += cCents;
+    balanceCents += input.partyKind === 'customer' ? dCents - cCents : cCents - dCents;
+    return {
+      ...row,
+      balance: centsToMoney(balanceCents),
+    };
+  });
+
+  return {
+    lines,
+    totalDebit: centsToMoney(totalDebitCents),
+    totalCredit: centsToMoney(totalCreditCents),
+    closingBalance: centsToMoney(balanceCents),
+  };
 }

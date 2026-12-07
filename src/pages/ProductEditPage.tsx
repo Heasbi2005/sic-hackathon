@@ -74,7 +74,7 @@ export const ProductEditPage: React.FC = () => {
     setIsDeletingProduct(false);
     setIsDeleteModalOpen(false);
     if (res.success) {
-      navigate('/inventory');
+      navigate('/inventory/items');
     }
   };
 
@@ -108,7 +108,7 @@ export const ProductEditPage: React.FC = () => {
         <Boxes className="w-12 h-12 text-slate-400 mx-auto mb-3" />
         <h2 className="text-xl font-bold text-slate-800">الصنف غير موجود أو تم حذفه</h2>
         <button
-          onClick={() => navigate('/inventory')}
+          onClick={() => navigate('/inventory/items')}
           className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold text-sm hover:bg-indigo-700"
         >
           الرجوع للمخزون

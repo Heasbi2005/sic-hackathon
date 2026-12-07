@@ -11,28 +11,29 @@ import { useToast } from '../../context/ToastContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { brandConfig } from '../../config/brand';
+import { getBreadcrumbsForPath, normalizeRole } from '../../config/navigation';
 import { Avatar } from '../ui/Avatar';
 import { WorkspaceSwitcher } from '../team/WorkspaceSwitcher';
-import { QuickCalculatorModal } from '../calculator/QuickCalculatorModal';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { CommandPalette } from './CommandPalette';
+import { KeyboardShortcutsDialog } from './KeyboardShortcutsDialog';
+import { CalculatorPopover } from '../calculator/CalculatorPopover';
+import { getUnpaidReceivableInvoices } from '../../utils/navBadges';
+import { getInvoicePaymentSnapshot } from '../../utils/accounting';
 import type { ExpiryAlert } from '../../utils/expiry';
 import type { Locale, MessageKey } from '../../i18n/dictionary';
 import {
   AlertTriangle,
   Bell,
-  Bot,
-  Building2,
   Calculator,
   CheckCircle2,
-  ChevronDown,
-  Clock,
-  FileText,
+  ChevronRight,
   HelpCircle,
-  History,
   LogOut,
   Menu,
   PackagePlus,
   Plus,
+  Receipt,
   Search,
   Settings,
   ShoppingCart,
@@ -77,49 +78,6 @@ export function getGreetingName(displayName: string, fallback = 'User'): string 
   }
   return compact || fallback;
 }
-
-export const LiveClock: React.FC = () => {
-  const { locale, t } = useLocale();
-  const [time, setTime] = useState<Date>(() => new Date());
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTime(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const intlLocale = locale === 'ar' ? 'ar-EG' : 'en-US';
-  const timeStr = useMemo(
-    () =>
-      new Intl.DateTimeFormat(intlLocale, {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-        numberingSystem: 'latn',
-      }).format(time),
-    [intlLocale, time]
-  );
-
-  const dayStr = useMemo(
-    () =>
-      new Intl.DateTimeFormat(intlLocale, {
-        weekday: 'long',
-      }).format(time),
-    [intlLocale, time]
-  );
-
-  return (
-    <div
-      className="flex items-center gap-1.5 rounded-md border border-border-default bg-surface-muted px-2.5 py-1 text-xs font-medium text-text-muted tabular-nums select-none"
-      title={`${timeStr} • ${dayStr}`}
-      aria-label={t('topbar.liveClock')}
-    >
-      <Clock className="size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
-      <span className="font-semibold text-text-heading ltr-isolate">{timeStr}</span>
-    </div>
-  );
-};
 
 function getExpiryAlertPresentation(
   alert: ExpiryAlert,
@@ -190,22 +148,16 @@ function calculatePanelPosition(
 export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   const { currentUser, logout } = useAuth();
   const { showToast } = useToast();
-  const {
-    expiryAlerts,
-    reorderAlerts,
-    isSoundEnabled,
-    toggleSound,
-    workspaceStatus,
-    companies,
-  } = useInventory();
+  const { expiryAlerts, reorderAlerts, stockOutInvoices, currency, isSoundEnabled, toggleSound, workspaceStatus } =
+    useInventory();
   const { locale, dir, isRtl, t } = useLocale();
-  const { path, navigate, params } = useRouter();
+  const { path, navigate } = useRouter();
 
-  const [searchQuery, setSearchQuery] = useState('');
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false);
-  const [isStoreMenuOpen, setIsStoreMenuOpen] = useState(false);
-  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
+  const [alertsTab, setAlertsTab] = useState<'stock' | 'expiry' | 'receivables'>('stock');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
 
@@ -213,35 +165,95 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   const [profilePosition, setProfilePosition] = useState<FloatingPanelPosition | null>(null);
 
   const quickCreateRef = useRef<HTMLDivElement>(null);
-  const storeMenuRef = useRef<HTMLDivElement>(null);
-  const helpMenuRef = useRef<HTMLDivElement>(null);
+  const calcButtonRef = useRef<HTMLButtonElement>(null);
   const alertsButtonRef = useRef<HTMLButtonElement>(null);
   const alertsPanelRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
   const profilePanelRef = useRef<HTMLDivElement>(null);
 
+  const userRole = normalizeRole(currentUser?.role);
+  const isViewer = userRole === 'viewer';
   const fallbackName = locale === 'ar' ? 'المستخدم' : 'User';
   const displayName =
     currentUser?.fullName || workspaceStatus?.userName || currentUser?.username || fallbackName;
-  const roleLabel = currentUser?.role === 'admin' ? t('topbar.roleAdmin') : t('topbar.roleViewer');
+  const roleLabel =
+    userRole === 'admin'
+      ? t('topbar.roleAdmin')
+      : userRole === 'staff'
+        ? t('topbar.roleStaff')
+        : t('topbar.roleViewer');
   const roleSubtitle =
-    currentUser?.role === 'admin' ? t('topbar.roleSubtitleAdmin') : t('topbar.roleSubtitleViewer');
+    userRole === 'admin'
+      ? t('topbar.roleSubtitleAdmin')
+      : userRole === 'staff'
+        ? t('topbar.roleSubtitleStaff')
+        : t('topbar.roleSubtitleViewer');
   const greeting = useMemo(() => getGreeting(locale), [locale]);
   const greetingName = useMemo(
     () => getGreetingName(displayName, fallbackName),
     [displayName, fallbackName]
   );
-  const isViewer = currentUser?.role === 'viewer';
 
-  const currentCompany = useMemo(() => {
-    const queryParams = new URLSearchParams(path.split('?')[1] || '');
-    const cid = params.companyId || queryParams.get('companyId') || queryParams.get('company');
-    if (!cid) return null;
-    return companies.find(c => c.id === cid || c.name === cid) || null;
-  }, [params.companyId, path, companies]);
+  const breadcrumbs = useMemo(() => getBreadcrumbsForPath(path), [path]);
 
-  const notificationCount = reorderAlerts.length + expiryAlerts.length;
+  const unpaidReceivables = useMemo(
+    () => getUnpaidReceivableInvoices(stockOutInvoices),
+    [stockOutInvoices]
+  );
+  const notificationCount =
+    reorderAlerts.length + expiryAlerts.length + unpaidReceivables.length;
   const notificationLabel = notificationCount > 99 ? '99+' : String(notificationCount);
+
+  // Global keyboard shortcuts: Ctrl/Cmd+K (Command Palette), F9 (Calculator), ? (Shortcuts), G+key
+  useEffect(() => {
+    let pendingG = false;
+    let pendingTimer: number | undefined;
+    const isTypingTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
+    };
+
+    const handleGlobalShortcuts = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsPaletteOpen(prev => !prev);
+        return;
+      }
+      if (e.key === 'F9') {
+        e.preventDefault();
+        setIsCalculatorOpen(prev => !prev);
+        return;
+      }
+      if (isTypingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setIsShortcutsOpen(prev => !prev);
+        return;
+      }
+
+      const lower = e.key.toLowerCase();
+      if (pendingG) {
+        pendingG = false;
+        if (pendingTimer) window.clearTimeout(pendingTimer);
+        if (lower === 'd') { e.preventDefault(); navigate('/dashboard'); }
+        else if (lower === 's') { e.preventDefault(); navigate('/sales/new'); }
+        else if (lower === 'p') { e.preventDefault(); navigate('/purchases/new'); }
+        else if (lower === 'i') { e.preventDefault(); navigate('/inventory/items'); }
+        return;
+      }
+      if (lower === 'g') {
+        pendingG = true;
+        pendingTimer = window.setTimeout(() => { pendingG = false; }, 800);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcuts);
+    return () => {
+      window.removeEventListener('keydown', handleGlobalShortcuts);
+      if (pendingTimer) window.clearTimeout(pendingTimer);
+    };
+  }, [navigate]);
 
   useEffect(() => {
     const updatePositions = () => {
@@ -249,7 +261,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
         setAlertsPosition(calculatePanelPosition(alertsButtonRef.current, 400, 560, isRtl));
       }
       if (isProfileOpen && profileButtonRef.current) {
-        setProfilePosition(calculatePanelPosition(profileButtonRef.current, 280, 400, isRtl));
+        setProfilePosition(calculatePanelPosition(profileButtonRef.current, 280, 420, isRtl));
       }
     };
 
@@ -274,8 +286,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   useEffect(() => {
     const closeAll = () => {
       setIsQuickCreateOpen(false);
-      setIsStoreMenuOpen(false);
-      setIsHelpOpen(false);
       setIsAlertsOpen(false);
       setIsProfileOpen(false);
     };
@@ -288,12 +298,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
       const target = event.target as Node;
       if (isQuickCreateOpen && !quickCreateRef.current?.contains(target)) {
         setIsQuickCreateOpen(false);
-      }
-      if (isStoreMenuOpen && !storeMenuRef.current?.contains(target)) {
-        setIsStoreMenuOpen(false);
-      }
-      if (isHelpOpen && !helpMenuRef.current?.contains(target)) {
-        setIsHelpOpen(false);
       }
       if (
         isAlertsOpen &&
@@ -317,7 +321,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [isQuickCreateOpen, isStoreMenuOpen, isHelpOpen, isAlertsOpen, isProfileOpen]);
+  }, [isQuickCreateOpen, isAlertsOpen, isProfileOpen]);
 
   const handleLogout = async () => {
     const result = await logout();
@@ -329,30 +333,11 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     }
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchQuery.trim();
-    if (!q) {
-      navigate('/inventory');
-      return;
-    }
-    if (/^(inv|pinv|sinv|#)/i.test(q)) {
-      navigate(`/invoices?q=${encodeURIComponent(q)}`);
-    } else {
-      navigate(`/inventory?q=${encodeURIComponent(q)}`);
-    }
-  };
-
   const quickCreateActions = [
-    ...(!isViewer
-      ? [
-          { label: t('topbar.quickSellAction'), path: '/quick-sell', icon: ShoppingCart },
-          { label: t('topbar.newInvoiceAction'), path: '/invoices/new', icon: FileText },
-          { label: t('topbar.stockInAction'), path: '/stock-in', icon: PackagePlus },
-          { label: t('topbar.addProductAction'), path: '/products/new', icon: Plus },
-        ]
-      : []),
-    { label: t('topbar.browseItemsAction'), path: '/inventory', icon: Building2 },
+    { label: t('topbar.quickSellAction'), path: '/sales/new', icon: ShoppingCart },
+    { label: t('topbar.stockInAction'), path: '/purchases/new', icon: PackagePlus },
+    { label: t('topbar.addProductAction'), path: '/inventory/items/new', icon: Plus },
+    { label: t('topbar.newVoucherAction'), path: '/finance/treasury#voucher', icon: Receipt },
   ];
 
   const storageConnected =
@@ -413,6 +398,30 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               </div>
             </div>
 
+            <div className="grid grid-cols-3 border-b border-border-default bg-surface-card text-xs">
+              {(
+                [
+                  ['stock', t('notifications.tabStock'), reorderAlerts.length],
+                  ['expiry', t('notifications.tabExpiry'), expiryAlerts.length],
+                  ['receivables', t('notifications.tabReceivables'), unpaidReceivables.length],
+                ] as const
+              ).map(([tabId, label, cnt]) => (
+                <button
+                  key={tabId}
+                  type="button"
+                  onClick={() => setAlertsTab(tabId)}
+                  className={`flex cursor-pointer items-center justify-center gap-1 border-b-2 py-2 font-medium transition-colors ${
+                    alertsTab === tabId
+                      ? 'border-brand-600 text-brand-700 font-semibold'
+                      : 'border-transparent text-text-muted hover:text-text-heading'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span className="tabular-nums text-[11px] ltr-isolate">({cnt})</span>
+                </button>
+              ))}
+            </div>
+
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain bg-surface-muted/60 p-3">
               {notificationCount === 0 ? (
                 <div className="flex min-h-36 flex-col items-center justify-center py-4 text-center">
@@ -422,9 +431,11 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                     {t('topbar.stockHealthyDesc')}
                   </p>
                 </div>
-              ) : (
-                <>
-                  {expiryAlerts.map(alert => {
+              ) : alertsTab === 'expiry' ? (
+                expiryAlerts.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-text-muted">{t('dash.allClear')}</p>
+                ) : (
+                  expiryAlerts.map(alert => {
                     const presentation = getExpiryAlertPresentation(alert, t);
                     return (
                       <article
@@ -435,7 +446,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                           type="button"
                           onClick={() => {
                             setIsAlertsOpen(false);
-                            navigate(`/products/${alert.productId}`);
+                            navigate(`/inventory/items/${encodeURIComponent(alert.productId)}`);
                           }}
                           className="w-full cursor-pointer text-start"
                         >
@@ -467,8 +478,13 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                         </button>
                       </article>
                     );
-                  })}
-                  {reorderAlerts.map(alert => (
+                  })
+                )
+              ) : alertsTab === 'stock' ? (
+                reorderAlerts.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-text-muted">{t('dash.allClear')}</p>
+                ) : (
+                  reorderAlerts.map(alert => (
                     <article
                       key={alert.productId}
                       className="rounded-md border border-border-default bg-surface-card p-2.5"
@@ -477,7 +493,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                         type="button"
                         onClick={() => {
                           setIsAlertsOpen(false);
-                          navigate(`/products/${alert.productId}`);
+                          navigate(`/inventory/items/${encodeURIComponent(alert.productId)}`);
                         }}
                         className="w-full cursor-pointer text-start"
                       >
@@ -507,8 +523,42 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                         </div>
                       </button>
                     </article>
-                  ))}
-                </>
+                  ))
+                )
+              ) : unpaidReceivables.length === 0 ? (
+                <p className="py-8 text-center text-xs text-text-muted">{t('dash.allClear')}</p>
+              ) : (
+                unpaidReceivables.map(inv => {
+                  const snap = getInvoicePaymentSnapshot(inv);
+                  return (
+                    <article
+                      key={inv.id}
+                      className="rounded-md border border-border-default bg-surface-card p-2.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAlertsOpen(false);
+                          navigate(`/sales/invoices?q=${encodeURIComponent(inv.invoiceNumber)}`);
+                        }}
+                        className="w-full cursor-pointer text-start"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-bold text-text-heading">
+                            {inv.customerName}
+                          </span>
+                          <span className="shrink-0 text-xs font-semibold tabular-nums text-danger-text ltr-isolate">
+                            {snap.remainingAmount.toFixed(2)} {currency}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex items-center justify-between text-[11px] text-text-muted">
+                          <span className="ltr-isolate">{inv.invoiceNumber}</span>
+                          <span className="ltr-isolate">{inv.date.slice(0, 10)}</span>
+                        </div>
+                      </button>
+                    </article>
+                  );
+                })
               )}
             </div>
 
@@ -517,22 +567,24 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                 type="button"
                 onClick={() => {
                   setIsAlertsOpen(false);
-                  navigate('/inventory');
+                  navigate('/inventory/items');
                 }}
                 className="cursor-pointer rounded-md bg-surface-muted px-3 py-1.5 text-center text-xs font-semibold text-text-heading transition-colors hover:bg-border-default"
               >
                 {t('topbar.browseItems')}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAlertsOpen(false);
-                  navigate('/stock-in');
-                }}
-                className="cursor-pointer rounded-md bg-success-bg px-3 py-1.5 text-center text-xs font-semibold text-success-text transition-colors hover:bg-success-bg/80"
-              >
-                {t('topbar.receiveStock')}
-              </button>
+              {!isViewer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAlertsOpen(false);
+                    navigate('/purchases/new');
+                  }}
+                  className="cursor-pointer rounded-md bg-success-bg px-3 py-1.5 text-center text-xs font-semibold text-success-text transition-colors hover:bg-success-bg/80"
+                >
+                  {t('topbar.receiveStock')}
+                </button>
+              )}
             </div>
           </div>,
           document.body
@@ -600,6 +652,41 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               <button
                 type="button"
                 role="menuitem"
+                onClick={() => {
+                  setIsProfileOpen(false);
+                  setIsShortcutsOpen(true);
+                }}
+                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
+              >
+                <span className="flex items-center gap-2">
+                  <HelpCircle className="size-4 text-text-muted" />
+                  <span>{t('shortcuts.title')}</span>
+                </span>
+                <kbd className="rounded border border-border-default bg-surface-muted px-1.5 py-0.5 text-[10px] text-text-muted ltr-isolate">
+                  ?
+                </kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsProfileOpen(false);
+                  setIsPaletteOpen(true);
+                }}
+                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
+              >
+                <span className="flex items-center gap-2">
+                  <Search className="size-4 text-text-muted" />
+                  <span>{t('topbar.help')}</span>
+                </span>
+                <kbd className="rounded border border-border-default bg-surface-muted px-1.5 py-0.5 text-[10px] text-text-muted ltr-isolate">
+                  Ctrl+K
+                </kbd>
+              </button>
+              <div className="my-1 border-t border-border-default" />
+              <button
+                type="button"
+                role="menuitem"
                 onClick={handleLogout}
                 className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-danger-text transition-colors hover:bg-danger-bg"
               >
@@ -616,177 +703,141 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     <>
       <header
         dir={dir}
-        className="sticky top-0 z-30 flex h-[var(--topbar-height)] items-center justify-between gap-2 border-b border-border-default bg-surface-topbar px-3 sm:gap-4 sm:px-5"
+        className="sticky top-0 z-30 flex h-[var(--topbar-height)] items-center justify-between gap-2 border-b border-border-default bg-surface-topbar px-3 sm:gap-3 sm:px-5"
       >
-        {/* Start side: mobile menu toggle + red "+" quick create + history + pill search */}
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
+        {/* Start side: mobile drawer toggle + breadcrumb */}
+        <div className="flex min-w-0 items-center gap-2">
           {onToggleSidebar && (
             <button
               type="button"
               onClick={onToggleSidebar}
-              className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-default text-text-body hover:bg-surface-muted hover:text-text-heading md:hidden"
+              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-default text-text-body hover:bg-surface-muted hover:text-text-heading md:hidden"
               aria-label={t('topbar.openSidebar')}
             >
-              <Menu className="size-4.5" aria-hidden="true" />
+              <Menu className="size-4" aria-hidden="true" />
             </button>
           )}
 
-          {/* Circular red "+" Quick Create button */}
-          <div ref={quickCreateRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsQuickCreateOpen(prev => !prev)}
-              aria-expanded={isQuickCreateOpen}
-              aria-haspopup="menu"
-              aria-label={t('topbar.quickCreate')}
-              title={t('topbar.quickCreate')}
-              className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-brand-600 text-text-on-brand shadow-xs transition-colors hover:bg-brand-700"
-            >
-              <Plus className="size-4.5 stroke-[2.4]" aria-hidden="true" />
-            </button>
-
-            {isQuickCreateOpen && (
-              <div
-                role="menu"
-                className="absolute top-full start-0 z-50 mt-2 w-52 rounded-lg border border-border-default bg-surface-card p-1.5 text-start shadow-lg animate-in fade-in duration-150"
-              >
-                <p className="px-2.5 py-1 text-[11px] font-bold text-text-muted">
-                  {t('topbar.quickCreate')}
-                </p>
-                {quickCreateActions.map(action => {
-                  const Icon = action.icon;
-                  return (
+          <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1 text-xs md:flex">
+            {breadcrumbs.map((crumb, idx) => {
+              const isLast = idx === breadcrumbs.length - 1;
+              return (
+                <React.Fragment key={`${crumb.labelKey}-${idx}`}>
+                  {idx > 0 && (
+                    <ChevronRight
+                      className="size-3.5 shrink-0 text-text-subtle rtl-flip"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {crumb.route && !isLast ? (
                     <button
-                      key={action.path}
                       type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsQuickCreateOpen(false);
-                        navigate(action.path);
-                      }}
-                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
+                      onClick={() => navigate(crumb.route!)}
+                      className="truncate font-medium text-text-muted hover:text-text-heading cursor-pointer"
                     >
-                      <Icon className="size-4 shrink-0 text-brand-600" aria-hidden="true" />
-                      <span>{action.label}</span>
+                      {t(crumb.labelKey)}
                     </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* History shortcut icon */}
-          <button
-            type="button"
-            onClick={() => navigate('/movements')}
-            title={t('topbar.history')}
-            aria-label={t('topbar.history')}
-            className="hidden sm:flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-muted hover:text-text-heading"
-          >
-            <History className="size-4.5" aria-hidden="true" />
-          </button>
-
-          {/* Thin-bordered pill search bar */}
-          <form
-            onSubmit={handleSearchSubmit}
-            role="search"
-            className="hidden xs:flex h-8.5 max-w-xs flex-1 items-center gap-2 rounded-full border border-border-input bg-surface-muted/50 px-3 transition-all focus-within:border-brand-600 focus-within:bg-surface-card focus-within:ring-2 focus-within:ring-brand-600/15 sm:max-w-sm"
-          >
-            <Search className="size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder={t('topbar.searchPlaceholder')}
-              aria-label={t('topbar.searchPlaceholder')}
-              className="w-full bg-transparent text-start text-xs text-text-heading placeholder:text-text-muted focus:outline-none"
-            />
-          </form>
+                  ) : (
+                    <span
+                      className={`truncate ${
+                        isLast ? 'font-semibold text-text-heading' : 'text-text-muted'
+                      }`}
+                    >
+                      {t(crumb.labelKey)}
+                    </span>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </nav>
         </div>
 
-        {/* End side: Store dropdown + Bilingual Switcher + Bell + Help + Avatar */}
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          <WorkspaceSwitcher />
+        {/* Center/Search trigger (opens Ctrl+K command palette) */}
+        <div className="flex flex-1 items-center justify-center max-w-md">
+          <button
+            type="button"
+            onClick={() => setIsPaletteOpen(true)}
+            className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border-input bg-surface-card px-2.5 text-xs text-text-muted transition-colors hover:border-border-strong hover:text-text-heading"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Search className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{t('topbar.searchPlaceholder')}</span>
+            </span>
+            <kbd className="hidden shrink-0 rounded border border-border-default bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-text-muted sm:inline-block ltr-isolate">
+              Ctrl+K
+            </kbd>
+          </button>
+        </div>
 
-          {/* Store / Company Dropdown */}
-          <div ref={storeMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setIsStoreMenuOpen(prev => !prev)}
-              aria-expanded={isStoreMenuOpen}
-              aria-haspopup="menu"
-              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-text-heading transition-colors hover:bg-surface-muted sm:px-2.5"
-            >
-              <span
-                className={`size-2 shrink-0 rounded-full ${
-                  storageConnected ? 'bg-success' : 'bg-text-subtle'
-                }`}
-                title={storageConnected ? t('topbar.connected') : t('topbar.offline')}
-              />
-              <span className="hidden max-w-[130px] truncate sm:inline">
-                {currentCompany?.name || brandConfig.name}
-              </span>
-              <ChevronDown className="size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
-            </button>
-
-            {isStoreMenuOpen && (
-              <div
-                role="menu"
-                className="absolute top-full end-0 z-50 mt-2 w-56 rounded-lg border border-border-default bg-surface-card p-1.5 text-start shadow-lg animate-in fade-in duration-150"
+        {/* End side: + New dropdown · Calculator (F9) · Notifications · Language · Workspace (if >1) · User menu */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!isViewer && (
+            <div ref={quickCreateRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setIsQuickCreateOpen(prev => !prev)}
+                aria-expanded={isQuickCreateOpen}
+                aria-haspopup="menu"
+                className="flex h-8 cursor-pointer items-center gap-1 rounded-md bg-brand-600 px-2.5 text-xs font-semibold text-text-on-brand transition-colors hover:bg-brand-700"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsStoreMenuOpen(false);
-                    navigate('/companies');
-                  }}
-                  className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-2 text-xs font-bold text-text-heading transition-colors hover:bg-surface-muted"
+                <Plus className="size-3.5 stroke-[2.4]" aria-hidden="true" />
+                <span className="hidden sm:inline">{t('topbar.quickCreate')}</span>
+              </button>
+
+              {isQuickCreateOpen && (
+                <div
+                  role="menu"
+                  className="absolute top-full end-0 z-50 mt-1.5 w-52 rounded-lg border border-border-default bg-surface-card p-1 text-start shadow-lg animate-in fade-in duration-150"
                 >
-                  <span>{t('nav.companies')}</span>
-                  <span className="ltr-isolate text-[10px] text-text-muted">
-                    {companies.length}
-                  </span>
-                </button>
-                {companies.length > 0 && (
-                  <div className="mt-1 max-h-48 space-y-0.5 overflow-y-auto border-t border-border-default pt-1">
-                    {companies.slice(0, 8).map(c => (
+                  {quickCreateActions.map(action => {
+                    const Icon = action.icon;
+                    return (
                       <button
-                        key={c.id}
+                        key={action.path}
                         type="button"
                         role="menuitem"
                         onClick={() => {
-                          setIsStoreMenuOpen(false);
-                          navigate(`/companies/${c.id}`);
+                          setIsQuickCreateOpen(false);
+                          navigate(action.path);
                         }}
-                        className={`flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition-colors ${
-                          currentCompany?.id === c.id
-                            ? 'bg-brand-50 font-semibold text-brand-700'
-                            : 'text-text-body hover:bg-surface-muted'
-                        }`}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
                       >
-                        <span className="truncate">{c.name}</span>
+                        <Icon className="size-4 shrink-0 text-brand-600" aria-hidden="true" />
+                        <span>{action.label}</span>
                       </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
-          {/* Bilingual Locale Switcher (always accessible on desktop & tablet/mobile) */}
-          <LanguageSwitcher variant="pill" />
+          {/* Calculator popover trigger (F9) */}
+          <button
+            ref={calcButtonRef}
+            type="button"
+            onClick={() => setIsCalculatorOpen(prev => !prev)}
+            title={t('topbar.calculatorAction')}
+            aria-label={t('topbar.calculatorAction')}
+            aria-expanded={isCalculatorOpen}
+            className={`flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors ${
+              isCalculatorOpen
+                ? 'bg-brand-50 text-brand-600'
+                : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
+            }`}
+          >
+            <Calculator className="size-4" aria-hidden="true" />
+          </button>
 
-          {/* Alerts Bell */}
+          {/* Notifications Bell */}
           <button
             ref={alertsButtonRef}
             type="button"
             onClick={() => {
               setIsAlertsOpen(prev => !prev);
               setIsProfileOpen(false);
-              setIsHelpOpen(false);
             }}
-            className={`relative flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors ${
+            className={`relative flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors ${
               isAlertsOpen
                 ? 'bg-brand-50 text-brand-600'
                 : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
@@ -794,7 +845,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             aria-label={t('topbar.notifications')}
             title={t('topbar.notifications')}
           >
-            <Bell className="size-4.5" aria-hidden="true" />
+            <Bell className="size-4" aria-hidden="true" />
             {notificationCount > 0 && (
               <span className="ltr-isolate absolute -top-0.5 -end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] font-bold text-text-on-brand">
                 {notificationLabel}
@@ -802,80 +853,18 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             )}
           </button>
 
-          {/* Help & Quick Tools */}
-          <div ref={helpMenuRef} className="relative hidden sm:block">
-            <button
-              type="button"
-              onClick={() => {
-                setIsHelpOpen(prev => !prev);
-                setIsAlertsOpen(false);
-                setIsProfileOpen(false);
-              }}
-              aria-expanded={isHelpOpen}
-              aria-haspopup="menu"
-              aria-label={t('topbar.help')}
-              title={t('topbar.help')}
-              className="flex size-8 cursor-pointer items-center justify-center rounded-full text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
-            >
-              <HelpCircle className="size-4.5" aria-hidden="true" />
-            </button>
+          <LanguageSwitcher variant="pill" />
 
-            {isHelpOpen && (
-              <div
-                role="menu"
-                className="absolute top-full end-0 z-50 mt-2 w-56 rounded-lg border border-border-default bg-surface-card p-1.5 text-start shadow-lg animate-in fade-in duration-150"
-              >
-                <div className="mb-1 border-b border-border-default px-2.5 py-1.5">
-                  <LiveClock />
-                </div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsHelpOpen(false);
-                    setIsCalculatorOpen(true);
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
-                >
-                  <Calculator className="size-4 text-brand-600" aria-hidden="true" />
-                  <span>{t('topbar.calculatorAction')}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsHelpOpen(false);
-                    navigate('/agent');
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
-                >
-                  <Bot className="size-4 text-info" aria-hidden="true" />
-                  <span>{t('nav.agent')}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsHelpOpen(false);
-                    navigate('/settings?tab=sheets');
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
-                >
-                  <Settings className="size-4 text-text-muted" aria-hidden="true" />
-                  <span>{t('topbar.syncStatusAction')}</span>
-                </button>
-              </div>
-            )}
-          </div>
+          {/* Only renders if user belongs to > 1 workspace */}
+          <WorkspaceSwitcher />
 
-          {/* Profile Avatar */}
+          {/* User Menu */}
           <button
             ref={profileButtonRef}
             type="button"
             onClick={() => {
               setIsProfileOpen(prev => !prev);
               setIsAlertsOpen(false);
-              setIsHelpOpen(false);
             }}
             className="relative flex cursor-pointer items-center justify-center rounded-full p-0.5 transition-all hover:ring-2 hover:ring-brand-600/25"
             aria-label={`${t('topbar.accountLabel')} ${displayName}`}
@@ -892,9 +881,13 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
         </div>
       </header>
 
-      <QuickCalculatorModal
+      <CommandPalette isOpen={isPaletteOpen} onClose={() => setIsPaletteOpen(false)} />
+      <KeyboardShortcutsDialog isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
+
+      <CalculatorPopover
         isOpen={isCalculatorOpen}
         onClose={() => setIsCalculatorOpen(false)}
+        anchorEl={calcButtonRef.current}
       />
 
       {alertsPortal}

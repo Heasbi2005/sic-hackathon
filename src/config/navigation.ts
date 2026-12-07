@@ -1,123 +1,392 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Bot,
+  ArrowLeftRight,
+  BarChart3,
   Boxes,
-  FileText,
+  ClipboardCheck,
+  FileSpreadsheet,
   LayoutDashboard,
   PackagePlus,
+  Receipt,
+  RotateCcw,
   Settings,
   ShoppingCart,
+  Sparkles,
   TrendingUp,
+  Truck,
   Users,
+  Wallet,
 } from 'lucide-react';
 import type { MessageKey } from '../i18n/dictionary';
 
+export type UserRole = 'admin' | 'staff' | 'viewer';
+export type BadgeSource = 'inventoryAlerts' | 'unpaidInvoices';
+
 export interface NavItemConfig {
   id: string;
-  path: string;
   labelKey: MessageKey;
   icon: LucideIcon;
-  adminOnly?: boolean;
-  hideForViewer?: boolean;
-  badgeKey?: 'lowStock' | 'returns';
-  badgeTone?: 'warning' | 'danger';
+  route: string;
+  allowedRoles: readonly UserRole[];
+  badgeSource?: BadgeSource;
+  shortcut?: string;
+  planned?: boolean;
+  pinnedBottom?: boolean;
 }
 
 export interface NavGroupConfig {
   id: string;
   titleKey: MessageKey;
-  collapsible?: boolean;
-  /** Render without a heading; groups are separated by a thin divider. */
+  collapsible: boolean;
   hideTitle?: boolean;
+  pinnedBottom?: boolean;
   items: NavItemConfig[];
 }
 
 export const NAV_GROUPS: NavGroupConfig[] = [
-  // Daily work, ordered by how often a store owner uses it.
   {
-    id: 'daily',
-    titleKey: 'nav.groupCore',
+    id: 'overview',
+    titleKey: 'nav.groupOverview',
     collapsible: false,
     hideTitle: true,
     items: [
-      { id: 'dashboard', path: '/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
-      { id: 'quick-sell', path: '/quick-sell', labelKey: 'nav.quickSell', icon: ShoppingCart, hideForViewer: true },
-      { id: 'stock-in', path: '/stock-in', labelKey: 'nav.stockIn', icon: PackagePlus, hideForViewer: true },
-      { id: 'inventory', path: '/inventory', labelKey: 'nav.inventory', icon: Boxes, badgeKey: 'lowStock', badgeTone: 'danger' },
-      { id: 'invoices', path: '/invoices', labelKey: 'nav.invoices', icon: FileText, badgeKey: 'returns', badgeTone: 'warning' },
+      {
+        id: 'dashboard',
+        labelKey: 'nav.dashboard',
+        icon: LayoutDashboard,
+        route: '/dashboard',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+        shortcut: 'G D',
+      },
+    ],
+  },
+  {
+    id: 'sales',
+    titleKey: 'nav.groupSales',
+    collapsible: true,
+    items: [
+      {
+        id: 'sales-new',
+        labelKey: 'nav.newSale',
+        icon: ShoppingCart,
+        route: '/sales/new',
+        allowedRoles: ['admin', 'staff'],
+        shortcut: 'G S',
+      },
+      {
+        id: 'sales-invoices',
+        labelKey: 'nav.salesInvoices',
+        icon: FileSpreadsheet,
+        route: '/sales/invoices',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+        badgeSource: 'unpaidInvoices',
+      },
+      {
+        id: 'sales-returns',
+        labelKey: 'nav.salesReturns',
+        icon: RotateCcw,
+        route: '/sales/returns',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+    ],
+  },
+  {
+    id: 'purchases',
+    titleKey: 'nav.groupPurchases',
+    collapsible: true,
+    items: [
+      {
+        id: 'purchases-new',
+        labelKey: 'nav.receiveGoods',
+        icon: PackagePlus,
+        route: '/purchases/new',
+        allowedRoles: ['admin', 'staff'],
+        shortcut: 'G P',
+      },
+      {
+        id: 'purchases-invoices',
+        labelKey: 'nav.purchaseInvoices',
+        icon: Receipt,
+        route: '/purchases/invoices',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+    ],
+  },
+  {
+    id: 'inventory',
+    titleKey: 'nav.groupInventory',
+    collapsible: true,
+    items: [
+      {
+        id: 'inventory-items',
+        labelKey: 'nav.items',
+        icon: Boxes,
+        route: '/inventory/items',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+        badgeSource: 'inventoryAlerts',
+        shortcut: 'G I',
+      },
+      {
+        id: 'inventory-movements',
+        labelKey: 'nav.inventoryMovements',
+        icon: ArrowLeftRight,
+        route: '/inventory/movements',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+      {
+        id: 'inventory-stocktake',
+        labelKey: 'nav.stocktake',
+        icon: ClipboardCheck,
+        route: '/inventory/stocktake',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+    ],
+  },
+  {
+    id: 'parties',
+    titleKey: 'nav.groupParties',
+    collapsible: true,
+    items: [
+      {
+        id: 'customers',
+        labelKey: 'nav.customers',
+        icon: Users,
+        route: '/customers',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+      {
+        id: 'suppliers',
+        labelKey: 'nav.suppliersAndReps',
+        icon: Truck,
+        route: '/suppliers',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
     ],
   },
   {
     id: 'finance',
     titleKey: 'nav.groupFinance',
-    collapsible: false,
-    hideTitle: true,
+    collapsible: true,
     items: [
-      { id: 'parties', path: '/parties', labelKey: 'nav.parties', icon: Users },
-      { id: 'profit-loss', path: '/profit-loss', labelKey: 'nav.profitLoss', icon: TrendingUp },
+      {
+        id: 'finance-treasury',
+        labelKey: 'nav.treasury',
+        icon: Wallet,
+        route: '/finance/treasury',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+      {
+        id: 'finance-profit-loss',
+        labelKey: 'nav.profitLoss',
+        icon: TrendingUp,
+        route: '/finance/profit-loss',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+      {
+        id: 'finance-expenses',
+        labelKey: 'nav.expenses',
+        icon: Receipt,
+        route: '/finance/expenses',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+      {
+        id: 'finance-reports',
+        labelKey: 'nav.reports',
+        icon: BarChart3,
+        route: '/finance/reports',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
     ],
   },
   {
     id: 'system',
-    titleKey: 'nav.groupAdmin',
+    titleKey: 'nav.groupSystem',
     collapsible: false,
     hideTitle: true,
+    pinnedBottom: true,
     items: [
-      { id: 'agent', path: '/agent', labelKey: 'nav.agent', icon: Bot },
-      { id: 'settings', path: '/settings', labelKey: 'nav.settings', icon: Settings },
+      {
+        id: 'intelligence',
+        labelKey: 'nav.smartInventory',
+        icon: Sparkles,
+        route: '/intelligence',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+        pinnedBottom: true,
+      },
+      {
+        id: 'settings',
+        labelKey: 'nav.settings',
+        icon: Settings,
+        route: '/settings',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+        pinnedBottom: true,
+      },
     ],
   },
 ];
 
-/**
- * Pages removed from the main menu to keep it simple for store owners.
- * They stay reachable from buttons inside related pages:
- * - /intelligence      → Dashboard header
- * - /smart-returns     → Invoices header
- * - /inventory-audit   → Inventory header
- * - /movements         → Inventory header
- * - /suppliers, /companies, /accounts → tabs inside /parties
- * - /team              → Settings header
- */
-export const PARENT_NAV_PATH: Record<string, string> = {
-  '/intelligence': '/dashboard',
-  '/smart-returns': '/invoices',
-  '/returns': '/invoices',
-  '/inventory-audit': '/inventory',
-  '/audit': '/inventory',
-  '/movements': '/inventory',
-  '/products': '/inventory',
-  '/suppliers': '/parties',
-  '/companies': '/parties',
-  '/company': '/parties',
-  '/accounts': '/parties',
-  '/payments': '/parties',
-  '/team': '/settings',
-};
+export const ALL_NAV_ITEMS: NavItemConfig[] = NAV_GROUPS.flatMap(g => g.items).filter(
+  item => !item.planned
+);
 
 export const MOBILE_PRIMARY_TAB_PATHS = [
   '/dashboard',
-  '/quick-sell',
-  '/stock-in',
-  '/inventory',
+  '/sales/new',
+  '/purchases/new',
+  '/inventory/items',
 ] as const;
 
-export function isNavItemVisible(
-  item: NavItemConfig,
-  role?: string | null
-): boolean {
-  if (item.adminOnly && role !== 'admin') return false;
-  if (item.hideForViewer && role === 'viewer') return false;
+const ROUTE_ROLE_OVERRIDES: Array<{ match: (path: string) => boolean; allowedRoles: readonly UserRole[] }> = [
+  {
+    match: p => p === '/inventory/items/new' || (p.startsWith('/inventory/items/') && p.endsWith('/edit')),
+    allowedRoles: ['admin', 'staff'],
+  },
+  {
+    match: p => p === '/owner/production-maintenance',
+    allowedRoles: ['admin'],
+  },
+];
+
+export function normalizeRole(role?: string | null): UserRole {
+  if (role === 'admin' || role === 'staff' || role === 'viewer') return role;
+  return 'viewer';
+}
+
+export function isNavItemVisible(item: NavItemConfig, role?: string | null): boolean {
+  if (item.planned) return false;
+  return item.allowedRoles.includes(normalizeRole(role));
+}
+
+export function isNavPathActive(currentPath: string, itemRoute: string): boolean {
+  if (itemRoute === '/dashboard') {
+    return currentPath === '/' || currentPath === '/dashboard';
+  }
+  return currentPath === itemRoute || currentPath.startsWith(`${itemRoute}/`);
+}
+
+export function getNavItemByRoute(currentPath: string): NavItemConfig | undefined {
+  return ALL_NAV_ITEMS.find(item => isNavPathActive(currentPath, item.route));
+}
+
+export function getNavGroupForRoute(currentPath: string): NavGroupConfig | undefined {
+  return NAV_GROUPS.find(group =>
+    group.items.some(item => !item.planned && isNavPathActive(currentPath, item.route))
+  );
+}
+
+export function isRouteAllowedForRole(currentPath: string, role?: string | null): boolean {
+  const userRole = normalizeRole(role);
+  const override = ROUTE_ROLE_OVERRIDES.find(rule => rule.match(currentPath));
+  if (override) {
+    return override.allowedRoles.includes(userRole);
+  }
+  const navItem = getNavItemByRoute(currentPath);
+  if (navItem) {
+    return navItem.allowedRoles.includes(userRole);
+  }
   return true;
 }
 
-export function isNavPathActive(currentPath: string, itemPath: string): boolean {
-  if (itemPath === '/dashboard') {
-    return currentPath === '/' || currentPath === '/dashboard';
+export interface BreadcrumbSegment {
+  labelKey: MessageKey;
+  route?: string;
+}
+
+export function getBreadcrumbsForPath(currentPath: string): BreadcrumbSegment[] {
+  const group = getNavGroupForRoute(currentPath);
+  const item = getNavItemByRoute(currentPath);
+  if (!item) {
+    return [{ labelKey: 'nav.dashboard', route: '/dashboard' }];
   }
-  if (currentPath === itemPath || currentPath.startsWith(`${itemPath}/`)) return true;
-  const parent = Object.entries(PARENT_NAV_PATH).find(
-    ([child]) => currentPath === child || currentPath.startsWith(`${child}/`)
-  )?.[1];
-  return parent === itemPath;
+  const crumbs: BreadcrumbSegment[] = [];
+  if (group && !group.hideTitle) {
+    crumbs.push({ labelKey: group.titleKey });
+  }
+  crumbs.push({ labelKey: item.labelKey, route: item.route });
+
+  if (currentPath === '/inventory/items/new') {
+    crumbs.push({ labelKey: 'topbar.addProductAction' });
+  }
+  return crumbs;
+}
+
+/**
+ * Permanent legacy URL redirects preserving query parameters.
+ */
+export function resolveLegacyRedirect(path: string, search: string = ''): string | null {
+  const params = new URLSearchParams(search);
+  const appendRemainingSearch = (targetBase: string, extra?: Record<string, string>) => {
+    const nextParams = new URLSearchParams(params.toString());
+    if (extra) {
+      for (const [k, v] of Object.entries(extra)) {
+        if (!nextParams.has(k)) nextParams.set(k, v);
+      }
+    }
+    const qs = nextParams.toString();
+    return qs ? `${targetBase}?${qs}` : targetBase;
+  };
+
+  if (path === '/quick-sell' || path === '/stock-out' || path === '/invoices/new' || path === '/invoices/create') {
+    return appendRemainingSearch('/sales/new');
+  }
+  if (path === '/stock-in') {
+    return appendRemainingSearch('/purchases/new');
+  }
+  if (path === '/invoices') {
+    const type = params.get('type');
+    params.delete('type');
+    if (type === 'purchase') return appendRemainingSearch('/purchases/invoices');
+    if (type === 'payment') return appendRemainingSearch('/finance/treasury');
+    return appendRemainingSearch('/sales/invoices');
+  }
+  if (path === '/smart-returns' || path === '/returns') {
+    return appendRemainingSearch('/sales/returns');
+  }
+  if (path === '/inventory') {
+    return appendRemainingSearch('/inventory/items');
+  }
+  if (path === '/inventory/new' || path === '/products/new') {
+    return appendRemainingSearch('/inventory/items/new');
+  }
+  if (path.startsWith('/products/')) {
+    const rest = path.slice('/products/'.length);
+    return appendRemainingSearch(`/inventory/items/${rest}`);
+  }
+  if (path === '/movements') {
+    return appendRemainingSearch('/inventory/movements');
+  }
+  if (path === '/inventory-audit' || path === '/audit') {
+    return appendRemainingSearch('/inventory/stocktake');
+  }
+  if (path === '/parties') {
+    const tab = params.get('tab');
+    params.delete('tab');
+    if (tab === 'suppliers') return appendRemainingSearch('/suppliers');
+    if (tab === 'companies') return appendRemainingSearch('/suppliers', { tab: 'companies' });
+    if (tab === 'accounts') return appendRemainingSearch('/finance/treasury');
+    return appendRemainingSearch('/customers');
+  }
+  if (path === '/companies' || path === '/company' || path.startsWith('/companies/') || path.startsWith('/company/')) {
+    const segments = path.split('/').filter(Boolean);
+    const extra: Record<string, string> = { tab: 'companies' };
+    if (segments[1]) extra.companyId = segments[1];
+    return appendRemainingSearch('/suppliers', extra);
+  }
+  if (path === '/accounts' || path === '/payments') {
+    return appendRemainingSearch('/finance/treasury');
+  }
+  if (path === '/profit-loss' || path === '/analytics') {
+    return appendRemainingSearch('/finance/profit-loss');
+  }
+  if (path === '/agent') {
+    return appendRemainingSearch('/intelligence', { tab: 'assistant' });
+  }
+  if (path === '/agent/approvals') {
+    return appendRemainingSearch('/intelligence', { tab: 'approvals' });
+  }
+  if (path === '/team') {
+    return appendRemainingSearch('/settings', { tab: 'users' });
+  }
+
+  return null;
 }

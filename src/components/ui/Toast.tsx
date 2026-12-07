@@ -7,6 +7,7 @@ export interface ToastProps {
   tone?: ToastTone;
   title?: string;
   message: React.ReactNode;
+  action?: { label: string; onClick: () => void };
   onClose?: () => void;
   className?: string;
 }
@@ -38,6 +39,7 @@ export const Toast: React.FC<ToastProps> = ({
   tone = 'info',
   title,
   message,
+  action,
   onClose,
   className = '',
 }) => {
@@ -57,6 +59,18 @@ export const Toast: React.FC<ToastProps> = ({
         {title && <p className="text-xs font-bold text-text-heading">{title}</p>}
         <div className="text-sm font-medium text-text-body leading-snug">{message}</div>
       </div>
+      {action && (
+        <button
+          type="button"
+          onClick={() => {
+            action.onClick();
+            onClose?.();
+          }}
+          className="shrink-0 cursor-pointer rounded-md border border-border-default bg-surface-muted px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+        >
+          {action.label}
+        </button>
+      )}
       {onClose && (
         <button
           type="button"

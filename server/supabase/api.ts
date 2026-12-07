@@ -16,7 +16,7 @@
 import { createInventoryRepository, emptyDatabase } from '../inventoryRepository';
 import type { DatabaseSchema } from '../inventoryRepository';
 import {
-  COLLECTIONS, FILES, OPERATIONS, VersionConflictError, commitStore, diffStore, fingerprintOf,
+  COLLECTIONS, FILES, OPERATIONS, PLANS, VersionConflictError, commitStore, diffStore, fingerprintOf,
   getRecord, listRecords, loadStore, putRecord,
 } from './store';
 import {
@@ -122,12 +122,12 @@ async function handleInventory(ctx: AuthedCtx, body: any): Promise<Response> {
       const limit = url.searchParams.get('limit') ? parseInt(url.searchParams.get('limit')!, 10) : undefined;
       if (q !== null || companyId !== undefined) return json({ success: true, products: repo.searchProducts(q || '', { companyId, limit }) });
     }
-    const mapping: Record<string, [string, string]> = { products: ['products', 'product'], suppliers: ['suppliers', 'supplier'], companies: ['companies', 'company'], delegates: ['delegates', 'delegate'], invoices: ['purchaseInvoices', 'invoice'], 'purchase-invoices': ['purchaseInvoices', 'invoice'], 'stock-out-invoices': ['stockOutInvoices', 'invoice'], 'payment-vouchers': ['paymentVouchers', 'voucher'], audits: ['inventoryAudits', 'audit'], returns: ['returns', 'return'], movements: ['movements', 'movement'] };
+    const mapping: Record<string, [string, string]> = { products: ['products', 'product'], suppliers: ['suppliers', 'supplier'], companies: ['companies', 'company'], delegates: ['delegates', 'delegate'], invoices: ['purchaseInvoices', 'invoice'], 'purchase-invoices': ['purchaseInvoices', 'invoice'], 'stock-out-invoices': ['stockOutInvoices', 'invoice'], 'payment-vouchers': ['paymentVouchers', 'voucher'], audits: ['inventoryAudits', 'audit'], returns: ['returns', 'return'], movements: ['movements', 'movement'], expenses: ['expenses', 'expense'], 'expense-categories': ['expenseCategories', 'category'] };
     const entry = mapping[resource];
     if (entry) {
       const rows = (repo.getFullData() as any)[entry[0]] || [];
       const row = id ? rows.find((r: any) => r.id === id) : null;
-      const listKey = resource === 'purchase-invoices' || resource === 'stock-out-invoices' ? 'invoices' : resource === 'payment-vouchers' ? 'vouchers' : resource;
+      const listKey = resource === 'purchase-invoices' || resource === 'stock-out-invoices' ? 'invoices' : resource === 'payment-vouchers' ? 'vouchers' : resource === 'expense-categories' ? 'categories' : resource;
       return id ? json({ [entry[1]]: row }, row ? 200 : 404) : json({ [listKey]: rows });
     }
     return json({ error: 'المسار غير موجود.' }, 404);
@@ -150,6 +150,26 @@ async function handleInventory(ctx: AuthedCtx, body: any): Promise<Response> {
     if (Object.keys(patch).length) {
       const { error } = await ctx.db.from('tenants').update(patch).eq('id', ctx.tenant.id);
       if (error) throw error;
+    }
+    const hasMetaChanges =
+      body.openingBalance !== undefined ||
+      body.productCategories !== undefined ||
+      body.productUnits !== undefined ||
+      body.appSettings !== undefined;
+    if (hasMetaChanges) {
+      const metaFingerprint = fingerprintOf(`${ctx.user.id}:${method}:${ctx.path}:${JSON.stringify(body)}`);
+      return runMutation(ctx, key, metaFingerprint, repo =>
+        repo.updateSettings({
+          storeName: body.storeName,
+          currency: body.currency,
+          expiryAlertDays: body.expiryAlertDays,
+          openingBalance: body.openingBalance,
+          productCategories: body.productCategories,
+          productUnits: body.productUnits,
+          appSettings: body.appSettings,
+          performedBy: actor,
+        })
+      );
     }
     return json({ success: true });
   }
@@ -221,6 +241,14 @@ async function handleInventory(ctx: AuthedCtx, body: any): Promise<Response> {
     if (resource === 'payment-vouchers') {
       if (method === 'POST' && !id) return repo.createPaymentVoucher(params);
       if (method === 'POST' && id && action === 'void') return repo.cancelPaymentVoucher(id, body.reason, actor);
+    }
+    if (resource === 'expenses') {
+      if (method === 'POST' && !id) return repo.createExpense(params);
+      if (method === 'DELETE' && id) return repo.deleteExpense(id, actor);
+    }
+    if (resource === 'expense-categories') {
+      if (method === 'POST' && !id) return repo.createExpenseCategory({ ...body, performedBy: actor });
+      if (method === 'PUT' && id) return repo.updateExpenseCategory(id, { ...body, performedBy: actor });
     }
     if (resource === 'audits') {
       if (method === 'POST' && action === 'confirm') return repo.confirmInventoryAudit(id, actor);
@@ -512,6 +540,20 @@ async function route(ctx: Ctx): Promise<Response> {
 
   if (path === '/api/analytics/dashboard' && method === 'GET') {
     const loaded = await loadStore(authed.db, authed.tenant);
+    let pendingIntelligenceCount = 0;
+    try {
+      const plans = await listRecords(authed.db, authed.tenant.id, PLANS);
+      const latestPlan = (plans || [])
+        .filter((p: any) => p && p.tenantId === authed.tenant.id && p.status !== 'superseded')
+        .sort((a: any, b: any) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
+      if (latestPlan && Array.isArray(latestPlan.actions)) {
+        pendingIntelligenceCount = latestPlan.actions.filter((a: any) =>
+          ['proposed', 'accepted', 'awaiting_approval'].includes(a.status)
+        ).length;
+      }
+    } catch {
+      // Optional intelligence count
+    }
     const params = ctx.url.searchParams;
     const topLimitRaw = params.get('topLimit');
     const topLimit = topLimitRaw ? Number.parseInt(topLimitRaw, 10) : undefined;
@@ -524,6 +566,7 @@ async function route(ctx: Ctx): Promise<Response> {
       to: params.get('to'),
       topLimit: Number.isFinite(topLimit) ? topLimit : undefined,
       timeZone: (authed.tenant as any).timezone || undefined,
+      pendingIntelligenceCount,
     });
     return json(payload);
   }

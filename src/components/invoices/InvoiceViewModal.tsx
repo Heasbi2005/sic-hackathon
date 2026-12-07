@@ -51,9 +51,11 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
   onDelete,
   storeName = 'مخازن Hesabi',
 }) => {
-  const [printProfile, setPrintProfile] = useState<PrintProfileName>('STANDARD_WIDE');
+  const { showToast, paymentVouchers, refreshData, updateDocumentNotes, appSettings } = useInventory();
+  const [printProfile, setPrintProfile] = useState<PrintProfileName>(
+    () => (appSettings?.defaultPrintProfile as PrintProfileName) || 'A4'
+  );
   const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const { showToast, paymentVouchers, refreshData, updateDocumentNotes } = useInventory();
   const { currentUser } = useAuth();
   const [notesDraft,setNotesDraft]=useState('');
   const [savedNotes,setSavedNotes]=useState<string|undefined>(undefined);
@@ -185,7 +187,16 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
             <div className="flex items-center gap-1 p-1 bg-white/10 rounded-xl text-xs font-bold text-white">
               <button
                 type="button"
-                 onClick={() => setPrintProfile('STANDARD_WIDE')}
+                onClick={() => setPrintProfile('A4')}
+                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                  printProfile === 'A4' ? 'bg-white text-slate-900 shadow-xs' : 'hover:bg-white/10'
+                }`}
+              >
+                A4
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrintProfile('STANDARD_WIDE')}
                  className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                    printProfile === 'STANDARD_WIDE' ? 'bg-white text-slate-900 shadow-xs' : 'hover:bg-white/10'
                  }`}

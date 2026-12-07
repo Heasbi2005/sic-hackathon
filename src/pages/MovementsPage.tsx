@@ -7,38 +7,25 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { useRouter } from '../router/Router';
 import {
-  Search,
-  Calendar,
   FileSpreadsheet,
   FileText,
   Plus,
   Eye,
-  MoreVertical,
-  Layers,
-  Receipt,
-  Wallet,
-  PieChart,
   ArrowDownLeft,
   Truck,
   RotateCcw,
   ClipboardCheck,
-  Download,
-  X,
 } from 'lucide-react';
 import { formatDateArabic, formatEGP } from '../utils/inventory';
 import { exportReportPdf, printCustomReportPdf, ReportPdfConfig } from '../utils/pdfExport';
 import { InvoiceViewModal, PrintableInvoice } from '../components/invoices/InvoiceViewModal';
 import { PurchaseInvoice, StockOutInvoice, InventoryReturn } from '../types/inventory';
-import { Pagination } from '../components/ui/Pagination';
 import { Button } from '../components/ui/Button';
-import { Badge, BadgeVariant } from '../components/ui/Badge';
-import { Select } from '../components/ui/Select';
+import { DataGrid, DataGridColumn } from '../components/ui/DataGrid';
+import { StatusDot } from '../components/ui/StatusDot';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
+import { RowActionsMenu } from '../components/ui/RowActionsMenu';
 import { getDocumentLabel } from '../domain/documentRegistry';
-import { StatCard } from '../components/ui/StatCard';
-import { SegmentedControl } from '../components/ui/SegmentedControl';
-import { EmptyState } from '../components/ui/EmptyState';
-import { FilterBar, FilterField } from '../components/ui/FilterBar';
 
 // Unified Movement Record Representation
 interface UnifiedMovementRecord {
@@ -62,19 +49,19 @@ interface UnifiedMovementRecord {
  * Secondary "status" of a movement (distinct from its type):
  * payment state for invoices, stock disposition for returns, "reconciled" for adjustments.
  */
-function getRecordStatus(rec: UnifiedMovementRecord): { label: string; variant: BadgeVariant } {
+function getRecordStatus(rec: UnifiedMovementRecord): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' } {
   const raw = rec.rawInvoice as { paymentStatus?: string; disposition?: string } | undefined;
   if (rec.type === 'in' || rec.type === 'out') {
-    if (raw?.paymentStatus === 'credit') return { label: 'آجل', variant: 'warning' };
-    if (raw?.paymentStatus === 'partial') return { label: 'سداد جزئي', variant: 'warning' };
-    return { label: 'مسدد', variant: 'success' };
+    if (raw?.paymentStatus === 'credit') return { label: 'آجل', tone: 'warning' };
+    if (raw?.paymentStatus === 'partial') return { label: 'سداد جزئي', tone: 'warning' };
+    return { label: 'مسدد', tone: 'success' };
   }
   if (rec.type === 'return_customer' || rec.type === 'return_supplier') {
-    if (raw?.disposition === 'damaged') return { label: 'تالف', variant: 'error' };
-    if (raw?.disposition === 'quarantine') return { label: 'تحت الفحص', variant: 'warning' };
-    return { label: 'صالح للبيع', variant: 'success' };
+    if (raw?.disposition === 'damaged') return { label: 'تالف', tone: 'danger' };
+    if (raw?.disposition === 'quarantine') return { label: 'تحت الفحص', tone: 'warning' };
+    return { label: 'صالح للبيع', tone: 'success' };
   }
-  return { label: 'تمت التسوية', variant: 'neutral' };
+  return { label: 'تمت التسوية', tone: 'neutral' };
 }
 
 export const MovementsPage: React.FC = () => {
@@ -95,39 +82,21 @@ export const MovementsPage: React.FC = () => {
   const [selectedCompany, setSelectedCompany] = useState('all');
   const [selectedType, setSelectedType] = useState<'all' | 'in' | 'out' | 'return'>('all');
   const [dateRange, setDateRange] = useState({ start: '', end: '' });
-  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
-
-  // Pagination State
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-
-  // Active Action Menu (for row more options)
-  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
-
-  // Printable Invoice Viewer Modal
   const [viewingInvoice, setViewingInvoice] = useState<PrintableInvoice | null>(null);
 
-  const datePickerRef = useRef<HTMLDivElement>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close menus on outside click
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
-      if (datePickerRef.current && !datePickerRef.current.contains(e.target as Node)) {
-        setIsDatePickerOpen(false);
-      }
       if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
         setIsAddMenuOpen(false);
-      }
-      if (activeMenuId && !(e.target as HTMLElement).closest('.row-action-menu')) {
-        setActiveMenuId(null);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
     return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, [activeMenuId]);
+  }, []);
 
   // Product Company Resolver Map
   const productCompanyMap = useMemo(() => {
@@ -319,13 +288,6 @@ export const MovementsPage: React.FC = () => {
     };
   }, [filteredRecords]);
 
-  // Paginated Rows
-  const totalPages = Math.ceil(filteredRecords.length / pageSize) || 1;
-  const paginatedRecords = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredRecords.slice(start, start + pageSize);
-  }, [filteredRecords, currentPage, pageSize]);
-
   // Open Invoice in Viewer Modal
   const handleViewInvoice = (rec: UnifiedMovementRecord) => {
     if (!rec.rawInvoice) return;
@@ -440,493 +402,217 @@ export const MovementsPage: React.FC = () => {
     }
   };
 
+  const movementColumns = useMemo<Array<DataGridColumn<UnifiedMovementRecord>>>(
+    () => [
+      {
+        id: 'number',
+        header: 'رقم الحركة',
+        width: 140,
+        stickyStart: true,
+        accessorFn: r => r.movementNumber,
+        cell: r => <span className="font-semibold text-text-heading ltr-isolate">{r.movementNumber}</span>,
+      },
+      {
+        id: 'type',
+        header: 'النوع',
+        width: 115,
+        accessorFn: r => r.statusLabel,
+      },
+      {
+        id: 'company',
+        header: 'الشركة / الطرف',
+        width: 170,
+        accessorFn: r => r.companyName,
+      },
+      {
+        id: 'items',
+        header: 'الأصناف',
+        width: 220,
+        accessorFn: r => r.itemsSummary,
+        cell: r => <span className="truncate text-text-muted">{r.itemsSummary}</span>,
+      },
+      {
+        id: 'pieces',
+        header: 'الكمية',
+        width: 100,
+        numeric: true,
+        accessorFn: r => r.totalPieces,
+        footerAggregate: 'sum',
+      },
+      {
+        id: 'total',
+        header: 'القيمة · ج.م',
+        width: 125,
+        numeric: true,
+        accessorFn: r => r.netTotal,
+        footerAggregate: 'sum',
+        cell: r => r.netTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      },
+      {
+        id: 'date',
+        header: 'التاريخ',
+        width: 115,
+        accessorFn: r => r.date,
+        cell: r => <span className="text-text-muted">{formatDateArabic(r.date)}</span>,
+      },
+      {
+        id: 'status',
+        header: 'الحالة',
+        width: 110,
+        accessorFn: r => getRecordStatus(r).label,
+        cell: r => {
+          const s = getRecordStatus(r);
+          return <StatusDot tone={s.tone} label={s.label} />;
+        },
+      },
+    ],
+    []
+  );
+
   return (
     <PageContainer>
-      {/* 1. Page header: one primary action, two secondary */}
       <PageHeader
         title={getDocumentLabel('stock_ledger')}
-        description="متابعة جميع حركات المخزون من استلام وصرف ومرتجعات وغيرها"
-        actions={
-          <>
+        icon={<ArrowDownLeft className="size-5" />}
+        secondaryActions={[
+          {
+            id: 'excel',
+            label: 'Excel',
+            icon: <FileSpreadsheet className="size-4 text-success-text" />,
+            onClick: handleExportExcel,
+          },
+          {
+            id: 'pdf',
+            label: 'PDF',
+            icon: <FileText className="size-4" />,
+            onClick: handleExportPDF,
+            loading: isExportingPdf,
+          },
+        ]}
+        primaryAction={
+          <div className="relative" ref={addMenuRef}>
             <Button
-              variant="secondary"
-              size="md"
-              onClick={handleExportPDF}
-              isLoading={isExportingPdf}
-              icon={<FileText className="size-4 text-danger-text" aria-hidden="true" />}
+              variant="primary"
+              size="sm"
+              onClick={() => setIsAddMenuOpen(prev => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={isAddMenuOpen}
+              icon={<Plus className="size-4" aria-hidden="true" />}
             >
-              تصدير PDF
-            </Button>
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={handleExportExcel}
-              icon={<FileSpreadsheet className="size-4 text-success-text" aria-hidden="true" />}
-            >
-              تصدير Excel
+              إضافة حركة
             </Button>
 
-            <div className="relative" ref={addMenuRef}>
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => setIsAddMenuOpen(prev => !prev)}
-                aria-haspopup="menu"
-                aria-expanded={isAddMenuOpen}
-                icon={<Plus className="size-4" aria-hidden="true" />}
-              >
-                إضافة حركة
-              </Button>
-
-              {isAddMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute end-0 z-50 mt-2 w-56 rounded-xl border border-border-default bg-white p-1.5 text-start shadow-md"
-                >
-                  {[
-                    { to: '/stock-in', label: 'إذن استلام بضاعة (وارد)', icon: <ArrowDownLeft className="size-4 text-success-text" /> },
-                    { to: '/quick-sell', label: 'إذن صرف وتوريد (صادر)', icon: <Truck className="size-4 text-info" /> },
-                    { to: '/smart-returns', label: 'تسجيل مرتجع ذكي', icon: <RotateCcw className="size-4 text-warning-text" /> },
-                    { to: '/inventory-audit', label: 'تسوية جرد ومطابقة', icon: <ClipboardCheck className="size-4 text-text-muted" /> },
-                  ].map(item => (
-                    <button
-                      key={item.to}
-                      role="menuitem"
-                      onClick={() => {
-                        setIsAddMenuOpen(false);
-                        navigate(item.to);
-                      }}
-                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-text-heading transition-colors hover:bg-surface-muted"
-                    >
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        }
-      />
-
-      {/* 2. Filters: one toolbar (search · company · period · type) */}
-      <FilterBar>
-        <FilterField label="بحث" span={4} htmlFor="mov-search">
-          <div className="relative">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" aria-hidden="true" />
-            <input
-              id="mov-search"
-              type="search"
-              value={searchTerm}
-              onChange={e => {
-                setSearchTerm(e.target.value);
-                setCurrentPage(1);
-              }}
-              placeholder="رقم الحركة أو الصنف أو المورد…"
-              className="h-10 w-full rounded-lg border border-border-default bg-white pe-9 ps-9 text-sm text-text-heading placeholder:text-text-subtle transition-colors focus:border-info focus:outline-none focus:ring-1 focus:ring-info"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchTerm('');
-                  setCurrentPage(1);
-                }}
-                aria-label="مسح البحث"
-                className="absolute end-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-text-muted hover:text-text-heading"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        </FilterField>
-
-        <FilterField label="الشركة / المورد" span={3} htmlFor="mov-company">
-          <Select
-            id="mov-company"
-            value={selectedCompany}
-            onChange={e => {
-              setSelectedCompany(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="h-10 rounded-lg text-sm"
-          >
-            <option value="all">جميع الشركات</option>
-            {companies.map(c => (
-              <option key={c.id} value={c.name}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </FilterField>
-
-        <FilterField label="الفترة الزمنية" span={2} className="relative">
-          <div className="relative" ref={datePickerRef}>
-            <button
-              type="button"
-              onClick={() => setIsDatePickerOpen(prev => !prev)}
-              aria-haspopup="dialog"
-              aria-expanded={isDatePickerOpen}
-              className="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-default bg-white px-3 text-sm text-text-heading transition-colors hover:bg-surface-muted focus:border-info focus:outline-none"
-            >
-              <span className={`truncate tabular-nums ${dateRange.start || dateRange.end ? '' : 'text-text-subtle'}`}>
-                {dateRange.start || dateRange.end
-                  ? `${dateRange.start || '…'} → ${dateRange.end || '…'}`
-                  : 'من تاريخ - إلى تاريخ'}
-              </span>
-              <Calendar className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
-            </button>
-
-            {isDatePickerOpen && (
+            {isAddMenuOpen && (
               <div
-                role="dialog"
-                aria-label="اختيار الفترة الزمنية"
-                className="absolute end-0 top-full z-40 mt-2 w-72 rounded-xl border border-border-default bg-white p-4 text-start shadow-md"
+                role="menu"
+                className="absolute end-0 z-50 mt-1.5 w-56 rounded-lg border border-border-default bg-surface-card p-1 text-start shadow-md"
               >
-                <div className="flex flex-col gap-3">
-                  {(['start', 'end'] as const).map(key => (
-                    <div key={key} className="flex flex-col gap-1">
-                      <label htmlFor={`mov-date-${key}`} className="text-xs font-medium text-text-muted">
-                        {key === 'start' ? 'من تاريخ' : 'إلى تاريخ'}
-                      </label>
-                      <input
-                        id={`mov-date-${key}`}
-                        type="date"
-                        value={dateRange[key]}
-                        onChange={e => {
-                          setDateRange(prev => ({ ...prev, [key]: e.target.value }));
-                          setCurrentPage(1);
-                        }}
-                        className="h-9 w-full rounded-lg border border-border-default bg-white px-2 text-sm tabular-nums text-text-heading focus:border-info focus:outline-none"
-                      />
-                    </div>
-                  ))}
-                  <div className="flex items-center justify-between border-t border-border-default pt-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDateRange({ start: '', end: '' });
-                        setIsDatePickerOpen(false);
-                        setCurrentPage(1);
-                      }}
-                      className="cursor-pointer text-xs font-medium text-danger-text hover:underline"
-                    >
-                      إعادة تعيين
-                    </button>
-                    <Button size="sm" onClick={() => setIsDatePickerOpen(false)}>
-                      تطبيق
-                    </Button>
-                  </div>
-                </div>
+                {[
+                  { to: '/purchases/new', label: 'استلام بضاعة (وارد)', icon: <ArrowDownLeft className="size-4 text-success-text" /> },
+                  { to: '/sales/new', label: 'بيع جديد (صادر)', icon: <Truck className="size-4 text-info" /> },
+                  { to: '/sales/returns', label: 'مرتجعات المبيعات', icon: <RotateCcw className="size-4 text-warning-text" /> },
+                  { to: '/inventory/stocktake', label: 'الجرد والتسويات', icon: <ClipboardCheck className="size-4 text-text-muted" /> },
+                ].map(item => (
+                  <button
+                    key={item.to}
+                    role="menuitem"
+                    onClick={() => {
+                      setIsAddMenuOpen(false);
+                      navigate(item.to);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-text-heading transition-colors hover:bg-surface-muted"
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                ))}
               </div>
             )}
           </div>
-        </FilterField>
+        }
+      />
 
-        <FilterField label="نوع الحركة" span={3}>
-          <SegmentedControl
-            ariaLabel="نوع الحركة"
-            value={selectedType}
-            onChange={v => {
-              setSelectedType(v);
-              setCurrentPage(1);
-            }}
-            options={[
-              { value: 'all', label: 'الكل' },
-              { value: 'in', label: 'استلام' },
-              { value: 'out', label: 'صرف' },
-              { value: 'return', label: 'مرتجع' },
+      <DataGrid
+        gridId="inventory-movements"
+        rows={filteredRecords}
+        columns={movementColumns}
+        getRowId={r => r.id}
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="ابحث برقم الحركة، الصنف، أو المورد..."
+        onRowClick={rec => rec.rawInvoice && handleViewInvoice(rec)}
+        summaryText={`${filteredRecords.length.toLocaleString('en-US')} حركة · ${summaryStats.totalPieces.toLocaleString('en-US')} قطعة · ${summaryStats.totalAmount.toLocaleString('en-US', { maximumFractionDigits: 0 })} ج.م`}
+        toolbarTabs={
+          <>
+            {(
+              [
+                ['all', 'الكل', allRecords.length],
+                ['in', 'استلام', allRecords.filter(r => r.type === 'in').length],
+                ['out', 'صرف', allRecords.filter(r => r.type === 'out').length],
+                ['return', 'مرتجع', allRecords.filter(r => r.type.startsWith('return')).length],
+              ] as const
+            ).map(([val, label, count]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setSelectedType(val)}
+                className={`inline-flex h-[var(--density-control-height)] cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                  selectedType === val
+                    ? 'bg-brand-50 text-brand-700 font-semibold'
+                    : 'text-text-muted hover:bg-surface-muted hover:text-text-heading'
+                }`}
+              >
+                <span>{label}</span>
+                <span className="text-[11px] tabular-nums opacity-80 ltr-isolate">{count}</span>
+              </button>
+            ))}
+          </>
+        }
+        toolbarExtra={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <select
+              value={selectedCompany}
+              onChange={e => setSelectedCompany(e.target.value)}
+              aria-label="الشركة / المورد"
+              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading focus:border-brand-600 focus:outline-none"
+            >
+              <option value="all">جميع الشركات</option>
+              {companies.map(c => (
+                <option key={c.id} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              aria-label="من تاريخ"
+              value={dateRange.start}
+              onChange={e => setDateRange(prev => ({ ...prev, start: e.target.value }))}
+              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading ltr-isolate"
+            />
+            <input
+              type="date"
+              aria-label="إلى تاريخ"
+              value={dateRange.end}
+              onChange={e => setDateRange(prev => ({ ...prev, end: e.target.value }))}
+              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading ltr-isolate"
+            />
+          </div>
+        }
+        rowActions={rec => (
+          <RowActionsMenu
+            actions={[
+              {
+                label: 'معاينة المستند',
+                icon: <Eye />,
+                onSelect: () => handleViewInvoice(rec),
+                hidden: !rec.rawInvoice,
+              },
             ]}
           />
-        </FilterField>
-      </FilterBar>
+        )}
+      />
 
-      {/* 3. Summary: plain metrics + distribution */}
-      <section aria-label="ملخص الحركات" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="الفواتير المعروضة"
-          value={summaryStats.invoicesCount}
-          icon={<Receipt className="size-5 stroke-[1.75]" aria-hidden="true" />}
-          iconBg="bg-info-bg text-info"
-        />
-        <StatCard
-          label="إجمالي قيمة القطع"
-          value={summaryStats.totalPieces.toLocaleString('ar-EG-u-nu-latn')}
-          unit="ق"
-          icon={<Layers className="size-5 stroke-[1.75]" aria-hidden="true" />}
-          iconBg="bg-info-bg text-info"
-        />
-        <StatCard
-          label="إجمالي القيمة المالية"
-          value={summaryStats.totalAmount.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 0 })}
-          unit="ج.م"
-          icon={<Wallet className="size-5 stroke-[1.75]" aria-hidden="true" />}
-          iconBg="bg-success-bg text-success-text"
-        />
-        <div className="flex flex-col justify-between rounded-2xl border border-border-default bg-white p-4 shadow-[0_1px_3px_rgba(21,29,59,0.02)]">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-text-muted">توزيع العمليات</span>
-            <div className="size-8 rounded-lg bg-warning-bg flex items-center justify-center text-warning-text">
-              <PieChart className="size-4 stroke-[1.75]" aria-hidden="true" />
-            </div>
-          </div>
-          <div
-            className="mt-1 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-surface-muted"
-            role="img"
-            aria-label={`${summaryStats.inCount} استلام، ${summaryStats.outCount} صرف، ${summaryStats.retCount} مرتجع`}
-          >
-            {summaryStats.inCount > 0 && <div className="h-full bg-success transition-all duration-300" style={{ width: `${summaryStats.inPct}%` }} />}
-            {summaryStats.outCount > 0 && <div className="h-full bg-info transition-all duration-300" style={{ width: `${summaryStats.outPct}%` }} />}
-            {summaryStats.retCount > 0 && <div className="h-full bg-warning transition-all duration-300" style={{ width: `${summaryStats.retPct}%` }} />}
-          </div>
-          <ul className="flex items-center justify-between text-xs tabular-nums text-text-muted font-medium mt-2">
-            <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-success" />{summaryStats.inCount} استلام</li>
-            <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-info" />{summaryStats.outCount} صرف</li>
-            <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-warning" />{summaryStats.retCount} مرتجع</li>
-          </ul>
-        </div>
-      </section>
-
-      {/* 4. Movement table */}
-      <section className="overflow-hidden rounded-xl border border-border-default bg-white shadow-xs">
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full min-w-[920px] text-start text-sm">
-            <caption className="sr-only">سجل حركات المخزون</caption>
-            <thead className="border-b border-border-default bg-surface-muted text-xs text-text-muted">
-              <tr>
-                <th scope="col" className="px-4 py-3 text-start font-medium">رقم الحركة</th>
-                <th scope="col" className="px-4 py-3 text-start font-medium">النوع</th>
-                <th scope="col" className="px-4 py-3 text-start font-medium">الشركة / المورد</th>
-                <th scope="col" className="px-4 py-3 text-start font-medium">الأصناف</th>
-                <th scope="col" className="px-4 py-3 text-start font-medium">الكمية</th>
-                <th scope="col" className="px-4 py-3 text-start font-medium">القيمة</th>
-                <th scope="col" className="px-4 py-3 text-start font-medium">التاريخ</th>
-                <th scope="col" className="px-4 py-3 text-center font-medium">الحالة</th>
-                <th scope="col" className="px-4 py-3 text-center font-medium">الإجراءات</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-default/70 text-text-heading">
-              {paginatedRecords.length === 0 ? (
-                <tr>
-                  <td colSpan={9}>
-                    <EmptyState
-                      icon={<Search className="size-6" aria-hidden="true" />}
-                      title="لا توجد حركات مطابقة"
-                      description="جرّب تغيير كلمات البحث أو الفترة الزمنية، أو أضف حركة جديدة."
-                      action={
-                        (searchTerm || selectedCompany !== 'all' || selectedType !== 'all' || dateRange.start || dateRange.end) ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => {
-                              setSearchTerm('');
-                              setSelectedCompany('all');
-                              setSelectedType('all');
-                              setDateRange({ start: '', end: '' });
-                              setCurrentPage(1);
-                            }}
-                          >
-                            مسح كل الفلاتر
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  </td>
-                </tr>
-              ) : (
-                paginatedRecords.map(rec => {
-                  const status = getRecordStatus(rec);
-                  return (
-                    <tr key={rec.id} className="h-14 transition-colors hover:bg-surface-muted/70">
-                      <td className="px-4 py-2 font-medium">
-                        <span className="ltr-id text-xs">{rec.movementNumber}</span>
-                      </td>
-                      <td className="px-4 py-2">
-                        <Badge variant={rec.statusVariant}>{rec.statusLabel}</Badge>
-                      </td>
-                      <td className="px-4 py-2">{rec.companyName}</td>
-                      <td className="max-w-[220px] truncate px-4 py-2" title={rec.itemsSummary}>
-                        {rec.itemsSummary}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2 tabular-nums">
-                        {rec.totalPieces.toLocaleString('ar-EG-u-nu-latn')} <span className="text-xs text-text-muted">قطعة</span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2 font-medium tabular-nums">
-                        {rec.netTotal.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 })}{' '}
-                        <span className="text-xs font-normal text-text-muted">ج.م</span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2 text-text-muted tabular-nums">
-                        {formatDateArabic(rec.date)}
-                      </td>
-                      <td className="px-4 py-2 text-center">
-                        <Badge variant={status.variant}>{status.label}</Badge>
-                      </td>
-                      <td className="px-4 py-2">
-                        <div className="row-action-menu relative flex items-center justify-center gap-1.5">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleViewInvoice(rec)}
-                            disabled={!rec.rawInvoice}
-                            title="عرض المستند"
-                            icon={<Eye className="size-4 text-info" aria-hidden="true" />}
-                          >
-                            عرض
-                          </Button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveMenuId(activeMenuId === rec.id ? null : rec.id)}
-                            aria-haspopup="menu"
-                            aria-expanded={activeMenuId === rec.id}
-                            aria-label="المزيد من الإجراءات"
-                            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border-default bg-white text-text-muted transition-colors hover:bg-surface-muted hover:text-text-heading"
-                          >
-                            <MoreVertical className="size-4" aria-hidden="true" />
-                          </button>
-
-                          {activeMenuId === rec.id && (
-                            <div
-                              role="menu"
-                              className="absolute end-0 top-full z-30 mt-1 w-48 rounded-xl border border-border-default bg-white p-1 text-start shadow-md"
-                            >
-                              {rec.rawInvoice && (
-                                <button
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setActiveMenuId(null);
-                                    handleViewInvoice(rec);
-                                  }}
-                                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-surface-muted"
-                                >
-                                  <Eye className="size-4 text-info" aria-hidden="true" />
-                                  <span>معاينة المستند</span>
-                                </button>
-                              )}
-                              <button
-                                role="menuitem"
-                                onClick={() => {
-                                  setActiveMenuId(null);
-                                  handleExportPDF();
-                                }}
-                                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-surface-muted"
-                              >
-                                <Download className="size-4 text-text-muted" aria-hidden="true" />
-                                <span>تصدير السجل الحالي</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Mobile Movement Cards */}
-        <div className="md:hidden p-3 space-y-3">
-          {paginatedRecords.length === 0 ? (
-            <EmptyState
-              icon={<Search className="size-6" aria-hidden="true" />}
-              title="لا توجد حركات مطابقة"
-              description="جرّب تغيير كلمات البحث أو الفترة الزمنية، أو أضف حركة جديدة."
-              action={
-                (searchTerm || selectedCompany !== 'all' || selectedType !== 'all' || dateRange.start || dateRange.end) ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setSearchTerm('');
-                      setSelectedCompany('all');
-                      setSelectedType('all');
-                      setDateRange({ start: '', end: '' });
-                      setCurrentPage(1);
-                    }}
-                  >
-                    مسح كل الفلاتر
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            paginatedRecords.map(rec => {
-              const status = getRecordStatus(rec);
-              return (
-                <div
-                  key={rec.id}
-                  className="p-3.5 bg-white rounded-2xl border border-border-default shadow-2xs space-y-2.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="ltr-id text-xs font-mono font-bold text-info">
-                      {rec.movementNumber}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <Badge variant={rec.statusVariant}>{rec.statusLabel}</Badge>
-                      <Badge variant={status.variant}>{status.label}</Badge>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-text-heading">{rec.companyName}</span>
-                    <span className="text-text-muted font-mono text-[11px]">{formatDateArabic(rec.date)}</span>
-                  </div>
-
-                  {rec.itemsSummary && (
-                    <p className="text-xs text-text-muted line-clamp-2 bg-surface-muted p-2 rounded-xl border border-border-default">
-                      {rec.itemsSummary}
-                    </p>
-                  )}
-
-                  <div className="p-2.5 bg-surface-muted rounded-xl flex items-center justify-between text-xs">
-                    <div>
-                      <span className="text-[10px] text-text-muted block">الكمية:</span>
-                      <span className="font-bold text-text-heading tabular-nums">
-                        {rec.totalPieces.toLocaleString('ar-EG-u-nu-latn')} قطعة
-                      </span>
-                    </div>
-                    <div className="text-end">
-                      <span className="text-[10px] text-text-muted block">القيمة الإجمالية:</span>
-                      <span className="font-bold font-mono text-info text-sm tabular-nums">
-                        {rec.netTotal.toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 })} ج.م
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="pt-1 flex items-center gap-2">
-                    {rec.rawInvoice && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => handleViewInvoice(rec)}
-                        className="flex-1 min-h-[40px] justify-center"
-                        icon={<Eye className="size-4 text-info" aria-hidden="true" />}
-                      >
-                        عرض المستند
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-        <Pagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          totalItems={filteredRecords.length}
-          pageSize={pageSize}
-          onPageChange={page => setCurrentPage(page)}
-          onPageSizeChange={size => {
-            setPageSize(size);
-            setCurrentPage(1);
-          }}
-          pageSizeOptions={[5, 10, 20, 50]}
-        />
-      </section>
-
-      {/* Printable Invoice Viewer Modal */}
       {viewingInvoice && (
         <InvoiceViewModal
           invoice={viewingInvoice}
