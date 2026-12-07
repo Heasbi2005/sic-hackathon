@@ -429,7 +429,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           {topGroups.map((group, idx) => renderGroup(group, idx))}
         </nav>
 
-        {/* Pinned Bottom Entries (Smart Inventory & Settings) */}
+        {/* Pinned Bottom Entries (Settings) */}
         <div
           className={`shrink-0 border-t border-border-dark-subtle py-2 ${
             isCompactRail ? 'px-2' : 'px-2'

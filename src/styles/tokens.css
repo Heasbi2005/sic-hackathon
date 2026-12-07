@@ -76,10 +76,10 @@
   --color-backdrop: #00000066;
 
   /* ── Typography ──────────────────────────────────────────── */
-  --font-sans: "IBM Plex Sans Arabic", "Somar Rounded", system-ui, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Sans Arabic", "Somar Rounded", ui-monospace, "Segoe UI", sans-serif;
-  --font-table: "IBM Plex Sans Arabic", "Somar Rounded", system-ui, sans-serif;
-  --font-ar-heading: "IBM Plex Sans Arabic", "Somar Rounded", system-ui, sans-serif;
+  --font-sans: "Somar Rounded", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "Somar Rounded", ui-monospace, "Segoe UI", sans-serif;
+  --font-table: "Somar Rounded", system-ui, sans-serif;
+  --font-ar-heading: "Somar Rounded", system-ui, sans-serif;
 
   --text-display: 3.125rem;
   --leading-display: 3.625rem;
