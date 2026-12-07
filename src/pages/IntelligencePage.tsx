@@ -298,15 +298,22 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action, plan })
 
 type IntelTab = 'plan' | 'assistant' | 'approvals';
 
-export const IntelligencePage: React.FC = () => {
+interface IntelligencePageProps {
+  /** Keeps tab changes inside the floating panel instead of navigating away. */
+  embedded?: boolean;
+}
+
+export const IntelligencePage: React.FC<IntelligencePageProps> = ({ embedded = false }) => {
   const { currentUser } = useAuth();
   const { t } = useLocale();
   const { search, navigate } = useRouter();
   const { showToast } = useToast();
+  const [embeddedTab, setEmbeddedTab] = useState<IntelTab>('plan');
 
   const requestedTab = new URLSearchParams(search).get('tab') as IntelTab | null;
-  const activeTab: IntelTab =
+  const routedTab: IntelTab =
     requestedTab === 'assistant' || requestedTab === 'approvals' ? requestedTab : 'plan';
+  const activeTab: IntelTab = embedded ? embeddedTab : routedTab;
 
   const [pendingApprovals, setPendingApprovals] = useState(0);
   const [killScope, setKillScope] = useState('none');
@@ -902,8 +909,13 @@ export const IntelligencePage: React.FC = () => {
         ]}
         activeTab={activeTab}
         onTabChange={next => {
+          const tab = next as IntelTab;
           setInboxKey(k => k + 1);
-          navigate(next === 'plan' ? '/intelligence' : `/intelligence?tab=${next}`);
+          if (embedded) {
+            setEmbeddedTab(tab);
+            return;
+          }
+          navigate(tab === 'plan' ? '/intelligence' : `/intelligence?tab=${tab}`);
         }}
         primaryAction={
           activeTab === 'plan' ? (

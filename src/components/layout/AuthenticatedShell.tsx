@@ -9,6 +9,7 @@ import { Skeleton } from '../ui';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { BottomNavigation } from './BottomNavigation';
+import { FloatingIntelligence } from './FloatingIntelligence';
 
 const DashboardPage = lazy(() => import('../../pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
 const InventoryPage = lazy(() => import('../../pages/InventoryPage').then(m => ({ default: m.InventoryPage })));
@@ -164,6 +165,7 @@ const AuthenticatedShellInner: React.FC = () => {
       </div>
 
       <BottomNavigation onOpenSidebar={() => setIsSidebarOpen(true)} />
+      <FloatingIntelligence />
     </div>
   );
 };

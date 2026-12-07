@@ -1,0 +1,127 @@
+import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Sparkles, X } from 'lucide-react';
+import { useLocale } from '../../context/LocaleContext';
+import { Skeleton } from '../ui';
+
+const IntelligencePage = lazy(() =>
+  import('../../pages/IntelligencePage').then(m => ({ default: m.IntelligencePage }))
+);
+
+const FOCUSABLE =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
+
+/**
+ * Always-available entry to the assistant and inventory plan.
+ * Stays outside the sidebar so the current section remains underneath.
+ */
+export const FloatingIntelligence: React.FC = () => {
+  const { dir, t } = useLocale();
+  const [isOpen, setIsOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    panelRef.current?.focus();
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
+    };
+  }, [isOpen]);
+
+  const close = () => setIsOpen(false);
+
+  const panel = isOpen
+    ? createPortal(
+        <div className="fixed inset-0 z-[55]" dir={dir}>
+          <button
+            type="button"
+            aria-label={t('intel.launcherClose')}
+            className="absolute inset-0 cursor-pointer bg-black/45"
+            onClick={close}
+          />
+          <div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
+            className="absolute inset-0 flex flex-col bg-surface-page shadow-lg outline-none md:inset-y-3 md:end-3 md:start-auto md:w-[min(960px,calc(100vw-1.5rem))] md:rounded-xl md:border md:border-border-default"
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                close();
+                return;
+              }
+              if (event.key !== 'Tab' || !panelRef.current) return;
+              const controls = Array.from(
+                panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)
+              ).filter(el => el.offsetParent !== null);
+              if (controls.length === 0) return;
+              const first = controls[0];
+              const last = controls[controls.length - 1];
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+              }
+            }}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-border-default bg-surface-card px-4 py-3">
+              <h2 id={titleId} className="text-base font-semibold text-text-heading">
+                {t('intel.launcher')}
+              </h2>
+              <button
+                type="button"
+                onClick={close}
+                className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
+                aria-label={t('intel.launcherClose')}
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
+              <Suspense
+                fallback={
+                  <div role="status" aria-label={t('shell.pageLoading')} className="space-y-4">
+                    <Skeleton className="h-10 w-56" />
+                    <Skeleton className="h-56 w-full" />
+                  </div>
+                }
+              >
+                <IntelligencePage embedded />
+              </Suspense>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )
+    : null;
+
+  return (
+    <>
+      {!isOpen && (
+        <button
+          type="button"
+          onClick={() => setIsOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={false}
+          className="fixed bottom-[4.75rem] end-4 z-[55] inline-flex h-14 min-w-14 cursor-pointer items-center gap-2 rounded-full bg-surface-sidebar px-3.5 text-sm font-semibold text-text-on-dark shadow-lg ring-2 ring-brand-500 transition-colors duration-150 hover:bg-surface-sidebar-hover md:bottom-6 md:end-6"
+        >
+          <span className="inline-flex size-8 items-center justify-center rounded-full bg-brand-600 text-text-on-brand">
+            <Sparkles className="size-4" aria-hidden="true" />
+          </span>
+          <span className="pe-1">{t('intel.launcher')}</span>
+        </button>
+      )}
+      {panel}
+    </>
+  );
+};
