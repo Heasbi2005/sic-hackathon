@@ -245,15 +245,15 @@ export const SettingsPage: React.FC = () => {
   ];
 
   return (
-    <PageContainer className="gap-3">
-      <PageHeader title={t('settings.title')} icon={<Settings className="size-5" />} />
+    <PageContainer className="gap-6">
+      <PageHeader title={t('settings.title')} />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[220px_1fr]">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[240px_1fr]">
         {/* Left/Start Tab List */}
         <nav
           role="tablist"
           aria-label={t('settings.tabsLabel')}
-          className="flex flex-row gap-1 overflow-x-auto rounded-lg border border-border-default bg-surface-card p-1.5 md:flex-col md:self-start"
+          className="flex flex-row gap-1.5 overflow-x-auto rounded-lg border border-border-default bg-surface-card p-2 md:flex-col md:self-start"
         >
           {navTabs.map(tab => {
             const active = activeTab === tab.id;
@@ -264,13 +264,12 @@ export const SettingsPage: React.FC = () => {
                 role="tab"
                 aria-selected={active}
                 onClick={() => selectTab(tab.id)}
-                className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-start text-xs font-medium transition-colors ${
+                className={`flex min-h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-md px-3.5 py-2.5 text-start text-[15px] font-medium transition-colors duration-150 ${
                   active
                     ? 'bg-brand-50 text-brand-700 font-semibold'
                     : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
                 }`}
               >
-                {tab.icon}
                 <span className="truncate">{tab.label}</span>
               </button>
             );
@@ -278,14 +277,11 @@ export const SettingsPage: React.FC = () => {
         </nav>
 
         {/* Active Section */}
-        <section className="rounded-lg border border-border-default bg-surface-card p-5">
+        <section className="rounded-lg border border-border-default bg-surface-card p-6">
           {activeTab === 'business' && (
-            <form onSubmit={saveBusiness} className="max-w-xl space-y-4">
-              <div>
-                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabBusiness')}</h2>
-                <p className="text-xs text-text-muted">تظهر هذه البيانات على الفواتير والتقارير المطبوعة.</p>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <form onSubmit={saveBusiness} className="max-w-xl space-y-6">
+              <h2 className="text-lg font-bold text-text-heading">{t('settings.tabBusiness')}</h2>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Input label="اسم المنشأة" required disabled={!isAdmin} value={nameDraft} onChange={e => setNameDraft(e.target.value)} />
                 <Input label="رمز العملة" required disabled={!isAdmin} value={currencyDraft} onChange={e => setCurrencyDraft(e.target.value)} />
                 <Input label="رقم الهاتف" disabled={!isAdmin} value={phoneDraft} onChange={e => setPhoneDraft(e.target.value)} />
@@ -294,7 +290,7 @@ export const SettingsPage: React.FC = () => {
                 <Input label="البطاقة الضريبية" disabled={!isAdmin} value={taxDraft} onChange={e => setTaxDraft(e.target.value)} />
               </div>
               {isAdmin && (
-                <Button type="submit" size="sm" isLoading={saving} icon={<Save className="size-3.5" />}>
+                <Button type="submit" size="md" isLoading={saving} icon={<Save className="size-4" />}>
                   {t('common.save')}
                 </Button>
               )}
@@ -302,33 +298,27 @@ export const SettingsPage: React.FC = () => {
           )}
 
           {activeTab === 'users' && (
-            <div className="space-y-3">
-              <div>
-                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabUsers')}</h2>
-                <p className="text-xs text-text-muted">إدارة أعضاء المتجر والدعوات وصلاحيات الوصول.</p>
-              </div>
+            <div className="space-y-4">
+              <h2 className="text-lg font-bold text-text-heading">{t('settings.tabUsers')}</h2>
               {isAdmin ? (
                 <TeamPanel />
               ) : (
-                <p className="text-xs text-text-muted">إدارة المستخدمين متاحة لمدير النظام فقط.</p>
+                <p className="text-base text-text-muted">إدارة المستخدمين متاحة لمدير النظام فقط.</p>
               )}
             </div>
           )}
 
           {activeTab === 'catalog' && (
-            <div className="max-w-2xl space-y-5">
-              <div>
-                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabCategoriesUnits')}</h2>
-                <p className="text-xs text-text-muted">التصنيفات والوحدات المتاحة عند إضافة وتعديل الأصناف.</p>
-              </div>
+            <div className="max-w-2xl space-y-6">
+              <h2 className="text-lg font-bold text-text-heading">{t('settings.tabCategoriesUnits')}</h2>
 
-              <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-text-heading">تصنيفات الأصناف</h3>
-                <div className="flex flex-wrap gap-1.5">
+              <div className="space-y-3">
+                <h3 className="text-base font-semibold text-text-heading">تصنيفات الأصناف</h3>
+                <div className="flex flex-wrap gap-2">
                   {categoriesDraft.map(cat => (
                     <span
                       key={cat}
-                      className="inline-flex items-center gap-1 rounded-md border border-border-default bg-surface-muted px-2.5 py-1 text-xs"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-surface-muted px-3 py-1.5 text-sm text-text-heading"
                     >
                       <span>{cat}</span>
                       {isAdmin && (
@@ -342,7 +332,7 @@ export const SettingsPage: React.FC = () => {
                           }}
                           className="cursor-pointer text-text-muted hover:text-danger-text"
                         >
-                          <X className="size-3" />
+                          <X className="size-3.5" />
                         </button>
                       )}
                     </span>
@@ -354,13 +344,13 @@ export const SettingsPage: React.FC = () => {
                       placeholder="تصنيف جديد..."
                       value={newCatInput}
                       onChange={e => setNewCatInput(e.target.value)}
-                      className="h-8 max-w-xs text-xs"
+                      className="max-w-xs"
                     />
                     <Button
                       type="button"
-                      size="sm"
-                      variant="outline"
-                      icon={<Plus className="size-3.5" />}
+                      size="md"
+                      variant="ghost"
+                      icon={<Plus className="size-4" />}
                       onClick={() => {
                         const val = newCatInput.trim();
                         if (!val || categoriesDraft.includes(val)) return;
@@ -376,13 +366,13 @@ export const SettingsPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="space-y-2 border-t border-border-default pt-4">
-                <h3 className="text-xs font-semibold text-text-heading">وحدات القياس</h3>
-                <div className="flex flex-wrap gap-1.5">
+              <div className="space-y-3 border-t border-border-default pt-6">
+                <h3 className="text-base font-semibold text-text-heading">وحدات القياس</h3>
+                <div className="flex flex-wrap gap-2">
                   {unitsDraft.map(unit => (
                     <span
                       key={unit}
-                      className="inline-flex items-center gap-1 rounded-md border border-border-default bg-surface-muted px-2.5 py-1 text-xs"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-surface-muted px-3 py-1.5 text-sm text-text-heading"
                     >
                       <span>{unit}</span>
                       {isAdmin && (
@@ -396,7 +386,7 @@ export const SettingsPage: React.FC = () => {
                           }}
                           className="cursor-pointer text-text-muted hover:text-danger-text"
                         >
-                          <X className="size-3" />
+                          <X className="size-3.5" />
                         </button>
                       )}
                     </span>
@@ -408,13 +398,13 @@ export const SettingsPage: React.FC = () => {
                       placeholder="وحدة جديدة..."
                       value={newUnitInput}
                       onChange={e => setNewUnitInput(e.target.value)}
-                      className="h-8 max-w-xs text-xs"
+                      className="max-w-xs"
                     />
                     <Button
                       type="button"
-                      size="sm"
-                      variant="outline"
-                      icon={<Plus className="size-3.5" />}
+                      size="md"
+                      variant="ghost"
+                      icon={<Plus className="size-4" />}
                       onClick={() => {
                         const val = newUnitInput.trim();
                         if (!val || unitsDraft.includes(val)) return;
@@ -434,10 +424,7 @@ export const SettingsPage: React.FC = () => {
 
           {activeTab === 'opening' && (
             <form onSubmit={saveOpening} className="max-w-md space-y-4">
-              <div>
-                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabOpeningBalance')}</h2>
-                <p className="text-xs text-text-muted">يُضاف هذا الرصيد كنقطة بداية لحساب رصيد الخزينة الفعلي.</p>
-              </div>
+              <h2 className="text-lg font-bold text-text-heading">{t('settings.tabOpeningBalance')}</h2>
               <Input
                 label={`قيمة الرصيد الافتتاحي (${currency})`}
                 type="number"
@@ -457,7 +444,7 @@ export const SettingsPage: React.FC = () => {
                 onChange={e => setOpeningDateDraft(e.target.value)}
               />
               {isAdmin && (
-                <Button type="submit" size="sm" isLoading={saving} icon={<Save className="size-3.5" />}>
+                <Button type="submit" size="md" isLoading={saving} icon={<Save className="size-4" />}>
                   {t('common.save')}
                 </Button>
               )}
@@ -466,10 +453,7 @@ export const SettingsPage: React.FC = () => {
 
           {activeTab === 'printing' && (
             <form onSubmit={savePrinting} className="max-w-lg space-y-4">
-              <div>
-                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabPrinting')}</h2>
-                <p className="text-xs text-text-muted">إعداد مقاس الطباعة الافتراضي وتذييل الفواتير والسندات.</p>
-              </div>
+              <h2 className="text-lg font-bold text-text-heading">{t('settings.tabPrinting')}</h2>
               <Select
                 label="مقاس الطباعة الافتراضي"
                 disabled={!isAdmin}
@@ -494,7 +478,7 @@ export const SettingsPage: React.FC = () => {
                 onChange={e => setShowTaxRegDraft(e.target.checked)}
               />
               {isAdmin && (
-                <Button type="submit" size="sm" isLoading={saving} icon={<Save className="size-3.5" />}>
+                <Button type="submit" size="md" isLoading={saving} icon={<Save className="size-4" />}>
                   {t('common.save')}
                 </Button>
               )}
@@ -502,24 +486,21 @@ export const SettingsPage: React.FC = () => {
           )}
 
           {activeTab === 'preferences' && (
-            <div className="max-w-xl space-y-5">
-              <div>
-                <h2 className="text-sm font-semibold text-text-heading">{t('settings.tabPreferences')}</h2>
-                <p className="text-xs text-text-muted">اللغة والتنبيهات والنسخ الاحتياطي السريع.</p>
-              </div>
+            <div className="max-w-xl space-y-6">
+              <h2 className="text-lg font-bold text-text-heading">{t('settings.tabPreferences')}</h2>
 
               <div className="flex items-center justify-between border-b border-border-default pb-4">
-                <span className="text-xs font-medium text-text-heading">{t('settings.languageTitle')}</span>
+                <span className="text-base font-medium text-text-heading">{t('settings.languageTitle')}</span>
                 <LanguageSwitcher variant="pill" />
               </div>
 
               <div className="flex items-center justify-between border-b border-border-default pb-4">
-                <span className="text-xs font-medium text-text-heading">التنبيهات الصوتية للنواقص</span>
+                <span className="text-base font-medium text-text-heading">التنبيهات الصوتية للنواقص</span>
                 <Checkbox checked={isSoundEnabled} onChange={() => toggleSound()} label={isSoundEnabled ? 'مفعّل' : 'صامت'} />
               </div>
 
               <form onSubmit={savePreferences} className="flex flex-wrap items-end gap-3 border-b border-border-default pb-4">
-                <div className="w-56">
+                <div className="w-60">
                   <Input
                     label="بدء تنبيه الصلاحية قبل (يوم)"
                     type="number"
@@ -531,15 +512,15 @@ export const SettingsPage: React.FC = () => {
                   />
                 </div>
                 {isAdmin && (
-                  <Button type="submit" size="sm" isLoading={saving} icon={<Save className="size-3.5" />}>
+                  <Button type="submit" size="md" isLoading={saving} icon={<Save className="size-4" />}>
                     {t('common.save')}
                   </Button>
                 )}
               </form>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-text-heading">النسخ الاحتياطي</span>
-                <Button type="button" variant="outline" size="sm" icon={<Download className="size-3.5" />} onClick={handleDownloadBackup}>
+                <span className="text-base font-medium text-text-heading">النسخ الاحتياطي</span>
+                <Button type="button" variant="ghost" size="md" icon={<Download className="size-4" />} onClick={handleDownloadBackup}>
                   تنزيل JSON
                 </Button>
               </div>

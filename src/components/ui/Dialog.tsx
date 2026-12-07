@@ -60,7 +60,7 @@ export const Dialog: React.FC<DialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 transition-opacity duration-150"
       dir={dir}
       role="dialog"
       aria-modal="true"
@@ -107,18 +107,18 @@ export const Dialog: React.FC<DialogProps> = ({
       }}
     >
       <div
-        className={`w-full ${sizeClasses[size]} max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden rounded-xl border border-border-default bg-surface-card shadow-lg animate-in zoom-in-95 duration-150 ${className}`}
+        className={`w-full ${sizeClasses[size]} max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden rounded-xl border border-border-default bg-surface-card shadow-lg ${className}`}
       >
         {(title || showCloseButton) && (
           <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3 border-b border-border-default shrink-0">
             <div className="min-w-0 flex-1 text-start">
               {title && (
-                <h2 id={titleId} className="text-base font-bold text-text-heading">
+                <h2 id={titleId} className="text-lg font-bold text-text-heading">
                   {title}
                 </h2>
               )}
               {description && (
-                <p id={descriptionId} className="mt-1 text-xs text-text-muted leading-relaxed">
+                <p id={descriptionId} className="mt-1 text-sm text-text-muted leading-relaxed">
                   {description}
                 </p>
               )}

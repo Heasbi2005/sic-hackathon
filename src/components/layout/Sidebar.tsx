@@ -275,8 +275,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                   aria-current={active ? 'page' : undefined}
                   aria-label={label}
                   title={isCompactRail ? label : undefined}
-                  className={`group relative flex h-9 w-full cursor-pointer items-center rounded-md transition-colors duration-150 ${
-                    isCompactRail ? 'justify-center px-0' : 'justify-between gap-2 px-3 text-start text-[14px]'
+                  className={`group relative flex min-h-11 w-full cursor-pointer items-center rounded-md transition-colors duration-150 ${
+                    isCompactRail ? 'justify-center px-0' : 'justify-between gap-2 px-3 text-start text-[15px]'
                   } ${
                     active
                       ? 'bg-white/10 font-semibold text-text-on-dark before:absolute before:inset-y-1.5 before:start-0 before:w-[3px] before:rounded-e-full before:bg-brand-600'
@@ -331,7 +331,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     <>
       {!isDesktopShell && isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs md:hidden"
+          className="fixed inset-0 z-40 bg-black/45 md:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
@@ -387,7 +387,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 onClick={toggleDesktopCollapse}
                 title={isCompactRail ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
                 aria-label={isCompactRail ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
-                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-on-dark-muted transition-colors duration-150 hover:bg-surface-sidebar-hover hover:text-text-on-dark"
+                className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-on-dark-muted transition-colors duration-150 hover:bg-surface-sidebar-hover hover:text-text-on-dark"
               >
                 {isCompactRail ? (
                   <PanelLeftOpen className="size-4 rtl-flip" aria-hidden="true" />
@@ -410,7 +410,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-md p-2 text-text-on-dark-muted transition-colors duration-150 hover:bg-surface-sidebar-hover hover:text-text-on-dark"
+              className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md p-2 text-text-on-dark-muted transition-colors duration-150 hover:bg-surface-sidebar-hover hover:text-text-on-dark"
               aria-label={t('common.close')}
             >
               <X className="size-4" aria-hidden="true" />

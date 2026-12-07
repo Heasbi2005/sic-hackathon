@@ -428,6 +428,7 @@ export const MovementsPage: React.FC = () => {
         id: 'items',
         header: 'الأصناف',
         width: 220,
+        defaultHidden: true,
         accessorFn: r => r.itemsSummary,
         cell: r => <span className="truncate text-text-muted">{r.itemsSummary}</span>,
       },
@@ -436,6 +437,7 @@ export const MovementsPage: React.FC = () => {
         header: 'الكمية',
         width: 100,
         numeric: true,
+        defaultHidden: true,
         accessorFn: r => r.totalPieces,
         footerAggregate: 'sum',
       },
@@ -473,7 +475,6 @@ export const MovementsPage: React.FC = () => {
     <PageContainer>
       <PageHeader
         title={getDocumentLabel('stock_ledger')}
-        icon={<ArrowDownLeft className="size-5" />}
         secondaryActions={[
           {
             id: 'excel',
@@ -493,7 +494,7 @@ export const MovementsPage: React.FC = () => {
           <div className="relative" ref={addMenuRef}>
             <Button
               variant="primary"
-              size="sm"
+              size="md"
               onClick={() => setIsAddMenuOpen(prev => !prev)}
               aria-haspopup="menu"
               aria-expanded={isAddMenuOpen}
@@ -505,11 +506,11 @@ export const MovementsPage: React.FC = () => {
             {isAddMenuOpen && (
               <div
                 role="menu"
-                className="absolute end-0 z-50 mt-1.5 w-56 rounded-lg border border-border-default bg-surface-card p-1 text-start shadow-md"
+                className="absolute end-0 z-50 mt-2 w-56 rounded-lg border border-border-default bg-surface-card p-1.5 text-start shadow-md"
               >
                 {[
                   { to: '/purchases/new', label: 'استلام بضاعة (وارد)', icon: <ArrowDownLeft className="size-4 text-success-text" /> },
-                  { to: '/sales/new', label: 'بيع جديد (صادر)', icon: <Truck className="size-4 text-info" /> },
+                  { to: '/sales/new', label: 'بيع جديد (صادر)', icon: <Truck className="size-4 text-text-muted" /> },
                   { to: '/sales/returns', label: 'مرتجعات المبيعات', icon: <RotateCcw className="size-4 text-warning-text" /> },
                   { to: '/inventory/stocktake', label: 'الجرد والتسويات', icon: <ClipboardCheck className="size-4 text-text-muted" /> },
                 ].map(item => (
@@ -520,7 +521,7 @@ export const MovementsPage: React.FC = () => {
                       setIsAddMenuOpen(false);
                       navigate(item.to);
                     }}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-text-heading transition-colors hover:bg-surface-muted"
+                    className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-[15px] text-text-heading transition-colors duration-150 hover:bg-surface-muted"
                   >
                     {item.icon}
                     <span>{item.label}</span>
@@ -556,25 +557,25 @@ export const MovementsPage: React.FC = () => {
                 key={val}
                 type="button"
                 onClick={() => setSelectedType(val)}
-                className={`inline-flex h-[var(--density-control-height)] cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 ${
                   selectedType === val
                     ? 'bg-brand-50 text-brand-700 font-semibold'
                     : 'text-text-muted hover:bg-surface-muted hover:text-text-heading'
                 }`}
               >
                 <span>{label}</span>
-                <span className="text-[11px] tabular-nums opacity-80 ltr-isolate">{count}</span>
+                <span className="text-xs tabular-nums opacity-80 ltr-isolate">{count}</span>
               </button>
             ))}
           </>
         }
         toolbarExtra={
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={selectedCompany}
               onChange={e => setSelectedCompany(e.target.value)}
               aria-label="الشركة / المورد"
-              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading focus:border-brand-600 focus:outline-none"
+              className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading focus:border-brand-600 focus:outline-none"
             >
               <option value="all">جميع الشركات</option>
               {companies.map(c => (
@@ -588,14 +589,14 @@ export const MovementsPage: React.FC = () => {
               aria-label="من تاريخ"
               value={dateRange.start}
               onChange={e => setDateRange(prev => ({ ...prev, start: e.target.value }))}
-              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading ltr-isolate"
+              className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading ltr-isolate"
             />
             <input
               type="date"
               aria-label="إلى تاريخ"
               value={dateRange.end}
               onChange={e => setDateRange(prev => ({ ...prev, end: e.target.value }))}
-              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading ltr-isolate"
+              className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading ltr-isolate"
             />
           </div>
         }

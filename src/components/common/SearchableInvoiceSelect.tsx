@@ -164,51 +164,38 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
               setTimeout(() => inputRef.current?.focus(), 50);
             }
           }}
-          className={`flex items-center justify-between w-full h-12 px-3.5 bg-slate-50/60 hover:bg-white border border-slate-200 hover:border-indigo-400 rounded-xl transition-all cursor-pointer shadow-xs ${
+          className={`flex h-12 w-full cursor-pointer items-center justify-between rounded-xl border border-border-input bg-surface-card px-3.5 text-base transition-colors duration-150 hover:border-border-strong ${
             disabled ? 'opacity-60 pointer-events-none' : ''
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0 flex-1 truncate">
-            <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
-              <Receipt className="w-3.5 h-3.5 text-indigo-600" />
-            </div>
+            <Receipt className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
             <div className="min-w-0 flex-1 truncate text-start">
               <div className="flex items-center gap-2 truncate">
-                <span className="font-extrabold text-xs text-text-heading truncate">
+                <span className="font-semibold text-sm text-text-heading truncate">
                   فاتورة رقم #{selectedInvoice.invoiceNumber}
                 </span>
                 <span className="text-text-muted">•</span>
-                <span className="text-xs text-text-body truncate font-medium">
+                <span className="text-sm text-text-body truncate font-medium">
                   {selectedInvoice.partyName}
                 </span>
-                {selectedInvoice.remainingPieces !== undefined && (
-                  <span className="hidden sm:inline-block text-[11px] font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">
-                    متبقي: {selectedInvoice.remainingPieces} قطعة
-                  </span>
-                )}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0 ms-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 tabular-nums whitespace-nowrap">
-              صافي: {(selectedInvoice.finalTotal ?? selectedInvoice.netTotal ?? 0).toLocaleString('en-US')} ج
-              {selectedInvoice.date && (
-                <>
-                  <span className="text-indigo-300">•</span>
-                  <span>{selectedInvoice.date.slice(0, 10)}</span>
-                </>
-              )}
+            <span className="text-xs font-medium text-text-muted tabular-nums whitespace-nowrap">
+              {(selectedInvoice.finalTotal ?? selectedInvoice.netTotal ?? 0).toLocaleString('en-US')} ج.م
             </span>
 
             <button
               type="button"
               onClick={handleClear}
-              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-              title="إلغاء ربط الفاتورة والرجوع للإرجاع الحر"
+              className="flex size-8 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
+              title="إلغاء ربط الفاتورة"
               aria-label="إلغاء ربط الفاتورة"
             >
-              <X className="w-4 h-4" />
+              <X className="size-4" />
             </button>
           </div>
         </div>
@@ -216,8 +203,8 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
         /* Active Search & Combobox Input: Fixed 48px (h-12) */
         <div className="relative">
           <div className="relative flex items-center">
-            <div className="absolute inset-y-0 start-3.5 flex items-center text-text-muted pointer-events-none">
-              <Search className="size-4 text-brand-600" />
+            <div className="pointer-events-none absolute inset-y-0 start-3.5 flex items-center text-text-muted">
+              <Search className="size-4 text-text-muted" />
             </div>
 
             <input
@@ -232,7 +219,7 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
               onFocus={() => setIsOpen(true)}
               onKeyDown={handleKeyDown}
               placeholder={placeholder}
-              className="w-full h-11 ps-10 pe-10 text-xs font-medium text-text-heading text-start placeholder:text-text-subtle border border-border-input bg-surface-card rounded-md focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-hidden transition-all duration-200 shadow-xs"
+              className="h-12 w-full rounded-xl border border-border-input bg-surface-card ps-10 pe-10 text-start text-base font-medium text-text-heading placeholder:text-text-subtle transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-hidden"
               role="combobox"
               aria-expanded={isOpen}
               aria-autocomplete="list"

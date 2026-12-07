@@ -39,14 +39,14 @@ const variantStyles: Record<ButtonVariant, string> = {
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'px-3 py-1.5 min-h-8 text-xs rounded-md gap-1.5',
-  md: 'px-4 py-2 min-h-10 text-sm rounded-md gap-2',
-  lg: 'px-6 py-2.5 min-h-12 text-[15px] rounded-md gap-2.5',
+  sm: 'px-3.5 py-2 min-h-10 text-sm rounded-md gap-2',
+  md: 'px-4 py-2.5 min-h-11 text-[15px] rounded-md gap-2',
+  lg: 'px-6 py-3 min-h-12 text-base rounded-md gap-2.5',
 };
 
 const iconOnlySizes: Record<ButtonSize, string> = {
-  sm: 'size-8 p-0 rounded-md',
-  md: 'size-10 p-0 rounded-md',
+  sm: 'size-10 p-0 rounded-md',
+  md: 'size-11 p-0 rounded-md',
   lg: 'size-12 p-0 rounded-md',
 };
 
@@ -82,7 +82,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         aria-busy={busy || undefined}
         disabled={disabled || busy}
-        className={`inline-flex items-center justify-center font-semibold transition-all duration-150 cursor-pointer select-none active:scale-[0.99] disabled:opacity-55 disabled:pointer-events-none ${variantStyles[variant]} ${resolvedSizeClass} ${className}`}
+        className={`inline-flex items-center justify-center font-semibold transition-colors duration-150 cursor-pointer select-none disabled:opacity-55 disabled:pointer-events-none ${variantStyles[variant]} ${resolvedSizeClass} ${className}`}
         {...props}
       >
         {busy && (

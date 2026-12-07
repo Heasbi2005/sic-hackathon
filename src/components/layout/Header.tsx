@@ -358,7 +358,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               width: alertsPosition.width,
               maxHeight: alertsPosition.maxHeight,
             }}
-            className="fixed z-[100] flex flex-col overflow-hidden rounded-lg border border-border-default bg-surface-card text-start shadow-lg animate-in fade-in duration-150"
+            className="fixed z-[100] flex flex-col overflow-hidden rounded-lg border border-border-default bg-surface-card text-start shadow-lg transition-opacity duration-150"
           >
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-default bg-surface-card px-4 py-3">
               <div className="flex items-center gap-2">
@@ -606,7 +606,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               width: profilePosition.width,
               maxHeight: profilePosition.maxHeight,
             }}
-            className="fixed z-[100] overflow-hidden rounded-lg border border-border-default bg-surface-card text-start shadow-lg animate-in fade-in duration-150"
+            className="fixed z-[100] overflow-hidden rounded-lg border border-border-default bg-surface-card text-start shadow-lg transition-opacity duration-150"
           >
             <div className="border-b border-border-default bg-surface-muted/60 p-3">
               <div className="mb-2 flex items-center gap-2.5">
@@ -636,7 +636,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               </div>
             </div>
 
-            <div className="space-y-0.5 p-1.5">
+            <div className="space-y-1 p-2">
               <button
                 type="button"
                 role="menuitem"
@@ -644,7 +644,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                   setIsProfileOpen(false);
                   navigate('/settings');
                 }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
+                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-[15px] font-medium text-text-body transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
               >
                 <Settings className="size-4 text-text-muted" />
                 <span>{t('nav.settings')}</span>
@@ -654,41 +654,31 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                 role="menuitem"
                 onClick={() => {
                   setIsProfileOpen(false);
-                  setIsShortcutsOpen(true);
+                  setIsCalculatorOpen(true);
                 }}
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
+                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-[15px] font-medium text-text-body transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
               >
-                <span className="flex items-center gap-2">
-                  <HelpCircle className="size-4 text-text-muted" />
-                  <span>{t('shortcuts.title')}</span>
-                </span>
-                <kbd className="rounded border border-border-default bg-surface-muted px-1.5 py-0.5 text-[10px] text-text-muted ltr-isolate">
-                  ?
-                </kbd>
+                <Calculator className="size-4 text-text-muted" />
+                <span>{t('topbar.calculatorAction')}</span>
               </button>
               <button
                 type="button"
                 role="menuitem"
                 onClick={() => {
                   setIsProfileOpen(false);
-                  setIsPaletteOpen(true);
+                  setIsShortcutsOpen(true);
                 }}
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-2 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
+                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-[15px] font-medium text-text-body transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
               >
-                <span className="flex items-center gap-2">
-                  <Search className="size-4 text-text-muted" />
-                  <span>{t('topbar.help')}</span>
-                </span>
-                <kbd className="rounded border border-border-default bg-surface-muted px-1.5 py-0.5 text-[10px] text-text-muted ltr-isolate">
-                  Ctrl+K
-                </kbd>
+                <HelpCircle className="size-4 text-text-muted" />
+                <span>{t('shortcuts.title')}</span>
               </button>
               <div className="my-1 border-t border-border-default" />
               <button
                 type="button"
                 role="menuitem"
                 onClick={handleLogout}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-danger-text transition-colors hover:bg-danger-bg"
+                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-[15px] font-medium text-danger-text transition-colors duration-150 hover:bg-danger-bg"
               >
                 <LogOut className="size-4 rtl-flip" />
                 <span>{t('nav.logout')}</span>
@@ -703,29 +693,29 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     <>
       <header
         dir={dir}
-        className="sticky top-0 z-30 flex h-[var(--topbar-height)] items-center justify-between gap-2 border-b border-border-default bg-surface-topbar px-3 sm:gap-3 sm:px-5"
+        className="sticky top-0 z-30 flex h-[var(--topbar-height)] items-center justify-between gap-3 border-b border-border-default bg-surface-topbar px-4 sm:px-6"
       >
         {/* Start side: mobile drawer toggle + breadcrumb */}
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-3">
           {onToggleSidebar && (
             <button
               type="button"
               onClick={onToggleSidebar}
-              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-default text-text-body hover:bg-surface-muted hover:text-text-heading md:hidden"
+              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-default text-text-body transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading md:hidden"
               aria-label={t('topbar.openSidebar')}
             >
-              <Menu className="size-4" aria-hidden="true" />
+              <Menu className="size-5" aria-hidden="true" />
             </button>
           )}
 
-          <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1 text-xs md:flex">
+          <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-sm md:flex">
             {breadcrumbs.map((crumb, idx) => {
               const isLast = idx === breadcrumbs.length - 1;
               return (
                 <React.Fragment key={`${crumb.labelKey}-${idx}`}>
                   {idx > 0 && (
                     <ChevronRight
-                      className="size-3.5 shrink-0 text-text-subtle rtl-flip"
+                      className="size-4 shrink-0 text-text-subtle rtl-flip"
                       aria-hidden="true"
                     />
                   )}
@@ -733,7 +723,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                     <button
                       type="button"
                       onClick={() => navigate(crumb.route!)}
-                      className="truncate font-medium text-text-muted hover:text-text-heading cursor-pointer"
+                      className="truncate font-medium text-text-muted transition-colors duration-150 hover:text-text-heading cursor-pointer"
                     >
                       {t(crumb.labelKey)}
                     </button>
@@ -752,25 +742,20 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
           </nav>
         </div>
 
-        {/* Center/Search trigger (opens Ctrl+K command palette) */}
+        {/* Center/Search trigger */}
         <div className="flex flex-1 items-center justify-center max-w-md">
           <button
             type="button"
             onClick={() => setIsPaletteOpen(true)}
-            className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border-input bg-surface-card px-2.5 text-xs text-text-muted transition-colors hover:border-border-strong hover:text-text-heading"
+            className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-md border border-border-input bg-surface-card px-3.5 text-[15px] text-text-muted transition-colors duration-150 hover:border-border-strong hover:text-text-heading"
           >
-            <span className="flex min-w-0 items-center gap-2">
-              <Search className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{t('topbar.searchPlaceholder')}</span>
-            </span>
-            <kbd className="hidden shrink-0 rounded border border-border-default bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-text-muted sm:inline-block ltr-isolate">
-              Ctrl+K
-            </kbd>
+            <Search className="size-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{t('topbar.searchPlaceholder')}</span>
           </button>
         </div>
 
-        {/* End side: + New dropdown · Calculator (F9) · Notifications · Language · Workspace (if >1) · User menu */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        {/* End side: + New dropdown · Notifications · Language · Workspace · User menu */}
+        <div className="flex shrink-0 items-center gap-2">
           {!isViewer && (
             <div ref={quickCreateRef} className="relative">
               <button
@@ -778,16 +763,16 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                 onClick={() => setIsQuickCreateOpen(prev => !prev)}
                 aria-expanded={isQuickCreateOpen}
                 aria-haspopup="menu"
-                className="flex h-8 cursor-pointer items-center gap-1 rounded-md bg-brand-600 px-2.5 text-xs font-semibold text-text-on-brand transition-colors hover:bg-brand-700"
+                className="flex h-11 cursor-pointer items-center gap-1.5 rounded-md border border-border-input bg-surface-card px-3.5 text-[15px] font-medium text-text-heading transition-colors duration-150 hover:bg-surface-muted"
               >
-                <Plus className="size-3.5 stroke-[2.4]" aria-hidden="true" />
+                <Plus className="size-4 stroke-[2.2]" aria-hidden="true" />
                 <span className="hidden sm:inline">{t('topbar.quickCreate')}</span>
               </button>
 
               {isQuickCreateOpen && (
                 <div
                   role="menu"
-                  className="absolute top-full end-0 z-50 mt-1.5 w-52 rounded-lg border border-border-default bg-surface-card p-1 text-start shadow-lg animate-in fade-in duration-150"
+                  className="absolute top-full end-0 z-50 mt-2 w-56 rounded-lg border border-border-default bg-surface-card p-1.5 text-start shadow-lg transition-opacity duration-150"
                 >
                   {quickCreateActions.map(action => {
                     const Icon = action.icon;
@@ -800,9 +785,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                           setIsQuickCreateOpen(false);
                           navigate(action.path);
                         }}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
+                        className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-[15px] font-medium text-text-body transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
                       >
-                        <Icon className="size-4 shrink-0 text-brand-600" aria-hidden="true" />
+                        <Icon className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
                         <span>{action.label}</span>
                       </button>
                     );
@@ -812,23 +797,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             </div>
           )}
 
-          {/* Calculator popover trigger (F9) */}
-          <button
-            ref={calcButtonRef}
-            type="button"
-            onClick={() => setIsCalculatorOpen(prev => !prev)}
-            title={t('topbar.calculatorAction')}
-            aria-label={t('topbar.calculatorAction')}
-            aria-expanded={isCalculatorOpen}
-            className={`flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors ${
-              isCalculatorOpen
-                ? 'bg-brand-50 text-brand-600'
-                : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
-            }`}
-          >
-            <Calculator className="size-4" aria-hidden="true" />
-          </button>
-
           {/* Notifications Bell */}
           <button
             ref={alertsButtonRef}
@@ -837,7 +805,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               setIsAlertsOpen(prev => !prev);
               setIsProfileOpen(false);
             }}
-            className={`relative flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors ${
+            className={`relative flex size-11 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 ${
               isAlertsOpen
                 ? 'bg-brand-50 text-brand-600'
                 : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
@@ -845,9 +813,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             aria-label={t('topbar.notifications')}
             title={t('topbar.notifications')}
           >
-            <Bell className="size-4" aria-hidden="true" />
+            <Bell className="size-5" aria-hidden="true" />
             {notificationCount > 0 && (
-              <span className="ltr-isolate absolute -top-0.5 -end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] font-bold text-text-on-brand">
+              <span className="ltr-isolate absolute top-1 end-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-text-on-brand">
                 {notificationLabel}
               </span>
             )}
@@ -866,7 +834,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               setIsProfileOpen(prev => !prev);
               setIsAlertsOpen(false);
             }}
-            className="relative flex cursor-pointer items-center justify-center rounded-full p-0.5 transition-all hover:ring-2 hover:ring-brand-600/25"
+            className="relative flex size-11 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface-muted"
             aria-label={`${t('topbar.accountLabel')} ${displayName}`}
             aria-expanded={isProfileOpen}
             aria-haspopup="menu"

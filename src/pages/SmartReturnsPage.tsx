@@ -1,38 +1,21 @@
-import { InvoiceViewModal } from '../components/invoices/InvoiceViewModal';
-import type { InventoryReturn } from '../types/inventory';
-import { InvoiceNotesField, InvoiceNotes } from '../components/invoices/InvoiceNotes';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { InvoiceViewModal } from '../components/invoices/InvoiceViewModal';
+import { InvoiceNotesField } from '../components/invoices/InvoiceNotes';
+import { SearchableProductSelect } from '../components/common/SearchableProductSelect';
+import { InvoiceOptionItem, SearchableInvoiceSelect } from '../components/common/SearchableInvoiceSelect';
+import { Button, DataGrid, DataGridColumn, PageContainer, PageHeader, StatusDot } from '../components/ui';
 import { useInventory } from '../context/InventoryContext';
-import { PageContainer, PageHeader } from '../components/ui/PageHeader';
-import { DataGrid, DataGridColumn } from '../components/ui/DataGrid';
-import { StatusDot } from '../components/ui/StatusDot';
-import { getDocumentLabel } from '../domain/documentRegistry';
-import { Button } from '../components/ui/Button';
-import {
-  RotateCcw,
-  ArrowDownLeft,
-  ArrowUpRight,
-  ShieldCheck,
-  CheckCircle2,
-  Lock,
-  Package,
-  Layers,
-  Sparkles,
-} from 'lucide-react';
+import type { InventoryReturn, PurchaseInvoice, PurchaseInvoiceItem } from '../types/inventory';
 import {
   calculateDiscountLockedCustomerReturn,
   calculateDiscountLockedSupplierReturn,
-  roundMoney,
 } from '../utils/financialEngine';
-import { PurchaseInvoice, PurchaseInvoiceItem } from '../types/inventory';
 import { calculateInvoiceReturnEligibility } from '../utils/invoice';
-import { SearchableProductSelect } from '../components/common/SearchableProductSelect';
-import { SearchableInvoiceSelect, InvoiceOptionItem } from '../components/common/SearchableInvoiceSelect';
 
 export const SmartReturnsPage: React.FC = () => {
   const {
@@ -46,7 +29,7 @@ export const SmartReturnsPage: React.FC = () => {
     refreshData,
   } = useInventory();
 
-  // Mode: 'customer' (وارد للمخزن) | 'supplier' (خارج للشركة)
+  // Mode: 'customer' (مبيعات) | 'supplier' (مشتريات)
   const [returnDirection, setReturnDirection] = useState<'customer' | 'supplier'>('customer');
 
   // Customer Return Form State
@@ -58,7 +41,9 @@ export const SmartReturnsPage: React.FC = () => {
   const [customerDisposition, setCustomerDisposition] = useState<'GOOD_RESTOCK' | 'DAMAGED_LOSS'>('GOOD_RESTOCK');
   const [customerReturnReason, setCustomerReturnReason] = useState('إرجاع بمعرفة العميل');
   const [customerPartyName, setCustomerPartyName] = useState('عميل نقدي');
+  const [editingCustomerParty, setEditingCustomerParty] = useState(false);
   const [customerSettlementMode, setCustomerSettlementMode] = useState<'credit' | 'cash'>('credit');
+  const [customerNotes, setCustomerNotes] = useState('');
 
   // Supplier Return Form State
   const [selectedSupplierInvoiceId, setSelectedSupplierInvoiceId] = useState('');
@@ -67,13 +52,14 @@ export const SmartReturnsPage: React.FC = () => {
   const [supplierReturnCartons, setSupplierReturnCartons] = useState<number>(0);
   const [supplierReturnLoosePieces, setSupplierReturnLoosePieces] = useState<number>(0);
   const [supplierPartyName, setSupplierPartyName] = useState('');
+  const [editingSupplierParty, setEditingSupplierParty] = useState(false);
   const [supplierReturnReason, setSupplierReturnReason] = useState('إرجاع للشركة الموردة');
   const [fromDamagedQuarantine, setFromDamagedQuarantine] = useState(false);
   const [supplierSettlementMode, setSupplierSettlementMode] = useState<'credit' | 'cash'>('credit');
+  const [supplierNotes, setSupplierNotes] = useState('');
 
-  const [customerNotes,setCustomerNotes]=useState('');
-  const [supplierNotes,setSupplierNotes]=useState('');
-  const [viewReturn,setViewReturn]=useState<InventoryReturn|null>(null);
+  const [showOptionalDetails, setShowOptionalDetails] = useState(false);
+  const [viewReturn, setViewReturn] = useState<InventoryReturn | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -81,15 +67,23 @@ export const SmartReturnsPage: React.FC = () => {
   }, []);
 
   const selectedCustomerInvoice = useMemo(
-    () => stockOutInvoices.find(invoice => invoice.id === selectedInvoiceId || invoice.invoiceNumber === selectedInvoiceId),
+    () =>
+      stockOutInvoices.find(
+        invoice => invoice.id === selectedInvoiceId || invoice.invoiceNumber === selectedInvoiceId
+      ),
     [stockOutInvoices, selectedInvoiceId]
   );
+
   const selectedSupplierInvoice = useMemo(
-    () => purchaseInvoices.find(invoice => invoice.id === selectedSupplierInvoiceId || invoice.invoiceNumber === selectedSupplierInvoiceId),
+    () =>
+      purchaseInvoices.find(
+        invoice =>
+          invoice.id === selectedSupplierInvoiceId ||
+          invoice.invoiceNumber === selectedSupplierInvoiceId
+      ),
     [purchaseInvoices, selectedSupplierInvoiceId]
   );
 
-  // Auto-clear selected invoice if it is fully returned
   useEffect(() => {
     if (selectedCustomerInvoice) {
       const eligibility = calculateInvoiceReturnEligibility(selectedCustomerInvoice);
@@ -112,7 +106,6 @@ export const SmartReturnsPage: React.FC = () => {
     }
   }, [selectedSupplierInvoice]);
 
-  // Only products with remaining returnable quantity > 0 for the selected invoice
   const customerProducts = useMemo(() => {
     if (!selectedCustomerInvoice) return products;
     const eligibleItemProductIds = new Set(
@@ -133,13 +126,18 @@ export const SmartReturnsPage: React.FC = () => {
     return products.filter(product => eligibleItemProductIds.has(product.id));
   }, [products, selectedSupplierInvoice]);
 
-  // If currently selected product reached 0 remaining, auto-select next eligible product
   useEffect(() => {
     if (selectedCustomerInvoice && selectedProductId) {
-      const currentItem = selectedCustomerInvoice.items.find(it => it.productId === selectedProductId);
-      const remaining = currentItem ? Math.max(0, currentItem.pieces - (currentItem.returnedQuantity || 0)) : 0;
+      const currentItem = selectedCustomerInvoice.items.find(
+        it => it.productId === selectedProductId
+      );
+      const remaining = currentItem
+        ? Math.max(0, currentItem.pieces - (currentItem.returnedQuantity || 0))
+        : 0;
       if (remaining <= 0) {
-        const next = selectedCustomerInvoice.items.find(it => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0);
+        const next = selectedCustomerInvoice.items.find(
+          it => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0
+        );
         setSelectedProductId(next ? next.productId : '');
         setCustomerReturnQty(0);
       }
@@ -148,17 +146,22 @@ export const SmartReturnsPage: React.FC = () => {
 
   useEffect(() => {
     if (selectedSupplierInvoice && supplierProductId) {
-      const currentItem = selectedSupplierInvoice.items.find(it => it.productId === supplierProductId);
-      const remaining = currentItem ? Math.max(0, currentItem.pieces - (currentItem.returnedQuantity || 0)) : 0;
+      const currentItem = selectedSupplierInvoice.items.find(
+        it => it.productId === supplierProductId
+      );
+      const remaining = currentItem
+        ? Math.max(0, currentItem.pieces - (currentItem.returnedQuantity || 0))
+        : 0;
       if (remaining <= 0) {
-        const next = selectedSupplierInvoice.items.find(it => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0);
+        const next = selectedSupplierInvoice.items.find(
+          it => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0
+        );
         setSupplierProductId(next ? next.productId : '');
         setSupplierReturnQty(0);
       }
     }
   }, [selectedSupplierInvoice, supplierProductId]);
 
-  // Full transformed invoices (for informational detection in combobox)
   const allCustomerInvoiceOptions = useMemo<InvoiceOptionItem[]>(() => {
     return stockOutInvoices.map(inv => {
       const eligibility = calculateInvoiceReturnEligibility(inv);
@@ -186,9 +189,10 @@ export const SmartReturnsPage: React.FC = () => {
     });
   }, [stockOutInvoices]);
 
-  // Search dropdown results: EXCLUDE fully returned invoices!
   const customerInvoiceOptions = useMemo<InvoiceOptionItem[]>(() => {
-    return allCustomerInvoiceOptions.filter(inv => !inv.isFullyReturned && (inv.remainingPieces ?? 1) > 0);
+    return allCustomerInvoiceOptions.filter(
+      inv => !inv.isFullyReturned && (inv.remainingPieces ?? 1) > 0
+    );
   }, [allCustomerInvoiceOptions]);
 
   const allSupplierInvoiceOptions = useMemo<InvoiceOptionItem[]>(() => {
@@ -218,14 +222,13 @@ export const SmartReturnsPage: React.FC = () => {
     });
   }, [purchaseInvoices]);
 
-  // Search dropdown results: EXCLUDE fully returned invoices!
   const supplierInvoiceOptions = useMemo<InvoiceOptionItem[]>(() => {
-    return allSupplierInvoiceOptions.filter(inv => !inv.isFullyReturned && (inv.remainingPieces ?? 1) > 0);
+    return allSupplierInvoiceOptions.filter(
+      inv => !inv.isFullyReturned && (inv.remainingPieces ?? 1) > 0
+    );
   }, [allSupplierInvoiceOptions]);
 
-  // -------------------------------------------------------------
-  // CUSTOMER RETURN: HISTORICAL SNAPSHOT CALCULATION
-  // -------------------------------------------------------------
+  // Customer historical discount-locked snapshot
   const customerHistoricalSnapshot = useMemo(() => {
     if (!selectedProductId) return null;
 
@@ -242,7 +245,9 @@ export const SmartReturnsPage: React.FC = () => {
     let originalItemId = '';
 
     if (selectedInvoiceId) {
-      const inv = stockOutInvoices.find(i => i.id === selectedInvoiceId || i.invoiceNumber === selectedInvoiceId);
+      const inv = stockOutInvoices.find(
+        i => i.id === selectedInvoiceId || i.invoiceNumber === selectedInvoiceId
+      );
       if (inv) {
         invoiceNum = inv.invoiceNumber;
         const item = inv.items.find(it => it.productId === selectedProductId);
@@ -250,7 +255,8 @@ export const SmartReturnsPage: React.FC = () => {
           baseSell = item.originalUnitPrice;
           netSell = item.netUnitPrice;
           discountPercent = item.discountPercentage || 0;
-          invoiceDiscountPerPiece = item.pieces > 0 ? (item.distributedInvoiceDiscountAmount || 0) / item.pieces : 0;
+          invoiceDiscountPerPiece =
+            item.pieces > 0 ? (item.distributedInvoiceDiscountAmount || 0) / item.pieces : 0;
           costAtSale = item.unitCostAtSale ?? prod.costPrice ?? costAtSale;
           originalItemId = item.id;
           const alreadyRet = item.returnedQuantity || 0;
@@ -260,7 +266,11 @@ export const SmartReturnsPage: React.FC = () => {
     } else {
       const latest = [...stockOutInvoices]
         .filter(inv => inv.items.some(item => item.productId === selectedProductId))
-        .filter(inv => !customerPartyName.trim() || inv.customerName.trim().toLowerCase() === customerPartyName.trim().toLowerCase())
+        .filter(
+          inv =>
+            !customerPartyName.trim() ||
+            inv.customerName.trim().toLowerCase() === customerPartyName.trim().toLowerCase()
+        )
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
       const item = latest?.items.find(line => line.productId === selectedProductId);
       if (item) {
@@ -268,7 +278,8 @@ export const SmartReturnsPage: React.FC = () => {
         baseSell = item.originalUnitPrice;
         netSell = item.netUnitPrice;
         discountPercent = item.discountPercentage || 0;
-        invoiceDiscountPerPiece = item.pieces > 0 ? (item.distributedInvoiceDiscountAmount || 0) / item.pieces : 0;
+        invoiceDiscountPerPiece =
+          item.pieces > 0 ? (item.distributedInvoiceDiscountAmount || 0) / item.pieces : 0;
         costAtSale = item.unitCostAtSale ?? prod.costPrice ?? costAtSale;
       }
     }
@@ -296,11 +307,17 @@ export const SmartReturnsPage: React.FC = () => {
       originalItemId,
       ...calc,
     };
-  }, [selectedProductId, selectedInvoiceId, customerReturnQty, customerDisposition, customerPartyName, products, stockOutInvoices]);
+  }, [
+    selectedProductId,
+    selectedInvoiceId,
+    customerReturnQty,
+    customerDisposition,
+    customerPartyName,
+    products,
+    stockOutInvoices,
+  ]);
 
-  // -------------------------------------------------------------
-  // SUPPLIER RETURN: HISTORICAL SNAPSHOT CALCULATION
-  // -------------------------------------------------------------
+  // Supplier historical discount-locked snapshot
   const supplierHistoricalSnapshot = useMemo(() => {
     if (!supplierProductId) return null;
 
@@ -310,13 +327,16 @@ export const SmartReturnsPage: React.FC = () => {
     let baseBuy = prod.costPrice || 0;
     let netCost = prod.costPrice || 0;
     let discountPercent = 0;
-    let maxReturnable = fromDamagedQuarantine ? (prod.damagedQuantity || 0) : prod.quantity;
+    let maxReturnable = fromDamagedQuarantine ? prod.damagedQuantity || 0 : prod.quantity;
     let invoiceNum = '';
     let invoiceDiscountPerPiece = 0;
     let originalItemId = '';
 
     if (selectedSupplierInvoiceId) {
-      const inv = purchaseInvoices.find((i: PurchaseInvoice) => i.id === selectedSupplierInvoiceId || i.invoiceNumber === selectedSupplierInvoiceId);
+      const inv = purchaseInvoices.find(
+        (i: PurchaseInvoice) =>
+          i.id === selectedSupplierInvoiceId || i.invoiceNumber === selectedSupplierInvoiceId
+      );
       if (inv) {
         invoiceNum = inv.invoiceNumber;
         const item = inv.items.find((it: PurchaseInvoiceItem) => it.productId === supplierProductId);
@@ -324,7 +344,8 @@ export const SmartReturnsPage: React.FC = () => {
           baseBuy = item.originalUnitPrice || item.unitCost;
           netCost = item.netUnitPrice;
           discountPercent = item.discountPercentage || 0;
-          invoiceDiscountPerPiece = item.pieces > 0 ? (item.distributedInvoiceDiscountAmount || 0) / item.pieces : 0;
+          invoiceDiscountPerPiece =
+            item.pieces > 0 ? (item.distributedInvoiceDiscountAmount || 0) / item.pieces : 0;
           originalItemId = item.id;
           const alreadyRet = item.returnedQuantity || 0;
           maxReturnable = Math.max(0, item.pieces - alreadyRet);
@@ -334,7 +355,9 @@ export const SmartReturnsPage: React.FC = () => {
       const supplierName = supplierPartyName.trim().toLowerCase();
       const latest = [...purchaseInvoices]
         .filter(inv => inv.items.some(item => item.productId === supplierProductId))
-        .filter(inv => !supplierName || inv.supplierName.trim().toLowerCase() === supplierName)
+        .filter(
+          inv => !supplierName || inv.supplierName.trim().toLowerCase() === supplierName
+        )
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
       const item = latest?.items.find(line => line.productId === supplierProductId);
       if (item) {
@@ -342,7 +365,8 @@ export const SmartReturnsPage: React.FC = () => {
         baseBuy = item.originalUnitPrice || item.unitCost;
         netCost = item.netUnitPrice;
         discountPercent = item.discountPercentage || 0;
-        invoiceDiscountPerPiece = item.pieces > 0 ? (item.distributedInvoiceDiscountAmount || 0) / item.pieces : 0;
+        invoiceDiscountPerPiece =
+          item.pieces > 0 ? (item.distributedInvoiceDiscountAmount || 0) / item.pieces : 0;
       }
     }
 
@@ -366,17 +390,31 @@ export const SmartReturnsPage: React.FC = () => {
       originalItemId,
       ...calc,
     };
-  }, [supplierProductId, selectedSupplierInvoiceId, supplierReturnQty, fromDamagedQuarantine, supplierPartyName, products, purchaseInvoices]);
+  }, [
+    supplierProductId,
+    selectedSupplierInvoiceId,
+    supplierReturnQty,
+    fromDamagedQuarantine,
+    supplierPartyName,
+    products,
+    purchaseInvoices,
+  ]);
 
-  // Submit Customer Return
   const handleSubmitCustomerReturn = async () => {
     if (!selectedProductId || customerReturnQty <= 0) {
       showToast('يرجى اختيار الصنف وتحديد كمية أكبر من الصفر', 'error');
       return;
     }
 
-    if (customerHistoricalSnapshot && customerReturnQty > customerHistoricalSnapshot.maxReturnable && selectedInvoiceId) {
-      showToast(`الكمية المرتجعة (${customerReturnQty}) تتجاوز المتبقي في الفاتورة (${customerHistoricalSnapshot.maxReturnable})`, 'error');
+    if (
+      customerHistoricalSnapshot &&
+      customerReturnQty > customerHistoricalSnapshot.maxReturnable &&
+      selectedInvoiceId
+    ) {
+      showToast(
+        `الكمية المرتجعة (${customerReturnQty}) تتجاوز المتبقي في الفاتورة (${customerHistoricalSnapshot.maxReturnable})`,
+        'error'
+      );
       return;
     }
 
@@ -403,24 +441,27 @@ export const SmartReturnsPage: React.FC = () => {
         await refreshData();
 
         if (res.isFullyReturned || !selectedInvoiceId) {
-          // Invoice is depleted or unlinked: clear invoice selection
           setSelectedInvoiceId('');
           setSelectedProductId('');
           setCustomerReturnQty(0);
           setCustomerReturnCartons(0);
           setCustomerReturnLoosePieces(0);
         } else {
-          // Invoice is still eligible (partial return)
           const updatedInv = res.invoice;
-          const currentLine = updatedInv?.items?.find((it: any) => it.productId === selectedProductId);
-          const remainingLinePieces = currentLine ? Math.max(0, currentLine.pieces - (currentLine.returnedQuantity || 0)) : 0;
+          const currentLine = updatedInv?.items?.find(
+            (it: any) => it.productId === selectedProductId
+          );
+          const remainingLinePieces = currentLine
+            ? Math.max(0, currentLine.pieces - (currentLine.returnedQuantity || 0))
+            : 0;
           if (remainingLinePieces > 0) {
             setCustomerReturnQty(0);
             setCustomerReturnCartons(0);
             setCustomerReturnLoosePieces(0);
           } else {
-            // Depleted current line, try to advance to another eligible line in same invoice
-            const nextLine = updatedInv?.items?.find((it: any) => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0);
+            const nextLine = updatedInv?.items?.find(
+              (it: any) => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0
+            );
             if (nextLine) {
               setSelectedProductId(nextLine.productId);
               setCustomerReturnQty(0);
@@ -445,21 +486,27 @@ export const SmartReturnsPage: React.FC = () => {
     }
   };
 
-  // Submit Supplier Return
   const handleSubmitSupplierReturn = async () => {
     if (!supplierProductId || supplierReturnQty <= 0) {
       showToast('يرجى اختيار الصنف وتحديد الكمية', 'error');
       return;
     }
-    if (supplierHistoricalSnapshot && supplierReturnQty > supplierHistoricalSnapshot.maxReturnable) {
-      showToast(`الكمية المرتجعة (${supplierReturnQty}) تتجاوز المتاح للإرجاع (${supplierHistoricalSnapshot.maxReturnable})`, 'error');
+    if (
+      supplierHistoricalSnapshot &&
+      supplierReturnQty > supplierHistoricalSnapshot.maxReturnable
+    ) {
+      showToast(
+        `الكمية المرتجعة (${supplierReturnQty}) تتجاوز المتاح للإرجاع (${supplierHistoricalSnapshot.maxReturnable})`,
+        'error'
+      );
       return;
     }
 
     setIsSubmitting(true);
     try {
       const prod = products.find(p => p.id === supplierProductId);
-      const supplierName = supplierPartyName.trim() || prod?.supplierName || prod?.brand || 'المورد الرئيسي';
+      const supplierName =
+        supplierPartyName.trim() || prod?.supplierName || prod?.brand || 'المورد الرئيسي';
 
       const res = await recordSupplierReturn({
         productId: supplierProductId,
@@ -482,24 +529,27 @@ export const SmartReturnsPage: React.FC = () => {
         await refreshData();
 
         if (res.isFullyReturned || !selectedSupplierInvoiceId) {
-          // Invoice is depleted or unlinked: clear invoice selection
           setSelectedSupplierInvoiceId('');
           setSupplierProductId('');
           setSupplierReturnQty(0);
           setSupplierReturnCartons(0);
           setSupplierReturnLoosePieces(0);
         } else {
-          // Invoice is still eligible (partial return)
           const updatedInv = res.invoice;
-          const currentLine = updatedInv?.items?.find((it: any) => it.productId === supplierProductId);
-          const remainingLinePieces = currentLine ? Math.max(0, currentLine.pieces - (currentLine.returnedQuantity || 0)) : 0;
+          const currentLine = updatedInv?.items?.find(
+            (it: any) => it.productId === supplierProductId
+          );
+          const remainingLinePieces = currentLine
+            ? Math.max(0, currentLine.pieces - (currentLine.returnedQuantity || 0))
+            : 0;
           if (remainingLinePieces > 0) {
             setSupplierReturnQty(0);
             setSupplierReturnCartons(0);
             setSupplierReturnLoosePieces(0);
           } else {
-            // Depleted current line, try to advance to another eligible line in same invoice
-            const nextLine = updatedInv?.items?.find((it: any) => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0);
+            const nextLine = updatedInv?.items?.find(
+              (it: any) => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0
+            );
             if (nextLine) {
               setSupplierProductId(nextLine.productId);
               setSupplierReturnQty(0);
@@ -524,79 +574,131 @@ export const SmartReturnsPage: React.FC = () => {
     }
   };
 
-  const packSize = returnDirection === 'customer'
+  const handleCancelForm = () => {
+    if (returnDirection === 'customer') {
+      setSelectedInvoiceId('');
+      setSelectedProductId('');
+      setCustomerReturnQty(0);
+      setCustomerReturnCartons(0);
+      setCustomerReturnLoosePieces(0);
+      setCustomerDisposition('GOOD_RESTOCK');
+      setCustomerPartyName('عميل نقدي');
+      setEditingCustomerParty(false);
+      setCustomerSettlementMode('credit');
+      setCustomerReturnReason('إرجاع بمعرفة العميل');
+      setCustomerNotes('');
+    } else {
+      setSelectedSupplierInvoiceId('');
+      setSupplierProductId('');
+      setSupplierReturnQty(0);
+      setSupplierReturnCartons(0);
+      setSupplierReturnLoosePieces(0);
+      setFromDamagedQuarantine(false);
+      setSupplierPartyName('');
+      setEditingSupplierParty(false);
+      setSupplierSettlementMode('credit');
+      setSupplierReturnReason('إرجاع للشركة الموردة');
+      setSupplierNotes('');
+    }
+    setShowOptionalDetails(false);
+  };
+
+  const isSales = returnDirection === 'customer';
+  const packSize = isSales
     ? Math.max(1, customerHistoricalSnapshot?.product.piecesPerCarton || 1)
     : Math.max(1, supplierHistoricalSnapshot?.product.piecesPerCarton || 1);
 
-  return (
-    <PageContainer>
-      {/* Page Header */}
-      <PageHeader
-        title="مرتجعات المبيعات والمشتريات"
-        description="إرجاع البضاعة بالخصم التاريخي الصافي لحماية أرباحك ومنع سداد أي مبالغ إضافية"
-        actions={
-          <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setReturnDirection('customer')}
-              className={`flex items-center justify-center gap-2 h-11 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                returnDirection === 'customer'
-                  ? 'bg-emerald-50 border-2 border-emerald-500 text-emerald-800 shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <ArrowDownLeft className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span className="whitespace-nowrap">{getDocumentLabel('sales_return')}</span>
-            </button>
+  const activeSnapshot = isSales ? customerHistoricalSnapshot : supplierHistoricalSnapshot;
+  const currentQty = isSales ? customerReturnQty : supplierReturnQty;
+  const currentInvoiceId = isSales ? selectedInvoiceId : selectedSupplierInvoiceId;
+  const currentProductId = isSales ? selectedProductId : supplierProductId;
 
-            <button
-              type="button"
-              onClick={() => setReturnDirection('supplier')}
-              className={`flex items-center justify-center gap-2 h-11 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                returnDirection === 'supplier'
-                  ? 'bg-indigo-50 border-2 border-indigo-600 text-indigo-900 shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <ArrowUpRight className="w-4 h-4 text-indigo-600 shrink-0" />
-              <span className="whitespace-nowrap">{getDocumentLabel('purchase_return')}</span>
-            </button>
+  const isPrimaryDisabled = isSales
+    ? isSubmitting ||
+      !selectedProductId ||
+      customerReturnQty <= 0 ||
+      Boolean(
+        selectedInvoiceId &&
+          customerHistoricalSnapshot &&
+          customerHistoricalSnapshot.maxReturnable <= 0
+      )
+    : isSubmitting ||
+      !supplierProductId ||
+      supplierReturnQty <= 0 ||
+      Boolean(
+        selectedSupplierInvoiceId &&
+          supplierHistoricalSnapshot &&
+          supplierHistoricalSnapshot.maxReturnable <= 0
+      );
+
+  const partyDisplayName = isSales
+    ? customerPartyName.trim() || 'عميل نقدي'
+    : supplierPartyName.trim() || 'المورد الرئيسي';
+
+  return (
+    <PageContainer className="min-h-[calc(100dvh-8.5rem)] gap-6 pb-8">
+      <PageHeader
+        title="المرتجعات"
+        actions={
+          <div
+            role="radiogroup"
+            aria-label="نوع المرتجع"
+            className="inline-flex rounded-lg border border-border-default bg-surface-muted p-1"
+          >
+            {(
+              [
+                ['customer', 'مبيعات'],
+                ['supplier', 'مشتريات'],
+              ] as const
+            ).map(([dirKey, label]) => {
+              const active = returnDirection === dirKey;
+              return (
+                <button
+                  key={dirKey}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setReturnDirection(dirKey)}
+                  className={`min-h-10 cursor-pointer rounded-md px-5 text-base font-medium transition-colors duration-150 ${
+                    active
+                      ? 'bg-navy font-semibold text-text-on-dark'
+                      : 'text-text-body hover:text-text-heading'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         }
       />
 
-      {/* ========================================================= */}
-      {/* SECTION 1: CUSTOMER RETURN (وارد للمخزن)                   */}
-      {/* ========================================================= */}
-      {returnDirection === 'customer' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-          {/* Input Form (7 cols / 60% on desktop) */}
-          <div className="col-span-12 lg:col-span-7 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col gap-5">
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                بيانات المرتجع من العميل
-              </h3>
-              <span className="text-[11px] font-bold text-slate-500">حقول قياسية بارتفاع 48px</span>
-            </div>
-
-            {/* Field 1: Invoice Combobox Selection (No overlap with field below) */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                ربط بفاتورة بيع سابقة (موصى به لاسترجاع الخصم التاريخي بدقة):
-              </label>
+      {/* Single-column 720px form + conditional compact end summary */}
+      <div className="flex flex-col items-start gap-6 lg:flex-row">
+        <div className="w-full max-w-[720px] space-y-6 rounded-xl border border-border-default bg-surface-card p-6">
+          {/* a. الفاتورة الأصلية (اختياري) */}
+          <div className="space-y-2">
+            <label className="flex items-baseline gap-2 text-base font-medium text-text-heading">
+              <span>الفاتورة الأصلية</span>
+              <span className="text-sm font-normal text-text-muted">اختياري</span>
+            </label>
+            {isSales ? (
               <SearchableInvoiceSelect
                 invoices={customerInvoiceOptions}
                 allInvoices={allCustomerInvoiceOptions}
                 selectedInvoiceId={selectedInvoiceId}
                 direction="customer"
-                placeholder="ابحث برقم الفاتورة، اسم العميل، أو باركود الصنف..."
-                emptyLabel="— إرجاع حر بدون تحديد فاتورة (سيتم تطبيق آخر خصم مسجل) —"
+                placeholder="ابحث برقم الفاتورة أو اسم العميل..."
+                emptyLabel="— إرجاع بدون تحديد فاتورة —"
                 onSelectInvoice={invId => {
                   setSelectedInvoiceId(invId);
+                  setEditingCustomerParty(false);
                   const inv = stockOutInvoices.find(i => i.id === invId);
                   if (inv) {
-                    const firstEligible = inv.items.find(it => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0) || inv.items[0];
+                    const firstEligible =
+                      inv.items.find(
+                        it => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0
+                      ) || inv.items[0];
                     if (firstEligible) {
                       setSelectedProductId(firstEligible.productId);
                     }
@@ -609,351 +711,24 @@ export const SmartReturnsPage: React.FC = () => {
                   }
                 }}
               />
-            </div>
-
-            {/* Field 2: Product Search & Combobox (Separated by clean 20px rhythm) */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                الصنف المرتجع <span className="text-rose-500">*</span>
-              </label>
-              <SearchableProductSelect
-                includeArchived
-                products={customerProducts}
-                selectedProductId={selectedProductId}
-                onSelectProduct={p => {
-                  setSelectedProductId(p.id);
-                  setCustomerReturnCartons(0);
-                  setCustomerReturnLoosePieces(0);
-                  setCustomerReturnQty(0);
-                }}
-                placeholder="ابحث بالاسم أو الباركود عن الصنف المرتجع..."
-                showStockInfo={true}
-                showPriceInfo={true}
-              />
-            </div>
-
-            {/* Field 3: Anti-CLS Fixed Geometry Unit & Quantity Box */}
-            <div className="p-4 bg-slate-50/70 rounded-2xl border border-slate-200/90 space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                <span className="flex items-center gap-1.5">
-                  <Package className="w-4 h-4 text-indigo-600" />
-                  الكمية المرتجعة (تخطيط ثابت لمنع اهتزاز الشاشة)
-                </span>
-                <span className="text-[11px] text-slate-500 font-mono">
-                  العبوة: {packSize} قطعة / كرتونة
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {/* Cartons Input */}
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-semibold text-slate-600">كراتين</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={customerReturnCartons || ''}
-                    placeholder="0"
-                    onChange={e => {
-                      const cartons = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                      setCustomerReturnCartons(cartons);
-                      setCustomerReturnQty(cartons * packSize + customerReturnLoosePieces);
-                    }}
-                    className="w-full h-12 rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all tabular-nums text-center"
-                  />
-                </div>
-
-                {/* Loose Pieces Input */}
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-semibold text-slate-600">قطع فرط</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={customerReturnLoosePieces || ''}
-                    placeholder="0"
-                    onChange={e => {
-                      const loose = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                      setCustomerReturnLoosePieces(loose);
-                      setCustomerReturnQty(customerReturnCartons * packSize + loose);
-                    }}
-                    className="w-full h-12 rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all tabular-nums text-center"
-                  />
-                </div>
-
-                {/* Packaging Specification Badge (Fixed Height, No jumping) */}
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-semibold text-slate-600">سعة الكرتونة</span>
-                  <div className="w-full h-12 rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center font-mono text-xs font-bold text-slate-700 tabular-nums">
-                    {packSize} قطعة
-                  </div>
-                </div>
-
-                {/* Total Pieces Computed Badge */}
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-semibold text-indigo-700">إجمالي القطع</span>
-                  <div className="w-full h-12 rounded-xl border border-indigo-200 bg-indigo-50/70 flex items-center justify-center font-mono text-sm font-black text-indigo-700 tabular-nums whitespace-nowrap">
-                    {customerReturnQty} قطعة
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Field 4: Customer Name Input */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                اسم العميل
-              </label>
-              <input
-                type="text"
-                value={customerPartyName}
-                onChange={e => setCustomerPartyName(e.target.value)}
-                readOnly={Boolean(selectedInvoiceId)}
-                className={`w-full h-12 px-3.5 rounded-xl border text-xs sm:text-sm font-medium transition-all ${
-                  selectedInvoiceId
-                    ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
-                    : 'bg-slate-50/60 border-slate-200 text-slate-900 focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15'
-                }`}
-              />
-            </div>
-
-            {/* Field 5: Segmented Disposition Selector (سليمة / تالفة) */}
-            <div className="space-y-2">
-              <label className="block text-sm font-semibold text-slate-700">
-                حالة البضاعة المرتجعة من العميل:
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setCustomerDisposition('GOOD_RESTOCK')}
-                  className={`h-12 flex items-center justify-center gap-2 rounded-xl text-xs sm:text-sm transition-all cursor-pointer select-none ${
-                    customerDisposition === 'GOOD_RESTOCK'
-                      ? 'bg-emerald-50 border-2 border-emerald-500 text-emerald-800 font-bold shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="truncate">سليمة (تعود للرصيد المتاح)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCustomerDisposition('DAMAGED_LOSS')}
-                  className={`h-12 flex items-center justify-center gap-2 rounded-xl text-xs sm:text-sm transition-all cursor-pointer select-none ${
-                    customerDisposition === 'DAMAGED_LOSS'
-                      ? 'bg-rose-50 border-2 border-rose-500 text-rose-800 font-bold shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-                  <span className="truncate">تالفة (تحول لتوالف الشركة)</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Field 6: Settlement Mode */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                تسوية أي مبلغ زائد بعد خصم الفلوس المتبقية على العميل:
-              </label>
-              <select
-                value={customerSettlementMode}
-                onChange={event => setCustomerSettlementMode(event.target.value as 'credit' | 'cash')}
-                className="w-full h-12 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 text-xs sm:text-sm font-semibold text-slate-900 focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all duration-200 cursor-pointer"
-              >
-                <option value="credit">تسجيلها فلوس علينا للعميل (من غير صرف نقدي الآن)</option>
-                <option value="cash">صرف الفائض نقداً من الخزينة</option>
-              </select>
-            </div>
-
-            {/* Field 7: Return Reason */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                سبب الإرجاع (اختياري)
-              </label>
-              <input
-                type="text"
-                placeholder="تغيير طلب، تاريخ انتهاء، كسر في الكرتونة..."
-                value={customerReturnReason}
-                onChange={e => setCustomerReturnReason(e.target.value)}
-                className="w-full h-12 px-3.5 bg-slate-50/60 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all duration-200"
-              />
-            </div>
-                  <InvoiceNotesField value={customerNotes} onChange={setCustomerNotes} />
-
-            {/* Primary Action Button: 48px height, rounded-xl, font-bold */}
-            <button
-              type="button"
-              onClick={handleSubmitCustomerReturn}
-              disabled={isSubmitting || !selectedProductId || customerReturnQty <= 0 || Boolean(selectedInvoiceId && customerHistoricalSnapshot && customerHistoricalSnapshot.maxReturnable <= 0)}
-              className="w-full h-12 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none text-white font-bold text-sm sm:text-base rounded-xl shadow-md shadow-indigo-500/20 transition-all cursor-pointer flex items-center justify-center gap-2.5"
-            >
-              {isSubmitting ? (
-                <>
-                  <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
-                  <span>جاري التأكيد والقيد...</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-5 h-5 shrink-0" />
-                  <span>تأكيد وحفظ مرتجع العميل بالخصم المقفول</span>
-                </>
-              )}
-            </button>
-
-            {selectedInvoiceId && customerHistoricalSnapshot?.maxReturnable === 0 && (
-              <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-center text-xs font-bold text-rose-700 animate-in fade-in">
-                تم إرجاع كامل كمية هذا الصنف من هذه الفاتورة مسبقاً
-              </p>
-            )}
-          </div>
-
-          {/* Historical Discount Card (5 cols / 40% on desktop, sticky top-6, fixed min-h-[340px]) */}
-          <div className="col-span-12 lg:col-span-5 sticky top-6 space-y-4">
-            <div className="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden min-h-[340px] flex flex-col justify-between transition-all duration-200 ease-in-out">
-              {customerHistoricalSnapshot ? (
-                <div className="p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                      <span className="font-extrabold text-sm text-slate-900">بطاقة كشف الخصم التاريخي</span>
-                    </div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full text-[11px] font-bold whitespace-nowrap">
-                      قفل السعر لمنع الخسارة
-                    </span>
-                  </div>
-
-                  <div className="space-y-2.5 text-xs text-slate-600">
-                    <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                      <span>الصنف:</span>
-                      <span className="font-extrabold text-slate-900 truncate max-w-[200px]" title={customerHistoricalSnapshot.product.name}>
-                        {customerHistoricalSnapshot.product.name}
-                      </span>
-                    </div>
-
-                    <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                      <span>السعر الأساسي قبل الخصم:</span>
-                      <span className="font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                        {customerHistoricalSnapshot.baseSell.toFixed(2)} ج
-                      </span>
-                    </div>
-
-                    <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                      <span>سعر الكرتونة الأساسي ({packSize} قطعة):</span>
-                      <span className="font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                        {(customerHistoricalSnapshot.baseSell * packSize).toFixed(2)} ج
-                      </span>
-                    </div>
-
-                    <div className="flex justify-between items-center py-1 border-b border-slate-50 text-emerald-700">
-                      <span>خصم الصنف وقت البيع:</span>
-                      <span className="font-mono font-bold tabular-nums whitespace-nowrap">
-                        {customerHistoricalSnapshot.discountPercent.toFixed(1)}% (-{customerHistoricalSnapshot.originalUnitDiscount.toFixed(2)} ج)
-                      </span>
-                    </div>
-
-                    <div className="flex justify-between items-center py-1 border-b border-slate-50 text-slate-600">
-                      <span>نصيب القطعة من خصم الفاتورة العام:</span>
-                      <span className="font-mono font-bold tabular-nums whitespace-nowrap">
-                        -{customerHistoricalSnapshot.invoiceDiscountPerPiece.toFixed(2)} ج
-                      </span>
-                    </div>
-
-                    <div className="flex justify-between items-center py-1 border-b border-slate-50 text-indigo-700">
-                      <span>الخصم التاريخي الفعلي:</span>
-                      <span className="font-mono font-bold tabular-nums whitespace-nowrap">
-                        {customerHistoricalSnapshot.effectiveDiscountPercent.toFixed(2)}%
-                      </span>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">
-                      <span className="font-extrabold text-slate-900">صافي سعر القطعة المعتمد للمرتجع:</span>
-                      <span className="font-mono font-black text-indigo-700 tabular-nums whitespace-nowrap">
-                        {customerHistoricalSnapshot.lockedNetUnitPrice.toFixed(2)} ج
-                      </span>
-                    </div>
-
-                    <div className="flex justify-between items-center text-xs">
-                      <span>صافي سعر الكرتونة المقفول:</span>
-                      <span className="font-mono font-bold text-indigo-700 tabular-nums whitespace-nowrap">
-                        {(customerHistoricalSnapshot.lockedNetUnitPrice * packSize).toFixed(2)} ج
-                      </span>
-                    </div>
-
-                    {selectedInvoiceId && (
-                      <div className="flex justify-between items-center font-bold text-slate-900 pt-1">
-                        <span>أقصى كمية قابلة للإرجاع من الفاتورة:</span>
-                        <span className="font-mono tabular-nums whitespace-nowrap">
-                          {customerHistoricalSnapshot.maxReturnable} قطعة
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Final Calculation Result Box */}
-                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2 mt-4">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-600 font-semibold">المبلغ المسترد للعميل ({customerReturnQty} قطعة):</span>
-                      <span className="font-mono text-xl font-extrabold text-slate-900 tabular-nums whitespace-nowrap">
-                        {customerHistoricalSnapshot.totalRefundAmount.toLocaleString('en-US')} ج
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      * تم قفل الحساب على السعر الصافي ({customerHistoricalSnapshot.lockedNetUnitPrice.toFixed(2)} ج) بدلاً من الأساسي ({customerHistoricalSnapshot.baseSell.toFixed(2)} ج) لضمان عدم رد مليم واحد زائد للعميل!
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                /* Empty / Locked State with identical fixed min-height to guarantee zero layout shift */
-                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
-                  <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center mb-3 text-slate-400">
-                    <Lock className="w-8 h-8" />
-                  </div>
-                  <h4 className="text-sm font-extrabold text-slate-800 mb-1">
-                    بطاقة الخصم التاريخي المعتمد
-                  </h4>
-                  <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
-                    اختر صنفاً أو اربط بفاتورة سابقة لاستخراج الخصم التاريخي فوراً وقفل حسابات الاسترجاع.
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* SECTION 2: SUPPLIER RETURN (خارج للشركة)                   */}
-      {/* ========================================================= */}
-      {returnDirection === 'supplier' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-          {/* Form (7 cols / 60% on desktop) */}
-          <div className="col-span-12 lg:col-span-7 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col gap-5">
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 shrink-0" />
-                مرتجع بضاعة إلى الشركة / المورد
-              </h3>
-              <span className="text-[11px] font-bold text-slate-500">حقول قياسية بارتفاع 48px</span>
-            </div>
-
-            {/* Field 1: Purchase Invoice Selector */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                فاتورة التوريد الأصلية (اختياري لقفل شروط الشراء):
-              </label>
+            ) : (
               <SearchableInvoiceSelect
                 invoices={supplierInvoiceOptions}
                 allInvoices={allSupplierInvoiceOptions}
                 selectedInvoiceId={selectedSupplierInvoiceId}
                 direction="supplier"
-                placeholder="ابحث برقم الفاتورة، اسم الشركة، أو باركود الصنف..."
-                emptyLabel="— اختيار حر للصنف (سيتم استرجاع متوسط تكلفة الشراء) —"
+                placeholder="ابحث برقم الفاتورة أو اسم المورد..."
+                emptyLabel="— اختيار حر للصنف —"
                 onSelectInvoice={invId => {
                   setSelectedSupplierInvoiceId(invId);
+                  setEditingSupplierParty(false);
                   const inv = purchaseInvoices.find((i: PurchaseInvoice) => i.id === invId);
                   if (inv) {
-                    const firstEligible = inv.items.find((it: PurchaseInvoiceItem) => Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0) || inv.items[0];
+                    const firstEligible =
+                      inv.items.find(
+                        (it: PurchaseInvoiceItem) =>
+                          Math.max(0, it.pieces - (it.returnedQuantity || 0)) > 0
+                      ) || inv.items[0];
                     if (firstEligible) {
                       setSupplierProductId(firstEligible.productId);
                     }
@@ -966,13 +741,28 @@ export const SmartReturnsPage: React.FC = () => {
                   }
                 }}
               />
-            </div>
+            )}
+          </div>
 
-            {/* Field 2: Product Selector */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                الصنف المراد إرجاعه للشركة <span className="text-rose-500">*</span>
-              </label>
+          {/* b. الصنف * */}
+          <div className="space-y-2">
+            <label className="block text-base font-medium text-text-heading">الصنف *</label>
+            {isSales ? (
+              <SearchableProductSelect
+                includeArchived
+                products={customerProducts}
+                selectedProductId={selectedProductId}
+                onSelectProduct={p => {
+                  setSelectedProductId(p.id);
+                  setCustomerReturnCartons(0);
+                  setCustomerReturnLoosePieces(0);
+                  setCustomerReturnQty(0);
+                }}
+                placeholder="ابحث بالاسم أو الباركود..."
+                showStockInfo={true}
+                showPriceInfo={true}
+              />
+            ) : (
               <SearchableProductSelect
                 includeArchived
                 products={supplierProducts}
@@ -986,337 +776,458 @@ export const SmartReturnsPage: React.FC = () => {
                   setSupplierReturnLoosePieces(0);
                   setSupplierReturnQty(0);
                 }}
-                placeholder="ابحث بالاسم أو الباركود عن الصنف المراد إرجاعه..."
+                placeholder="ابحث بالاسم أو الباركود..."
                 showStockInfo={true}
                 showPriceInfo={true}
               />
-            </div>
-
-            {/* Field 3: Anti-CLS Fixed Geometry Unit & Quantity Box */}
-            <div className="p-4 bg-slate-50/70 rounded-2xl border border-slate-200/90 space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                <span className="flex items-center gap-1.5">
-                  <Package className="w-4 h-4 text-indigo-600" />
-                  الكمية المرتجعة للشركة (تخطيط ثابت لمنع اهتزاز الشاشة)
-                </span>
-                <span className="text-[11px] text-slate-500 font-mono">
-                  العبوة: {packSize} قطعة / كرتونة
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-semibold text-slate-600">كراتين</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={supplierReturnCartons || ''}
-                    placeholder="0"
-                    onChange={e => {
-                      const cartons = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                      setSupplierReturnCartons(cartons);
-                      setSupplierReturnQty(cartons * packSize + supplierReturnLoosePieces);
-                    }}
-                    className="w-full h-12 rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all tabular-nums text-center"
-                  />
-                </div>
-
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-semibold text-slate-600">قطع فرط</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={supplierReturnLoosePieces || ''}
-                    placeholder="0"
-                    onChange={e => {
-                      const loose = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                      setSupplierReturnLoosePieces(loose);
-                      setSupplierReturnQty(supplierReturnCartons * packSize + loose);
-                    }}
-                    className="w-full h-12 rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all tabular-nums text-center"
-                  />
-                </div>
-
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-semibold text-slate-600">سعة الكرتونة</span>
-                  <div className="w-full h-12 rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center font-mono text-xs font-bold text-slate-700 tabular-nums">
-                    {packSize} قطعة
-                  </div>
-                </div>
-
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-semibold text-indigo-700">إجمالي القطع</span>
-                  <div className="w-full h-12 rounded-xl border border-indigo-200 bg-indigo-50/70 flex items-center justify-center font-mono text-sm font-black text-indigo-700 tabular-nums whitespace-nowrap">
-                    {supplierReturnQty} قطعة
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Field 4: Supplier Name Input */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                الشركة / المورد
-              </label>
-              <input
-                type="text"
-                placeholder="اسم الشركة المستلمة"
-                value={supplierPartyName}
-                onChange={e => setSupplierPartyName(e.target.value)}
-                readOnly={Boolean(selectedSupplierInvoiceId)}
-                className={`w-full h-12 px-3.5 rounded-xl border text-xs sm:text-sm font-medium transition-all ${
-                  selectedSupplierInvoiceId
-                    ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
-                    : 'bg-slate-50/60 border-slate-200 text-slate-900 focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15'
-                }`}
-              />
-            </div>
-
-            {/* Field 5: From Damaged Quarantine Toggle */}
-            <label className="p-3.5 bg-amber-50/70 rounded-xl border border-amber-200 flex items-center gap-3 cursor-pointer text-xs text-slate-800 transition-colors hover:bg-amber-50">
-              <input
-                type="checkbox"
-                checked={fromDamagedQuarantine}
-                onChange={e => setFromDamagedQuarantine(e.target.checked)}
-                className="w-4 h-4 accent-amber-600 rounded-md cursor-pointer"
-              />
-              <span className="font-bold">
-                هذا المرتجع مسحوب من «رصيد التوالف» (يقوم النظام تلقائياً بإلغاء خسارة التالف لتعويض المورد لنا عنها!)
-              </span>
-            </label>
-
-            {/* Field 6: Settlement Mode */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                تسوية رصيد المورد الناتج عن المرتجع:
-              </label>
-              <select
-                value={supplierSettlementMode}
-                onChange={event => setSupplierSettlementMode(event.target.value as 'credit' | 'cash')}
-                className="w-full h-12 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 text-xs sm:text-sm font-semibold text-slate-900 focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all duration-200 cursor-pointer"
-              >
-                <option value="credit">خصمها من الفلوس علينا للمورد / تسجيل فلوس لينا</option>
-                <option value="cash">استرداد الفائض نقداً من المورد</option>
-              </select>
-            </div>
-
-            {/* Field 7: Reason */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                سبب الإرجاع للمورد
-              </label>
-              <input
-                type="text"
-                placeholder="بضاعة راكدة، استبدال أصناف، تعويض توالف..."
-                value={supplierReturnReason}
-                onChange={e => setSupplierReturnReason(e.target.value)}
-                className="w-full h-12 px-3.5 bg-slate-50/60 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition-all duration-200"
-              />
-            </div>
-                  <InvoiceNotesField value={supplierNotes} onChange={setSupplierNotes} />
-
-            {/* Action button */}
-            <button
-              type="button"
-              onClick={handleSubmitSupplierReturn}
-              disabled={isSubmitting || !supplierProductId || supplierReturnQty <= 0 || Boolean(selectedSupplierInvoiceId && supplierHistoricalSnapshot && supplierHistoricalSnapshot.maxReturnable <= 0)}
-              className="w-full h-12 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none text-white font-bold text-sm sm:text-base rounded-xl shadow-md shadow-indigo-500/20 transition-all cursor-pointer flex items-center justify-center gap-2.5"
-            >
-              {isSubmitting ? (
-                <>
-                  <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
-                  <span>جاري التأكيد والقيد...</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-5 h-5 shrink-0" />
-                  <span>تأكيد خصم المرتجع من حساب الشركة</span>
-                </>
-              )}
-            </button>
-
-            {selectedSupplierInvoiceId && supplierHistoricalSnapshot?.maxReturnable === 0 && (
-              <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-center text-xs font-bold text-rose-700 animate-in fade-in">
-                تم إرجاع كامل كمية هذا الصنف من فاتورة التوريد مسبقاً
-              </p>
             )}
           </div>
 
-          {/* Supplier Historical Cost Card (5 cols / 40%, sticky top-6, fixed min-h-[340px]) */}
-          <div className="col-span-12 lg:col-span-5 sticky top-6 space-y-4">
-            <div className="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden min-h-[340px] flex flex-col justify-between transition-all duration-200 ease-in-out">
-              {supplierHistoricalSnapshot ? (
-                <div className="p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck className="w-5 h-5 text-indigo-600" />
-                      <span className="font-extrabold text-sm text-slate-900">كشف شروط المورد الأصلية</span>
-                    </div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full text-[11px] font-bold whitespace-nowrap">
-                      خصم المورد مستبعد
-                    </span>
-                  </div>
+          {/* c. الكمية */}
+          <div className="space-y-2">
+            <span className="block text-base font-medium text-text-heading">الكمية</span>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="grid flex-1 min-w-[220px] grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="block text-sm text-text-muted">كراتين</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={
+                      isSales ? customerReturnCartons || '' : supplierReturnCartons || ''
+                    }
+                    placeholder="0"
+                    onChange={e => {
+                      const cartons = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                      if (isSales) {
+                        setCustomerReturnCartons(cartons);
+                        setCustomerReturnQty(cartons * packSize + customerReturnLoosePieces);
+                      } else {
+                        setSupplierReturnCartons(cartons);
+                        setSupplierReturnQty(cartons * packSize + supplierReturnLoosePieces);
+                      }
+                    }}
+                    className="h-12 w-full rounded-xl border border-border-input bg-surface-card px-3 text-center text-base font-medium text-text-heading tabular-nums focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
+                  />
+                </label>
 
-                  <div className="space-y-2.5 text-xs text-slate-600">
-                    <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                      <span>الصنف:</span>
-                      <span className="font-extrabold text-slate-900 truncate max-w-[200px]" title={supplierHistoricalSnapshot.product.name}>
-                        {supplierHistoricalSnapshot.product.name}
-                      </span>
-                    </div>
+                <label className="space-y-1">
+                  <span className="block text-sm text-text-muted">قطع</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={
+                      isSales ? customerReturnLoosePieces || '' : supplierReturnLoosePieces || ''
+                    }
+                    placeholder="0"
+                    onChange={e => {
+                      const loose = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                      if (isSales) {
+                        setCustomerReturnLoosePieces(loose);
+                        setCustomerReturnQty(customerReturnCartons * packSize + loose);
+                      } else {
+                        setSupplierReturnLoosePieces(loose);
+                        setSupplierReturnQty(supplierReturnCartons * packSize + loose);
+                      }
+                    }}
+                    className="h-12 w-full rounded-xl border border-border-input bg-surface-card px-3 text-center text-base font-medium text-text-heading tabular-nums focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
+                  />
+                </label>
+              </div>
 
-                    <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                      <span>سعر الشراء الأساسي للمورد:</span>
-                      <span className="font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                        {supplierHistoricalSnapshot.baseBuy.toFixed(2)} ج
-                      </span>
-                    </div>
+              <div className="space-y-0.5 text-sm text-text-muted tabular-nums">
+                <div>الإجمالي: {currentQty} قطعة</div>
+                <div>الكرتونة = {packSize} قطعة</div>
+              </div>
+            </div>
+          </div>
 
-                    <div className="flex justify-between items-center py-1 border-b border-slate-50 text-indigo-700">
-                      <span>خصم المورد الأصلي المستبعد:</span>
-                      <span className="font-mono font-bold tabular-nums whitespace-nowrap">
-                        {supplierHistoricalSnapshot.discountPercent.toFixed(1)}% (-{supplierHistoricalSnapshot.unitSupplierDiscount.toFixed(2)} ج)
-                      </span>
-                    </div>
+          {/* d. العميل / المورد */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3 text-base text-text-body">
+              <span>
+                {isSales ? 'العميل:' : 'المورد:'}{' '}
+                <strong className="font-semibold text-text-heading">{partyDisplayName}</strong>
+              </span>
+              {!currentInvoiceId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    isSales
+                      ? setEditingCustomerParty(prev => !prev)
+                      : setEditingSupplierParty(prev => !prev)
+                  }
+                  className="cursor-pointer text-sm font-medium text-text-muted underline transition-colors duration-150 hover:text-text-heading"
+                >
+                  {(isSales ? editingCustomerParty : editingSupplierParty) ? 'تم' : 'تغيير'}
+                </button>
+              )}
+            </div>
 
-                    <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">
-                      <span className="font-extrabold text-slate-900">صافي تكلفة القطعة المعتمد للمرتجع:</span>
-                      <span className="font-mono font-black text-indigo-700 tabular-nums whitespace-nowrap">
-                        {supplierHistoricalSnapshot.lockedNetUnitCost.toFixed(2)} ج
-                      </span>
-                    </div>
-                  </div>
+            {!currentInvoiceId && (isSales ? editingCustomerParty : editingSupplierParty) && (
+              <input
+                type="text"
+                aria-label={isSales ? 'اسم العميل' : 'اسم المورد'}
+                value={isSales ? customerPartyName : supplierPartyName}
+                onChange={e =>
+                  isSales
+                    ? setCustomerPartyName(e.target.value)
+                    : setSupplierPartyName(e.target.value)
+                }
+                placeholder={isSales ? 'اسم العميل' : 'اسم المورد'}
+                className="h-12 w-full rounded-xl border border-border-input bg-surface-card px-3.5 text-base text-text-heading focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
+              />
+            )}
+          </div>
 
-                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2 mt-4">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-600 font-semibold">المبلغ المخصوم من الفلوس علينا للشركة:</span>
-                      <span className="font-mono text-xl font-extrabold text-emerald-700 tabular-nums whitespace-nowrap">
-                        {supplierHistoricalSnapshot.totalSupplierCredit.toLocaleString('en-US')} ج
-                      </span>
-                    </div>
-                    {fromDamagedQuarantine && (
-                      <p className="text-[11px] text-amber-700 font-bold leading-relaxed">
-                        تم إلغاء خسارة التالف بقيمة {supplierHistoricalSnapshot.reversedDamagedLossAmount.toLocaleString('en-US')} ج لتعويض الشركة لنا عنها!
-                      </p>
-                    )}
-                  </div>
+          {/* e. حالة البضاعة */}
+          <div className="space-y-2">
+            <span className="block text-base font-medium text-text-heading">حالة البضاعة</span>
+            <div
+              role="radiogroup"
+              aria-label="حالة البضاعة"
+              className="grid grid-cols-2 rounded-xl border border-border-default bg-surface-muted p-1"
+            >
+              {(
+                [
+                  ['good', 'سليمة'],
+                  ['damaged', 'تالفة'],
+                ] as const
+              ).map(([optKey, label]) => {
+                const active = isSales
+                  ? (optKey === 'good' && customerDisposition === 'GOOD_RESTOCK') ||
+                    (optKey === 'damaged' && customerDisposition === 'DAMAGED_LOSS')
+                  : (optKey === 'good' && !fromDamagedQuarantine) ||
+                    (optKey === 'damaged' && fromDamagedQuarantine);
+                return (
+                  <button
+                    key={optKey}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() =>
+                      isSales
+                        ? setCustomerDisposition(
+                            optKey === 'good' ? 'GOOD_RESTOCK' : 'DAMAGED_LOSS'
+                          )
+                        : setFromDamagedQuarantine(optKey === 'damaged')
+                    }
+                    className={`min-h-11 cursor-pointer rounded-lg px-3 text-base font-medium transition-colors duration-150 ${
+                      active
+                        ? 'bg-navy font-semibold text-text-on-dark'
+                        : 'text-text-body hover:text-text-heading'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-sm text-text-muted">
+              {isSales
+                ? customerDisposition === 'GOOD_RESTOCK'
+                  ? 'ترجع للمخزون'
+                  : 'تتحول لتوالف'
+                : fromDamagedQuarantine
+                  ? 'تُسحب من رصيد التوالف'
+                  : 'تُسحب من المخزون السليم'}
+            </p>
+          </div>
+
+          {/* f. تسوية الرصيد */}
+          <div className="space-y-2">
+            <span className="block text-base font-medium text-text-heading">تسوية الرصيد</span>
+            <div
+              role="radiogroup"
+              aria-label="تسوية الرصيد"
+              className="grid grid-cols-2 rounded-xl border border-border-default bg-surface-muted p-1"
+            >
+              {(isSales
+                ? ([
+                    ['credit', 'رصيد للعميل'],
+                    ['cash', 'صرف الفائض نقداً'],
+                  ] as const)
+                : ([
+                    ['credit', 'خصم من رصيد المورد'],
+                    ['cash', 'استرداد نقدي'],
+                  ] as const)
+              ).map(([mode, label]) => {
+                const active = isSales
+                  ? customerSettlementMode === mode
+                  : supplierSettlementMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() =>
+                      isSales
+                        ? setCustomerSettlementMode(mode)
+                        : setSupplierSettlementMode(mode)
+                    }
+                    className={`min-h-11 cursor-pointer rounded-lg px-3 text-base font-medium transition-colors duration-150 ${
+                      active
+                        ? 'bg-navy font-semibold text-text-on-dark'
+                        : 'text-text-body hover:text-text-heading'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-sm text-text-muted">
+              {isSales
+                ? customerSettlementMode === 'credit'
+                  ? 'يُخصم من مديونية العميل أو يُضاف كرصيد له'
+                  : 'يُصرف الفائض للعميل نقداً من الخزينة'
+                : supplierSettlementMode === 'credit'
+                  ? 'تُخصم القيمة من مستحقات المورد'
+                  : 'يُسترد المبلغ نقداً من المورد إلى الخزينة'}
+            </p>
+          </div>
+
+          {/* Collapsed Reason / Notes */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowOptionalDetails(prev => !prev)}
+              className="cursor-pointer text-sm text-text-muted transition-colors duration-150 hover:text-text-heading"
+            >
+              {showOptionalDetails ? 'إخفاء السبب والملاحظات' : 'إضافة سبب أو ملاحظة'}
+            </button>
+
+            {showOptionalDetails && (
+              <div className="mt-3 space-y-3">
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-text-body">
+                    سبب الإرجاع
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="سبب الإرجاع..."
+                    value={isSales ? customerReturnReason : supplierReturnReason}
+                    onChange={e =>
+                      isSales
+                        ? setCustomerReturnReason(e.target.value)
+                        : setSupplierReturnReason(e.target.value)
+                    }
+                    className="h-12 w-full rounded-xl border border-border-input bg-surface-card px-3.5 text-base text-text-heading focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
+                  />
                 </div>
-              ) : (
-                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
-                  <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center mb-3 text-slate-400">
-                    <Lock className="w-8 h-8" />
-                  </div>
-                  <h4 className="text-sm font-extrabold text-slate-800 mb-1">
-                    كشف شروط المورد والتكلفة
-                  </h4>
-                  <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
-                    اختر صنفاً أو حدد فاتورة توريد سابقة لعرض التكلفة الصافية المعتمدة للمرتجع.
-                  </p>
+                <InvoiceNotesField
+                  value={isSales ? customerNotes : supplierNotes}
+                  onChange={val => (isSales ? setCustomerNotes(val) : setSupplierNotes(val))}
+                />
+              </div>
+            )}
+          </div>
+
+          {currentInvoiceId && currentProductId && activeSnapshot?.maxReturnable === 0 && (
+            <p className="rounded-lg border border-danger/30 bg-danger-bg p-3 text-center text-sm font-medium text-danger-text">
+              تم إرجاع كامل كمية هذا الصنف من هذه الفاتورة مسبقاً
+            </p>
+          )}
+        </div>
+
+        {/* Historical Snapshot Card: hidden until invoice or item is selected */}
+        {activeSnapshot && (
+          <aside className="w-full shrink-0 rounded-xl border border-border-default bg-surface-card p-6 lg:sticky lg:top-6 lg:w-80">
+            <h3 className="border-b border-border-default pb-3 text-base font-semibold text-text-heading">
+              {isSales ? 'ملخص السعر المعتمد' : 'ملخص التكلفة المعتمدة'}
+            </h3>
+
+            <div className="mt-4 space-y-3 text-base">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-text-muted">الصنف</span>
+                <span className="truncate font-semibold text-text-heading">
+                  {activeSnapshot.product.name}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-text-muted">
+                  {isSales ? 'السعر الأساسي' : 'سعر الشراء الأساسي'}
+                </span>
+                <span className="tabular-nums text-text-heading">
+                  {(isSales
+                    ? customerHistoricalSnapshot!.baseSell
+                    : supplierHistoricalSnapshot!.baseBuy
+                  ).toFixed(2)}{' '}
+                  ج.م
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-text-muted">
+                  {isSales ? 'الخصم التاريخي' : 'خصم المورد المستبعد'}
+                </span>
+                <span className="tabular-nums text-success-text">
+                  {(isSales
+                    ? customerHistoricalSnapshot!.effectiveDiscountPercent
+                    : supplierHistoricalSnapshot!.discountPercent
+                  ).toFixed(1)}
+                  %
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-border-default pt-3">
+                <span className="font-semibold text-text-heading">
+                  {isSales ? 'صافي سعر القطعة' : 'صافي تكلفة القطعة'}
+                </span>
+                <span className="font-semibold tabular-nums text-text-heading">
+                  {(isSales
+                    ? customerHistoricalSnapshot!.lockedNetUnitPrice
+                    : supplierHistoricalSnapshot!.lockedNetUnitCost
+                  ).toFixed(2)}{' '}
+                  ج.م
+                </span>
+              </div>
+              {currentInvoiceId && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-text-muted">الحد الأقصى للإرجاع</span>
+                  <span className="font-semibold tabular-nums">
+                    {activeSnapshot.maxReturnable} قطعة
+                  </span>
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* Returns History Table (Section 5: Data Tables & Mobile Adaptation) */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-xs p-5 sm:p-6">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
-          <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-            <RotateCcw className="w-4 h-4 text-slate-500" />
-            سجل المرتجعات الذكية المحفوظة
-          </h3>
-          <span className="text-xs font-semibold text-slate-500">
-            إجمالي العمليات: {returns.length}
-          </span>
-        </div>
+            <div className="mt-4 border-t border-border-default pt-4">
+              <span className="block text-sm text-text-muted">
+                {isSales ? 'المبلغ المسترد للعميل' : 'المبلغ المخصوم من حساب المورد'}
+              </span>
+              <span className="mt-1 block text-[32px] font-semibold leading-tight text-text-heading tabular-nums ltr-isolate">
+                {(isSales
+                  ? customerHistoricalSnapshot!.totalRefundAmount
+                  : supplierHistoricalSnapshot!.totalSupplierCredit
+                ).toLocaleString('en-US')}{' '}
+                ج.م
+              </span>
+            </div>
+          </aside>
+        )}
+      </div>
 
+      {/* Returns History Table */}
+      <section className="space-y-3 pt-2">
+        <h3 className="text-lg font-semibold text-text-heading">سجل المرتجعات</h3>
         <DataGrid
           gridId="sales-returns"
           rows={returns}
-          columns={[
-            {
-              id: 'id',
-              header: 'رقم المرتجع',
-              width: 145,
-              stickyStart: true,
-              accessorFn: r => r.id,
-              cell: r => <span className="font-semibold text-info ltr-isolate">{r.id}</span>,
-            },
-            {
-              id: 'direction',
-              header: 'النوع',
-              width: 140,
-              accessorFn: r => (r.direction === 'customer' ? 'مرتجع عميل (وارد)' : 'مرتجع لمورد (صادر)'),
-              cell: r =>
-                r.direction === 'customer' ? (
-                  <StatusDot tone="success" label="مرتجع عميل" />
-                ) : (
-                  <StatusDot tone="info" label="مرتجع لمورد" />
+          columns={
+            [
+              {
+                id: 'id',
+                header: 'رقم المرتجع',
+                width: 145,
+                stickyStart: true,
+                accessorFn: r => r.id,
+                cell: r => (
+                  <span className="font-semibold text-text-heading ltr-isolate">{r.id}</span>
                 ),
-            },
-            {
-              id: 'party',
-              header: 'الجهة / الطرف',
-              width: 165,
-              accessorFn: r => r.party,
-            },
-            {
-              id: 'productName',
-              header: 'الصنف',
-              width: 200,
-              accessorFn: r => r.productName,
-            },
-            {
-              id: 'quantity',
-              header: 'الكمية',
-              width: 90,
-              numeric: true,
-              accessorFn: r => r.quantity,
-              footerAggregate: 'sum',
-            },
-            {
-              id: 'rate',
-              header: 'سعر الوحدة · ج.م',
-              width: 120,
-              numeric: true,
-              accessorFn: r => r.netRefundUnitRate || 0,
-              cell: r => (r.netRefundUnitRate || 0).toFixed(2),
-            },
-            {
-              id: 'total',
-              header: 'الإجمالي · ج.م',
-              width: 120,
-              numeric: true,
-              accessorFn: r => r.totalRefundAmount || 0,
-              footerAggregate: 'sum',
-              cell: r =>
-                (r.totalRefundAmount || 0).toLocaleString('en-US', {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                }),
-            },
-            {
-              id: 'disposition',
-              header: 'الحالة',
-              width: 95,
-              accessorFn: r => (r.disposition === 'damaged' ? 'تالف' : 'سليم'),
-              cell: r =>
-                r.disposition === 'damaged' ? (
-                  <StatusDot tone="danger" label="تالف" />
-                ) : (
-                  <StatusDot tone="success" label="سليم" />
-                ),
-            },
-          ] as Array<DataGridColumn<(typeof returns)[number]>>}
+              },
+              {
+                id: 'direction',
+                header: 'النوع',
+                width: 140,
+                accessorFn: r => (r.direction === 'customer' ? 'مرتجع عميل' : 'مرتجع لمورد'),
+                cell: r =>
+                  r.direction === 'customer' ? (
+                    <StatusDot tone="success" label="مرتجع عميل" />
+                  ) : (
+                    <StatusDot tone="neutral" label="مرتجع لمورد" />
+                  ),
+              },
+              {
+                id: 'party',
+                header: 'الجهة',
+                width: 165,
+                accessorFn: r => r.party,
+              },
+              {
+                id: 'productName',
+                header: 'الصنف',
+                width: 200,
+                accessorFn: r => r.productName,
+              },
+              {
+                id: 'quantity',
+                header: 'الكمية',
+                width: 90,
+                numeric: true,
+                defaultHidden: true,
+                accessorFn: r => r.quantity,
+                footerAggregate: 'sum',
+              },
+              {
+                id: 'rate',
+                header: 'سعر الوحدة · ج.م',
+                width: 120,
+                numeric: true,
+                defaultHidden: true,
+                accessorFn: r => r.netRefundUnitRate || 0,
+                cell: r => (r.netRefundUnitRate || 0).toFixed(2),
+              },
+              {
+                id: 'total',
+                header: 'الإجمالي · ج.م',
+                width: 120,
+                numeric: true,
+                accessorFn: r => r.totalRefundAmount || 0,
+                footerAggregate: 'sum',
+                cell: r =>
+                  (r.totalRefundAmount || 0).toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  }),
+              },
+              {
+                id: 'disposition',
+                header: 'الحالة',
+                width: 95,
+                accessorFn: r => (r.disposition === 'damaged' ? 'تالف' : 'سليم'),
+                cell: r =>
+                  r.disposition === 'damaged' ? (
+                    <StatusDot tone="danger" label="تالف" />
+                  ) : (
+                    <StatusDot tone="success" label="سليم" />
+                  ),
+              },
+            ] as Array<DataGridColumn<(typeof returns)[number]>>
+          }
           getRowId={r => r.id}
           onRowClick={r => setViewReturn(r)}
           summaryText={`${returns.length.toLocaleString('en-US')} مرتجع`}
         />
-      </div>
-      {viewReturn && <InvoiceViewModal invoice={{type:viewReturn.direction==='customer'?'customer_return':'supplier_return',data:viewReturn}} onClose={()=>setViewReturn(null)} />}
+      </section>
+
+      {/* Sticky Bottom Actions Bar */}
+      <footer className="sticky bottom-16 z-30 mt-auto flex items-center justify-end gap-3 rounded-xl border border-border-default bg-surface-card p-6 shadow-top md:bottom-2">
+        <Button type="button" variant="ghost" size="md" onClick={handleCancelForm}>
+          إلغاء
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          onClick={isSales ? handleSubmitCustomerReturn : handleSubmitSupplierReturn}
+          isLoading={isSubmitting}
+          disabled={isPrimaryDisabled}
+        >
+          {isSales ? 'تأكيد وحفظ المرتجع' : 'تأكيد وحفظ مرتجع المورد'}
+        </Button>
+      </footer>
+
+      {viewReturn && (
+        <InvoiceViewModal
+          invoice={{
+            type: viewReturn.direction === 'customer' ? 'customer_return' : 'supplier_return',
+            data: viewReturn,
+          }}
+          onClose={() => setViewReturn(null)}
+        />
+      )}
     </PageContainer>
   );
 };

@@ -15,6 +15,7 @@ import {
   DataGridColumn,
   PageContainer,
   PageHeader,
+  RowActionsMenu,
   StatusDot,
 } from '../components/ui';
 
@@ -166,8 +167,6 @@ export const CustomersPage: React.FC = () => {
     <PageContainer>
       <PageHeader
         title={t('customers.title')}
-        subtitle={t('customers.subtitle')}
-        icon={<Users className="size-5" />}
       />
 
       <DataGrid
@@ -186,38 +185,36 @@ export const CustomersPage: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setClassification(tab.id)}
-                className={`inline-flex h-[var(--density-control-height)] cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 ${
                   classification === tab.id
                     ? 'bg-brand-50 text-brand-700 font-semibold'
                     : 'text-text-muted hover:bg-surface-muted hover:text-text-heading'
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className="text-[11px] tabular-nums opacity-80 ltr-isolate">{tab.count}</span>
+                <span className="text-xs tabular-nums opacity-80 ltr-isolate">{tab.count}</span>
               </button>
             ))}
           </>
         }
         rowActions={a => (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() =>
-                setStatementTarget({
-                  partyKind: 'customer',
-                  partyId: a.partyId,
-                  partyName: a.partyName,
-                })
-              }
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-text-body hover:bg-surface-muted"
-            >
-              <FileText className="size-3.5" />
-              <span>{t('treasury.statement')}</span>
-            </button>
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() =>
+          <RowActionsMenu
+            actions={[
+              {
+                label: t('treasury.statement'),
+                icon: <FileText />,
+                onSelect: () =>
+                  setStatementTarget({
+                    partyKind: 'customer',
+                    partyId: a.partyId,
+                    partyName: a.partyName,
+                  }),
+              },
+              {
+                label: getDocumentLabel('payment_receipt'),
+                icon: <Receipt />,
+                hidden: !canWrite,
+                onSelect: () =>
                   setVoucherDrawer({
                     open: true,
                     preset: {
@@ -228,15 +225,10 @@ export const CustomersPage: React.FC = () => {
                       partyName: a.partyName,
                       initialAmount: Math.abs(a.netBalance),
                     },
-                  })
-                }
-                className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
-              >
-                <Receipt className="size-3.5" />
-                <span>{getDocumentLabel('payment_receipt')}</span>
-              </button>
-            )}
-          </div>
+                  }),
+              },
+            ]}
+          />
         )}
       />
 

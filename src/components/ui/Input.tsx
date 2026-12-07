@@ -45,7 +45,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           id={inputId}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`w-full h-10 bg-surface-card border rounded-md text-sm text-text-heading text-start placeholder:text-text-subtle transition-colors duration-150 focus:outline-none focus:ring-3 disabled:bg-surface-muted disabled:text-text-subtle disabled:cursor-not-allowed px-3 ${
+          className={`w-full min-h-11 bg-surface-card border rounded-md text-base text-text-heading text-start placeholder:text-text-subtle transition-colors duration-150 focus:outline-none focus:ring-2 disabled:bg-surface-muted disabled:text-text-subtle disabled:cursor-not-allowed px-3.5 py-2 ${
             error
               ? 'border-danger focus:border-danger focus:ring-danger/15'
               : 'border-border-input hover:border-border-strong focus:border-brand-600 focus:ring-brand-600/15'
@@ -72,7 +72,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="flex flex-col gap-1.5 w-full text-start">
         {label && (
-          <label htmlFor={inputId} className="text-xs font-semibold text-text-body">
+          <label htmlFor={inputId} className="text-sm font-semibold text-text-body">
             {label}
           </label>
         )}

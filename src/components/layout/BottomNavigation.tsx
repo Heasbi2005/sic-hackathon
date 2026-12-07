@@ -4,7 +4,6 @@
  */
 
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
 import { LogOut, Menu, X } from 'lucide-react';
 import { useRouter } from '../../router/Router';
 import { useInventory } from '../../context/InventoryContext';
@@ -77,10 +76,10 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
     <>
       <nav
         aria-label={t('nav.mobileNavLabel')}
-        className="fixed bottom-0 inset-x-0 z-40 h-16 border-t border-border-default bg-surface-card/95 px-2 shadow-md backdrop-blur-md md:hidden"
+        className="fixed bottom-0 inset-x-0 z-40 h-16 border-t border-border-default bg-surface-card px-2 md:hidden"
         dir={dir}
       >
-        <div className="relative mx-auto flex h-full max-w-lg items-center justify-around">
+        <div className="relative mx-auto flex h-full max-w-lg items-center justify-around gap-1">
           {primaryItems.map(item => {
             const Icon = item.icon;
             const active = isNavPathActive(path, item.route);
@@ -97,47 +96,30 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
                 type="button"
                 onClick={() => handleNavigate(item.route)}
                 aria-current={active ? 'page' : undefined}
-                className="group relative flex h-full min-h-12 flex-1 cursor-pointer select-none flex-col items-center justify-center py-1 transition-transform duration-150 active:scale-95"
+                className={`relative flex min-h-12 min-w-11 flex-1 cursor-pointer select-none flex-col items-center justify-center rounded-md px-1 py-1.5 transition-colors duration-150 ${
+                  active
+                    ? 'bg-brand-50 font-semibold text-brand-700'
+                    : 'font-medium text-text-muted hover:bg-surface-muted hover:text-text-heading'
+                }`}
               >
-                {active && (
-                  <motion.div
-                    layoutId="nav-active-bg"
-                    className="pointer-events-none absolute inset-x-1.5 inset-y-1.5 -translate-y-1 rounded-xl bg-brand-600 shadow-xs"
-                    transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                  />
-                )}
-
-                <div
-                  className={`relative z-10 flex flex-col items-center justify-center transition-all duration-150 ${
-                    active
-                      ? '-translate-y-1 font-bold text-text-on-brand'
-                      : 'font-medium text-text-muted hover:text-text-heading'
-                  }`}
-                >
-                  <div className="relative">
-                    <Icon
-                      className={`size-5 transition-transform duration-150 ${
-                        active ? 'scale-105 stroke-[2.2]' : 'stroke-[1.8]'
+                <div className="relative">
+                  <Icon className="size-5 stroke-[1.9]" aria-hidden="true" />
+                  {badge && (
+                    <span
+                      className={`absolute -top-1.5 -end-2 flex h-4 min-w-4 items-center justify-center rounded-full border border-surface-card px-1 text-[10px] font-bold ltr-isolate ${
+                        badge.severity === 'danger'
+                          ? 'bg-danger text-text-on-brand'
+                          : 'bg-warning-bg text-warning-text'
                       }`}
-                    />
-
-                    {badge && (
-                      <span
-                        className={`absolute -top-1.5 -end-2 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-surface-card px-1 text-[9px] font-bold ltr-isolate ${
-                          badge.severity === 'danger'
-                            ? 'bg-danger text-text-on-brand'
-                            : 'bg-warning-bg text-warning-text'
-                        }`}
-                      >
-                        {badge.label}
-                      </span>
-                    )}
-                  </div>
-
-                  <span className="mt-0.5 max-w-[68px] truncate text-[10px] leading-tight">
-                    {t(item.labelKey)}
-                  </span>
+                    >
+                      {badge.label}
+                    </span>
+                  )}
                 </div>
+
+                <span className="mt-1 max-w-[68px] truncate text-[11px] leading-tight">
+                  {t(item.labelKey)}
+                </span>
               </button>
             );
           })}
@@ -146,45 +128,23 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
             type="button"
             onClick={() => setIsMoreOpen(true)}
             aria-current={isMenuActive ? 'page' : undefined}
-            className="group relative flex h-full min-h-12 flex-1 cursor-pointer select-none flex-col items-center justify-center py-1 transition-transform duration-150 active:scale-95"
+            className={`relative flex min-h-12 min-w-11 flex-1 cursor-pointer select-none flex-col items-center justify-center rounded-md px-1 py-1.5 transition-colors duration-150 ${
+              isMenuActive
+                ? 'bg-brand-50 font-semibold text-brand-700'
+                : 'font-medium text-text-muted hover:bg-surface-muted hover:text-text-heading'
+            }`}
           >
-            {isMenuActive && (
-              <motion.div
-                layoutId="nav-active-bg"
-                className="pointer-events-none absolute inset-x-1.5 inset-y-1.5 -translate-y-1 rounded-xl bg-brand-600 shadow-xs"
-                transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-              />
-            )}
-
-            <div
-              className={`relative z-10 flex flex-col items-center justify-center transition-all duration-150 ${
-                isMenuActive
-                  ? '-translate-y-1 font-bold text-text-on-brand'
-                  : 'font-medium text-text-muted hover:text-text-heading'
-              }`}
-            >
-              <div className="relative">
-                <Menu
-                  className={`size-5 transition-transform duration-150 ${
-                    isMenuActive ? 'scale-105 stroke-[2.2]' : 'stroke-[1.8]'
-                  }`}
-                />
-                {reorderAlerts.length > 0 && (
-                  <span className="absolute -top-1 -end-1 z-20 flex size-2.5 rounded-full bg-accent-yellow ring-2 ring-surface-card" />
-                )}
-              </div>
-
-              <span className="mt-0.5 max-w-[68px] truncate text-[10px] leading-tight">
-                {t('nav.systemMenu')}
-              </span>
-            </div>
+            <Menu className="size-5 stroke-[1.9]" aria-hidden="true" />
+            <span className="mt-1 max-w-[68px] truncate text-[11px] leading-tight">
+              {t('pageHeader.moreActions')}
+            </span>
           </button>
         </div>
       </nav>
 
       {isMoreOpen && (
         <div
-          className="fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-xs md:hidden animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex flex-col justify-end bg-black/45 md:hidden"
           dir={dir}
           onClick={() => setIsMoreOpen(false)}
         >
@@ -192,19 +152,17 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
             className="flex max-h-[85vh] flex-col overflow-y-auto overscroll-contain rounded-t-2xl border-t border-border-default bg-surface-card p-4 pb-8 shadow-lg"
             onClick={e => e.stopPropagation()}
           >
-            <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-border-strong" />
-
-            <div className="mb-3 flex items-center justify-between gap-2 border-b border-border-default px-1 pb-3">
-              <h3 className="text-sm font-bold text-text-heading">{t('nav.systemMenu')}</h3>
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-border-default pb-3">
+              <h3 className="text-lg font-bold text-text-heading">{t('pageHeader.moreActions')}</h3>
               <div className="flex items-center gap-2">
                 <LanguageSwitcher variant="pill" />
                 <button
                   type="button"
                   onClick={() => setIsMoreOpen(false)}
-                  className="flex size-8 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-text-body transition-colors hover:bg-border-default"
+                  className="flex size-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-text-body transition-colors duration-150 hover:bg-border-default"
                   aria-label={t('common.close')}
                 >
-                  <X className="size-4" />
+                  <X className="size-5" />
                 </button>
               </div>
             </div>
@@ -212,7 +170,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
             <div className="space-y-4">
               {moreGroups.map(group => (
                 <div key={group.id}>
-                  <p className="mb-2 px-1 text-xs font-medium text-text-muted">
+                  <p className="mb-2 text-sm font-medium text-text-muted">
                     {t(group.titleKey)}
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-start">
@@ -224,22 +182,14 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
                           key={item.id}
                           type="button"
                           onClick={() => handleNavigate(item.route)}
-                          className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-3 text-start transition-all ${
+                          className={`flex min-h-12 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-start transition-colors duration-150 ${
                             active
                               ? 'border-brand-600 bg-brand-50 font-bold text-brand-700'
                               : 'border-border-default bg-surface-card text-text-heading hover:bg-surface-muted'
                           }`}
                         >
-                          <div
-                            className={`flex size-8 shrink-0 items-center justify-center rounded-md ${
-                              active
-                                ? 'bg-brand-600 text-text-on-brand'
-                                : 'bg-surface-muted text-text-muted'
-                            }`}
-                          >
-                            <Icon className="size-4 stroke-[1.8]" />
-                          </div>
-                          <span className="truncate text-xs font-semibold">{t(item.labelKey)}</span>
+                          <Icon className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
+                          <span className="truncate text-sm font-semibold">{t(item.labelKey)}</span>
                         </button>
                       );
                     })}
@@ -248,11 +198,11 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
               ))}
             </div>
 
-            <div className="mt-4 border-t border-border-default pt-3">
+            <div className="mt-6 border-t border-border-default pt-4">
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-danger/25 bg-danger-bg px-4 py-2.5 text-xs font-bold text-danger-text transition-colors hover:bg-danger-bg/80"
+                className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-danger/25 bg-danger-bg px-4 py-2.5 text-base font-bold text-danger-text transition-colors duration-150 hover:bg-danger-bg/80"
               >
                 <LogOut className="size-4 rtl-flip" />
                 <span>{t('nav.logout')}</span>

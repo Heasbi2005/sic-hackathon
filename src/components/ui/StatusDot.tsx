@@ -8,32 +8,25 @@ interface StatusDotProps {
   className?: string;
 }
 
-const DOT_TONES: Record<StatusDotTone, string> = {
-  neutral: 'bg-text-subtle',
-  success: 'bg-success',
-  warning: 'bg-accent-yellow',
-  danger: 'bg-danger',
-  info: 'bg-info',
-};
-
-const TEXT_TONES: Record<StatusDotTone, string> = {
-  neutral: 'text-text-muted',
-  success: 'text-success-text',
-  warning: 'text-warning-text',
-  danger: 'text-danger-text',
-  info: 'text-info-text',
+const BADGE_TONES: Record<StatusDotTone, string> = {
+  neutral: 'bg-surface-muted text-text-muted',
+  success: 'bg-success-bg text-success-text',
+  warning: 'bg-warning-bg text-warning-text',
+  danger: 'bg-danger-bg text-danger-text',
+  info: 'bg-surface-muted text-text-body',
 };
 
 /**
- * Compact status indicator: small colored dot + plain text (no heavy filled pills).
+ * Small text status badge (neutral, green, amber, red only).
  */
 export const StatusDot: React.FC<StatusDotProps> = ({
   tone = 'neutral',
   label,
   className = '',
 }) => (
-  <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${TEXT_TONES[tone]} ${className}`}>
-    <span className={`size-1.5 shrink-0 rounded-full ${DOT_TONES[tone]}`} aria-hidden="true" />
-    <span>{label}</span>
+  <span
+    className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${BADGE_TONES[tone]} ${className}`}
+  >
+    {label}
   </span>
 );

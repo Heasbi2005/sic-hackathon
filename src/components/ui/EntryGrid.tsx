@@ -210,7 +210,7 @@ export const EntryGridItemCombobox: React.FC<EntryGridItemComboboxProps> = ({
           }}
           onKeyDown={e => void handleKeyDown(e)}
           placeholder={placeholder || t('grid.search')}
-          className="h-7 w-full min-w-0 bg-transparent px-1.5 text-[13px] font-medium text-text-heading placeholder:text-text-subtle focus:outline-none"
+          className="h-10 w-full min-w-0 bg-transparent px-2 text-[15px] font-medium text-text-heading placeholder:text-text-subtle focus:outline-none"
         />
         {showStock && selectedProduct && (
           <span className="shrink-0 text-[11px] text-text-muted tabular-nums ltr-isolate">
@@ -567,18 +567,18 @@ export function EntryGrid<TRow>({
         </div>
       )}
 
-      {/* Desktop / Tablet Spreadsheet Table (>= 768px) */}
+      {/* Desktop / Tablet Entry Table (>= 768px) */}
       <div className="hidden overflow-x-auto md:block">
-        <table role="grid" className="w-full border-collapse text-[13px] text-text-body">
-          <thead className="bg-surface-muted text-xs font-medium text-text-muted">
+        <table role="grid" className="w-full border-collapse text-[15px] text-text-body">
+          <thead className="bg-surface-muted text-sm font-semibold text-text-muted">
             <tr>
-              <th className="h-[var(--density-row-height)] w-9 border-b border-e border-border-default px-2 text-center">
+              <th className="h-14 w-10 border-b border-border-default px-2 text-center">
                 #
               </th>
               {columns.map(col => (
                 <th
                   key={col.id}
-                  className={`h-[var(--density-row-height)] whitespace-nowrap border-b border-e border-border-default px-2 font-medium ${
+                  className={`h-14 whitespace-nowrap border-b border-border-default px-3 font-semibold ${
                     col.align === 'end'
                       ? 'text-end'
                       : col.align === 'center'
@@ -589,7 +589,7 @@ export function EntryGrid<TRow>({
                   {col.header}
                 </th>
               ))}
-              <th className="h-[var(--density-row-height)] w-10 border-b border-border-default px-2 text-center" />
+              <th className="h-14 w-12 border-b border-border-default px-2 text-center" />
             </tr>
           </thead>
 
@@ -599,9 +599,9 @@ export function EntryGrid<TRow>({
               return (
                 <tr
                   key={rowId}
-                  className="h-[var(--density-row-height)] border-b border-border-default bg-surface-card transition-colors hover:bg-surface-band/40"
+                  className="h-14 border-b border-border-default bg-surface-card transition-colors duration-150 hover:bg-surface-muted/60"
                 >
-                  <td className="border-e border-border-default px-2 text-center text-xs text-text-muted tabular-nums">
+                  <td className="px-2 text-center text-sm text-text-muted tabular-nums">
                     {rowIndex + 1}
                   </td>
 
@@ -614,14 +614,14 @@ export function EntryGrid<TRow>({
                         : validation?.level === 'warning'
                           ? 'ring-1 ring-inset ring-accent-yellow bg-warning-bg/50'
                           : col.readOnly || disabled
-                            ? 'bg-surface-muted/60 text-text-muted'
+                            ? 'bg-surface-muted/40 text-text-muted'
                             : '';
 
                     return (
                       <td
                         key={col.id}
                         title={validation?.message}
-                        className={`h-[var(--density-row-height)] border-e border-border-default px-1.5 align-middle ${
+                        className={`h-14 px-2.5 align-middle ${
                           col.align === 'end'
                             ? 'text-end tabular-nums'
                             : col.align === 'center'
@@ -642,16 +642,15 @@ export function EntryGrid<TRow>({
                     );
                   })}
 
-                  <td className="px-1 text-center">
+                  <td className="px-2 text-center">
                     <button
                       type="button"
                       tabIndex={-1}
                       onClick={() => onRemoveRow(rowId)}
-                      title="Ctrl+Backspace"
                       aria-label="حذف السطر"
-                      className="inline-flex size-7 cursor-pointer items-center justify-center rounded text-text-muted transition-colors hover:bg-danger-bg hover:text-danger-text"
+                      className="inline-flex size-10 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-danger-bg hover:text-danger-text"
                     >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      <Trash2 className="size-4" aria-hidden="true" />
                     </button>
                   </td>
                 </tr>

@@ -265,7 +265,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-start justify-center bg-black/40 p-4 pt-16 backdrop-blur-[1px]"
+      className="fixed inset-0 z-[120] flex items-start justify-center bg-black/40 p-4 pt-16"
       dir={dir}
       onClick={onClose}
       role="dialog"
@@ -277,7 +277,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
         onClick={e => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex items-center gap-2 border-b border-border-default px-3.5 py-2.5">
+        <div className="flex items-center gap-2.5 border-b border-border-default px-4 py-3">
           <Search className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
           <input
             ref={inputRef}
@@ -286,13 +286,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
             onChange={e => setQuery(e.target.value)}
             placeholder={t('palette.placeholder')}
             aria-label={t('palette.placeholder')}
-            className="w-full bg-transparent text-sm text-text-heading placeholder:text-text-muted focus:outline-none"
+            className="w-full bg-transparent text-base text-text-heading placeholder:text-text-muted focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-surface-muted hover:text-text-heading"
+            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
           >
             <X className="size-4" />
           </button>
@@ -320,7 +320,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
                     aria-selected={active}
                     onMouseEnter={() => setActiveIndex(idx)}
                     onClick={() => handleSelect(entry)}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-start text-xs transition-colors ${
+                    className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-start text-[15px] transition-colors duration-150 ${
                       active
                         ? 'bg-brand-50 text-brand-700 font-semibold'
                         : 'text-text-body hover:bg-surface-muted'
@@ -330,31 +330,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
                       <span className="shrink-0">{entry.icon}</span>
                       <span className="truncate">{entry.label}</span>
                       {entry.subtitle && (
-                        <span className="truncate text-[11px] font-normal text-text-muted">
+                        <span className="truncate text-xs font-normal text-text-muted">
                           {entry.subtitle}
                         </span>
                       )}
                     </span>
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      {entry.shortcut && (
-                        <kbd className="rounded border border-border-default bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-text-muted ltr-isolate">
-                          {entry.shortcut}
-                        </kbd>
-                      )}
-                      <ArrowUpRight className="size-3.5 text-text-muted rtl-flip" aria-hidden="true" />
-                    </span>
+                    <ArrowUpRight className="size-4 shrink-0 text-text-muted rtl-flip" aria-hidden="true" />
                   </button>
                 </React.Fragment>
               );
             })
           )}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-border-default bg-surface-muted/60 px-3.5 py-2 text-[11px] text-text-muted">
-          <span>{t('palette.shortcutHint')}</span>
-          <kbd className="rounded border border-border-default bg-surface-card px-1.5 py-0.5 text-[10px] ltr-isolate">
-            Ctrl+K
-          </kbd>
         </div>
       </div>
     </div>,

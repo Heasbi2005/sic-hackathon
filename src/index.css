@@ -73,6 +73,7 @@
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
+  --shadow-top: var(--shadow-top);
 
   /* Breakpoints */
   --breakpoint-xs: 480px;
@@ -186,9 +187,8 @@ th {
   }
 }
 
-/* ── Spreadsheet-style data grid ─────────────────────────────
-   Excel-like tables: visible cell lines, compact rows, zebra
-   striping, sticky header and right-aligned numbers. */
+/* ── Calm data grid ───────────────────────────────────────────
+   Clean horizontal dividers, generous 56px+ rows, aligned numbers, no zebra+borders. */
 @layer components {
   .data-grid-wrap {
     width: 100%;
@@ -197,22 +197,17 @@ th {
   }
   .data-grid {
     width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-    font-size: 0.8125rem;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
     color: var(--color-text-body);
   }
   .data-grid th,
   .data-grid td {
-    padding: 0.5rem 0.75rem;
+    padding: 0.875rem 1rem;
+    min-height: 56px;
     text-align: start;
     vertical-align: middle;
     border-bottom: 1px solid var(--color-border-default);
-    border-inline-end: 1px solid var(--color-border-default);
-  }
-  .data-grid th:last-child,
-  .data-grid td:last-child {
-    border-inline-end: 0;
   }
   .data-grid thead th {
     position: sticky;
@@ -220,16 +215,17 @@ th {
     z-index: 1;
     background: var(--color-surface-muted);
     color: var(--color-text-muted);
-    font-size: 0.75rem;
-    font-weight: 700;
+    font-size: 0.875rem;
+    font-weight: 600;
     white-space: nowrap;
     border-bottom: 1px solid var(--color-border-input);
   }
-  .data-grid tbody tr:nth-child(even) td {
-    background: var(--color-surface-page);
+  .data-grid tbody tr {
+    height: 56px;
+    transition: background-color 150ms ease;
   }
   .data-grid tbody tr:hover td {
-    background: var(--color-surface-band);
+    background: var(--color-surface-muted);
   }
   .data-grid .num {
     text-align: end;
@@ -250,10 +246,13 @@ th {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0.375rem;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.5rem;
     border-radius: var(--radius-md);
     color: var(--color-text-muted);
     cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
   }
   .grid-action:hover {
     background: var(--color-surface-muted);
@@ -268,34 +267,24 @@ th {
   }
   .status-text {
     font-weight: 600;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
   }
   .status-ok { color: var(--color-success-text); }
   .status-warn { color: var(--color-warning-text); }
   .status-bad { color: var(--color-danger-text); }
 }
 
-/* Give every existing in-app table the same spreadsheet feel
-   (cell lines + zebra rows) without touching each page. */
+/* Keep non-grid tables clean with tabular figures and no zebra/vertical borders */
 @layer components {
-  main table:not(.data-grid) th,
-  main table:not(.data-grid) td {
-    border-inline-end: 1px solid var(--color-border-default);
-  }
-  main table:not(.data-grid) th:last-child,
-  main table:not(.data-grid) td:last-child {
-    border-inline-end: 0;
-  }
-  main table:not(.data-grid) tbody tr:nth-child(even) {
-    background: var(--color-surface-page);
-  }
   main table:not(.data-grid) td {
     font-variant-numeric: tabular-nums;
   }
+  main table:not(.data-grid) tbody tr {
+    min-height: 56px;
+  }
 }
 
-/* Tables use Somar as their primary font (codes, numbers and text alike).
-   Unlayered on purpose so it also wins over font-mono / font-sans utilities. */
+/* Tables use the primary Arabic font (codes, numbers and text alike). */
 main table,
 main table * {
   font-family: var(--font-table);

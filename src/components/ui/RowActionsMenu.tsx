@@ -89,7 +89,7 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({ actions, label =
         setOpen(false);
         action.onSelect();
       }}
-      className={`flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-start text-[15px] transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
         action.danger
           ? 'text-danger-text hover:bg-danger-bg'
           : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
@@ -113,7 +113,7 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({ actions, label =
           e.stopPropagation();
           setOpen(v => !v);
         }}
-        className={`inline-flex size-8 items-center justify-center rounded-md text-text-muted transition-colors cursor-pointer hover:bg-surface-muted hover:text-text-heading ${
+        className={`inline-flex size-11 items-center justify-center rounded-md text-text-muted transition-colors duration-150 cursor-pointer hover:bg-surface-muted hover:text-text-heading ${
           open ? 'bg-surface-muted text-text-heading' : ''
         }`}
       >

@@ -126,7 +126,7 @@ export function DataGrid<T>({
   onRowClick,
   rowActions,
   selectable = false,
-  zebra = true,
+  zebra = false,
   searchValue,
   onSearchChange,
   searchPlaceholder,
@@ -312,7 +312,7 @@ export function DataGrid<T>({
   const rowVirtualizer = useVirtualizer({
     count: shouldVirtualize ? tableRows.length : 0,
     getScrollElement: () => scrollParentRef.current,
-    estimateSize: () => 36,
+    estimateSize: () => 56,
     overscan: 12,
   });
 
@@ -479,12 +479,12 @@ export function DataGrid<T>({
   return (
     <div className="space-y-2.5" ref={gridContainerRef} onKeyDown={handleGridKeyDown}>
       {showToolbar && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-default bg-surface-card px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card p-3">
           <div className="flex flex-wrap items-center gap-2">
             {onSearchChange !== undefined && (
-              <div className="relative min-w-[200px] sm:w-64">
+              <div className="relative min-w-[220px] sm:w-72">
                 <Search
-                  className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-muted"
+                  className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
                   aria-hidden="true"
                 />
                 <input
@@ -493,22 +493,22 @@ export function DataGrid<T>({
                   onChange={e => onSearchChange(e.target.value)}
                   placeholder={searchPlaceholder || t('grid.search')}
                   aria-label={searchPlaceholder || t('grid.search')}
-                  className="h-[var(--density-control-height)] w-full rounded-md border border-border-input bg-surface-card ps-8 pe-2.5 text-xs text-text-heading placeholder:text-text-subtle focus:border-brand-600 focus:outline-none"
+                  className="h-11 w-full rounded-md border border-border-input bg-surface-card ps-9 pe-3 text-base text-text-heading placeholder:text-text-subtle transition-colors duration-150 focus:border-brand-600 focus:outline-none"
                 />
               </div>
             )}
 
-            {toolbarTabs && <div className="flex flex-wrap items-center gap-1">{toolbarTabs}</div>}
+            {toolbarTabs && <div className="flex flex-wrap items-center gap-1.5">{toolbarTabs}</div>}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {selectedCount > 0 && (
-              <span className="rounded bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700 tabular-nums ltr-isolate">
+              <span className="rounded-md bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 tabular-nums ltr-isolate">
                 {selectedCount} {t('grid.selectedCount')}
               </span>
             )}
             {summaryText && (
-              <span className="text-xs font-medium text-text-muted tabular-nums">{summaryText}</span>
+              <span className="text-sm font-medium text-text-muted tabular-nums">{summaryText}</span>
             )}
             {toolbarExtra}
 
@@ -516,12 +516,12 @@ export function DataGrid<T>({
             <div ref={columnsMenuRef} className="relative">
               <Button
                 type="button"
-                variant="secondary"
+                variant="ghost"
                 size="sm"
                 onClick={() => setColumnsMenuOpen(prev => !prev)}
                 aria-expanded={columnsMenuOpen}
-                icon={<Columns3 className="size-3.5" />}
-                className="h-[var(--density-control-height)] text-xs"
+                icon={<Columns3 className="size-4" />}
+                className="min-h-11 text-sm"
               >
                 {t('grid.columns')}
               </Button>
@@ -579,24 +579,24 @@ export function DataGrid<T>({
 
       {loading ? (
         <div
-          className="space-y-1.5 rounded-lg border border-border-default bg-surface-card p-3"
+          className="space-y-2 rounded-lg border border-border-default bg-surface-card p-4"
           role="status"
         >
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
         </div>
       ) : error ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-xs text-danger-text">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger-text">
           <span className="font-medium">{error}</span>
           {onRetry && (
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              icon={<RotateCw className="size-3.5" />}
+              icon={<RotateCw className="size-4" />}
               onClick={onRetry}
             >
               {t('grid.retry')}
@@ -604,8 +604,8 @@ export function DataGrid<T>({
           )}
         </div>
       ) : tableRows.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-4 py-6">
-          <p className="text-xs font-medium text-text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-4 py-8">
+          <p className="text-base font-medium text-text-muted">
             {emptyMessage || t('grid.empty')}
           </p>
           {emptyAction}
@@ -617,9 +617,9 @@ export function DataGrid<T>({
               role="grid"
               aria-rowcount={tableRows.length + 1}
               aria-colcount={visibleColumns.length}
-              className="w-full border-collapse text-[13px] text-text-body"
+              className="w-full border-collapse text-[15px] text-text-body"
             >
-              <thead className="sticky top-0 z-20 bg-surface-muted text-xs font-medium text-text-muted">
+              <thead className="sticky top-0 z-20 bg-surface-muted text-sm font-semibold text-text-muted">
                 {table.getHeaderGroups().map(headerGroup => (
                   <tr key={headerGroup.id} role="row" aria-rowindex={1}>
                     {headerGroup.headers.map((header, colIdx) => {
@@ -642,7 +642,7 @@ export function DataGrid<T>({
                           role="columnheader"
                           aria-colindex={colIdx + 1}
                           ref={el => setElementWidth(el, header.getSize())}
-                          className={`relative h-[var(--density-row-height)] select-none whitespace-nowrap border-b border-e border-border-default bg-surface-muted px-2.5 font-medium last:border-e-0 ${alignClass} ${
+                          className={`relative h-14 select-none whitespace-nowrap border-b border-border-default bg-surface-muted px-4 font-semibold ${alignClass} ${
                             isSticky ? 'sticky start-0 z-30' : ''
                           }`}
                         >
@@ -750,16 +750,15 @@ export function DataGrid<T>({
                 )}
 
                 {displayedRows.map(({ row, rowIndex }) => {
-                  const isEven = rowIndex % 2 === 1;
                   return (
                     <tr
                       key={row.id}
                       role="row"
                       aria-rowindex={rowIndex + 2}
                       onClick={() => onRowClick?.(row.original)}
-                      className={`h-[var(--density-row-height)] transition-colors hover:bg-surface-band/60 ${
-                        zebra && isEven ? 'bg-surface-page/70' : 'bg-surface-card'
-                      } ${onRowClick ? 'cursor-pointer' : ''}`}
+                      className={`h-14 bg-surface-card transition-colors duration-150 hover:bg-surface-muted/70 ${
+                        onRowClick ? 'cursor-pointer' : ''
+                      }`}
                     >
                       {row.getVisibleCells().map((cell, colIdx) => {
                         const colSpec = colMetaMap.get(cell.column.id);
@@ -792,7 +791,7 @@ export function DataGrid<T>({
                                 colSpec.onInlineEdit(row.original);
                               }
                             }}
-                            className={`h-[var(--density-row-height)] whitespace-nowrap border-b border-e border-border-default px-2.5 align-middle last:border-e-0 ${alignClass} ${
+                            className={`h-14 whitespace-nowrap border-b border-border-default px-4 align-middle ${alignClass} ${
                               isNumeric ? 'tabular-nums' : ''
                             } ${
                               isSticky ? 'sticky start-0 z-10 bg-inherit' : ''
@@ -829,7 +828,7 @@ export function DataGrid<T>({
                       return (
                         <td
                           key={col.id}
-                          className={`h-[var(--density-row-height)] whitespace-nowrap border-e border-border-default bg-surface-muted px-2.5 last:border-e-0 ${
+                          className={`h-14 whitespace-nowrap bg-surface-muted px-4 text-sm ${
                             isNumeric || colSpec?.align === 'end' ? 'text-end tabular-nums' : 'text-start'
                           } ${isSticky ? 'sticky start-0 z-30' : ''}`}
                         >

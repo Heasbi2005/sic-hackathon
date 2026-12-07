@@ -4,13 +4,21 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Plus,
   RefreshCw,
 } from 'lucide-react';
-import type { DashboardAnalyticsResponse } from '../../server/analytics/types';
+import type {
+  AttentionItem,
+  DashboardAnalyticsResponse,
+  TopDebtorItem,
+} from '../../server/analytics/types';
 import { useAuth } from '../context/AuthContext';
 import { useLocale } from '../context/LocaleContext';
 import { useRouter } from '../router/Router';
 import { apiFetch } from '../services/api';
+import { normalizeRole } from '../config/navigation';
 import type { DateRangePreset } from '../components/patterns';
 import {
   Button,
@@ -18,7 +26,7 @@ import {
   PageHeader,
   Select,
   Skeleton,
-  StatusDot,
+  StatCard,
 } from '../components/ui';
 
 type AttentionTab = 'all' | 'stock' | 'expiry' | 'receivables';
@@ -39,15 +47,144 @@ function DeltaInline({ deltaPct }: { deltaPct: number | null }) {
   const positive = deltaPct >= 0;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 text-[11px] font-medium tabular-nums ltr-isolate ${
+      className={`inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums ltr-isolate ${
         positive ? 'text-success-text' : 'text-danger-text'
       }`}
     >
-      {positive ? <ArrowUpRight className="size-3" /> : <ArrowDownLeft className="size-3" />}
+      {positive ? <ArrowUpRight className="size-3.5" /> : <ArrowDownLeft className="size-3.5" />}
       {positive ? '+' : ''}
       {deltaPct}%
     </span>
   );
+}
+
+interface FormattedAttentionItem {
+  item: AttentionItem;
+  sentence: string;
+  dotTone: 'danger' | 'warning';
+  urgencyGroup: number;
+  urgencySub: number;
+}
+
+function formatAttentionItem(
+  item: AttentionItem,
+  topDebtors: TopDebtorItem[],
+  currency: string,
+  locale: 'ar' | 'en'
+): FormattedAttentionItem {
+  if (item.type === 'expired' || item.type === 'expiring') {
+    const match = item.subtitle.match(/^(\d{4}-\d{2}-\d{2})/);
+    let daysLeft = item.type === 'expired' ? -1 : 30;
+    if (match) {
+      const now = new Date();
+      const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      const expiryUtc = new Date(`${match[1]}T00:00:00Z`).getTime();
+      if (Number.isFinite(expiryUtc)) {
+        daysLeft = Math.round((expiryUtc - todayUtc) / 86400000);
+      }
+    }
+
+    let sentence: string;
+    if (daysLeft < 0) {
+      const ago = Math.abs(daysLeft);
+      sentence =
+        locale === 'ar'
+          ? `منتهي الصلاحية منذ ${fmtInt(ago)} يوم`
+          : `expired ${fmtInt(ago)} days ago`;
+    } else if (daysLeft === 0) {
+      sentence = locale === 'ar' ? 'ينتهي اليوم' : 'expires today';
+    } else {
+      sentence =
+        locale === 'ar'
+          ? `ينتهي خلال ${fmtInt(daysLeft)} يوم`
+          : `expires in ${fmtInt(daysLeft)} days`;
+    }
+
+    return {
+      item,
+      sentence,
+      dotTone: 'warning',
+      urgencyGroup: daysLeft <= 0 ? 1 : 3,
+      urgencySub: daysLeft,
+    };
+  }
+
+  if (item.type === 'out_of_stock' || item.type === 'low_stock') {
+    const match = item.subtitle.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)$/);
+    const qty = match ? Number(match[1]) : item.type === 'out_of_stock' ? 0 : 1;
+    const minLimit = match ? Number(match[2]) : 0;
+
+    let sentence: string;
+    if (qty <= 0) {
+      sentence =
+        locale === 'ar'
+          ? minLimit > 0
+            ? `نفد المخزون، حد الطلب ${fmtInt(minLimit)}`
+            : 'نفد المخزون'
+          : minLimit > 0
+            ? `out of stock, reorder at ${fmtInt(minLimit)}`
+            : 'out of stock';
+    } else {
+      sentence =
+        locale === 'ar'
+          ? minLimit > 0
+            ? `متبقي ${fmtInt(qty)}، حد الطلب ${fmtInt(minLimit)}`
+            : `متبقي ${fmtInt(qty)} قطعة`
+          : minLimit > 0
+            ? `${fmtInt(qty)} left, reorder at ${fmtInt(minLimit)}`
+            : `${fmtInt(qty)} left`;
+    }
+
+    const ratio = minLimit > 0 ? qty / minLimit : qty;
+    return {
+      item,
+      sentence,
+      dotTone: 'warning',
+      urgencyGroup: qty <= 0 ? 2 : 4,
+      urgencySub: qty <= 0 ? -minLimit : ratio,
+    };
+  }
+
+  // Overdue receivables ('outstanding_invoice') -> red status dot
+  const parts = item.subtitle.split('·').map(s => s.trim());
+  const rawAmount = parts[parts.length - 1] || '0';
+  const amount = Number(rawAmount.replace(/,/g, '')) || 0;
+  const customerName = parts.length > 1 ? parts.slice(0, -1).join(' ').trim() : '';
+  const matchedDebtor = customerName
+    ? topDebtors.find(d => d.partyName === customerName)
+    : undefined;
+  const ageDays = matchedDebtor?.oldestInvoiceAgeDays || 0;
+
+  let sentence: string;
+  if (locale === 'ar') {
+    if (ageDays > 0 && customerName) {
+      sentence = `متأخر ${fmtNumber(amount, 0)} ${currency} منذ ${fmtInt(ageDays)} يوم على ${customerName}`;
+    } else if (ageDays > 0) {
+      sentence = `متأخر ${fmtNumber(amount, 0)} ${currency} منذ ${fmtInt(ageDays)} يوم`;
+    } else if (customerName) {
+      sentence = `مستحق ${fmtNumber(amount, 0)} ${currency} على ${customerName}`;
+    } else {
+      sentence = `مستحق ${fmtNumber(amount, 0)} ${currency}`;
+    }
+  } else {
+    if (ageDays > 0 && customerName) {
+      sentence = `${fmtNumber(amount, 0)} ${currency} overdue for ${fmtInt(ageDays)} days · ${customerName}`;
+    } else if (ageDays > 0) {
+      sentence = `${fmtNumber(amount, 0)} ${currency} overdue for ${fmtInt(ageDays)} days`;
+    } else if (customerName) {
+      sentence = `${fmtNumber(amount, 0)} ${currency} due · ${customerName}`;
+    } else {
+      sentence = `${fmtNumber(amount, 0)} ${currency} due`;
+    }
+  }
+
+  return {
+    item,
+    sentence,
+    dotTone: 'danger',
+    urgencyGroup: 0,
+    urgencySub: -(ageDays * 1000000 + amount),
+  };
 }
 
 const DailySalesChart: React.FC<{
@@ -57,11 +194,11 @@ const DailySalesChart: React.FC<{
   const { t } = useLocale();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  const width = 560;
-  const height = 190;
-  const padStart = 44;
-  const padEnd = 12;
-  const padTop = 14;
+  const width = 480;
+  const height = 280;
+  const padStart = 46;
+  const padEnd = 14;
+  const padTop = 18;
   const padBottom = 26;
   const plotW = width - padStart - padEnd;
   const plotH = height - padTop - padBottom;
@@ -85,7 +222,13 @@ const DailySalesChart: React.FC<{
   }, [points, plotW, plotH, maxVal]);
 
   const polyline = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const gridTicks = [0, 0.5, 1];
+  const baselineY = (padTop + plotH).toFixed(1);
+  const areaPolygon =
+    coords.length > 1
+      ? `${coords[0].x.toFixed(1)},${baselineY} ${polyline} ${coords[coords.length - 1].x.toFixed(1)},${baselineY}`
+      : '';
+
+  const yTicks = [0, 0.5, 1];
   const hovered = hoveredIdx !== null ? coords[hoveredIdx] : null;
   const xLabelIndices =
     coords.length <= 1
@@ -95,49 +238,56 @@ const DailySalesChart: React.FC<{
         : [0, Math.floor((coords.length - 1) / 2), coords.length - 1];
 
   return (
-    <div className="flex h-full flex-col rounded-lg border border-border-default bg-surface-card p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold text-text-heading">{t('dash.salesTrend')}</h2>
-        {hovered ? (
-          <span className="text-[11px] font-medium text-text-heading tabular-nums ltr-isolate">
-            {hovered.date} · {fmtNumber(hovered.netSales)} {currency}
-          </span>
-        ) : (
-          <span className="text-[11px] text-text-muted">{currency}</span>
-        )}
+    <section className="flex h-full flex-col rounded-lg border border-border-default bg-surface-card p-6">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold text-text-heading">{t('dash.salesTrend')}</h2>
       </div>
 
       {coords.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center py-8 text-xs text-text-muted">
+        <div className="flex flex-1 items-center justify-center py-8 text-base text-text-muted">
           {t('dash.noTopSelling')}
         </div>
       ) : (
-        <div className="relative flex-1" dir="ltr">
+        <div className="relative flex min-h-0 flex-1 flex-col" dir="ltr">
+          {hovered && (
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center">
+              <div className="inline-flex items-center gap-2 rounded-md border border-border-default bg-surface-card px-3 py-1.5 text-base font-medium text-text-heading shadow-sm tabular-nums">
+                <span className="text-text-muted">{hovered.date}</span>
+                <span>·</span>
+                <span className="font-semibold">
+                  {fmtNumber(hovered.netSales)} {currency}
+                </span>
+              </div>
+            </div>
+          )}
+
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            className="h-44 w-full overflow-visible"
+            className="h-full min-h-[260px] w-full flex-1 overflow-visible"
             role="img"
             aria-label={t('dash.salesTrend')}
           >
-            {gridTicks.map(ratio => {
+            {yTicks.map(ratio => {
               const y = padTop + plotH - ratio * plotH;
               const val = Math.round(maxVal * ratio);
               return (
                 <g key={ratio}>
-                  <line
-                    x1={padStart}
-                    y1={y}
-                    x2={width - padEnd}
-                    y2={y}
-                    stroke="var(--color-border-default)"
-                    strokeWidth="1"
-                  />
+                  {ratio === 0 && (
+                    <line
+                      x1={padStart}
+                      y1={y}
+                      x2={width - padEnd}
+                      y2={y}
+                      stroke="var(--color-border-default)"
+                      strokeWidth="1"
+                    />
+                  )}
                   <text
-                    x={padStart - 6}
-                    y={y + 3}
+                    x={padStart - 8}
+                    y={y + 4}
                     textAnchor="end"
                     fill="var(--color-text-muted)"
-                    fontSize="10"
+                    fontSize="12"
                   >
                     {val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val}
                   </text>
@@ -145,11 +295,15 @@ const DailySalesChart: React.FC<{
               );
             })}
 
+            {coords.length > 1 && areaPolygon && (
+              <polygon points={areaPolygon} fill="var(--color-navy)" fillOpacity="0.08" />
+            )}
+
             {coords.length > 1 && (
               <polyline
                 fill="none"
-                stroke="var(--color-brand-600)"
-                strokeWidth="2"
+                stroke="var(--color-navy)"
+                strokeWidth="2.5"
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 points={polyline}
@@ -175,8 +329,8 @@ const DailySalesChart: React.FC<{
                   <circle
                     cx={c.x}
                     cy={c.y}
-                    r={isActive ? 4.5 : coords.length <= 14 ? 2.5 : 0}
-                    fill="var(--color-brand-600)"
+                    r={isActive ? 5 : coords.length <= 14 ? 3 : 0}
+                    fill="var(--color-navy)"
                   />
                   <rect
                     x={c.x - Math.max(6, plotW / Math.max(coords.length * 2, 1))}
@@ -201,7 +355,7 @@ const DailySalesChart: React.FC<{
                   y={height - 6}
                   textAnchor="middle"
                   fill="var(--color-text-muted)"
-                  fontSize="10"
+                  fontSize="12"
                 >
                   {c.date.slice(5)}
                 </text>
@@ -210,13 +364,13 @@ const DailySalesChart: React.FC<{
           </svg>
         </div>
       )}
-    </div>
+    </section>
   );
 };
 
 export const DashboardPage: React.FC = () => {
   const { currentUser } = useAuth();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const { navigate } = useRouter();
 
   const [preset, setPreset] = useState<DateRangePreset>('30d');
@@ -226,6 +380,9 @@ export const DashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [attentionTab, setAttentionTab] = useState<AttentionTab>('all');
+  const [showMoreMetrics, setShowMoreMetrics] = useState(false);
+
+  const canWrite = normalizeRole(currentUser?.role) !== 'viewer';
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -264,12 +421,21 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const filteredAttention = useMemo(() => {
+  const formattedAttention = useMemo(() => {
     const items = data?.needsAttention || [];
-    const list =
-      attentionTab === 'all' ? items : items.filter(item => item.category === attentionTab);
-    return list.slice(0, 8);
-  }, [data?.needsAttention, attentionTab]);
+    const debtors = data?.topDebtors || [];
+    const currency = data?.currency || '';
+    const lang = locale === 'en' ? 'en' : 'ar';
+
+    return items
+      .filter(item => attentionTab === 'all' || item.category === attentionTab)
+      .map(item => formatAttentionItem(item, debtors, currency, lang))
+      .sort((a, b) => {
+        if (a.urgencyGroup !== b.urgencyGroup) return a.urgencyGroup - b.urgencyGroup;
+        return a.urgencySub - b.urgencySub;
+      })
+      .slice(0, 5);
+  }, [data?.needsAttention, data?.topDebtors, data?.currency, attentionTab, locale]);
 
   const viewAllHref = useMemo(() => {
     if (attentionTab === 'stock') return '/inventory/items?status=low';
@@ -278,31 +444,51 @@ export const DashboardPage: React.FC = () => {
     return '/inventory/items';
   }, [attentionTab]);
 
-  const showGrossProfit = Boolean(
-    data?.profitability &&
-      !data.profitability.missingCosts &&
-      data.profitability.grossProfit !== null
-  );
-
-  const attentionTypeLabel = (type: DashboardAnalyticsResponse['needsAttention'][number]['type']) => {
-    if (type === 'expired') return t('dash.badgeExpired');
-    if (type === 'expiring') return t('dash.badgeExpiring');
-    if (type === 'out_of_stock') return t('dash.badgeOut');
-    if (type === 'low_stock') return t('dash.badgeLow');
-    return t('dash.badgeOutstanding');
-  };
+  const grossProfitVal = data?.profitability?.grossProfit ?? null;
+  const marginVal = data?.profitability?.margin ?? null;
 
   return (
-    <PageContainer className="gap-3">
+    <PageContainer className="gap-6 pb-16">
       <PageHeader
         title={t('dash.title')}
+        primaryAction={
+          canWrite ? (
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => navigate('/sales/new')}
+              icon={<Plus className="size-4" />}
+            >
+              {t('nav.newSale')}
+            </Button>
+          ) : undefined
+        }
+        secondaryActions={[
+          {
+            id: 'refresh',
+            label: t('dash.refresh'),
+            icon: <RefreshCw className="size-4" />,
+            onClick: () => void loadDashboard(),
+            loading,
+          },
+          {
+            id: 'pnl',
+            label: t('nav.profitLoss'),
+            onClick: () => navigate('/finance/profit-loss'),
+          },
+          {
+            id: 'reports',
+            label: t('nav.reports'),
+            onClick: () => navigate('/finance/reports'),
+          },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Select
               aria-label={t('dash.title')}
               value={preset}
               onChange={e => handlePresetChange(e.target.value as DateRangePreset)}
-              className="h-8 w-36 text-xs"
+              className="w-36"
             >
               <option value="7d">{t('dash.period7d')}</option>
               <option value="30d">{t('dash.period30d')}</option>
@@ -312,13 +498,13 @@ export const DashboardPage: React.FC = () => {
             </Select>
 
             {preset === 'custom' && (
-              <div className="flex items-center gap-1.5 text-xs">
+              <div className="flex items-center gap-2">
                 <input
                   type="date"
                   value={customFrom}
                   onChange={e => setCustomFrom(e.target.value)}
                   aria-label="from"
-                  className="h-8 rounded-md border border-border-input bg-surface-card px-2 text-xs ltr-isolate"
+                  className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
                 />
                 <span className="text-text-muted">—</span>
                 <input
@@ -326,65 +512,47 @@ export const DashboardPage: React.FC = () => {
                   value={customTo}
                   onChange={e => setCustomTo(e.target.value)}
                   aria-label="to"
-                  className="h-8 rounded-md border border-border-input bg-surface-card px-2 text-xs ltr-isolate"
+                  className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
                 />
               </div>
             )}
-
-            {data?.range.from && data?.range.to && (
-              <span className="hidden text-xs text-text-muted sm:inline-block ltr-isolate">
-                {data.range.from} — {data.range.to}
-              </span>
-            )}
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={t('dash.refresh')}
-              title={t('dash.refresh')}
-              onClick={() => void loadDashboard()}
-              disabled={loading}
-              className="size-8 p-0"
-            >
-              <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
-            </Button>
           </div>
         }
       />
 
       {loading && !data ? (
-        <div className="space-y-3" role="status" aria-label={t('app.loading')}>
-          <Skeleton className="h-[72px] w-full rounded-lg" />
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-            <Skeleton className="h-60 rounded-lg lg:col-span-6" />
-            <Skeleton className="h-60 rounded-lg lg:col-span-6" />
+        <div className="space-y-6" role="status" aria-label={t('app.loading')}>
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <Skeleton className="h-32 rounded-lg" />
+            <Skeleton className="h-32 rounded-lg" />
+            <Skeleton className="h-32 rounded-lg" />
+            <Skeleton className="h-32 rounded-lg" />
           </div>
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-            <Skeleton className="h-56 rounded-lg" />
-            <Skeleton className="h-56 rounded-lg" />
-            <Skeleton className="h-56 rounded-lg" />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+            <Skeleton className="h-80 rounded-lg lg:col-span-3" />
+            <Skeleton className="h-80 rounded-lg lg:col-span-2" />
           </div>
+          <Skeleton className="h-64 rounded-lg" />
         </div>
       ) : error ? (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-xs text-danger-text"
+          className="flex items-center justify-between gap-4 rounded-lg border border-danger/30 bg-danger-bg px-4 py-4 text-base text-danger-text"
         >
           <span className="flex items-center gap-2 font-medium">
-            <AlertTriangle className="size-4 shrink-0" />
+            <AlertTriangle className="size-5 shrink-0" />
             {error}
           </span>
-          <Button variant="outline" size="sm" onClick={() => void loadDashboard()}>
+          <Button variant="outline" size="md" onClick={() => void loadDashboard()}>
             {t('dash.retry')}
           </Button>
         </div>
       ) : data && !data.onboarding.hasAnySale ? (
-        <section className="rounded-lg border border-border-default bg-surface-card p-5">
-          <h2 className="mb-4 text-sm font-semibold text-text-heading">
+        <section className="rounded-lg border border-border-default bg-surface-card p-6">
+          <h2 className="mb-4 text-lg font-semibold text-text-heading">
             {t('dash.onboardingTitle')}
           </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {[
               {
                 num: 1,
@@ -410,20 +578,20 @@ export const DashboardPage: React.FC = () => {
             ].map(step => (
               <div
                 key={step.num}
-                className="flex items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-muted/40 px-4 py-3"
+                className="flex items-center justify-between gap-4 rounded-lg border border-border-default bg-surface-page p-4"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-3">
                   {step.done ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-success" />
+                    <CheckCircle2 className="size-5 shrink-0 text-success" />
                   ) : (
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border-strong text-[11px] font-semibold text-text-muted ltr-isolate">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border-strong text-sm font-semibold text-text-muted ltr-isolate">
                       {step.num}
                     </span>
                   )}
-                  <span className="text-xs font-semibold text-text-heading">{step.title}</span>
+                  <span className="text-base font-semibold text-text-heading">{step.title}</span>
                 </div>
                 <Button
-                  size="sm"
+                  size="md"
                   variant={step.done ? 'outline' : 'primary'}
                   onClick={() => navigate(step.href)}
                 >
@@ -435,127 +603,129 @@ export const DashboardPage: React.FC = () => {
         </section>
       ) : data ? (
         <>
-          {/* ROW 1: Single bordered KPI strip (~72px) */}
-          <section
-            className={`grid grid-cols-2 divide-y divide-border-default rounded-lg border border-border-default bg-surface-card lg:divide-y-0 lg:divide-x lg:rtl:divide-x-reverse ${
-              showGrossProfit ? 'lg:grid-cols-6' : 'lg:grid-cols-5'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => navigate('/sales/invoices')}
-              className="flex min-h-[72px] cursor-pointer flex-col justify-center px-3.5 py-2 text-start transition-colors hover:bg-surface-muted/50"
-            >
-              <span className="text-xs text-text-muted">
-                {t('dash.netSales')} · {data.currency}
-              </span>
-              <div className="mt-1 flex items-baseline justify-between gap-2">
-                <span className="text-xl font-semibold tabular-nums text-text-heading ltr-isolate">
-                  {fmtNumber(data.salesActivity.netSales.current)}
-                </span>
-                <DeltaInline deltaPct={data.salesActivity.netSales.deltaPct} />
-              </div>
-            </button>
+          {/* ROW 1: 4 KPI cards in one row */}
+          <div className="space-y-3">
+            <section className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => navigate('/sales/invoices')}
+                className="cursor-pointer text-start"
+              >
+                <StatCard
+                  label={t('dash.netSales')}
+                  value={fmtNumber(data.salesActivity.netSales.current)}
+                  unit={data.currency}
+                  hint={<DeltaInline deltaPct={data.salesActivity.netSales.deltaPct} />}
+                />
+              </button>
 
-            {showGrossProfit && (
               <button
                 type="button"
                 onClick={() => navigate('/finance/profit-loss')}
-                className="flex min-h-[72px] cursor-pointer flex-col justify-center px-3.5 py-2 text-start transition-colors hover:bg-surface-muted/50"
+                className="cursor-pointer text-start"
               >
-                <span className="text-xs text-text-muted">
-                  {t('dash.grossProfit')} · {data.currency}
-                </span>
-                <div className="mt-1 flex items-baseline justify-between gap-2">
-                  <span className="text-xl font-semibold tabular-nums text-text-heading ltr-isolate">
-                    {fmtNumber(data.profitability!.grossProfit ?? 0)}
-                  </span>
-                  {data.profitability!.margin !== null && (
-                    <span className="text-[11px] font-medium tabular-nums text-text-muted ltr-isolate">
-                      {data.profitability!.margin}%
-                    </span>
-                  )}
-                </div>
+                <StatCard
+                  label={t('dash.grossProfit')}
+                  value={grossProfitVal !== null ? fmtNumber(grossProfitVal) : '—'}
+                  unit={grossProfitVal !== null ? data.currency : undefined}
+                  hint={
+                    marginVal !== null ? (
+                      <span className="tabular-nums">
+                        {t('dash.margin')} <span className="ltr-isolate">{marginVal}%</span>
+                      </span>
+                    ) : data.profitability?.missingCosts ? (
+                      t('dash.missingCosts')
+                    ) : undefined
+                  }
+                />
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => navigate('/finance/treasury?tab=receivables')}
-              className="flex min-h-[72px] cursor-pointer flex-col justify-center px-3.5 py-2 text-start transition-colors hover:bg-surface-muted/50"
-            >
-              <span className="text-xs text-text-muted">
-                {t('dash.kpiReceivables')} · {data.currency}
-              </span>
-              <span className="mt-1 text-xl font-semibold tabular-nums text-text-heading ltr-isolate">
-                {fmtNumber(data.kpis.customersOwedToUs)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate('/finance/treasury?tab=payables')}
-              className="flex min-h-[72px] cursor-pointer flex-col justify-center px-3.5 py-2 text-start transition-colors hover:bg-surface-muted/50"
-            >
-              <span className="text-xs text-text-muted">
-                {t('dash.kpiPayables')} · {data.currency}
-              </span>
-              <span className="mt-1 text-xl font-semibold tabular-nums text-text-heading ltr-isolate">
-                {fmtNumber(data.kpis.suppliersOwedByUs)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate('/finance/treasury')}
-              className="flex min-h-[72px] cursor-pointer flex-col justify-center px-3.5 py-2 text-start transition-colors hover:bg-surface-muted/50"
-            >
-              <span className="text-xs text-text-muted">
-                {t('dash.kpiTreasury')} · {data.currency}
-              </span>
-              <span
-                className={`mt-1 text-xl font-semibold tabular-nums ltr-isolate ${
-                  data.kpis.cashInBox < 0 ? 'text-danger-text' : 'text-text-heading'
-                }`}
+              <button
+                type="button"
+                onClick={() => navigate('/finance/treasury')}
+                className="cursor-pointer text-start"
               >
-                {fmtNumber(data.kpis.cashInBox)}
-              </span>
-            </button>
+                <StatCard
+                  label={t('dash.kpiTreasury')}
+                  value={fmtNumber(data.kpis.cashInBox)}
+                  unit={data.currency}
+                  tone={data.kpis.cashInBox < 0 ? 'danger' : 'default'}
+                />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => navigate('/inventory/items')}
-              className="flex min-h-[72px] cursor-pointer flex-col justify-center px-3.5 py-2 text-start transition-colors hover:bg-surface-muted/50"
-            >
-              <span className="text-xs text-text-muted">
-                {t('dash.kpiInventoryValue')} · {data.currency}
-              </span>
-              <span className="mt-1 text-xl font-semibold tabular-nums text-text-heading ltr-isolate">
-                {fmtNumber(data.kpis.inventoryValueAtCost)}
-              </span>
-            </button>
-          </section>
+              <button
+                type="button"
+                onClick={() => navigate('/finance/treasury?tab=receivables')}
+                className="cursor-pointer text-start"
+              >
+                <StatCard
+                  label={t('dash.kpiReceivables')}
+                  value={fmtNumber(data.kpis.customersOwedToUs)}
+                  unit={data.currency}
+                />
+              </button>
+            </section>
 
-          {/* ROW 2: Needs Attention (6 cols) + Daily Net Sales Chart (6 cols) */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-            <section className="flex flex-col rounded-lg border border-border-default bg-surface-card lg:col-span-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default px-3 py-2">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-xs font-semibold text-text-heading">
-                    {t('dash.needsAttention')}
-                  </h2>
-                  {data.pendingIntelligenceCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => navigate('/intelligence')}
-                      className="cursor-pointer text-[11px] font-medium text-brand-600 hover:underline ltr-isolate"
-                    >
-                      {t('dash.smartPlanLink')} ({data.pendingIntelligenceCount})
-                    </button>
-                  )}
-                </div>
+            {/* Collapsed by default: Payables & Inventory Value */}
+            <div className="flex justify-start">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowMoreMetrics(prev => !prev)}
+                icon={
+                  showMoreMetrics ? (
+                    <ChevronUp className="size-4" />
+                  ) : (
+                    <ChevronDown className="size-4" />
+                  )
+                }
+              >
+                {showMoreMetrics ? t('dash.hideMetrics') : t('dash.moreMetrics')}
+              </Button>
+            </div>
 
-                <div className="flex items-center gap-1">
+            {showMoreMetrics && (
+              <section className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/finance/treasury?tab=payables')}
+                  className="cursor-pointer text-start"
+                >
+                  <StatCard
+                    label={t('dash.kpiPayables')}
+                    value={fmtNumber(data.kpis.suppliersOwedByUs)}
+                    unit={data.currency}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/inventory/items')}
+                  className="cursor-pointer text-start"
+                >
+                  <StatCard
+                    label={t('dash.kpiInventoryValue')}
+                    value={fmtNumber(data.kpis.inventoryValueAtCost)}
+                    unit={data.currency}
+                  />
+                </button>
+              </section>
+            )}
+          </div>
+
+          {/* ROW 2: Chart (60%) + Needs attention (40%), equal height */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-5 lg:items-stretch">
+            <div className="lg:col-span-3">
+              <DailySalesChart points={data.salesTrend} currency={data.currency} />
+            </div>
+
+            <section className="flex h-full flex-col rounded-lg border border-border-default bg-surface-card lg:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default px-6 py-4">
+                <h2 className="text-base font-semibold text-text-heading">
+                  {t('dash.needsAttention')}
+                </h2>
+
+                <div className="flex flex-wrap items-center gap-1">
                   {(
                     [
                       ['all', t('dash.tabAll')],
@@ -568,204 +738,117 @@ export const DashboardPage: React.FC = () => {
                       key={tabKey}
                       type="button"
                       onClick={() => setAttentionTab(tabKey)}
-                      className={`cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      className={`min-h-10 cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
                         attentionTab === tabKey
-                          ? 'bg-brand-50 text-brand-700 font-semibold'
-                          : 'text-text-muted hover:bg-surface-muted'
+                          ? 'bg-surface-muted font-semibold text-text-heading'
+                          : 'text-text-muted hover:bg-surface-muted/60'
                       }`}
                     >
                       {label}
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => navigate(viewAllHref)}
-                    className="ms-1 cursor-pointer text-[11px] font-medium text-info hover:underline"
-                  >
-                    {t('dash.viewAll')}
-                  </button>
                 </div>
               </div>
 
-              <div className="divide-y divide-border-default">
-                {filteredAttention.length === 0 ? (
-                  <p className="py-10 text-center text-xs text-text-muted">{t('dash.allClear')}</p>
+              <div className="flex-1 divide-y divide-border-default">
+                {formattedAttention.length === 0 ? (
+                  <p className="py-12 text-center text-base text-text-muted">
+                    {t('dash.allClear')}
+                  </p>
                 ) : (
-                  filteredAttention.map(item => (
+                  formattedAttention.map(({ item, sentence, dotTone }) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => navigate(item.href)}
-                      className="flex h-9 w-full cursor-pointer items-center justify-between gap-3 px-3 text-start text-xs transition-colors hover:bg-surface-muted/50"
+                      className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-6 py-3 text-start text-base transition-colors duration-150 hover:bg-surface-muted/60"
                     >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <StatusDot
-                          tone={item.severity === 'danger' ? 'danger' : item.severity === 'warning' ? 'warning' : 'info'}
-                          label={attentionTypeLabel(item.type)}
-                        />
-                        <span className="truncate font-medium text-text-heading">{item.title}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-3">
-                        <span className="text-[11px] text-text-muted tabular-nums ltr-isolate">
-                          {item.subtitle}
-                        </span>
+                      <span
+                        aria-hidden="true"
+                        className={`size-2.5 shrink-0 rounded-full ${
+                          dotTone === 'danger' ? 'bg-danger' : 'bg-warning'
+                        }`}
+                      />
+                      <span className="min-w-0 truncate text-base text-text-body">
+                        <span className="font-semibold text-text-heading">{item.title}</span>
+                        <span className="mx-1.5 text-text-muted">—</span>
+                        <span>{sentence}</span>
                       </span>
                     </button>
                   ))
                 )}
               </div>
-            </section>
 
-            <div className="lg:col-span-6">
-              <DailySalesChart points={data.salesTrend} currency={data.currency} />
+              <div className="border-t border-border-default px-6 py-3 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => navigate(viewAllHref)}
+                  className="min-h-10 cursor-pointer text-sm font-semibold text-text-heading transition-colors duration-150 hover:text-text-muted"
+                >
+                  {t('dash.viewAll')}
+                </button>
+              </div>
+            </section>
+          </div>
+
+          {/* ROW 3: Top selling items, full width */}
+          <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
+            <div className="flex items-center justify-between gap-4 border-b border-border-default px-6 py-4">
+              <h2 className="text-base font-semibold text-text-heading">
+                {t('dash.topSelling')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate('/finance/reports?report=sales-by-item')}
+                className="min-h-10 cursor-pointer text-sm font-semibold text-text-heading transition-colors duration-150 hover:text-text-muted"
+              >
+                {t('dash.viewAll')}
+              </button>
             </div>
-          </div>
 
-          {/* ROW 3: Three compact tables (top 8 rows each) */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-            {/* 1. Top Selling Items */}
-            <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
-              <div className="border-b border-border-default px-3 py-2">
-                <h2 className="text-xs font-semibold text-text-heading">{t('dash.topSelling')}</h2>
-              </div>
-              {data.topSellingItems.length === 0 ? (
-                <p className="py-8 text-center text-xs text-text-muted">{t('dash.noTopSelling')}</p>
-              ) : (
-                <table className="w-full text-start text-xs">
-                  <thead className="border-b border-border-default bg-surface-muted/60 text-[11px] text-text-muted">
-                    <tr>
-                      <th className="px-2.5 py-1.5 text-start font-medium">{t('dash.colRank')}</th>
-                      <th className="px-2.5 py-1.5 text-start font-medium">{t('dash.colItem')}</th>
-                      <th className="px-2.5 py-1.5 text-end font-medium">{t('dash.colPieces')}</th>
-                      <th className="px-2.5 py-1.5 text-end font-medium">
-                        {t('dash.colNetSales')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-default">
-                    {data.topSellingItems.slice(0, 8).map((item, idx) => (
-                      <tr
-                        key={item.productId}
-                        onClick={() =>
-                          navigate(`/inventory/items/${encodeURIComponent(item.productId)}`)
-                        }
-                        className="h-8 cursor-pointer transition-colors hover:bg-surface-muted/50"
-                      >
-                        <td className="px-2.5 py-1 text-text-muted tabular-nums ltr-isolate">
-                          {idx + 1}
-                        </td>
-                        <td className="max-w-[140px] truncate px-2.5 py-1 font-medium text-text-heading">
+            {data.topSellingItems.length === 0 ? (
+              <p className="py-10 text-center text-base text-text-muted">
+                {t('dash.noTopSelling')}
+              </p>
+            ) : (
+              <table className="w-full table-fixed text-start text-base">
+                <thead className="border-b border-border-default bg-surface-muted/60 text-sm text-text-muted">
+                  <tr>
+                    <th className="px-6 py-3 text-start font-medium">{t('dash.colItem')}</th>
+                    <th className="w-[140px] px-4 py-3 text-end font-medium">
+                      {t('dash.soldQty')}
+                    </th>
+                    <th className="w-[140px] px-6 py-3 text-end font-medium">
+                      {t('dash.colNetSales')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-default">
+                  {data.topSellingItems.slice(0, 5).map(item => (
+                    <tr
+                      key={item.productId}
+                      onClick={() =>
+                        navigate(`/inventory/items/${encodeURIComponent(item.productId)}`)
+                      }
+                      className="h-14 cursor-pointer transition-colors duration-150 hover:bg-surface-muted/60"
+                    >
+                      <td className="px-6 py-3">
+                        <span className="line-clamp-2 text-base font-medium leading-snug text-text-heading">
                           {item.productName}
-                        </td>
-                        <td className="px-2.5 py-1 text-end tabular-nums ltr-isolate">
-                          {fmtInt(item.netQuantitySold)}
-                        </td>
-                        <td className="px-2.5 py-1 text-end font-medium tabular-nums ltr-isolate">
-                          {fmtNumber(item.netRevenue)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-
-            {/* 2. Top Debtors */}
-            <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
-              <div className="border-b border-border-default px-3 py-2">
-                <h2 className="text-xs font-semibold text-text-heading">{t('dash.topDebtors')}</h2>
-              </div>
-              {data.topDebtors.length === 0 ? (
-                <p className="py-8 text-center text-xs text-text-muted">{t('dash.noDebtors')}</p>
-              ) : (
-                <table className="w-full text-start text-xs">
-                  <thead className="border-b border-border-default bg-surface-muted/60 text-[11px] text-text-muted">
-                    <tr>
-                      <th className="px-2.5 py-1.5 text-start font-medium">
-                        {t('dash.colCustomer')}
-                      </th>
-                      <th className="px-2.5 py-1.5 text-end font-medium">
-                        {t('dash.colRemaining')}
-                      </th>
-                      <th className="px-2.5 py-1.5 text-end font-medium">{t('dash.colAge')}</th>
+                        </span>
+                      </td>
+                      <td className="w-[140px] px-4 py-3 text-end text-base tabular-nums ltr-isolate">
+                        {fmtInt(item.netQuantitySold)}
+                      </td>
+                      <td className="w-[140px] px-6 py-3 text-end text-base font-medium tabular-nums ltr-isolate">
+                        {fmtNumber(item.netRevenue)}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-default">
-                    {data.topDebtors.slice(0, 8).map(row => (
-                      <tr
-                        key={row.key}
-                        onClick={() =>
-                          navigate(`/customers?q=${encodeURIComponent(row.partyName)}`)
-                        }
-                        className="h-8 cursor-pointer transition-colors hover:bg-surface-muted/50"
-                      >
-                        <td className="max-w-[160px] truncate px-2.5 py-1 font-medium text-text-heading">
-                          {row.partyName}
-                        </td>
-                        <td className="px-2.5 py-1 text-end font-medium tabular-nums text-danger-text ltr-isolate">
-                          {fmtNumber(row.remaining)}
-                        </td>
-                        <td className="px-2.5 py-1 text-end text-text-muted tabular-nums ltr-isolate">
-                          {row.oldestInvoiceAgeDays} {t('dash.daysUnit')}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-
-            {/* 3. Reorder Items */}
-            <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
-              <div className="border-b border-border-default px-3 py-2">
-                <h2 className="text-xs font-semibold text-text-heading">
-                  {t('dash.reorderTable')}
-                </h2>
-              </div>
-              {data.reorderItems.length === 0 ? (
-                <p className="py-8 text-center text-xs text-text-muted">{t('dash.noReorder')}</p>
-              ) : (
-                <table className="w-full text-start text-xs">
-                  <thead className="border-b border-border-default bg-surface-muted/60 text-[11px] text-text-muted">
-                    <tr>
-                      <th className="px-2.5 py-1.5 text-start font-medium">{t('dash.colItem')}</th>
-                      <th className="px-2.5 py-1.5 text-end font-medium">
-                        {t('dash.colAvailable')}
-                      </th>
-                      <th className="px-2.5 py-1.5 text-end font-medium">
-                        {t('dash.colReorder')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-default">
-                    {data.reorderItems.slice(0, 8).map(row => (
-                      <tr
-                        key={row.productId}
-                        onClick={() =>
-                          navigate(`/inventory/items/${encodeURIComponent(row.productId)}`)
-                        }
-                        className="h-8 cursor-pointer transition-colors hover:bg-surface-muted/50"
-                      >
-                        <td className="max-w-[160px] truncate px-2.5 py-1 font-medium text-text-heading">
-                          {row.productName}
-                        </td>
-                        <td
-                          className={`px-2.5 py-1 text-end font-medium tabular-nums ltr-isolate ${
-                            row.available <= 0 ? 'text-danger-text' : 'text-warning-text'
-                          }`}
-                        >
-                          {fmtInt(row.available)}
-                        </td>
-                        <td className="px-2.5 py-1 text-end text-text-muted tabular-nums ltr-isolate">
-                          {fmtInt(row.reorderLevel)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
         </>
       ) : null}
     </PageContainer>

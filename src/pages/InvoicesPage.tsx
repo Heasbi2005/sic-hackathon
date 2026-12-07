@@ -282,6 +282,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
         header: 'الأصناف',
         width: 85,
         numeric: true,
+        defaultHidden: true,
         accessorFn: inv => inv.itemsCount || 0,
         footerAggregate: 'sum',
       },
@@ -290,6 +291,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
         header: 'القطع',
         width: 90,
         numeric: true,
+        defaultHidden: true,
         accessorFn: inv => inv.totalPieces || 0,
         footerAggregate: 'sum',
       },
@@ -298,6 +300,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
         header: 'قبل الخصم · ج.م',
         width: 125,
         numeric: true,
+        defaultHidden: true,
         accessorFn: inv => inv.grossSubtotal || 0,
         footerAggregate: 'sum',
         cell: inv =>
@@ -311,6 +314,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
         header: 'الخصم · ج.م',
         width: 110,
         numeric: true,
+        defaultHidden: true,
         accessorFn: inv => inv.totalDiscount || 0,
         footerAggregate: 'sum',
         cell: inv =>
@@ -342,6 +346,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
         header: 'المدفوع · ج.م',
         width: 120,
         numeric: true,
+        defaultHidden: true,
         accessorFn: inv =>
           inv.type === 'payment' ? inv.finalTotal : getInvoicePaymentSnapshot(inv.rawInvoice as any).amountPaid,
         footerAggregate: 'sum',
@@ -427,11 +432,10 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
               ? 'فواتير المشتريات'
               : 'الفواتير'
         }
-        icon={<FileText className="size-5" />}
         primaryAction={
           canWrite ? (
             <Button
-              size="sm"
+              size="md"
               variant="primary"
               icon={<Plus className="size-4" />}
               onClick={() => go(presetType === 'purchase' ? '/purchases/new' : '/sales/new')}
@@ -491,14 +495,14 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
                 key={tab.id}
                 type="button"
                 onClick={() => setPaymentFilter(tab.id)}
-                className={`inline-flex h-[var(--density-control-height)] cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 ${
                   paymentFilter === tab.id
                     ? 'bg-brand-50 text-brand-700 font-semibold'
                     : 'text-text-muted hover:bg-surface-muted hover:text-text-heading'
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className="text-[11px] tabular-nums opacity-80 ltr-isolate">{tab.count}</span>
+                <span className="text-xs tabular-nums opacity-80 ltr-isolate">{tab.count}</span>
               </button>
             ))}
           </>
@@ -508,7 +512,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
             value={dateFilterMode}
             onChange={e => setDateFilterMode(e.target.value as any)}
             aria-label="الفترة"
-            className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading focus:border-brand-600 focus:outline-none"
+            className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading focus:border-brand-600 focus:outline-none"
           >
             <option value="all">كل الفترات</option>
             <option value="today">اليوم</option>

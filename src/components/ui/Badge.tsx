@@ -9,28 +9,26 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const variantStyles: Record<BadgeVariant, string> = {
-  success: 'text-success-text',
-  warning: 'text-warning-text',
-  error: 'text-danger-text',
-  danger: 'text-danger-text',
-  info: 'text-info-text',
-  brand: 'text-brand-700',
-  neutral: 'text-text-muted',
+  success: 'bg-success-bg text-success-text',
+  warning: 'bg-warning-bg text-warning-text',
+  error: 'bg-danger-bg text-danger-text',
+  danger: 'bg-danger-bg text-danger-text',
+  info: 'bg-surface-muted text-text-body',
+  brand: 'bg-brand-50 text-brand-700',
+  neutral: 'bg-surface-muted text-text-muted',
 };
 
 export const Badge: React.FC<BadgeProps> = ({
   variant = 'neutral',
   children,
-  icon,
   className = '',
   ...props
 }) => {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${variantStyles[variant]} ${className}`}
+      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${variantStyles[variant]} ${className}`}
       {...props}
     >
-      {icon && <span className="shrink-0 inline-flex items-center">{icon}</span>}
       <span>{children}</span>
     </span>
   );

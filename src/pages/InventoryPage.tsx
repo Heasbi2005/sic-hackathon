@@ -352,23 +352,14 @@ export const InventoryPage: React.FC = () => {
         stickyStart: true,
         accessorFn: p => p.name,
         cell: p => (
-          <div className="flex min-w-0 items-center gap-1.5">
-            {slowMovingIds.has(p.id) && (
-              <span title="حركة بطيئة — تغطية مخزون تتجاوز 90 يوماً" className="shrink-0">
-                <StatusDot tone="warning" label="حركة بطيئة" className="text-[10px]" />
-              </span>
-            )}
-            <span className="truncate font-semibold text-text-heading">{p.name}</span>
-            {p.brand && (
-              <span className="shrink-0 text-[11px] text-text-muted">{p.brand}</span>
-            )}
-          </div>
+          <span className="truncate font-semibold text-text-heading">{p.name}</span>
         ),
       },
       {
         id: 'category',
         header: 'التصنيف',
         width: 130,
+        defaultHidden: true,
         accessorFn: p => p.category || '—',
       },
       {
@@ -379,14 +370,9 @@ export const InventoryPage: React.FC = () => {
         accessorFn: p => p.quantity,
         footerAggregate: 'sum',
         cell: p => (
-          <div className="flex items-center justify-end gap-1.5 tabular-nums">
-            <span className="font-semibold text-text-heading">
-              {p.quantity.toLocaleString('en-US')}
-            </span>
-            <span className="text-[11px] text-text-muted">
-              ({formatCartonBreakdown(p.quantity, p.piecesPerCarton, locale)})
-            </span>
-          </div>
+          <span className="font-semibold text-text-heading tabular-nums">
+            {p.quantity.toLocaleString('en-US')}
+          </span>
         ),
       },
       {
@@ -429,14 +415,13 @@ export const InventoryPage: React.FC = () => {
                     setEditingPriceId(null);
                   }
                 }}
-                className="h-7 w-24 rounded border border-brand-600 bg-surface-card px-1.5 text-end text-xs font-semibold text-text-heading focus:outline-none"
+                className="h-10 w-28 rounded border border-brand-600 bg-surface-card px-2 text-end text-base font-semibold text-text-heading focus:outline-none"
               />
             );
           }
           const price = p.salePrice || p.wholesalePrice || 0;
           return (
             <span
-              title={canEdit ? 'انقر مرتين أو F2 للتعديل' : undefined}
               className={`font-semibold text-text-heading ${canEdit ? 'cursor-text' : ''}`}
             >
               {price.toLocaleString('en-US', {
@@ -452,6 +437,7 @@ export const InventoryPage: React.FC = () => {
         header: 'الهامش %',
         width: 95,
         numeric: true,
+        defaultHidden: true,
         accessorFn: p => computeUnitMarginPercent(p.costPrice, p.salePrice || p.wholesalePrice || 0),
         cell: p => {
           const m = computeUnitMarginPercent(p.costPrice, p.salePrice || p.wholesalePrice || 0);
@@ -520,12 +506,11 @@ export const InventoryPage: React.FC = () => {
     <PageContainer>
       <PageHeader
         title="الأصناف"
-        icon={<Boxes className="size-5" />}
         primaryAction={
           canEdit ? (
             <Button
               variant="primary"
-              size="sm"
+              size="md"
               onClick={() => navigate('/inventory/items/new')}
               icon={<Plus className="size-4" />}
             >
@@ -579,14 +564,14 @@ export const InventoryPage: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setStockStatusFilter(tab.id)}
-                className={`inline-flex h-[var(--density-control-height)] cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 ${
                   stockStatusFilter === tab.id
                     ? 'bg-brand-50 text-brand-700 font-semibold'
                     : 'text-text-muted hover:bg-surface-muted hover:text-text-heading'
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className="text-[11px] tabular-nums opacity-80 ltr-isolate">{tab.count}</span>
+                <span className="text-xs tabular-nums opacity-80 ltr-isolate">{tab.count}</span>
               </button>
             ))}
           </>
@@ -596,7 +581,7 @@ export const InventoryPage: React.FC = () => {
             value={selectedCategory}
             onChange={e => setSelectedCategory(e.target.value)}
             aria-label="التصنيف"
-            className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading focus:border-brand-600 focus:outline-none"
+            className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading focus:border-brand-600 focus:outline-none"
           >
             <option value="all">كل التصنيفات</option>
             {categories.map(c => (

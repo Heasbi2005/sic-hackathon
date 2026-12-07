@@ -74,8 +74,7 @@ export const CalculatorPopover: React.FC<CalculatorPopoverProps> = ({
             <Calculator className="size-3.5" aria-hidden="true" />
           </span>
           <div>
-            <p className="text-xs font-semibold text-text-heading">{t('calc.title')}</p>
-            <p className="text-[10px] text-text-muted">F9</p>
+            <p className="text-sm font-semibold text-text-heading">{t('calc.title')}</p>
           </div>
         </div>
         <button

@@ -4,6 +4,7 @@ import {
   BarChart3,
   Boxes,
   ClipboardCheck,
+  ClipboardList,
   FileSpreadsheet,
   LayoutDashboard,
   PackagePlus,
@@ -11,7 +12,6 @@ import {
   RotateCcw,
   Settings,
   ShoppingCart,
-  Sparkles,
   TrendingUp,
   Truck,
   Users,
@@ -140,6 +140,13 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         route: '/inventory/stocktake',
         allowedRoles: ['admin', 'staff', 'viewer'],
       },
+      {
+        id: 'intelligence',
+        labelKey: 'nav.smartInventory',
+        icon: ClipboardList,
+        route: '/intelligence',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
     ],
   },
   {
@@ -205,14 +212,6 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     hideTitle: true,
     pinnedBottom: true,
     items: [
-      {
-        id: 'intelligence',
-        labelKey: 'nav.smartInventory',
-        icon: Sparkles,
-        route: '/intelligence',
-        allowedRoles: ['admin', 'staff', 'viewer'],
-        pinnedBottom: true,
-      },
       {
         id: 'settings',
         labelKey: 'nav.settings',
@@ -293,6 +292,14 @@ export interface BreadcrumbSegment {
 }
 
 export function getBreadcrumbsForPath(currentPath: string): BreadcrumbSegment[] {
+  if (currentPath === '/sales/new') {
+    return [
+      { labelKey: 'nav.groupSales' },
+      { labelKey: 'nav.salesInvoices', route: '/sales/invoices' },
+      { labelKey: 'topbar.newInvoiceAction' },
+    ];
+  }
+
   const group = getNavGroupForRoute(currentPath);
   const item = getNavItemByRoute(currentPath);
   if (!item) {

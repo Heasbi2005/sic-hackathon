@@ -261,6 +261,7 @@ export const TreasuryPage: React.FC = () => {
         id: 'type',
         header: 'النوع',
         width: 115,
+        defaultHidden: true,
         accessorFn: r => ledgerTypeLabel[r.type],
       },
       {
@@ -352,6 +353,7 @@ export const TreasuryPage: React.FC = () => {
       header: '0–30 يوم',
       width: 100,
       numeric: true,
+      defaultHidden: true,
       accessorFn: r => r.bucket0to30,
       footerAggregate: 'sum',
       cell: r => fmt(r.bucket0to30),
@@ -361,6 +363,7 @@ export const TreasuryPage: React.FC = () => {
       header: '31–60 يوم',
       width: 100,
       numeric: true,
+      defaultHidden: true,
       accessorFn: r => r.bucket31to60,
       footerAggregate: 'sum',
       cell: r => fmt(r.bucket31to60),
@@ -383,6 +386,7 @@ export const TreasuryPage: React.FC = () => {
       header: 'أقدم فاتورة',
       width: 95,
       numeric: true,
+      defaultHidden: true,
       accessorFn: r => r.oldestInvoiceAgeDays,
       cell: r => (
         <span className="text-text-muted">
@@ -401,13 +405,12 @@ export const TreasuryPage: React.FC = () => {
     <PageContainer className="gap-3">
       <PageHeader
         title={t('treasury.title')}
-        icon={<Wallet className="size-5" />}
         badge={
           <span
-            className={`inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-semibold tabular-nums ltr-isolate ${
+            className={`inline-flex items-center rounded-md px-3 py-1 text-base font-bold tabular-nums ltr-isolate ${
               summary.cashInBox < 0
-                ? 'border-danger/30 bg-danger-bg text-danger-text'
-                : 'border-border-default bg-surface-muted text-text-heading'
+                ? 'bg-danger-bg text-danger-text'
+                : 'bg-surface-muted text-text-heading'
             }`}
           >
             {summary.paymentDataIncomplete ? '—' : `${fmt(summary.cashInBox)} ${currency}`}
@@ -426,27 +429,28 @@ export const TreasuryPage: React.FC = () => {
             replace: true,
           });
         }}
-        actions={
+        primaryAction={
           canWrite ? (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<ArrowDownLeft className="size-4" />}
-                onClick={() => setVoucherDrawer({ open: true, preset: { direction: 'IN' } })}
-              >
-                {t('treasury.receiveVoucher')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<ArrowUpRight className="size-4" />}
-                onClick={() => setVoucherDrawer({ open: true, preset: { direction: 'OUT' } })}
-              >
-                {t('treasury.payVoucher')}
-              </Button>
-            </div>
+            <Button
+              variant="primary"
+              size="md"
+              icon={<ArrowDownLeft className="size-4" />}
+              onClick={() => setVoucherDrawer({ open: true, preset: { direction: 'IN' } })}
+            >
+              {t('treasury.receiveVoucher')}
+            </Button>
           ) : undefined
+        }
+        secondaryActions={
+          canWrite
+            ? [
+                {
+                  id: 'pay-voucher',
+                  label: t('treasury.payVoucher'),
+                  onClick: () => setVoucherDrawer({ open: true, preset: { direction: 'OUT' } }),
+                },
+              ]
+            : undefined
         }
       />
 
@@ -483,7 +487,7 @@ export const TreasuryPage: React.FC = () => {
               aria-label="نوع الحركة"
               value={typeFilter}
               onChange={e => setTypeFilter(e.target.value as typeof typeFilter)}
-              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading"
+              className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading"
             >
               <option value="all">كل الحركات</option>
               {Object.entries(ledgerTypeLabel).map(([key, label]) => (

@@ -552,7 +552,7 @@ export const StockInPage: React.FC = () => {
               })
             }
             onKeyDown={onKeyDown}
-            className="h-6 w-full cursor-pointer rounded border border-border-input bg-surface-muted px-1.5 text-[11px] font-medium text-text-heading hover:bg-surface-card"
+            className="h-9 w-full cursor-pointer rounded border border-border-input bg-surface-muted px-2 text-sm font-medium text-text-heading hover:bg-surface-card"
           >
             {row.purchaseMode === 'cartons' ? 'كرتونة' : 'قطعة'}
           </button>
@@ -582,7 +582,7 @@ export const StockInPage: React.FC = () => {
               updateRow(row.id, { cartonsCount: Math.max(0, Math.floor(Number(e.target.value) || 0)) })
             }
             onKeyDown={onKeyDown}
-            className="h-7 w-full bg-transparent text-end text-[13px] tabular-nums focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+            className="h-10 w-full bg-transparent text-end text-[15px] tabular-nums focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
           />
         ),
       },
@@ -605,7 +605,7 @@ export const StockInPage: React.FC = () => {
               })
             }
             onKeyDown={onKeyDown}
-            className="h-7 w-full bg-transparent text-end text-[13px] tabular-nums focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+            className="h-10 w-full bg-transparent text-end text-[15px] tabular-nums focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
           />
         ),
       },
@@ -619,7 +619,7 @@ export const StockInPage: React.FC = () => {
         renderCell: ({ row, rowIndex, registerInputRef, onKeyDown }) => {
           if (row.purchaseMode === 'cartons') {
             return (
-              <span className="text-[13px] font-semibold tabular-nums text-text-muted">
+              <span className="text-[15px] font-semibold tabular-nums text-text-muted">
                 {(invoiceCalc.purchases[rowIndex]?.totalUnits || 0).toLocaleString('en-US')}
               </span>
             );
@@ -636,7 +636,7 @@ export const StockInPage: React.FC = () => {
                 })
               }
               onKeyDown={onKeyDown}
-              className="h-7 w-full bg-transparent text-end text-[13px] font-semibold tabular-nums focus:outline-none"
+              className="h-10 w-full bg-transparent text-end text-[15px] font-semibold tabular-nums focus:outline-none"
             />
           );
         },
@@ -668,7 +668,7 @@ export const StockInPage: React.FC = () => {
               }
             }}
             onKeyDown={onKeyDown}
-            className="h-7 w-full bg-transparent text-end text-[13px] tabular-nums focus:outline-none"
+            className="h-10 w-full bg-transparent text-end text-[15px] tabular-nums focus:outline-none"
           />
         ),
       },
@@ -683,7 +683,7 @@ export const StockInPage: React.FC = () => {
           const purchase = invoiceCalc.purchases[rowIndex];
           const cost = calcLine?.finalNetUnitPrice ?? purchase?.unitCost ?? 0;
           return (
-            <span className="text-[13px] tabular-nums">
+            <span className="text-[15px] tabular-nums">
               {cost.toLocaleString('en-US', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
@@ -717,7 +717,7 @@ export const StockInPage: React.FC = () => {
                 ? 'سعر البيع أقل من التكلفة'
                 : undefined
             }
-            className="h-7 w-full bg-transparent text-end text-[13px] tabular-nums placeholder:text-text-subtle focus:outline-none"
+            className="h-10 w-full bg-transparent text-end text-[15px] tabular-nums placeholder:text-text-subtle focus:outline-none"
           />
         ),
       },
@@ -732,7 +732,7 @@ export const StockInPage: React.FC = () => {
             value={row.expiryDate || ''}
             onChange={e => updateRow(row.id, { expiryDate: e.target.value })}
             onKeyDown={onKeyDown}
-            className="h-7 w-full bg-transparent text-xs tabular-nums ltr-isolate focus:outline-none"
+            className="h-10 w-full bg-transparent text-sm tabular-nums ltr-isolate focus:outline-none"
           />
         ),
       },
@@ -752,7 +752,7 @@ export const StockInPage: React.FC = () => {
               updateRow(row.id, { lineDiscountValue: Math.max(0, Number(e.target.value) || 0) })
             }
             onKeyDown={onKeyDown}
-            className="h-7 w-full bg-transparent text-end text-[13px] tabular-nums focus:outline-none"
+            className="h-10 w-full bg-transparent text-end text-[15px] tabular-nums focus:outline-none"
           />
         ),
       },
@@ -767,7 +767,7 @@ export const StockInPage: React.FC = () => {
           const purchase = invoiceCalc.purchases[rowIndex];
           const total = calcLine?.finalNetLineTotal ?? purchase?.totalPrice ?? 0;
           return (
-            <span className="text-[13px] font-semibold text-text-heading tabular-nums">
+            <span className="text-[15px] font-semibold text-text-heading tabular-nums">
               {total.toLocaleString('en-US', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
@@ -804,7 +804,6 @@ export const StockInPage: React.FC = () => {
     <PageContainer className="pb-24">
       <PageHeader
         title="استلام بضاعة"
-        icon={<PackagePlus className="size-5" />}
         secondaryActions={[
           {
             id: 'invoices',
@@ -826,7 +825,7 @@ export const StockInPage: React.FC = () => {
       />
 
       {/* Compact single-row supplier header strip */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-[220px] flex-1">
           <SearchableCompanySelect
             companies={companies}
@@ -846,25 +845,25 @@ export const StockInPage: React.FC = () => {
           value={invoiceNumber}
           onChange={e => setInvoiceNumber(e.target.value)}
           placeholder="رقم الفاتورة..."
-          className="h-[var(--density-control-height)] w-40 rounded-md border border-border-input bg-surface-card px-2.5 text-xs font-medium text-text-heading ltr-isolate focus:border-brand-600 focus:outline-none"
+          className="h-11 w-44 rounded-md border border-border-input bg-surface-card px-3.5 text-base font-medium text-text-heading ltr-isolate focus:border-brand-600 focus:outline-none"
         />
         <input
           type="date"
           aria-label="تاريخ الاستلام"
           value={invoiceDate}
           onChange={e => setInvoiceDate(e.target.value)}
-          className="h-[var(--density-control-height)] w-36 rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading ltr-isolate focus:border-brand-600 focus:outline-none"
+          className="h-11 w-40 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading ltr-isolate focus:border-brand-600 focus:outline-none"
         />
         <button
           type="button"
           onClick={() => setShowNotes(prev => !prev)}
-          className={`inline-flex h-[var(--density-control-height)] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium ${
+          className={`inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-md border px-3.5 text-sm font-medium transition-colors duration-150 ${
             showNotes || invoiceNotes
               ? 'border-brand-600 bg-brand-50 text-brand-700'
               : 'border-border-input bg-surface-card text-text-muted hover:text-text-heading'
           }`}
         >
-          <FileText className="size-3.5" />
+          <FileText className="size-4" />
           <span>{invoiceNotes ? 'ملاحظة' : '+ ملاحظة'}</span>
         </button>
         {showNotes && (
@@ -873,7 +872,7 @@ export const StockInPage: React.FC = () => {
             value={invoiceNotes}
             onChange={e => setInvoiceNotes(e.target.value)}
             placeholder="ملاحظات فاتورة الاستلام..."
-            className="h-[var(--density-control-height)] w-full rounded-md border border-border-input bg-surface-card px-2.5 text-xs text-text-heading focus:border-brand-600 focus:outline-none"
+            className="h-11 w-full rounded-md border border-border-input bg-surface-card px-3.5 text-base text-text-heading focus:border-brand-600 focus:outline-none"
           />
         )}
       </div>
@@ -898,17 +897,17 @@ export const StockInPage: React.FC = () => {
       />
 
       {/* Sticky Bottom Totals Bar */}
-      <div className="sticky bottom-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3.5 py-2.5 shadow-sm md:bottom-2">
-        <div className="flex flex-wrap items-center gap-4 text-xs">
+      <div className="sticky bottom-16 z-20 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border-default bg-surface-card p-4 shadow-sm md:bottom-2">
+        <div className="flex flex-wrap items-center gap-5 text-base">
           <div>
-            <span className="text-text-muted">قبل الخصم: </span>
+            <span className="text-sm text-text-muted">قبل الخصم: </span>
             <strong className="tabular-nums text-text-heading ltr-isolate">
               {invoiceCalc.distribution.grossTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م
             </strong>
           </div>
 
-          <div className="flex items-center gap-1">
-            <span className="text-text-muted">خصم عام:</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-sm text-text-muted">خصم:</span>
             <input
               type="number"
               min="0"
@@ -917,29 +916,29 @@ export const StockInPage: React.FC = () => {
               onChange={e =>
                 setGeneralInvoiceDiscountValue(Math.max(0, Number(e.target.value) || 0))
               }
-              className="h-7 w-20 rounded border border-border-input bg-surface-card px-1.5 text-end text-xs tabular-nums focus:border-brand-600 focus:outline-none"
+              className="h-10 w-24 rounded border border-border-input bg-surface-card px-2 text-end text-base tabular-nums focus:border-brand-600 focus:outline-none"
             />
             <button
               type="button"
               onClick={() =>
                 setGeneralInvoiceDiscountType(prev => (prev === 'FIXED' ? 'PERCENT' : 'FIXED'))
               }
-              className="h-7 cursor-pointer rounded border border-border-input bg-surface-muted px-2 text-[11px] font-semibold text-text-heading"
+              className="h-10 min-w-10 cursor-pointer rounded border border-border-input bg-surface-muted px-2.5 text-sm font-semibold text-text-heading"
             >
               {generalInvoiceDiscountType === 'FIXED' ? 'ج.م' : '%'}
             </button>
           </div>
 
           <div>
-            <span className="text-text-muted">الصافي للمورد: </span>
-            <strong className="text-sm font-bold tabular-nums text-brand-700 ltr-isolate">
+            <span className="text-sm text-text-muted">الصافي للمورد: </span>
+            <strong className="text-xl font-bold tabular-nums text-brand-700 ltr-isolate">
               {invoiceCalc.distribution.finalNetTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م
             </strong>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-md border border-border-input bg-surface-muted p-0.5 text-xs">
+          <div className="flex rounded-md border border-border-input bg-surface-muted p-1 text-sm">
             {(
               [
                 ['paid', 'نقدي'],
@@ -951,7 +950,7 @@ export const StockInPage: React.FC = () => {
                 key={mode}
                 type="button"
                 onClick={() => setPaymentStatus(mode)}
-                className={`h-7 cursor-pointer rounded px-2.5 font-medium transition-colors ${
+                className={`min-h-9 cursor-pointer rounded px-3 font-medium transition-colors duration-150 ${
                   paymentStatus === mode
                     ? 'bg-surface-card font-semibold text-text-heading shadow-xs'
                     : 'text-text-muted hover:text-text-heading'
@@ -973,14 +972,14 @@ export const StockInPage: React.FC = () => {
               }
               placeholder="المدفوع..."
               aria-label="المبلغ المدفوع"
-              className="h-8 w-24 rounded-md border border-border-input bg-surface-card px-2 text-end text-xs tabular-nums focus:border-brand-600 focus:outline-none"
+              className="h-11 w-28 rounded-md border border-border-input bg-surface-card px-2.5 text-end text-base tabular-nums focus:border-brand-600 focus:outline-none"
             />
           )}
 
           <Button
             type="button"
-            variant="secondary"
-            size="sm"
+            variant="ghost"
+            size="md"
             disabled={isSubmitting}
             onClick={() => void handleSubmitInvoice(true)}
           >
@@ -989,7 +988,7 @@ export const StockInPage: React.FC = () => {
           <Button
             type="button"
             variant="primary"
-            size="sm"
+            size="md"
             isLoading={isSubmitting}
             onClick={() => void handleSubmitInvoice(false)}
           >

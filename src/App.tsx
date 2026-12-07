@@ -9,7 +9,7 @@ import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RouterProvider, useRouter } from './router/Router';
 import { NotificationToast } from './components/common/NotificationToast';
-import { Spinner } from './components/ui';
+import { Skeleton } from './components/ui';
 import { resolveRouteRedirect } from './utils/routeGuard';
 import { readInviteNext } from './utils/inviteIntent';
 
@@ -109,12 +109,16 @@ const AppRouter: React.FC = () => {
   }, [hasOAuthCode, hasRootAuthError, hasHashSession, redirectTo, fullPath, navigate]);
 
   const LoadingFallback = (
-    <div className="min-h-screen bg-surface-page flex items-center justify-center" dir={dir}>
-      <div className="text-center p-6 flex flex-col items-center gap-4">
-        <Spinner size="lg" tone="brand" label={t('app.loading', 'جاري تحميل منصة المخازن...')} />
-        <p className="text-sm font-bold text-text-heading">
-          {t('app.loading', 'جاري تحميل منصة المخازن...')}
-        </p>
+    <div className="min-h-screen bg-surface-page p-6 md:p-8" dir={dir} role="status" aria-label={t('app.loading', 'جاري تحميل منصة المخازن...')}>
+      <div className="mx-auto max-w-7xl space-y-6">
+        <Skeleton className="h-10 w-56" />
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
+        </div>
+        <Skeleton className="h-72 w-full" />
       </div>
     </div>
   );

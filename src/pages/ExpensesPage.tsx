@@ -246,36 +246,29 @@ export const ExpensesPage: React.FC = () => {
     <PageContainer className="gap-3">
       <PageHeader
         title={t('expenses.title')}
-        icon={<Receipt className="size-5" />}
-        actions={
-          <div className="flex items-center gap-2">
-            {canWrite && (
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Tag className="size-3.5" />}
-                onClick={() => setCategoriesOpen(true)}
-              >
-                {t('expenses.manageCategories')}
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Download className="size-3.5" />}
-              onClick={handleExport}
-            >
-              Excel
-            </Button>
-          </div>
-        }
+        secondaryActions={[
+          ...(canWrite
+            ? [
+                {
+                  id: 'categories',
+                  label: t('expenses.manageCategories'),
+                  onClick: () => setCategoriesOpen(true),
+                },
+              ]
+            : []),
+          {
+            id: 'excel',
+            label: 'Excel',
+            onClick: handleExport,
+          },
+        ]}
       />
 
       {/* EntryGrid-style inline quick-add bar */}
       {canWrite && (
         <form
           onSubmit={handleQuickAdd}
-          className="grid grid-cols-1 items-end gap-2 rounded-lg border border-border-default bg-surface-card p-2.5 sm:grid-cols-12"
+          className="grid grid-cols-1 items-end gap-3 rounded-lg border border-border-default bg-surface-card p-4 sm:grid-cols-12"
         >
           <div className="sm:col-span-2">
             <Input
@@ -284,7 +277,6 @@ export const ExpensesPage: React.FC = () => {
               required
               value={quickDate}
               onChange={e => setQuickDate(e.target.value)}
-              className="h-8 text-xs"
             />
           </div>
           <div className="sm:col-span-3">
@@ -292,7 +284,6 @@ export const ExpensesPage: React.FC = () => {
               label={t('expenses.category')}
               value={quickCategory || activeCategoryNames[0] || ''}
               onChange={e => setQuickCategory(e.target.value)}
-              className="h-8 text-xs"
             >
               {activeCategoryNames.map(name => (
                 <option key={name} value={name}>
@@ -311,7 +302,6 @@ export const ExpensesPage: React.FC = () => {
               placeholder="0.00"
               value={quickAmount}
               onChange={e => setQuickAmount(e.target.value)}
-              className="h-8 text-xs"
             />
           </div>
           <div className="sm:col-span-3">
@@ -321,16 +311,15 @@ export const ExpensesPage: React.FC = () => {
               placeholder="بيان المصروف..."
               value={quickNote}
               onChange={e => setQuickNote(e.target.value)}
-              className="h-8 text-xs"
             />
           </div>
           <div className="sm:col-span-2">
             <Button
               type="submit"
               variant="primary"
-              size="sm"
+              size="md"
               isLoading={adding}
-              icon={<Plus className="size-3.5" />}
+              icon={<Plus className="size-4" />}
               className="w-full"
             >
               {t('expenses.addExpense')}
@@ -354,7 +343,7 @@ export const ExpensesPage: React.FC = () => {
               aria-label={t('expenses.category')}
               value={categoryFilter}
               onChange={e => setCategoryFilter(e.target.value)}
-              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs text-text-heading"
+              className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading"
             >
               <option value="all">كل التصنيفات</option>
               {filterCategoryOptions.map(name => (
@@ -368,14 +357,14 @@ export const ExpensesPage: React.FC = () => {
               aria-label="من تاريخ"
               value={fromDate}
               onChange={e => setFromDate(e.target.value)}
-              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs ltr-isolate"
+              className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
             />
             <input
               type="date"
               aria-label="إلى تاريخ"
               value={toDate}
               onChange={e => setToDate(e.target.value)}
-              className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs ltr-isolate"
+              className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
             />
           </div>
         }

@@ -199,9 +199,9 @@ export const ReportsPage: React.FC = () => {
       case 'inventory-valuation': {
         const rows = filterByText(buildInventoryValuationReport(products), ['name', 'code', 'category']);
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'code', header: 'الكود', width: 105, accessorFn: r => r.code },
+          { id: 'code', header: 'الكود', width: 105, defaultHidden: true, accessorFn: r => r.code },
           { id: 'name', header: 'الصنف', width: 200, stickyStart: true, accessorFn: r => r.name },
-          { id: 'category', header: 'التصنيف', width: 120, accessorFn: r => r.category },
+          { id: 'category', header: 'التصنيف', width: 120, defaultHidden: true, accessorFn: r => r.category },
           { id: 'quantity', header: 'الرصيد', width: 95, numeric: true, accessorFn: r => r.quantity, footerAggregate: 'sum', cell: r => fmtInt(r.quantity) },
           { id: 'unitCost', header: `التكلفة · ${currency}`, width: 110, numeric: true, accessorFn: r => r.unitCost, cell: r => fmt(r.unitCost) },
           { id: 'costValue', header: `قيمة التكلفة · ${currency}`, width: 135, numeric: true, accessorFn: r => r.costValue, footerAggregate: 'sum', cell: r => fmt(r.costValue) },
@@ -214,7 +214,7 @@ export const ReportsPage: React.FC = () => {
       case 'low-stock-reorder': {
         const rows = filterByText(buildLowStockReport(products), ['name', 'code', 'category']);
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'code', header: 'الكود', width: 105, accessorFn: r => r.code },
+          { id: 'code', header: 'الكود', width: 105, defaultHidden: true, accessorFn: r => r.code },
           { id: 'name', header: 'الصنف', width: 200, stickyStart: true, accessorFn: r => r.name },
           { id: 'available', header: 'المتاح', width: 95, numeric: true, accessorFn: r => r.available, footerAggregate: 'sum', cell: r => fmtInt(r.available) },
           { id: 'reorderLevel', header: 'حد الطلب', width: 95, numeric: true, accessorFn: r => r.reorderLevel, cell: r => fmtInt(r.reorderLevel) },
@@ -245,12 +245,12 @@ export const ReportsPage: React.FC = () => {
         const columns: Array<DataGridColumn<any>> = [
           { id: 'date', header: 'التاريخ', width: 120, accessorFn: r => r.date, cell: r => <span className="ltr-isolate">{new Date(r.date).toLocaleDateString('ar-EG-u-nu-latn')}</span> },
           { id: 'type', header: 'الحركة', width: 120, accessorFn: r => r.type },
-          { id: 'reference', header: 'المرجع', width: 140, stickyStart: true, accessorFn: r => r.reference },
+          { id: 'reference', header: 'المرجع', width: 140, defaultHidden: true, stickyStart: true, accessorFn: r => r.reference },
           { id: 'party', header: 'الطرف', width: 170, accessorFn: r => r.party },
           { id: 'qtyIn', header: 'وارد', width: 90, numeric: true, accessorFn: r => r.qtyIn, footerAggregate: 'sum', cell: r => fmtInt(r.qtyIn) },
           { id: 'qtyOut', header: 'منصرف', width: 90, numeric: true, accessorFn: r => r.qtyOut, footerAggregate: 'sum', cell: r => fmtInt(r.qtyOut) },
           { id: 'balanceAfter', header: 'الرصيد بعد', width: 100, numeric: true, accessorFn: r => r.balanceAfter, cell: r => fmtInt(r.balanceAfter) },
-          { id: 'unitCost', header: `التكلفة · ${currency}`, width: 110, numeric: true, accessorFn: r => r.unitCost, cell: r => fmt(r.unitCost) },
+          { id: 'unitCost', header: `التكلفة · ${currency}`, width: 110, numeric: true, defaultHidden: true, accessorFn: r => r.unitCost, cell: r => fmt(r.unitCost) },
         ];
         return { rows, columns };
       }
@@ -360,54 +360,56 @@ export const ReportsPage: React.FC = () => {
       <PageHeader
         title={activeMeta ? activeMeta.title : t('reports.title')}
         subtitle={activeMeta ? activeMeta.purpose : undefined}
-        icon={<BarChart3 className="size-5" />}
         actions={
           activeMeta ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<ArrowRight className="size-3.5 rtl-flip" />}
-                onClick={() => openReport(null)}
-              >
-                {t('reports.backToHub')}
-              </Button>
-              <Button variant="secondary" size="sm" icon={<Download className="size-3.5" />} onClick={handleExportExcel}>
-                {t('reports.exportExcel')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Printer className="size-3.5" />}
-                isLoading={exporting}
-                onClick={() => void handleExportPdf()}
-              >
-                {t('reports.exportPdf')}
-              </Button>
-            </div>
+            <Button
+              variant="ghost"
+              size="md"
+              icon={<ArrowRight className="size-4 rtl-flip" />}
+              onClick={() => openReport(null)}
+            >
+              {t('reports.backToHub')}
+            </Button>
           ) : undefined
+        }
+        secondaryActions={
+          activeMeta
+            ? [
+                {
+                  id: 'excel',
+                  label: t('reports.exportExcel'),
+                  onClick: handleExportExcel,
+                },
+                {
+                  id: 'pdf',
+                  label: t('reports.exportPdf'),
+                  onClick: () => void handleExportPdf(),
+                  loading: exporting,
+                },
+              ]
+            : undefined
         }
       />
 
       {!activeMeta ? (
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {REPORTS.map((r, idx) => (
             <button
               key={r.id}
               type="button"
               onClick={() => openReport(r.id)}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-4 py-3 text-start transition-colors hover:border-border-strong hover:bg-surface-muted/40"
+              className="flex min-h-24 cursor-pointer items-center justify-between gap-4 rounded-lg border border-border-default bg-surface-card p-6 text-start transition-colors duration-150 hover:border-border-strong hover:bg-surface-muted/40"
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-text-muted tabular-nums ltr-isolate">
+                  <span className="text-sm font-medium text-text-muted tabular-nums ltr-isolate">
                     {idx + 1}.
                   </span>
-                  <span className="truncate text-sm font-semibold text-text-heading">{r.title}</span>
+                  <span className="truncate text-base font-semibold text-text-heading">{r.title}</span>
                 </div>
-                <p className="mt-0.5 truncate text-xs text-text-muted">{r.purpose}</p>
+                <p className="mt-1 truncate text-sm text-text-muted">{r.purpose}</p>
               </div>
-              <span className="shrink-0 text-xs font-medium text-brand-600">فتح</span>
+              <span className="shrink-0 text-sm font-semibold text-brand-600">فتح</span>
             </button>
           ))}
         </div>
@@ -427,7 +429,7 @@ export const ReportsPage: React.FC = () => {
                   aria-label="الصنف"
                   value={selectedProductId}
                   onChange={e => setSelectedProductId(e.target.value)}
-                  className="h-[var(--density-control-height)] w-52 text-xs"
+                  className="w-56"
                 >
                   {products.map(p => (
                     <option key={p.id} value={p.id}>
@@ -442,7 +444,7 @@ export const ReportsPage: React.FC = () => {
                   aria-label="اليوم"
                   value={dailyDate}
                   onChange={e => setDailyDate(e.target.value)}
-                  className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs ltr-isolate"
+                  className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
                 />
               )}
               {needsDateRange && (
@@ -452,15 +454,15 @@ export const ReportsPage: React.FC = () => {
                     aria-label="من تاريخ"
                     value={fromDate}
                     onChange={e => setFromDate(e.target.value)}
-                    className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs ltr-isolate"
+                    className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
                   />
-                  <span className="text-xs text-text-muted">—</span>
+                  <span className="text-sm text-text-muted">—</span>
                   <input
                     type="date"
                     aria-label="إلى تاريخ"
                     value={toDate}
                     onChange={e => setToDate(e.target.value)}
-                    className="h-[var(--density-control-height)] rounded-md border border-border-input bg-surface-card px-2 text-xs ltr-isolate"
+                    className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
                   />
                 </>
               )}

@@ -53,9 +53,9 @@ const AuthenticatedShellInner: React.FC = () => {
   const renderPage = () => {
     if (legacyTarget || !roleAllowed) {
       return (
-        <div role="status" aria-label={t('shell.pageLoading')} className="space-y-4">
-          <Skeleton className="h-8 w-48" />
-          <Skeleton className="h-52 w-full" />
+        <div role="status" aria-label={t('shell.pageLoading')} className="space-y-6">
+          <Skeleton className="h-10 w-56" />
+          <Skeleton className="h-56 w-full" />
         </div>
       );
     }
@@ -137,12 +137,12 @@ const AuthenticatedShellInner: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         <Header onToggleSidebar={() => setIsSidebarOpen(prev => !prev)} />
 
-        <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 md:p-8 pb-24 md:pb-12 max-w-7xl w-full mx-auto">
           <Suspense
             fallback={
-              <div role="status" aria-label={t('shell.pageLoading')} className="space-y-4">
-                <Skeleton className="h-8 w-48" />
-                <Skeleton className="h-52 w-full" />
+              <div role="status" aria-label={t('shell.pageLoading')} className="space-y-6">
+                <Skeleton className="h-10 w-56" />
+                <Skeleton className="h-56 w-full" />
               </div>
             }
           >

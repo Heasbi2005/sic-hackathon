@@ -8,41 +8,35 @@ export interface StatusPillProps extends React.HTMLAttributes<HTMLSpanElement> {
   showDot?: boolean;
 }
 
-const statusConfig: Record<StatusPillTone, { defaultLabel: string; classes: string; dot: string }> = {
+const statusConfig: Record<StatusPillTone, { defaultLabel: string; classes: string }> = {
   confirmed: {
     defaultLabel: 'مؤكد',
-    classes: 'text-info-text',
-    dot: 'bg-info',
+    classes: 'bg-surface-muted text-text-body',
   },
   closed: {
     defaultLabel: 'مغلق',
-    classes: 'text-success-text',
-    dot: 'bg-success',
+    classes: 'bg-success-bg text-success-text',
   },
   pending: {
     defaultLabel: 'قيد المراجعة',
-    classes: 'text-warning-text',
-    dot: 'bg-warning-text',
+    classes: 'bg-warning-bg text-warning-text',
   },
   cancelled: {
     defaultLabel: 'ملغي',
-    classes: 'text-danger-text',
-    dot: 'bg-danger',
+    classes: 'bg-danger-bg text-danger-text',
   },
   draft: {
     defaultLabel: 'مسودة',
-    classes: 'text-text-muted',
-    dot: 'bg-text-muted',
+    classes: 'bg-surface-muted text-text-muted',
   },
 };
 
 /**
- * Compact semantic status pill (e.g. Confirmed light blue, Closed light green).
+ * Compact semantic status text badge.
  */
 export const StatusPill: React.FC<StatusPillProps> = ({
   status,
   label,
-  showDot = false,
   className = '',
   children,
   ...props
@@ -50,10 +44,9 @@ export const StatusPill: React.FC<StatusPillProps> = ({
   const cfg = statusConfig[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${cfg.classes} ${className}`}
+      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${cfg.classes} ${className}`}
       {...props}
     >
-      {showDot && <span aria-hidden="true" className={`size-1.5 rounded-full shrink-0 ${cfg.dot}`} />}
       <span>{children ?? label ?? cfg.defaultLabel}</span>
     </span>
   );

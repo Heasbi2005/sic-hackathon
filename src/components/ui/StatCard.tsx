@@ -27,8 +27,7 @@ export interface StatCardProps {
 }
 
 /**
- * KPI Metric Card aligned with Sales Activity cards in reference 06:
- * clean white surface, hairline border, colored tabular figure, unit, icon, and label.
+ * Calm KPI Card: one label, one big number (30-36px), one small change indicator.
  */
 export const StatCard: React.FC<StatCardProps> = ({
   label,
@@ -37,8 +36,6 @@ export const StatCard: React.FC<StatCardProps> = ({
   hint,
   action,
   tone = 'default',
-  icon,
-  iconBg = 'bg-info-bg text-info border border-info/15',
   align = 'start',
   labelClassName = '',
   className = '',
@@ -46,55 +43,49 @@ export const StatCard: React.FC<StatCardProps> = ({
   if (align === 'center') {
     return (
       <div
-        className={`flex min-h-[132px] flex-col items-center justify-center gap-1 rounded-lg border border-border-default bg-surface-card p-4 text-center shadow-xs ${className}`}
+        className={`flex min-h-32 flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card p-6 text-center ${className}`}
       >
-        <div className={`text-3xl font-bold tabular-nums ltr-isolate ${toneText[tone]}`}>{value}</div>
-        {unit && <div className="text-xs font-medium text-text-muted">{unit}</div>}
-        <div className={`mt-2 flex items-center justify-center gap-1.5 text-text-muted ${labelClassName}`} title={label}>
-          {icon && <span className="inline-flex size-3.5 items-center justify-center">{icon}</span>}
-          <span className="text-[11px] font-semibold">{label}</span>
+        <div className={`text-[32px] font-semibold leading-tight tabular-nums ltr-isolate ${toneText[tone]}`}>
+          {value}
         </div>
-        {hint && <div className="mt-1 text-xs text-text-muted">{hint}</div>}
+        {unit && <div className="text-sm font-medium text-text-muted">{unit}</div>}
+        <div className={`text-[15px] font-medium text-text-muted ${labelClassName}`} title={label}>
+          {label}
+        </div>
+        {hint && <div className="text-xs font-medium text-text-muted">{hint}</div>}
       </div>
     );
   }
 
   return (
-  <div
-    className={`flex flex-col justify-between p-4 rounded-lg bg-surface-card border border-border-default shadow-xs min-h-[120px] transition-colors duration-150 hover:border-border-strong text-start ${className}`}
-  >
-    <div className="flex items-center justify-between gap-2">
-      <span className={`text-xs font-semibold text-text-muted truncate ${labelClassName}`} title={label}>
+    <div
+      className={`flex min-h-32 flex-col justify-between gap-2 rounded-lg border border-border-default bg-surface-card p-6 text-start transition-colors duration-150 hover:border-border-strong ${className}`}
+    >
+      <span className={`truncate text-[15px] font-medium text-text-muted ${labelClassName}`} title={label}>
         {label}
       </span>
-      {icon && (
-        <div className={`flex size-8 shrink-0 items-center justify-center rounded-md ${iconBg}`}>
-          {icon}
+
+      <div className="flex items-baseline gap-2 tabular-nums whitespace-nowrap">
+        <span className={`text-[32px] font-semibold leading-tight ltr-isolate ${toneText[tone]}`}>
+          {value}
+        </span>
+        {unit && (
+          <span className="text-sm font-medium text-text-muted whitespace-nowrap">{unit}</span>
+        )}
+      </div>
+
+      {(hint || action) && (
+        <div className="flex items-center justify-between gap-2">
+          {hint ? (
+            <div className="truncate text-xs font-medium text-text-muted" title={typeof hint === 'string' ? hint : undefined}>
+              {hint}
+            </div>
+          ) : (
+            <div />
+          )}
+          {action && <div className="shrink-0">{action}</div>}
         </div>
       )}
     </div>
-
-    <div className="my-2 flex items-baseline gap-1.5 tabular-nums whitespace-nowrap">
-      <span className={`text-2xl font-bold ltr-isolate ${toneText[tone]}`}>
-        {value}
-      </span>
-      {unit && (
-        <span className="text-xs font-medium text-text-muted whitespace-nowrap">{unit}</span>
-      )}
-    </div>
-
-    {(hint || action) && (
-      <div className="flex items-center justify-between gap-2 min-h-[18px]">
-        {hint ? (
-          <div className="text-xs text-text-muted truncate" title={typeof hint === 'string' ? hint : undefined}>
-            {hint}
-          </div>
-        ) : (
-          <div />
-        )}
-        {action && <div className="shrink-0">{action}</div>}
-      </div>
-    )}
-  </div>
   );
 };

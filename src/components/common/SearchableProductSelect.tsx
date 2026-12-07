@@ -386,33 +386,31 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                 setTimeout(() => inputRef.current?.focus(), 50);
               }
             }}
-            className={`group flex items-center justify-between w-full max-w-full min-w-0 box-border overflow-hidden h-12 px-3.5 bg-slate-50/60 hover:bg-white border border-slate-200 hover:border-indigo-400 rounded-xl transition-all cursor-pointer shadow-xs ${
+            className={`group flex h-12 w-full max-w-full min-w-0 box-border cursor-pointer items-center justify-between overflow-hidden rounded-xl border border-border-input bg-surface-card px-3.5 text-base transition-colors duration-150 hover:border-border-strong ${
               disabled ? 'opacity-60 pointer-events-none' : ''
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0 flex-1 truncate">
-              <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
-                <Package className="w-3.5 h-3.5 text-indigo-600" />
-              </div>
-              <div className="min-w-0 flex-1 truncate text-right">
+              <Package className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
+              <div className="min-w-0 flex-1 truncate text-start">
                 <span
-                  className="font-extrabold text-xs text-slate-900 block truncate"
+                  className="block truncate text-sm font-semibold text-text-heading"
                   title={selectedProduct ? selectedProduct.name : customProductName}
                 >
                   {selectedProduct ? selectedProduct.name : customProductName}
                 </span>
                 {selectedProduct ? (
-                  <div className="flex items-center gap-2 text-[10px] text-slate-500 font-mono truncate">
+                  <div className="flex items-center gap-2 text-xs text-text-muted truncate tabular-nums">
                     {selectedProduct.brand && (
-                      <span className="text-indigo-600 font-semibold truncate">{selectedProduct.brand}</span>
+                      <span className="truncate font-medium">{selectedProduct.brand}</span>
                     )}
                     {showStockInfo && (
-                      <span className="text-slate-600 whitespace-nowrap">
+                      <span className="whitespace-nowrap">
                         المتاح: {selectedProduct.quantity} ق
                       </span>
                     )}
                     {showPriceInfo && (
-                      <span className="text-emerald-700 font-bold whitespace-nowrap">
+                      <span className="font-medium whitespace-nowrap">
                         {invoiceType === 'purchase'
                           ? `شراء: ${(selectedProduct.costPrice || 0).toFixed(2)} ج`
                           : `بيع: ${(selectedProduct.salePrice || selectedProduct.wholesalePrice || 0).toFixed(2)} ج`}
@@ -420,7 +418,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                     )}
                   </div>
                 ) : (
-                  <span className="text-[10px] text-amber-700 font-bold bg-amber-50 px-1 rounded">
+                  <span className="text-xs font-medium text-warning-text">
                     صنف مخصص
                   </span>
                 )}
@@ -431,11 +429,11 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
               <button
                 type="button"
                 onClick={handleClear}
-                className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                className="flex size-8 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
                 title="تغيير / مسح الصنف"
                 aria-label="مسح الصنف"
               >
-                <X className="w-4 h-4" />
+                <X className="size-4" />
               </button>
             </div>
           </div>
@@ -444,11 +442,11 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
           <div className="relative w-full min-w-0 max-w-full box-border overflow-hidden">
             <div className="relative flex w-full min-w-0 max-w-full items-center box-border">
               {/* Search Icon at Start (right in RTL) */}
-              <div className="absolute inset-y-0 start-3.5 flex items-center text-text-muted pointer-events-none">
+              <div className="pointer-events-none absolute inset-y-0 start-3.5 flex items-center text-text-muted">
                 {isSearching ? (
-                  <Loader2 className="size-4 text-brand-600 animate-spin" />
+                  <Loader2 className="size-4 text-text-muted animate-spin" />
                 ) : (
-                  <Search className="size-4 text-brand-600" />
+                  <Search className="size-4 text-text-muted" />
                 )}
               </div>
 
@@ -465,7 +463,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                 onFocus={() => setIsOpen(true)}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
-                className="w-full min-w-0 max-w-full box-border h-11 ps-10 pe-10 text-xs font-medium text-text-heading text-start placeholder:text-text-subtle border border-border-input bg-surface-card rounded-md focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-hidden transition-all duration-200 shadow-xs"
+                className="box-border h-12 w-full min-w-0 max-w-full rounded-xl border border-border-input bg-surface-card ps-10 pe-10 text-start text-base font-medium text-text-heading placeholder:text-text-subtle transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-hidden"
                 role="combobox"
                 aria-expanded={isOpen}
                 aria-autocomplete="list"
