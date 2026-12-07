@@ -128,7 +128,7 @@ const AuthenticatedShellInner: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-surface-page flex flex-row overflow-x-hidden font-sans" dir={dir}>
+    <div className="min-h-screen bg-surface-page flex flex-row overflow-x-clip font-sans" dir={dir}>
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}

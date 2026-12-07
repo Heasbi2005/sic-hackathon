@@ -361,7 +361,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             first?.focus();
           }
         }}
-        className={`fixed inset-y-0 start-0 z-50 flex h-screen shrink-0 flex-col border-e border-border-dark-subtle bg-surface-sidebar text-text-on-dark transition-[width,transform] duration-150 ease-out md:sticky md:top-0 md:translate-x-0 ${widthClass} ${drawerTransformClass}`}
+        className={`fixed inset-y-0 start-0 z-50 flex h-dvh shrink-0 flex-col border-e border-border-dark-subtle bg-surface-sidebar text-text-on-dark transition-[width,transform] duration-150 ease-out md:sticky md:top-0 md:self-start md:translate-x-0 ${widthClass} ${drawerTransformClass}`}
         aria-label={t('nav.sidebarLabel')}
       >
         {/* Brand Header + Collapse/Close Control */}
