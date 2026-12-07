@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkles, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { HesabiAgentMark } from '../brand/HesabiAgentMark';
 import { useLocale } from '../../context/LocaleContext';
 import { Skeleton } from '../ui';
 
@@ -74,14 +75,22 @@ export const FloatingIntelligence: React.FC = () => {
               }
             }}
           >
-            <div className="flex items-center justify-between gap-3 border-b border-border-default bg-surface-card px-4 py-3">
-              <h2 id={titleId} className="text-base font-semibold text-text-heading">
-                {t('intel.launcher')}
-              </h2>
+            <div className="flex items-center justify-between gap-3 border-b border-border-dark-subtle bg-surface-sidebar px-4 py-3 text-text-on-dark">
+              <div className="flex min-w-0 items-center gap-3">
+                <HesabiAgentMark className="size-11 shrink-0" />
+                <div className="min-w-0 text-start">
+                  <h2 id={titleId} className="truncate text-base font-semibold leading-5">
+                    {t('intel.launcherName')}
+                  </h2>
+                  <p className="truncate text-xs font-medium text-text-on-dark-muted">
+                    {t('intel.launcherHint')}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={close}
-                className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
+                className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-on-dark-muted transition-colors duration-150 hover:bg-surface-sidebar-hover hover:text-text-on-dark"
                 aria-label={t('intel.launcherClose')}
               >
                 <X className="size-5" aria-hidden="true" />
@@ -113,12 +122,19 @@ export const FloatingIntelligence: React.FC = () => {
           onClick={() => setIsOpen(true)}
           aria-haspopup="dialog"
           aria-expanded={false}
-          className="fixed bottom-[4.75rem] end-4 z-[55] inline-flex h-14 min-w-14 cursor-pointer items-center gap-2 rounded-full bg-surface-sidebar px-3.5 text-sm font-semibold text-text-on-dark shadow-lg ring-2 ring-brand-500 transition-colors duration-150 hover:bg-surface-sidebar-hover md:bottom-6 md:end-6"
+          aria-label={t('intel.launcher')}
+          className="fixed bottom-[4.75rem] end-4 z-[55] flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border-dark-subtle bg-surface-sidebar text-text-on-dark shadow-lg transition-colors duration-150 hover:bg-surface-sidebar-hover md:bottom-6 md:end-6"
         >
-          <span className="inline-flex size-8 items-center justify-center rounded-full bg-brand-600 text-text-on-brand">
-            <Sparkles className="size-4" aria-hidden="true" />
+          <span className="flex items-center gap-3 py-2 ps-2 pe-4">
+            <HesabiAgentMark className="size-12 shrink-0" />
+            <span className="flex min-w-0 flex-col items-start text-start">
+              <span className="text-sm font-semibold leading-5">{t('intel.launcherName')}</span>
+              <span className="text-xs font-medium leading-4 text-text-on-dark-muted">
+                {t('intel.launcherHint')}
+              </span>
+            </span>
           </span>
-          <span className="pe-1">{t('intel.launcher')}</span>
+          <span aria-hidden="true" className="h-1 w-full bg-accent-yellow" />
         </button>
       )}
       {panel}
