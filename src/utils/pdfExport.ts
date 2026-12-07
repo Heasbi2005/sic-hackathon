@@ -28,6 +28,28 @@ import {
 
 export type { PrintProfileName } from './printProfiles';
 
+const SOMAR_PDF_WEIGHTS: ReadonlyArray<[number, string]> = [
+  [300, 'Light'],
+  [400, 'Regular'],
+  [500, 'Medium'],
+  [600, 'SemiBold'],
+  [700, 'Bold'],
+  [800, 'ExtraBold'],
+  [900, 'Black'],
+];
+
+function buildSomarFontFacesCss(): string {
+  return SOMAR_PDF_WEIGHTS.map(
+    ([weight, name]) => `@font-face {
+  font-family: "Somar Rounded";
+  src: url("/fonts/somar-rounded/SomarRounded-${name}.woff2") format("woff2");
+  font-weight: ${weight};
+  font-style: normal;
+  font-display: swap;
+}`
+  ).join('\n');
+}
+
 export type PrintableInvoice =
   | { type: 'purchase'; data: PurchaseInvoice }
   | { type: 'stock_out'; data: StockOutInvoice }
@@ -156,7 +178,7 @@ function buildReportStyles(
       letter-spacing: normal;
     }
     body {
-      font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--font-sans, "Somar Rounded", system-ui, -apple-system, sans-serif);
       font-feature-settings: "locl" 0;
       background: #fff;
       color: #0f172a;
@@ -172,7 +194,7 @@ function buildReportStyles(
       print-color-adjust: exact !important;
     }
     .font-mono {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-family: var(--font-mono, "Somar Rounded", ui-monospace, monospace);
       font-variant-numeric: tabular-nums;
       font-feature-settings: "locl" 0;
     }
@@ -561,10 +583,8 @@ export function buildReportHtmlDocument(config: ReportPdfConfig): string {
 <head>
   <meta charset="utf-8">
   <title>${config.title} - ${config.documentNumber || dateStr}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
+    ${buildSomarFontFacesCss()}
     ${buildReportStyles(config, profile)}
   </style>
 </head>
@@ -676,7 +696,7 @@ const ELEMENT_PRINT_OVERRIDE_CSS = `
     vertical-align: top !important;
   }
   .font-mono, .print-number, [data-print-number="true"] {
-    font-family: var(--font-sans, system-ui, sans-serif) !important;
+    font-family: var(--font-sans, "Somar Rounded", system-ui, sans-serif) !important;
     font-variant-numeric: tabular-nums;
   }
   .print-number, [data-print-number="true"] {

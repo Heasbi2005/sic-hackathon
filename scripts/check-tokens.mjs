@@ -83,7 +83,8 @@ for (const absPath of files) {
 
     const isFontAllowedFile =
       relPath === 'src/styles/tokens.css' ||
-      relPath === 'src/styles/fonts.css';
+      relPath === 'src/styles/fonts.css' ||
+      relPath === 'src/utils/pdfExport.ts';
     const isGoogleFontsLink =
       (relPath === 'index.html' || relPath === 'src/utils/pdfExport.ts') &&
       line.includes('fonts.googleapis.com/css2?family=');
