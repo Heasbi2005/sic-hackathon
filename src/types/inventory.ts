@@ -14,6 +14,8 @@ export type LinkedInvoiceType = 'purchase' | 'stock_out';
 export type MovementType =
   | 'stock_in'
   | 'stock_out'
+  | 'purchase'
+  | 'sale'
   | 'initial'
   | 'adjustment'
   | 'customer_return'

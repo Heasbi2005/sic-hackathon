@@ -144,9 +144,14 @@ test('calculateStockMetrics computes correct totals and valuation', () => {
 
 test('getMovementLabel returns proper Arabic titles and signs', () => {
   assert.equal(getMovementLabel('stock_in').title, 'استلام بضاعة');
+  assert.equal(getMovementLabel('purchase').title, 'استلام بضاعة');
   assert.equal(getMovementLabel('stock_out').title, 'صرف بضاعة');
+  assert.equal(getMovementLabel('sale').title, 'صرف بضاعة');
   assert.equal(getMovementLabel('customer_return').title, 'مرتجع عميل');
   assert.equal(getMovementLabel('supplier_return').title, 'مرتجع لمورد');
+  const unknown = getMovementLabel('transfer' as 'sale');
+  assert.equal(unknown.title, 'حركة مخزون');
+  assert.ok(unknown.badgeClass);
 });
 
 test('evaluateProductReorder returns null when stock is safely above reorder point', () => {

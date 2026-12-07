@@ -319,12 +319,14 @@ export function getMovementLabel(type: StockMovement['type']): {
 } {
   switch (type) {
     case 'stock_in':
+    case 'purchase':
       return {
         title: 'استلام بضاعة',
         badgeClass: 'text-emerald-700 bg-emerald-50 border-emerald-200',
         sign: '+',
       };
     case 'stock_out':
+    case 'sale':
       return {
         title: 'صرف بضاعة',
         badgeClass: 'text-rose-700 bg-rose-50 border-rose-200',
@@ -353,6 +355,12 @@ export function getMovementLabel(type: StockMovement['type']): {
         title: 'تسوية جردية',
         badgeClass: 'text-amber-700 bg-amber-50 border-amber-200',
         sign: '±',
+      };
+    default:
+      return {
+        title: 'حركة مخزون',
+        badgeClass: 'text-slate-700 bg-slate-50 border-slate-200',
+        sign: '',
       };
   }
 }
