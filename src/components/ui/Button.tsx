@@ -25,7 +25,7 @@ const variantStyles: Record<ButtonVariant, string> = {
   primary:
     'bg-brand-600 hover:bg-brand-700 active:bg-brand-700 text-text-on-brand border border-brand-600 shadow-xs',
   secondary:
-    'bg-brand-50 hover:bg-brand-50/80 active:bg-brand-50 text-brand-700 border border-brand-50 shadow-xs',
+    'bg-surface-card hover:bg-surface-muted active:bg-surface-muted text-text-heading border border-border-input shadow-xs',
   outline:
     'bg-surface-card hover:bg-surface-muted active:bg-surface-muted text-text-heading border border-border-input shadow-xs',
   ghost:
@@ -35,7 +35,7 @@ const variantStyles: Record<ButtonVariant, string> = {
   link:
     'bg-transparent text-info hover:text-info-text underline-offset-4 hover:underline border border-transparent shadow-none px-0 h-auto',
   danger:
-    'bg-danger hover:bg-brand-700 active:bg-brand-700 text-text-on-brand border border-danger shadow-xs',
+    'bg-danger hover:bg-danger-text active:bg-danger-text text-text-on-brand border border-danger shadow-xs',
 };
 
 const sizeStyles: Record<ButtonSize, string> = {

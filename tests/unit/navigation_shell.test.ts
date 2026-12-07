@@ -35,7 +35,8 @@ test('navigation registry has valid bilingual keys and unique routes', () => {
 
 test('navigation visibility enforces admin and viewer role rules', () => {
   const allItems = NAV_GROUPS.flatMap(g => g.items);
-  const teamItem = allItems.find(i => i.path === '/team')!;
+  // Team moved out of the main menu (reachable from Settings); keep the adminOnly rule covered.
+  const teamItem = { ...allItems.find(i => i.path === '/settings')!, path: '/team', adminOnly: true };
   const quickSellItem = allItems.find(i => i.path === '/quick-sell')!;
   const dashboardItem = allItems.find(i => i.path === '/dashboard')!;
 
@@ -55,7 +56,12 @@ test('isNavPathActive matches dashboard root and nested subpaths without false p
   assert.equal(isNavPathActive('/dashboard', '/dashboard'), true);
   assert.equal(isNavPathActive('/inventory', '/inventory'), true);
   assert.equal(isNavPathActive('/inventory/123', '/inventory'), true);
-  assert.equal(isNavPathActive('/inventory-audit', '/inventory'), false);
+  assert.equal(isNavPathActive('/inventory-old', '/inventory'), false);
+  // Pages removed from the menu highlight their parent entry
+  assert.equal(isNavPathActive('/inventory-audit', '/inventory'), true);
+  assert.equal(isNavPathActive('/smart-returns', '/invoices'), true);
+  assert.equal(isNavPathActive('/suppliers', '/parties'), true);
+  assert.equal(isNavPathActive('/suppliers', '/inventory'), false);
 });
 
 test('getGreeting and getGreetingName localize cleanly for Arabic and English', () => {

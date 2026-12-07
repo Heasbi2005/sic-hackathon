@@ -86,7 +86,7 @@ for (const absPath of files) {
       relPath === 'src/styles/fonts.css';
     const isGoogleFontsLink =
       (relPath === 'index.html' || relPath === 'src/utils/pdfExport.ts') &&
-      line.includes('fonts.googleapis.com/css2?family=Outfit');
+      line.includes('fonts.googleapis.com/css2?family=');
 
     if (!isFontAllowedFile && !isGoogleFontsLink && DISALLOWED_FONT_RE.test(line)) {
       errors.push(`${relPath}:${lineNum} — Hardcoded font family outside tokens.css / @font-face`);

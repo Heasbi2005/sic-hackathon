@@ -183,3 +183,45 @@
 :is([lang="ar"], [lang|="ar"]) h2 {
   font-family: var(--font-ar-heading);
 }
+
+/* Full-range Somar (Arabic + Latin + digits) used as the primary font inside data tables. */
+@font-face {
+  font-family: "Somar Rounded Full";
+  src: url("/fonts/somar-rounded/SomarRounded-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Somar Rounded Full";
+  src: url("/fonts/somar-rounded/SomarRounded-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Somar Rounded Full";
+  src: url("/fonts/somar-rounded/SomarRounded-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Somar Rounded Full";
+  src: url("/fonts/somar-rounded/SomarRounded-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Somar Rounded Full";
+  src: url("/fonts/somar-rounded/SomarRounded-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+

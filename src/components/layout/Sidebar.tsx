@@ -256,7 +256,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
             return (
               <div key={group.id}>
-                {isCompactRail ? (
+                {isCompactRail || group.hideTitle ? (
                   groupIndex > 0 && (
                     <div
                       className="mx-2 my-2 border-t border-border-dark-subtle/70"

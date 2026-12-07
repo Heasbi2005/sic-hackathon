@@ -10,6 +10,7 @@ import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
+import { RowActionsMenu } from '../components/ui/RowActionsMenu';
 import { Button } from '../components/ui/Button';
 import { Pagination } from '../components/ui/Pagination';
 import {
@@ -42,6 +43,7 @@ import {
   Package,
   TrendingUp,
 } from 'lucide-react';
+import { History } from 'lucide-react';
 import { formatEGP } from '../utils/inventory';
 import { calculateShelfLifeStatus, toCartonsAndPieces } from '../utils/financialEngine';
 import { exportReportPdf, printCustomReportPdf, ReportPdfConfig } from '../utils/pdfExport';
@@ -112,8 +114,8 @@ export const InventoryPage: React.FC = () => {
   
   // View mode initialized from localStorage (default: cards)
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
-    const saved = localStorage.getItem('v_inventory_view_mode');
-    return (saved === 'table' || saved === 'cards') ? saved : 'cards';
+    const saved = localStorage.getItem('v_inventory_view_mode_v2');
+    return (saved === 'table' || saved === 'cards') ? saved : 'table';
   });
 
   const [activeMenuProductId, setActiveMenuProductId] = useState<string | null>(null);
@@ -129,7 +131,7 @@ export const InventoryPage: React.FC = () => {
 
   const handleToggleViewMode = (mode: ViewMode) => {
     setViewMode(mode);
-    localStorage.setItem('v_inventory_view_mode', mode);
+    localStorage.setItem('v_inventory_view_mode_v2', mode);
   };
 
   const handleConfirmProductStatus = async () => {
@@ -419,6 +421,15 @@ export const InventoryPage: React.FC = () => {
             >
               <SlidersHorizontal className="w-4 h-4 text-text-muted" />
               <span>تسوية وجرد</span>
+            </Button>
+
+            <Button
+              variant="secondary"
+              onClick={() => navigate('/movements')}
+              title="سجل حركات الدخول والخروج لكل منتج"
+            >
+              <History className="w-4 h-4 text-text-muted" />
+              <span>سجل الحركات</span>
             </Button>
 
             <Button
@@ -894,23 +905,23 @@ export const InventoryPage: React.FC = () => {
         </div>
       ) : (
         /* Table / List View */
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="hidden sm:block overflow-x-auto">
-            <table className="w-full text-start text-xs sm:text-sm">
-              <thead className="bg-slate-50 text-slate-700 border-b border-slate-200 font-black">
+        <div className="bg-surface-card rounded-xl border border-border-default shadow-xs overflow-hidden">
+          <div className="hidden sm:block data-grid-wrap">
+            <table className="data-grid">
+              <thead>
                 <tr>
-                  <th className="py-4 px-4">اسم الصنف والماركة</th>
-                  <th className="py-4 px-4">الأكواد (SKU / باركود)</th>
-                  <th className="py-4 px-4">التصنيف</th>
-                  <th className="py-4 px-4">الرصيد المتاح</th>
-                  <th className="py-4 px-4">المخزون بالكرتونة</th>
-                  <th className="py-4 px-4">التكلفة (Admin)</th>
-                  <th className="py-4 px-4">سعر البيع</th>
-                  <th className="py-4 px-4">حالة الرصيد</th>
-                  <th className="py-4 px-4 text-center">إجراءات</th>
+                  <th>اسم الصنف والماركة</th>
+                  <th>الأكواد (SKU / باركود)</th>
+                  <th>التصنيف</th>
+                  <th className="num">الرصيد المتاح</th>
+                  <th>المخزون بالكرتونة</th>
+                  <th className="num">التكلفة</th>
+                  <th className="num">سعر البيع</th>
+                  <th>حالة الرصيد</th>
+                  <th className="actions">إجراءات</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-800 font-medium">
+              <tbody>
                 {visibleProducts.map(product => {
                   const piecesPerCarton = product.piecesPerCarton || 24;
                   const { cartons, loosePieces } = toCartonsAndPieces(
@@ -923,11 +934,11 @@ export const InventoryPage: React.FC = () => {
                   return (
                     <tr
                       key={product.id}
-                      className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
+                      className="cursor-pointer group"
                       onClick={() => navigate(`/products/${product.id}`)}
                     >
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-emerald-700 transition-colors">
+                      <td >
+                        <div className="font-bold text-text-heading group-hover:text-brand-600 transition-colors">
                           {product.name}
                         </div>
                         <div className="text-xs text-slate-500 font-medium mt-0.5">
@@ -935,20 +946,18 @@ export const InventoryPage: React.FC = () => {
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 font-mono">
+                      <td className="font-mono">
                         <div className="text-slate-900 font-bold text-xs">{product.code}</div>
                         {product.barcode && (
                           <div className="text-[11px] text-slate-500 mt-0.5">{product.barcode}</div>
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4">
-                        <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs">
-                          {product.category}
-                        </span>
+                      <td >
+                        <span className="text-text-body text-xs whitespace-nowrap">{product.category}</span>
                       </td>
 
-                      <td className="py-3.5 px-4 font-bold tabular-nums text-sm">
+                      <td className="num font-bold tabular-nums text-sm">
                         <span
                           className={
                             isOutOfStock
@@ -963,102 +972,46 @@ export const InventoryPage: React.FC = () => {
                         <span className="text-xs font-normal text-slate-500">{product.unit}</span>
                       </td>
 
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-800 font-bold rounded-lg font-mono text-xs">
-                          <Layers className="w-3.5 h-3.5" />
-                          {cartons} كرتونة {loosePieces > 0 ? `+ ${loosePieces} ق` : ''}
+                      <td >
+                        <span className="whitespace-nowrap text-xs tabular-nums">
+                          {cartons} كرتونة {loosePieces > 0 ? `+ ${loosePieces} قطعة` : ''}
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-4 font-mono text-slate-600 text-xs sm:text-sm">
+                      <td className="num font-mono text-slate-600 text-xs sm:text-sm">
                         {isAdmin ? formatEGP(product.costPrice) : '—'}
                       </td>
 
-                      <td className="py-3.5 px-4 font-black font-mono text-slate-900 text-xs sm:text-sm">
+                      <td className="num font-black font-mono text-slate-900 text-xs sm:text-sm">
                         {formatEGP(product.salePrice || product.wholesalePrice || 0)}
                       </td>
 
-                      <td className="py-3.5 px-4">
+                      <td className="whitespace-nowrap">
                         {isOutOfStock ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold text-xs">
-                            <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" />
-                            نفد المخزون
-                          </span>
+                          <span className="status-text status-bad">نفد المخزون</span>
                         ) : isLow ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-xs">
-                            <span className="w-2 h-2 rounded-full bg-amber-500" />
-                            تحت حد الطلب ({product.quantity}/{product.minStockLimit})
-                          </span>
+                          <span className="status-text status-warn">تحت حد الطلب ({product.quantity}/{product.minStockLimit})</span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                            متوفر
-                          </span>
+                          <span className="status-text status-ok">متوفر</span>
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4" onClick={e => e.stopPropagation()}>
-                        <div className="flex items-center justify-center gap-1.5">
-                          {isAdmin && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/stock-in?productId=${product.id}`);
-                                }}
-                                className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
-                                title="توريد بضاعة"
-                              >
-                                <ArrowDownLeft className="w-4 h-4 stroke-[2.2]" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/stock-out?productId=${product.id}`);
-                                }}
-                                className="p-1.5 text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                title="صرف لماركت"
-                              >
-                                <ArrowUpRight className="w-4 h-4 stroke-[2.2]" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/products/${product.id}/edit`);
-                                }}
-                                className="p-1.5 text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
-                                title="تعديل الصنف"
-                              >
-                                <Edit2 className="w-4 h-4 stroke-[2.2]" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setProductToChangeStatus(product);
-                                }}
-                                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${product.isArchived ? 'text-emerald-700 hover:bg-emerald-50' : 'text-amber-700 hover:bg-amber-50'}`}
-                                title={product.isArchived ? 'إعادة تفعيل الصنف' : 'إيقاف الصنف'}
-                              >
-                                {product.isArchived ? <ArchiveRestore className="w-4 h-4 stroke-[2.2]" /> : <Archive className="w-4 h-4 stroke-[2.2]" />}
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              navigate(`/products/${product.id}`);
-                            }}
-                            className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                            title="عرض التفاصيل"
-                          >
-                            <Eye className="w-4 h-4 stroke-[2.2]" />
-                          </button>
-                        </div>
+                      <td className="actions" onClick={e => e.stopPropagation()}>
+                        <RowActionsMenu
+                          actions={[
+                            { label: 'عرض التفاصيل', icon: <Eye />, onSelect: () => navigate(`/products/${product.id}`) },
+                            { label: 'توريد بضاعة', icon: <ArrowDownLeft />, onSelect: () => navigate(`/stock-in?productId=${product.id}`), hidden: !isAdmin },
+                            { label: 'صرف بضاعة', icon: <ArrowUpRight />, onSelect: () => navigate(`/stock-out?productId=${product.id}`), hidden: !isAdmin },
+                            { label: 'تعديل الصنف', icon: <Edit2 />, onSelect: () => navigate(`/products/${product.id}/edit`), hidden: !isAdmin },
+                            {
+                              label: product.isArchived ? 'إعادة تفعيل الصنف' : 'إيقاف الصنف',
+                              icon: product.isArchived ? <ArchiveRestore /> : <Archive />,
+                              onSelect: () => setProductToChangeStatus(product),
+                              hidden: !isAdmin,
+                              danger: !product.isArchived,
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

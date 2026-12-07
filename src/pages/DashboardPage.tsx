@@ -249,9 +249,9 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* Deterministic planning entry point */}
-      <div className="flex flex-col gap-3 rounded-xl border border-brand-600/25 bg-brand-600/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-border-default bg-surface-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-600/10 text-brand-600">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-cream text-text-heading">
             <BrainCircuit className="size-5" />
           </span>
           <div className="text-start">
@@ -262,7 +262,7 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
         <Button
-          variant="primary"
+          variant="outline"
           size="sm"
           icon={<BrainCircuit className="size-4" />}
           onClick={() => navigate('/intelligence')}
@@ -335,7 +335,7 @@ export const DashboardPage: React.FC = () => {
                       label={t('dash.salesInvoices')}
                       value={<QuantityText value={data.salesActivity.invoicesCount.current} />}
                       unit={t('dash.invoiceUnit')}
-                      tone="info"
+                      tone="default"
                       className="transition-colors hover:border-border-strong"
                       hint={<DeltaBadge deltaPct={data.salesActivity.invoicesCount.deltaPct} />}
                     />
@@ -357,7 +357,7 @@ export const DashboardPage: React.FC = () => {
                           currency={data.currency}
                         />
                       }
-                      tone="success"
+                      tone="default"
                       className="transition-colors hover:border-border-strong"
                       hint={<DeltaBadge deltaPct={data.salesActivity.netSales.deltaPct} />}
                     />
@@ -377,7 +377,7 @@ export const DashboardPage: React.FC = () => {
                         <QuantityText value={data.salesActivity.outstandingInvoices.count} />
                       }
                       unit={t('dash.invoiceUnit')}
-                      tone="info"
+                      tone="default"
                       className="transition-colors hover:border-border-strong"
                       hint={
                         <span className="inline-flex items-center gap-1.5">
@@ -405,7 +405,7 @@ export const DashboardPage: React.FC = () => {
                       label={t('dash.customerReturns')}
                       value={<QuantityText value={data.salesActivity.customerReturns.count} />}
                       unit={t('dash.returnUnit')}
-                      tone="danger"
+                      tone="default"
                       className="transition-colors hover:border-border-strong"
                       hint={
                         <span className="inline-flex items-center gap-1.5">

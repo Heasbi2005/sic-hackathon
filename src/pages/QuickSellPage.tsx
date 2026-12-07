@@ -1223,7 +1223,7 @@ export const QuickSellPage: React.FC = () => {
               type="button"
               onClick={() => handleSaveSale()}
               disabled={isSubmitting}
-              className="h-11 px-6 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-98"
+              className="h-11 px-6 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-text-on-brand font-bold text-sm rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-98"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{isSubmitting ? 'جاري الاعتماد...' : 'حفظ واعتماد الفاتورة (Ctrl+Enter)'}</span>
