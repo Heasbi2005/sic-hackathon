@@ -992,11 +992,17 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({ embedded = f
         </div>
       )}
 
-      {activeTab === 'assistant' ? (
-        <div className="min-h-[540px] flex-1 overflow-hidden rounded-lg border border-border-default bg-surface-card">
-          <AgentChat onProposalChange={() => setInboxKey(k => k + 1)} />
-        </div>
-      ) : activeTab === 'approvals' ? (
+      <div
+        className={
+          activeTab === 'assistant'
+            ? 'min-h-[540px] flex-1 overflow-hidden rounded-lg border border-border-default bg-surface-card'
+            : 'hidden'
+        }
+      >
+        <AgentChat onProposalChange={() => setInboxKey(k => k + 1)} />
+      </div>
+
+      {activeTab === 'assistant' ? null : activeTab === 'approvals' ? (
         <ApprovalsInbox refreshKey={inboxKey} />
       ) : error ? (
         <div

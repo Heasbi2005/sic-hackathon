@@ -12,7 +12,7 @@
  *    Enter to send / Shift+Enter for a new line, circular send button
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -20,11 +20,14 @@ import {
   CheckCheck,
   CircleCheck,
   FileText,
+  History,
   Package,
   Paperclip,
+  Plus,
   RotateCcw,
   Send,
   ShoppingCart,
+  Trash2,
   User,
 } from 'lucide-react';
 import {
@@ -33,7 +36,6 @@ import {
   reverseProposal,
   errorText,
   AgentApiError,
-  type RunResponse,
   type ProposalItem,
 } from './client';
 import { AgentMessageContent } from './AgentMessageContent';
@@ -43,15 +45,18 @@ import { buildConversationHistory, summarizeToolResults } from './history';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { useOptionalAiMention } from '../../context/AiMentionContext';
+import { useAuth } from '../../context/AuthContext';
+import {
+  createConversationId,
+  loadArchive,
+  saveArchive,
+  titleFromMessages,
+  upsertConversation,
+  type StoredChatMessage,
+  type StoredConversation,
+} from './conversationStore';
 
-interface ChatMessage {
-  readonly id: string;
-  readonly role: 'user' | 'agent';
-  readonly text: string;
-  readonly ts: number;
-  readonly run?: RunResponse;
-  readonly error?: string;
-}
+type ChatMessage = StoredChatMessage;
 
 const SESSION_RUN_KEY = 'agent_active_run';
 const SESSION_LAST_EVENT_KEY = 'agent_last_event_id';
@@ -105,19 +110,40 @@ const QUICK_CHIPS: ReadonlyArray<{ icon: React.ComponentType<{ className?: strin
   { icon: BarChart3, labelKey: 'agent.chip.report' },
 ];
 
+function tokensToRecord(tokens: Map<string, string>): Record<string, string> {
+  return Object.fromEntries(tokens.entries());
+}
+
+function recordToTokens(record: Record<string, string> | undefined): Map<string, string> {
+  return new Map(Object.entries(record || {}));
+}
+
 export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onProposalChange }) => {
   const { locale, isRtl, t } = useLocale();
   const { navigate } = useRouter();
+  const { currentUser } = useAuth();
   const mention = useOptionalAiMention();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const ownerId = currentUser?.id || 'anon';
+  const initialArchive = useMemo(() => loadArchive(ownerId), [ownerId]);
+  const initialActive = useMemo(() => {
+    const found = initialArchive.conversations.find(item => item.id === initialArchive.activeId);
+    return found || initialArchive.conversations[0] || null;
+  }, [initialArchive]);
+
+  const [activeId, setActiveId] = useState(() => initialActive?.id || createConversationId());
+  const [messages, setMessages] = useState<ChatMessage[]>(() => initialActive?.messages ?? []);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [proposalOverlay, setProposalOverlay] = useState<Map<string, ProposalItem>>(new Map());
-  const [undoTokens, setUndoTokens] = useState<Map<string, string>>(new Map());
+  const [undoTokens, setUndoTokens] = useState<Map<string, string>>(
+    () => recordToTokens(initialActive?.undoTokens),
+  );
   const [resumedRun, setResumedRun] = useState<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
+  const persistTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -197,20 +223,86 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
     [refreshOverlay, onProposalChange],
   );
 
+  const persistNow = useCallback(() => {
+    const current: StoredConversation = {
+      id: activeId,
+      title: titleFromMessages(messages, t('agent.untitledChat')),
+      updatedAt: Date.now(),
+      messages,
+      undoTokens: tokensToRecord(undoTokens),
+      activeRunId: messages.reduce<string | null>((last, message) => message.run?.run_id || last, null),
+    };
+    const existing = loadArchive(ownerId);
+    saveArchive(ownerId, upsertConversation(existing, current));
+  }, [activeId, messages, ownerId, t, undoTokens]);
+
   useEffect(() => {
-    let runId: string | null = null;
+    if (persistTimer.current) window.clearTimeout(persistTimer.current);
+    persistTimer.current = window.setTimeout(() => persistNow(), 200);
+    return () => {
+      if (persistTimer.current) window.clearTimeout(persistTimer.current);
+    };
+  }, [persistNow]);
+
+  useEffect(() => {
+    return () => persistNow();
+  }, [persistNow]);
+
+  useEffect(() => {
+    let runId: string | null = initialActive?.activeRunId || null;
     let lastEventId = 0;
     try {
-      runId = sessionStorage.getItem(SESSION_RUN_KEY);
+      if (!runId) runId = sessionStorage.getItem(SESSION_RUN_KEY);
       lastEventId = Number(sessionStorage.getItem(SESSION_LAST_EVENT_KEY) ?? 0) || 0;
     } catch { /* ignore */ }
-    if (runId) {
+    if (runId && messages.length > 0) {
       setResumedRun(runId);
       subscribe(runId, lastEventId);
     }
     void refreshOverlay();
     return () => esRef.current?.close();
   }, []);
+
+  const archived = loadArchive(ownerId).conversations;
+
+  function applyConversation(conversation: StoredConversation | null, persistCurrent = true) {
+    if (persistTimer.current) window.clearTimeout(persistTimer.current);
+    if (persistCurrent) persistNow();
+    esRef.current?.close();
+    const nextId = conversation?.id || createConversationId();
+    const nextMessages = conversation?.messages ?? [];
+    setActiveId(nextId);
+    setMessages(nextMessages);
+    setUndoTokens(recordToTokens(conversation?.undoTokens));
+    setArchiveOpen(false);
+    setResumedRun(conversation?.activeRunId || null);
+    try {
+      if (conversation?.activeRunId) {
+        sessionStorage.setItem(SESSION_RUN_KEY, conversation.activeRunId);
+      } else {
+        sessionStorage.removeItem(SESSION_RUN_KEY);
+        sessionStorage.removeItem(SESSION_LAST_EVENT_KEY);
+      }
+    } catch { /* ignore */ }
+    if (conversation?.activeRunId) subscribe(conversation.activeRunId, 0);
+  }
+
+  function startNewChat() {
+    applyConversation(null);
+  }
+
+  function deleteConversation(id: string) {
+    if (id !== activeId) persistNow();
+    const existing = loadArchive(ownerId);
+    const remaining = existing.conversations.filter(item => item.id !== id);
+    const nextActive = id === activeId ? remaining[0] || null : remaining.find(item => item.id === activeId) || remaining[0] || null;
+    saveArchive(ownerId, {
+      version: 1,
+      activeId: nextActive?.id ?? null,
+      conversations: remaining,
+    });
+    if (id === activeId) applyConversation(nextActive, false);
+  }
 
   async function send(preset?: string) {
     const message = (preset ?? input).trim();
@@ -316,8 +408,78 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
     </span>
   );
 
+  const currentTitle = titleFromMessages(messages, t('agent.untitledChat'));
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface-card">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border-default px-3 py-2">
+        <button
+          type="button"
+          onClick={() => setArchiveOpen(open => !open)}
+          aria-expanded={archiveOpen}
+          aria-label={t('agent.archiveTitle')}
+          className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+            archiveOpen
+              ? 'bg-brand-50 text-brand-700'
+              : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
+          }`}
+        >
+          <History className="size-4" aria-hidden="true" />
+          <span>{t('agent.archive')}</span>
+        </button>
+        <p className="min-w-0 flex-1 truncate text-xs font-medium text-text-heading">{currentTitle}</p>
+        <button
+          type="button"
+          onClick={startNewChat}
+          aria-label={t('agent.newChatAria')}
+          className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          <span>{t('agent.newChat')}</span>
+        </button>
+      </div>
+
+      {archiveOpen && (
+        <div className="max-h-56 shrink-0 overflow-y-auto border-b border-border-default bg-surface-muted/40">
+          {archived.length === 0 ? (
+            <p className="px-4 py-6 text-center text-xs text-text-muted">{t('agent.archiveEmpty')}</p>
+          ) : (
+            <ul className="divide-y divide-border-default">
+              {archived.map(item => {
+                const active = item.id === activeId;
+                return (
+                  <li key={item.id} className={`flex items-center gap-1 ${active ? 'bg-brand-50' : ''}`}>
+                    <button
+                      type="button"
+                      onClick={() => applyConversation(item)}
+                      className="min-w-0 flex-1 cursor-pointer px-4 py-2.5 text-start"
+                    >
+                      <span className="block truncate text-sm font-medium text-text-heading">{item.title}</span>
+                      <span className="mt-0.5 block text-[11px] text-text-muted tabular-nums ltr-isolate">
+                        {new Date(item.updatedAt).toLocaleString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteConversation(item.id)}
+                      aria-label={t('agent.deleteChat')}
+                      className="me-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-danger-bg hover:text-danger-text"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
       {/* Transcript */}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 pb-6">
         {resumedRun && messages.length === 0 && (
