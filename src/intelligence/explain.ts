@@ -1,5 +1,18 @@
 import type { InventoryPlanAction } from './types';
 
+/**
+ * Engine evidence labels → Arabic.
+ *
+ * The engine emits these in English on purpose: the same strings are the
+ * contract for the agent tools and the audit trail, so they must not change with
+ * the UI language. This table is the presentation layer for them.
+ *
+ * It was missing six labels — all of them introduced by the OR upgrade
+ * (safety stock, demand variability, s/S targets, replenishment policy) — so the
+ * plan tab printed those as raw English keys. `tests/intelligence/labels.test.ts`
+ * now reads the engine source and fails if any emitted label has no entry, so
+ * the table cannot fall behind the engine again.
+ */
 const EVIDENCE_LABELS: Record<string, string> = {
   'Available quantity': 'الكمية المتاحة',
   'Deterministic daily demand': 'متوسط البيع اليومي',
@@ -25,6 +38,12 @@ const EVIDENCE_LABELS: Record<string, string> = {
   'Current selling price': 'سعر البيع الحالي',
   'Unit cost': 'تكلفة الوحدة',
   'Minimum permitted price': 'أقل سعر مسموح',
+  'Safety stock basis': 'أساس مخزون الأمان',
+  'Demand variability (CV / class)': 'تذبذب الطلب (معامل التباين / الفئة)',
+  'Expected daily demand (selling days)': 'الطلب اليومي المتوقع (أيام البيع)',
+  'Order-up-to target': 'حد الطلب الأعلى',
+  'Order-up-to target (s, S)': 'حد الطلب الأعلى (سياسة s, S)',
+  'Replenishment policy': 'سياسة التموين',
 };
 
 const CONDITION_AR: Record<string, string> = {
@@ -164,3 +183,61 @@ export function buildCalculationSteps(action: InventoryPlanAction): {
       .replace(/\boff\b/gi, 'خصم من'),
   };
 }
+
+/**
+ * Grouping for the "numbers used" list.
+ *
+ * An action carries 4–12 evidence items. Rendered as one flat list they read as
+ * a wall of pairs, and the reader cannot tell which numbers describe the shelf
+ * (stock), which describe demand, and which are policy settings. Grouping is
+ * presentation only: it never drops or reorders the values themselves.
+ */
+export type EvidenceGroup = 'stock' | 'demand' | 'policy' | 'money' | 'other';
+
+const GROUP_OF: Record<string, EvidenceGroup> = {
+  'Available quantity': 'stock',
+  'Inventory position': 'stock',
+  'Batch quantity': 'stock',
+  'Batch status': 'stock',
+  'Expiry date': 'stock',
+  'Remaining shelf life': 'stock',
+  'Excess above maximum': 'stock',
+  'Maximum stock (configured cover)': 'stock',
+  'Age since last confirmed stock-in': 'stock',
+  'Dead-stock age threshold': 'stock',
+  'Allocated quantity after overlap check': 'stock',
+  'Days of cover': 'demand',
+  'Coverage threshold': 'demand',
+  'Deterministic daily demand': 'demand',
+  'Sales velocity (selling days)': 'demand',
+  'Expected daily demand (selling days)': 'demand',
+  'Expected demand before expiry': 'demand',
+  'Net units sold in the observation window': 'demand',
+  'Demand variability (CV / class)': 'demand',
+  'Reorder level (policy)': 'policy',
+  'Reorder point': 'policy',
+  'Order-up-to target': 'policy',
+  'Order-up-to target (s, S)': 'policy',
+  'Outstanding purchase orders': 'policy',
+  'Replenishment policy': 'policy',
+  'Safety stock basis': 'policy',
+  'Configured expiry warning window': 'policy',
+  'Unit cost': 'money',
+  'Current selling price': 'money',
+  'Minimum permitted price': 'money',
+};
+
+export function evidenceGroup(label: string): EvidenceGroup {
+  return GROUP_OF[label] ?? 'other';
+}
+
+/** Reading order: physical facts first, policy last, money where it belongs. */
+export const EVIDENCE_GROUP_ORDER: EvidenceGroup[] = ['stock', 'demand', 'policy', 'money', 'other'];
+
+export const EVIDENCE_GROUP_TITLES: Record<EvidenceGroup, string> = {
+  stock: 'المخزون',
+  demand: 'الطلب والتغطية',
+  policy: 'إعدادات السياسة',
+  money: 'السعر والتكلفة',
+  other: 'تفاصيل أخرى',
+};
