@@ -19,6 +19,7 @@ const ProductDetailPage = lazy(() => import('../../pages/ProductDetailPage').the
 const ProductEditPage = lazy(() => import('../../pages/ProductEditPage').then(m => ({ default: m.ProductEditPage })));
 const StockInPage = lazy(() => import('../../pages/StockInPage').then(m => ({ default: m.StockInPage })));
 const InvoicesPage = lazy(() => import('../../pages/InvoicesPage').then(m => ({ default: m.InvoicesPage })));
+const InvoiceIntakePage = lazy(() => import('../../pages/InvoiceIntakePage').then(m => ({ default: m.InvoiceIntakePage })));
 const MovementsPage = lazy(() => import('../../pages/MovementsPage').then(m => ({ default: m.MovementsPage })));
 const SuppliersPage = lazy(() => import('../../pages/SuppliersPage').then(m => ({ default: m.SuppliersPage })));
 const CustomersPage = lazy(() => import('../../pages/CustomersPage').then(m => ({ default: m.CustomersPage })));
@@ -79,6 +80,9 @@ const AuthenticatedShellInner: React.FC = () => {
     }
     if (path === '/purchases/invoices') {
       return <InvoicesPage presetType="purchase" onNavigate={navigate} />;
+    }
+    if (path === '/purchases/intake') {
+      return <InvoiceIntakePage />;
     }
     if (path === '/inventory/items') {
       return <InventoryPage />;

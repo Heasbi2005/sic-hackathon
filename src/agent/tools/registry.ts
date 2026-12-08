@@ -71,6 +71,11 @@ import {
   intelligenceBacktestInput,
   intelligenceRobustInput,
   intelligenceElasticityInput,
+  // Invoice & Document Intelligence intake
+  intakeListDocumentsInput,
+  intakeGetDocumentInput,
+  intakeListBlockersInput,
+  intakePrepareDraftInput,
 } from '../contracts/tools.ts';
 
 export interface ToolMeta {
@@ -570,6 +575,53 @@ export const TOOL_REGISTRY: readonly ToolMeta[] = [
   // those may only be quoted from these results (see
   // src/agent/gate/numericGuard.ts).
   // ========================================================================
+  // ========================================================================
+  // INVOICE & DOCUMENT INTELLIGENCE (intake)
+  //
+  // Read everywhere, plus one WIDE-write tool that only builds a draft. No tool
+  // posts: receiving an invoice moves stock and the supplier balance, so it stays
+  // an explicit owner/admin action on POST /api/intake/documents/:id/receipt.
+  // ========================================================================
+  {
+    name: 'intake.list_documents',
+    domain: 'purchasing',
+    description:
+      'List supplier documents that were uploaded for intake (photos, Excel, text) with their status, the supplier/invoice number that were read, and how many blocking issues remain. Use whenever the user asks what invoices are waiting to be reviewed or received.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intakeListDocumentsInput,
+  },
+  {
+    name: 'intake.get_document',
+    domain: 'purchasing',
+    description:
+      'Read ONE intake document in full: the extracted header and lines, the catalogue match per line, every blocking issue and warning with its code, the printed totals versus the recomputed totals, and the canonical draft if it exists. Use this instead of guessing what a document says.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intakeGetDocumentInput,
+  },
+  {
+    name: 'intake.list_blockers',
+    domain: 'purchasing',
+    description:
+      'List only what STOPS the intake documents from being received (ambiguous product match, missing supplier, duplicate invoice number, missing quantity or price, unreadable source). Use before telling the user a document is ready.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intakeListBlockersInput,
+  },
+  {
+    name: 'intake.prepare_draft',
+    domain: 'purchasing',
+    description:
+      'Recompute and store the canonical draft for one intake document, optionally resolving one line to a specific catalogue product. This writes a DRAFT only: it never moves stock, never creates a purchase invoice and never touches a supplier balance. It returns the deterministic blocker if the document is not ready. Receiving is a separate human action.',
+    mode: 'write',
+    baseTier: 2,
+    allowedRoles: WRITE_ROLES,
+    inputSchema: intakePrepareDraftInput,
+  },
   {
     name: 'intelligence.get_plan',
     domain: 'reports',

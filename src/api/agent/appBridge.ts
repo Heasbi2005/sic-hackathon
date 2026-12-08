@@ -45,10 +45,19 @@ import {
   getRecord,
   listRecords,
   loadStore,
+  putRecord,
   PLANS,
   type TenantInfo,
 } from '../../../server/supabase/store';
 import { createHash, randomUUID } from 'node:crypto';
+import {
+  buildDraft,
+  sealDraft,
+  splitIssues,
+  validateCandidate,
+  type Catalog,
+  type Candidate as IntakeCandidate,
+} from '../../intake';
 
 /** Deterministic mirror id for an app product record. */
 export function syntheticProductId(tenantId: string, appProductId: string): string {
@@ -112,6 +121,9 @@ export const NATIVE_READ_TOOLS: ReadonlySet<string> = new Set([
   'payment_vouchers.get',
   'inventory_audits.list',
   'inventory_audits.get',
+  'intake.list_documents',
+  'intake.get_document',
+  'intake.list_blockers',
 ]);
 
 /**
@@ -350,6 +362,213 @@ function daysUntil(date: string): number | null {
 
 /** Fixed reporting order for regime scenarios. */
 const REGIME_ORDER = ['low', 'base', 'high'] as const;
+
+// ---------------------------------------------------------------------------
+// Invoice & Document Intelligence (intake)
+//
+// The agent may READ intake documents and PREPARE a draft. It may NOT receive
+// one: posting moves stock and the supplier balance, so the tool registry has no
+// such tool and the bridge has no such branch. `prepare_draft` writes only the
+// draft field of the intake record — no ledger, no movement.
+// ---------------------------------------------------------------------------
+
+const INTAKE_COLLECTION = 'intakeDocuments';
+
+interface IntakeRow extends Record<string, unknown> {
+  id: string;
+  status: string;
+  candidate?: {
+    supplierName?: string | null;
+    invoiceNumber?: string | null;
+    date?: string | null;
+    lines?: Array<Record<string, unknown>>;
+    printed?: Record<string, number | null>;
+  } | null;
+  review?: { blockers?: Array<Record<string, unknown>>; warnings?: Array<Record<string, unknown>> } | null;
+  draft?: Record<string, unknown> | null;
+  receipt?: Record<string, unknown> | null;
+  source?: { fileName?: string; kind?: string } | null;
+}
+
+async function intakeRows(client: SupabaseClient, tenantId: string): Promise<IntakeRow[]> {
+  const rows = (await listRecords(client, tenantId, INTAKE_COLLECTION)) as IntakeRow[];
+  return rows
+    .filter((row) => row && row.tenantId === tenantId && !row.deletedAt)
+    .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
+}
+
+function summarizeIntake(row: IntakeRow) {
+  const blockers = row.review?.blockers ?? [];
+  const warnings = row.review?.warnings ?? [];
+  return {
+    document_id: row.id,
+    status: row.status,
+    source_kind: row.source?.kind ?? null,
+    file_name: row.source?.fileName ?? null,
+    supplier_name: row.candidate?.supplierName ?? null,
+    invoice_number: row.candidate?.invoiceNumber ?? null,
+    document_date: row.candidate?.date ?? null,
+    printed_net_total:
+      row.candidate?.printed?.netTotalCents == null ? null : row.candidate.printed.netTotalCents / 100,
+    blocker_count: blockers.length,
+    warning_count: warnings.length,
+    blocker_codes: blockers.map((issue) => String(issue.code ?? '')),
+    has_draft: !!row.draft,
+    receipt_invoice_number: (row.receipt?.invoiceNumber as string | undefined) ?? null,
+  };
+}
+
+function intakeIssues(row: IntakeRow, severity: 'blocker' | 'warning') {
+  const list = severity === 'blocker' ? row.review?.blockers ?? [] : row.review?.warnings ?? [];
+  return list.map((issue) => ({
+    document_id: row.id,
+    code: String(issue.code ?? ''),
+    severity: String(issue.severity ?? severity),
+    message: String(issue.message ?? ''),
+    field: issue.field ?? null,
+    line_index: issue.lineIndex ?? null,
+    details: issue.details ?? null,
+  }));
+}
+
+/**
+ * Execute `intake.prepare_draft`.
+ *
+ * This is the ONLY write the agent can do to an intake document, and it writes
+ * ONE field: `draft`. It calls the same pure pipeline the HTTP endpoint calls
+ * (validate -> buildDraft -> sealDraft), so an agent-built draft and a
+ * human-built draft are byte-identical for the same document state.
+ *
+ * It deliberately does NOT receive the invoice: that path
+ * (`POST /api/intake/documents/:id/receipt`) is owner/admin-only, and no agent
+ * tool maps to it.
+ */
+async function executeIntakeDraft(
+  client: SupabaseClient,
+  tenantId: string,
+  params: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const documentId = String(params.document_id ?? '');
+  const row = (await intakeRows(client, tenantId)).find((entry) => entry.id === documentId) ?? null;
+  if (!row) throw new AgentRpcError('45012', `document_not_found: ${documentId}`);
+  if (row.status === 'posted' || row.status === 'rejected') {
+    throw new AgentRpcError('22023', `document_closed: ${row.status}`);
+  }
+
+  let candidate = row.candidate as IntakeCandidate | null;
+  if (!candidate) throw new AgentRpcError('22023', 'document_has_no_readable_candidate');
+
+  // Optional: resolve one line to a catalogue product, exactly like the reviewer
+  // does in the UI (the ambiguity blocker is cleared by a human/tool choice).
+  const lineProduct = params.line_product as { line_index?: number; product_record_id?: string } | undefined;
+  if (lineProduct && Number.isInteger(lineProduct.line_index) && lineProduct.product_record_id) {
+    const products = (await listRecords(client, tenantId, 'products')) as Product[];
+    const product = products.find((entry) => entry.id === lineProduct.product_record_id);
+    if (!product) throw new AgentRpcError('45012', `item_not_found: ${lineProduct.product_record_id}`);
+    const index = Number(lineProduct.line_index) - 1;
+    if (!Array.isArray(candidate.lines) || index < 0 || index >= candidate.lines.length) {
+      throw new AgentRpcError('22023', 'invalid param: line_index out of range');
+    }
+    candidate = {
+      ...candidate,
+      lines: candidate.lines.map((line, i) =>
+        i === index
+          ? {
+              ...line,
+              productId: product.id,
+              productName: product.name,
+              piecesPerCarton: line.piecesPerCarton ?? product.piecesPerCarton ?? null,
+              match: { id: product.id, method: 'name', score: 100, alternatives: [{ id: product.id, name: product.name, score: 100 }] },
+            }
+          : line),
+    };
+  }
+
+  const loaded = await loadStore(client, { id: tenantId, name: '', currency: 'EGP', expiry_alert_days: 60 } as never);
+  const catalog: Catalog = {
+    products: (loaded.data.products || []).map((product: any) => ({
+      id: String(product.id),
+      code: product.code,
+      barcode: product.barcode,
+      additionalBarcodes: product.additionalBarcodes,
+      name: String(product.name || ''),
+      brand: product.brand,
+      category: product.category,
+      unit: product.unit,
+      piecesPerCarton: product.piecesPerCarton,
+      costPrice: product.costPrice,
+      isArchived: !!product.isArchived,
+    })),
+    suppliers: (loaded.data.suppliers || []).map((supplier: any) => ({ id: String(supplier.id), name: String(supplier.name || '') })),
+  };
+  const existingInvoices = (loaded.data.purchaseInvoices || []).map((invoice: any) => ({
+    id: String(invoice.id),
+    invoiceNumber: String(invoice.invoiceNumber || ''),
+    supplierName: String(invoice.supplierName || ''),
+    supplierId: invoice.supplierId ? String(invoice.supplierId) : undefined,
+    date: invoice.date,
+  }));
+
+  const others = (await intakeRows(client, tenantId))
+    .filter((entry) => entry.id !== documentId)
+    .map((entry) => ({
+      id: entry.id,
+      status: entry.status as never,
+      sourceHash: entry.sourceHash as string | undefined,
+      supplierName: entry.candidate?.supplierName ?? null,
+      invoiceNumber: entry.candidate?.invoiceNumber ?? null,
+    }));
+
+  const asOf = new Date().toISOString().slice(0, 10);
+  const issues = validateCandidate(candidate as never, {
+    catalog,
+    existingInvoices,
+    sourceHash: row.sourceHash as string | undefined,
+    knownSourceHashes: [],
+    otherDocuments: others,
+  });
+  const { blockers, warnings } = splitIssues(issues);
+  if (blockers.length) {
+    // A blocked document is NOT an exception: it is a deterministic answer the
+    // agent must relay verbatim.
+    return {
+      success: false,
+      status: row.status,
+      code: 'draft_incomplete',
+      blockers,
+      warnings,
+    };
+  }
+
+  const built = buildDraft(candidate as never, { catalog, existingInvoices }, { asOf, issues });
+  if (!built.draft) {
+    return { success: false, status: row.status, code: 'draft_incomplete', blockers, warnings };
+  }
+  const sealed = await sealDraft(built.draft);
+  await putRecord(client, tenantId, INTAKE_COLLECTION, documentId, {
+    ...row,
+    status: 'drafted',
+    candidate,
+    draft: sealed,
+    draftHash: sealed.draftHash ?? null,
+    review: { blockers, warnings, corrections: (row.review as any)?.corrections ?? [] },
+    updatedAt: new Date().toISOString(),
+  });
+
+  return {
+    success: true,
+    status: 'drafted',
+    document_id: documentId,
+    draft_hash: sealed.draftHash,
+    net_total: sealed.totals.netTotal,
+    total_pieces: sealed.totals.totalPieces,
+    item_count: sealed.items.length,
+    printed_net_total: sealed.comparison.printedNetTotalCents == null ? null : sealed.comparison.printedNetTotalCents / 100,
+    net_total_delta: sealed.comparison.netTotalDeltaCents == null ? null : sealed.comparison.netTotalDeltaCents / 100,
+    next_step:
+      'الاستلام ليس إجراءً للوكيل: يحتاج مالكاً أو مديراً لتأكيد الاستلام من شاشة الفواتير.',
+  };
+}
 
 const INTELLIGENCE_TOOLS: ReadonlySet<string> = new Set([
   'intelligence.get_plan',
@@ -1252,6 +1471,55 @@ export function createAppDataBridge(
         };
       }
 
+      // ---- Invoice intake reads ----
+      if (tool === 'intake.list_documents') {
+        const limit = typeof params.limit === 'number' ? Math.min(100, Math.max(1, params.limit)) : 25;
+        const status = typeof params.status === 'string' ? params.status : undefined;
+        const blockedOnly = params.blocked_only === true;
+        const rows = await intakeRows(client, tenantId);
+        const filtered = rows.filter((row) =>
+          (!status || row.status === status) &&
+          (!blockedOnly || (row.review?.blockers ?? []).length > 0));
+        return {
+          result: {
+            documents: filtered.slice(0, limit).map(summarizeIntake),
+            total: filtered.length,
+            returned: Math.min(limit, filtered.length),
+          },
+        };
+      }
+
+      if (tool === 'intake.get_document') {
+        const documentId = String(params.document_id ?? '');
+        const row = (await intakeRows(client, tenantId)).find((entry) => entry.id === documentId) ?? null;
+        if (!row) throw new AgentRpcError('45012', `document_not_found: ${documentId}`);
+        return {
+          result: {
+            ...summarizeIntake(row),
+            candidate: row.candidate ?? null,
+            blockers: intakeIssues(row, 'blocker'),
+            warnings: intakeIssues(row, 'warning'),
+            draft: row.draft ?? null,
+            receipt: row.receipt ?? null,
+          },
+        };
+      }
+
+      if (tool === 'intake.list_blockers') {
+        const limit = typeof params.limit === 'number' ? Math.min(100, Math.max(1, params.limit)) : 25;
+        const documentId = typeof params.document_id === 'string' ? params.document_id : undefined;
+        const rows = await intakeRows(client, tenantId);
+        const scoped = documentId ? rows.filter((row) => row.id === documentId) : rows;
+        const issues = scoped.flatMap((row) => intakeIssues(row, 'blocker'));
+        return {
+          result: {
+            blockers: issues.slice(0, limit),
+            total: issues.length,
+            documents_with_blockers: scoped.filter((row) => (row.review?.blockers ?? []).length > 0).length,
+          },
+        };
+      }
+
       // ---- Native app_records reads (customers, suppliers, companies,
       //      invoices, payments, audits) ----
       if (NATIVE_READ_TOOLS.has(tool)) {
@@ -1489,6 +1757,11 @@ export function createAppDataBridge(
 
       let repo: ReturnType<typeof createInventoryRepository>;
       let next: any;
+      // ---- Invoice intake draft: writes ONE field, never the ledger ----
+      if (tool === 'intake.prepare_draft') {
+        return await executeIntakeDraft(client, tenantId, p);
+      }
+
       let upserts: any[];
       let deletes: any[];
 

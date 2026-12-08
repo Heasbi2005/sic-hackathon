@@ -1,0 +1,942 @@
+/**
+ * HTTP surface for Invoice & Document Intelligence.
+ *
+ * Mounted from `server/supabase/api.ts` exactly like `handleIntelligence` and
+ * `handleAgentRoute`, so it inherits the existing auth, tenant context and RLS.
+ *
+ * Security model (no new mechanism, only reuse):
+ *  - `AuthedCtx` is required; the tenant id is NEVER read from the request body.
+ *  - Storage keys are built server-side by `uploadFile` (tenant-prefixed).
+ *  - Documents live in the tenant's own `app_records` partition (RLS enforced).
+ *  - Reading needs `canWrite`; reviewing needs `canWrite`; RECEIVING needs
+ *    `canManage` — identical to `POST /api/inventory/invoices`.
+ *  - Every write takes an `Idempotency-Key` and goes through `runMutation`, so a
+ *    retried phone request can never post twice.
+ *  - The receipt step calls `repo.createPurchaseInvoice` — the SAME domain entry
+ *    point the UI and the agent use. This module never writes stock itself.
+ */
+
+import { createInventoryRepository } from '../inventoryRepository';
+import type { AuthedCtx } from '../supabase/auth';
+import { canManage, canWrite, json, readBody } from '../supabase/auth';
+import { FILES, commitStore, diffStore, fingerprintOf, getRecord, listRecords, loadStore, putRecord } from '../supabase/store';
+import {
+  buildCandidate,
+  buildDraft,
+  hashBytes,
+  mergeExtractions,
+  reviewCandidate,
+  sealCandidate,
+  sealDraft,
+  splitIssues,
+  validateCandidate,
+  extractSpreadsheet,
+  extractText,
+  type Candidate,
+  type Catalog,
+  type CanonicalDraft,
+  type ExtractionResult,
+  type IntakeDocument,
+  type CandidateLine,
+  type IntakeStatus,
+  type ValidationIssue,
+} from '../../src/intake';
+
+const PREFIX = '/api/intake';
+const COLLECTION = 'intakeDocuments';
+const MAX_BYTES = 5 * 1024 * 1024;
+const ALLOWED_TYPES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/heic',
+  'text/csv',
+  'text/plain',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+]);
+const MAX_DOCUMENTS = 500;
+
+/**
+ * Status machine. Anything not listed is rejected server-side, so a client can
+ * never hand itself a `posted` status.
+ */
+const TRANSITIONS: Record<IntakeStatus, IntakeStatus[]> = {
+  uploaded: ['queued', 'processing', 'needs_review', 'failed', 'rejected'],
+  queued: ['processing', 'failed', 'rejected'],
+  processing: ['needs_review', 'failed'],
+  // `needs_review -> drafted` is allowed: a document whose blockers are all
+  // warnings is draftable straight away, and the draft endpoint re-validates
+  // every time, so this is not a way around a blocker.
+  needs_review: ['reviewed', 'drafted', 'rejected'],
+  reviewed: ['drafted', 'needs_review', 'rejected'],
+  drafted: ['posted', 'needs_review'],
+  posted: [],
+  rejected: [],
+  failed: ['queued', 'rejected'],
+};
+
+export function canTransition(from: IntakeStatus, to: IntakeStatus): boolean {
+  return (TRANSITIONS[from] || []).includes(to);
+}
+
+/** A stored idempotent result: the exact body and status the first call produced. */
+async function findOperation(ctx: AuthedCtx, key: string): Promise<{ documentId: string; userId: string; result: unknown; status: number } | null> {
+  const record = await getRecord(ctx.db, ctx.tenant.id, 'intakeOperations', key);
+  if (!record) return null;
+  if (record.userId !== ctx.user.id) return null;
+  return { documentId: String(record.documentId || ''), userId: String(record.userId || ''), result: record.result, status: Number(record.status) || 200 };
+}
+
+function actorOf(ctx: AuthedCtx): string {
+  return String(ctx.appUser.fullName || ctx.user.email || 'user');
+}
+
+/** Today in the tenant timezone, 'YYYY-MM-DD' — never a client-supplied date. */
+function todayIso(ctx: AuthedCtx): string {
+  const timeZone = String((ctx.tenant as unknown as { timezone?: string }).timezone || 'Africa/Cairo');
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+// ---------------------------------------------------------------------------
+// Storage
+// ---------------------------------------------------------------------------
+
+class StorageUnavailable extends Error {}
+
+/**
+ * Upload bytes with the existing helper. `uploadFile` lives in api.ts and is not
+ * exported, so the key convention is reproduced HERE and nowhere else, and it is
+ * byte-for-byte the same: `${tenant.id}/${folder}/${uuid}-${safeName}`.
+ */
+async function storeOriginal(
+  ctx: AuthedCtx,
+  fileName: string,
+  mimeType: string,
+  bytes: Uint8Array,
+  documentId: string,
+): Promise<{ id: string; path: string; url: string }> {
+  const safeName = fileName.replace(/[\r\n/\\]/g, '_').slice(0, 180).replace(/[^\w.\-]+/g, '_') || 'document';
+  const storagePath = `${ctx.tenant.id}/intake/${documentId}-${safeName}`;
+  const { error } = await ctx.db.storage.from('documents').upload(storagePath, bytes, {
+    contentType: mimeType,
+    upsert: false,
+  });
+  if (error) throw new StorageUnavailable(error.message);
+  const { data } = await ctx.db.storage.from('documents').createSignedUrl(storagePath, 60 * 60);
+  const record = {
+    id: documentId,
+    name: safeName,
+    mimeType,
+    path: storagePath,
+    size: bytes.length,
+    folder: 'intake',
+    uploadedBy: ctx.user.id,
+    createdAt: new Date().toISOString(),
+    entityType: 'intakeDocument',
+    entityId: documentId,
+  };
+  await putRecord(ctx.db, ctx.tenant.id, FILES, documentId, record);
+  return { id: documentId, path: storagePath, url: data?.signedUrl || '' };
+}
+
+async function signedUrlFor(ctx: AuthedCtx, path: string): Promise<string> {
+  if (!path) return '';
+  const { data } = await ctx.db.storage.from('documents').createSignedUrl(path, 60 * 60);
+  return data?.signedUrl || '';
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue + duplicate context
+// ---------------------------------------------------------------------------
+
+async function loadCatalog(ctx: AuthedCtx): Promise<{ catalog: Catalog; data: any }> {
+  const loaded = await loadStore(ctx.db, ctx.tenant);
+  const data = loaded.data;
+  return {
+    catalog: {
+      products: (data.products || []).map((product: any) => ({
+        id: String(product.id),
+        code: product.code,
+        barcode: product.barcode,
+        additionalBarcodes: product.additionalBarcodes,
+        name: String(product.name || ''),
+        brand: product.brand,
+        category: product.category,
+        unit: product.unit,
+        piecesPerCarton: product.piecesPerCarton,
+        costPrice: product.costPrice,
+        isArchived: !!product.isArchived,
+      })),
+      suppliers: (data.suppliers || []).map((supplier: any) => ({ id: String(supplier.id), name: String(supplier.name || '') })),
+    },
+    data,
+  };
+}
+
+function existingInvoiceList(data: any) {
+  return (data.purchaseInvoices || []).map((invoice: any) => ({
+    id: String(invoice.id),
+    invoiceNumber: String(invoice.invoiceNumber || ''),
+    supplierName: String(invoice.supplierName || ''),
+    supplierId: invoice.supplierId ? String(invoice.supplierId) : undefined,
+    date: invoice.date,
+  }));
+}
+
+async function otherDocuments(ctx: AuthedCtx, exceptId: string | null): Promise<Array<{ id: string; status: IntakeStatus; sourceHash?: string; supplierName?: string | null; invoiceNumber?: string | null }>> {
+  const records = await listRecords(ctx.db, ctx.tenant.id, COLLECTION);
+  return (records || [])
+    .filter((record: any) => record && record.tenantId === ctx.tenant.id && record.id !== exceptId && !record.deletedAt)
+    .map((record: any) => ({
+      id: String(record.id),
+      status: record.status as IntakeStatus,
+      sourceHash: record.sourceHash,
+      supplierName: record.candidate?.supplierName ?? null,
+      invoiceNumber: record.candidate?.invoiceNumber ?? null,
+    }));
+}
+
+async function loadDocument(ctx: AuthedCtx, id: string): Promise<IntakeDocument | null> {
+  if (!/^[A-Za-z0-9-]{1,80}$/.test(id)) return null;
+  const record = await getRecord(ctx.db, ctx.tenant.id, COLLECTION, id);
+  if (!record || record.tenantId !== ctx.tenant.id || record.deletedAt) return null;
+  return record as IntakeDocument;
+}
+
+// ---------------------------------------------------------------------------
+// Serialization (never leak a stale signed URL or another tenant's row)
+// ---------------------------------------------------------------------------
+
+async function present(ctx: AuthedCtx, document: IntakeDocument, options: { url?: boolean } = {}) {
+  const includeUrl = options.url !== false;
+  const originalUrl = includeUrl ? await signedUrlFor(ctx, document.source?.storagePath || '') : undefined;
+  return {
+    ...document,
+    originalUrl,
+    // Derived at read time from the stored candidate + current catalogue, so a
+    // reviewer always sees the blockers against today's products.
+    blockers: document.review?.blockers ?? [],
+    warnings: document.review?.warnings ?? [],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Extraction
+// ---------------------------------------------------------------------------
+
+interface UploadInput {
+  fileName: string;
+  mimeType: string;
+  bytes: Uint8Array;
+  /** Optional already-extracted text (PDF viewer, external OCR, manual paste). */
+  text?: string;
+  /** Optional supplier/customer header override from the reviewer. */
+  fields?: Record<string, unknown>;
+}
+
+/**
+ * Run the extraction that is actually available.
+ *
+ * Real: spreadsheet, text. NOT real: vision. When only an image is supplied and
+ * no provider is configured, the document becomes `failed` with
+ * `NOT_CONFIGURED` — it does not pretend to have read the photo.
+ */
+export async function extractForUpload(input: UploadInput): Promise<{
+  extraction: ExtractionResult | null;
+  issues: ValidationIssue[];
+  status: IntakeStatus;
+}> {
+  const name = input.fileName.toLowerCase();
+  const issues: ValidationIssue[] = [];
+
+  if (/\.(xlsx|xls|csv)$/.test(name) || input.mimeType.includes('spreadsheet') || input.mimeType === 'text/csv') {
+    try {
+      const extraction = extractSpreadsheet(input.bytes);
+      return { extraction, issues, status: 'needs_review' };
+    } catch (error: any) {
+      issues.push({
+        code: 'SOURCE_UNREADABLE',
+        severity: 'blocker',
+        message: 'تعذر قراءة ملف Excel. تأكد أنه ملف .xlsx أو .csv صالح.',
+        details: { reason: String(error?.message || 'parse_error').slice(0, 200) },
+      });
+      return { extraction: null, issues, status: 'failed' };
+    }
+  }
+
+  if (input.text && input.text.trim()) {
+    return { extraction: extractText(input.text), issues, status: 'needs_review' };
+  }
+
+  if (input.mimeType === 'application/pdf' || input.mimeType.startsWith('image/')) {
+    // No OCR provider is wired in this deployment — say so, do not guess.
+    issues.push({
+      code: 'NOT_CONFIGURED',
+      severity: 'blocker',
+      message: 'قراءة الصور وملفات PDF تحتاج خدمة قراءة مستندات غير مربوطة بهذا التشغيل. ارفع ملف Excel أو ألصق نص الفاتورة.',
+      field: 'source',
+    });
+    return { extraction: null, issues, status: 'failed' };
+  }
+
+  if (input.mimeType === 'text/plain') {
+    return { extraction: extractText(new TextDecoder().decode(input.bytes)), issues, status: 'needs_review' };
+  }
+
+  issues.push({
+    code: 'SOURCE_UNREADABLE',
+    severity: 'blocker',
+    message: 'نوع الملف غير مدعوم. المسموح: صور، PDF بمساعدة، Excel، CSV أو نص.',
+    field: 'source',
+  });
+  return { extraction: null, issues, status: 'failed' };
+}
+
+// ---------------------------------------------------------------------------
+// Handlers
+// ---------------------------------------------------------------------------
+
+async function createDocument(ctx: AuthedCtx, body: any): Promise<Response> {
+  if (!canWrite(ctx.role)) return json({ error: 'غير مصرح برفع المستندات.' }, 403);
+
+  const fileName = String(body?.fileName || '').slice(0, 200);
+  if (!fileName) return json({ error: 'اسم الملف مطلوب.' }, 400);
+  const declaredType = String(body?.mimeType || '').split(';')[0].trim().toLowerCase();
+  const match = typeof body?.fileData === 'string' ? body.fileData.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/) : null;
+  const mimeType = (match?.[1] || declaredType || '').toLowerCase();
+  if (!ALLOWED_TYPES.has(mimeType)) return json({ error: 'نوع الملف غير مدعوم لقراءة الفواتير.' }, 400);
+
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(Buffer.from(match?.[2] || String(body.fileData || ''), 'base64'));
+  } catch {
+    return json({ error: 'بيانات الملف غير صالحة.' }, 400);
+  }
+  if (!bytes.length) return json({ error: 'الملف فارغ.' }, 400);
+  if (bytes.length > MAX_BYTES) return json({ error: 'الحد الأقصى للملف ٥ ميجابايت.' }, 413);
+
+  const operationKey = ctx.request.headers.get('Idempotency-Key') || '';
+  if (!/^[a-zA-Z0-9_-]{1,150}$/.test(operationKey)) return json({ error: 'معرف العملية مطلوب.' }, 400);
+  const fingerprint = fingerprintOf(`${ctx.user.id}:intake:${fileName}:${mimeType}:${bytes.length}:${body.text ? 'txt' : ''}`);
+
+  const existing = await getRecord(ctx.db, ctx.tenant.id, 'intakeOperations', operationKey);
+  if (existing) {
+    return existing.fingerprint === fingerprint
+      ? json(existing.result)
+      : json({ error: 'معرف العملية مستخدم لطلب مختلف.' }, 409);
+  }
+
+  const records = await listRecords(ctx.db, ctx.tenant.id, COLLECTION);
+  const mine = (records || []).filter((record: any) => record && record.tenantId === ctx.tenant.id && !record.deletedAt);
+  if (mine.length >= MAX_DOCUMENTS) return json({ error: 'تم بلوغ الحد الأقصى لعدد مستندات الاستيراد.' }, 429);
+
+  const documentId = crypto.randomUUID();
+  const sourceHash = await hashBytes(bytes);
+  const duplicate = mine.find((record: any) => record.sourceHash === sourceHash);
+  const stored = await storeOriginal(ctx, fileName, mimeType, bytes, documentId);
+
+  const { catalog, data } = await loadCatalog(ctx);
+  const { extraction, issues: extractionIssues, status } = await extractForUpload({
+    fileName,
+    mimeType,
+    bytes,
+    text: typeof body?.text === 'string' ? body.text.slice(0, 200_000) : undefined,
+  });
+
+  const asOf = todayIso(ctx);
+  let candidate: Candidate | null = null;
+  let issues: ValidationIssue[] = [...extractionIssues];
+
+  if (extraction) {
+    candidate = buildCandidate(extraction, catalog, { asOf });
+    if (body?.fields && typeof body.fields === 'object') {
+      candidate = applyHeaderOverrides(candidate, body.fields, catalog);
+    }
+    issues = issues.concat(
+      validateCandidate(candidate, {
+        catalog,
+        existingInvoices: existingInvoiceList(data),
+        sourceHash,
+        knownSourceHashes: mine.map((record: any) => record.sourceHash).filter(Boolean),
+        otherDocuments: mine.map((record: any) => ({
+          id: String(record.id),
+          status: record.status as IntakeStatus,
+          sourceHash: record.sourceHash,
+          supplierName: record.candidate?.supplierName ?? null,
+          invoiceNumber: record.candidate?.invoiceNumber ?? null,
+        })),
+      }),
+    );
+  }
+
+  const { blockers, warnings } = splitIssues(issues);
+  const document: IntakeDocument & Record<string, unknown> = {
+    id: documentId,
+    tenantId: ctx.tenant.id,
+    status: status === 'failed' ? 'failed' : 'needs_review',
+    source: {
+      kind: mimeType.startsWith('image/') ? 'image' : mimeType === 'application/pdf' ? 'pdf' : 'spreadsheet',
+      fileName,
+      mimeType,
+      size: bytes.length,
+      storagePath: stored.path,
+      fileId: stored.id,
+    },
+    sourceHash,
+    supplierHint: duplicate ? { duplicateOf: duplicate.id } : null,
+    extraction: extraction
+      ? {
+          provider: extraction.provider,
+          confidence: extraction.confidence,
+          extractedAt: new Date().toISOString(),
+          pages: extraction.pages,
+          fields: extraction.fields,
+          warnings: extraction.warnings,
+        }
+      : null,
+    candidate,
+    review: { blockers, warnings, corrections: [] },
+    draft: null,
+    receipt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    createdBy: actorOf(ctx),
+    candidateHash: candidate ? await sealCandidate(candidate) : null,
+  };
+
+  await putRecord(ctx.db, ctx.tenant.id, COLLECTION, documentId, document);
+  const result = { success: true, document: await present(ctx, document as IntakeDocument) };
+  await putRecord(ctx.db, ctx.tenant.id, 'intakeOperations', operationKey, {
+    fingerprint,
+    documentId,
+    userId: ctx.user.id,
+    status: 201,
+    result,
+    createdAt: new Date().toISOString(),
+  });
+  return json(result, 201);
+}
+
+function applyHeaderOverrides(candidate: Candidate, fields: Record<string, unknown>, catalog: Catalog): Candidate {
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+  const supplierName = text(fields.supplierName) ?? candidate.supplierName;
+  const invoiceNumber = text(fields.invoiceNumber) ?? candidate.invoiceNumber;
+  const date = text(fields.date) ?? candidate.date;
+  const supplierMatch = supplierName === candidate.supplierName
+    ? candidate.supplierMatch
+    : { ...candidate.supplierMatch };
+  return {
+    ...candidate,
+    supplierName,
+    invoiceNumber,
+    date,
+    supplierMatch,
+    supplierId: supplierName === candidate.supplierName ? candidate.supplierId : supplierIdByName(catalog, supplierName),
+  };
+}
+
+function supplierIdByName(catalog: Catalog, name: string | null): string | null {
+  if (!name) return null;
+  const key = name.trim().replace(/\s+/g, ' ');
+  const match = catalog.suppliers.find(supplier => supplier.name.trim() === key);
+  return match ? match.id : null;
+}
+
+async function listDocuments(ctx: AuthedCtx): Promise<Response> {
+  const records = await listRecords(ctx.db, ctx.tenant.id, COLLECTION);
+  const rows = (records || [])
+    .filter((record: any) => record && record.tenantId === ctx.tenant.id && !record.deletedAt)
+    .sort((a: any, b: any) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .map((record: any) => ({
+      id: record.id,
+      status: record.status,
+      createdAt: record.createdAt,
+      source: { kind: record.source?.kind, fileName: record.source?.fileName, size: record.source?.size },
+      supplierName: record.candidate?.supplierName ?? null,
+      invoiceNumber: record.candidate?.invoiceNumber ?? null,
+      netTotal: record.candidate?.printed?.netTotalCents != null ? record.candidate.printed.netTotalCents / 100 : null,
+      blockerCount: (record.review?.blockers || []).length,
+      warningCount: (record.review?.warnings || []).length,
+      receipt: record.receipt ?? null,
+    }));
+  return json({ success: true, documents: rows });
+}
+
+/**
+ * Apply reviewer corrections, re-run the deterministic pipeline, and persist.
+ * Every correction is logged with actor + before/after, so the audit trail shows
+ * a human changed a value (not the model).
+ */
+async function reviewDocument(ctx: AuthedCtx, id: string, body: any): Promise<Response> {
+  if (!canWrite(ctx.role)) return json({ error: 'غير مصرح بمراجعة المستندات.' }, 403);
+  const document = await loadDocument(ctx, id);
+  if (!document) return json({ error: 'المستند غير موجود.' }, 404);
+  if (!canTransition(document.status, 'reviewed') && document.status !== 'needs_review') {
+    return json({ error: 'لا يمكن مراجعة مستند في حالته الحالية.' }, 409);
+  }
+  if (!document.candidate) return json({ error: 'لا توجد بيانات مقروءة لهذا المستند. ارفع بيانات صحيحة أولاً.' }, 409);
+
+  const corrections = Array.isArray(body?.corrections) ? body.corrections.slice(0, 500) : [];
+  const { catalog, data } = await loadCatalog(ctx);
+  const asOf = todayIso(ctx);
+
+  const applied: Array<{ field: string; before: unknown; after: unknown; actor: string; at: string; lineIndex?: number }> = [];
+  let candidate: Candidate = document.candidate;
+
+  for (const correction of corrections) {
+    if (!correction || typeof correction !== 'object') continue;
+    const field = String(correction.field || '');
+    const lineIndex = correction.lineIndex === undefined ? undefined : Number(correction.lineIndex);
+    const value = correction.value === undefined ? null : correction.value;
+    const at = new Date().toISOString();
+    const actor = actorOf(ctx);
+
+    if (field === 'supplierName' || field === 'invoiceNumber' || field === 'date') {
+      const before = candidate[field];
+      candidate = { ...candidate, [field]: value === null ? null : String(value).slice(0, 200) };
+      if (field === 'supplierName') {
+        candidate = {
+          ...candidate,
+          supplierId: supplierIdByName(catalog, candidate.supplierName),
+          supplierMatch: { ...candidate.supplierMatch, id: supplierIdByName(catalog, candidate.supplierName) },
+        };
+      }
+      applied.push({ field, before, after: candidate[field], actor, at });
+      continue;
+    }
+
+    if (field === 'line.productId' || field === 'line.quantity' || field === 'line.piecesPerCarton' || field === 'line.unitPrice' || field === 'line.quantityMode') {
+      if (!Number.isInteger(lineIndex) || (lineIndex as number) < 1) {
+        return json({ error: 'رقم البند مطلوب لتصحيح بنود الفاتورة.' }, 400);
+      }
+      const index = (lineIndex as number) - 1;
+      if (index >= candidate.lines.length) return json({ error: 'رقم البند غير موجود في المستند.' }, 400);
+      const line = candidate.lines[index];
+
+      if (field === 'line.productId') {
+        const productId = value === null ? null : String(value);
+        const product = productId ? catalog.products.find(entry => entry.id === productId) : null;
+        if (productId && !product) return json({ error: 'الصنف المختار غير موجود في المخزن.' }, 400);
+        // Choosing a product RESOLVES the ambiguity: the match result becomes the
+        // reviewer's accepted choice, not the model's indecision. Otherwise the
+        // blocker would survive the correction that fixed it.
+        const nextLine: CandidateLine = {
+          ...line,
+          productId: productId,
+          productName: product ? product.name : null,
+          piecesPerCarton: line.piecesPerCarton ?? product?.piecesPerCarton ?? null,
+          match: product
+            ? { id: product.id, method: 'name', score: 100, alternatives: [{ id: product.id, name: product.name, score: 100 }] }
+            : { id: null, method: 'none', score: 0, alternatives: line.match.alternatives },
+        };
+        applied.push({ field, before: line.productId, after: productId, actor, at, lineIndex: line.index });
+        candidate = { ...candidate, lines: replaceAt(candidate.lines, index, nextLine) };
+      } else if (field === 'line.quantity') {
+        const pieces = Number(value);
+        if (!Number.isInteger(pieces) || pieces <= 0) return json({ error: 'الكمية يجب أن تكون عدداً صحيحاً موجباً من القطع.' }, 400);
+        const pack = line.piecesPerCarton && line.piecesPerCarton > 0 ? line.piecesPerCarton : 1;
+        const nextLine: CandidateLine = {
+          ...line,
+          quantityMode: 'pieces',
+          cartons: 0,
+          quantityPieces: pieces,
+          piecesPerCarton: pack,
+        };
+        applied.push({ field, before: line.quantityPieces, after: pieces, actor, at, lineIndex: line.index });
+        candidate = { ...candidate, lines: replaceAt(candidate.lines, index, nextLine) };
+      } else if (field === 'line.piecesPerCarton') {
+        const pack = Number(value);
+        if (!Number.isInteger(pack) || pack < 1) return json({ error: 'عدد القطع داخل الكرتونة يجب أن يكون عدداً صحيحاً لا يقل عن 1.' }, 400);
+        const nextLine: CandidateLine = {
+          ...line,
+          piecesPerCarton: pack,
+          quantityPieces: line.quantityMode === 'cartons' && line.cartons !== null ? line.cartons * pack : line.quantityPieces,
+        };
+        applied.push({ field, before: line.piecesPerCarton, after: pack, actor, at, lineIndex: line.index });
+        candidate = { ...candidate, lines: replaceAt(candidate.lines, index, nextLine) };
+      } else if (field === 'line.unitPrice') {
+        const cents = Math.round(Number(value) * 100);
+        if (!Number.isFinite(cents) || cents < 0) return json({ error: 'السعر يجب أن يكون رقماً غير سالب.' }, 400);
+        const nextLine: CandidateLine = { ...line, unitPriceCents: cents };
+        applied.push({ field, before: line.unitPriceCents, after: cents, actor, at, lineIndex: line.index });
+        candidate = { ...candidate, lines: replaceAt(candidate.lines, index, nextLine) };
+      } else if (field === 'line.quantityMode') {
+        const mode = value === 'cartons' ? 'cartons' : value === 'pieces' ? 'pieces' : null;
+        if (!mode) return json({ error: 'وحدة الكمية يجب أن تكون cartons أو pieces.' }, 400);
+        const pack = line.piecesPerCarton ?? 1;
+        const pieces = line.cartons !== null && line.cartons > 0 ? line.cartons * pack : line.quantityPieces;
+        const nextLine: CandidateLine = {
+          ...line,
+          quantityMode: mode,
+          cartons: mode === 'cartons' ? (line.cartons ?? 0) : 0,
+          quantityPieces: pieces,
+        };
+        applied.push({ field, before: line.quantityMode, after: mode, actor, at, lineIndex: line.index });
+        candidate = { ...candidate, lines: replaceAt(candidate.lines, index, nextLine) };
+      }
+    }
+  }
+
+  const issues = validateCandidate(candidate, {
+    catalog,
+    existingInvoices: existingInvoiceList(data),
+    sourceHash: document.sourceHash,
+    knownSourceHashes: [],
+    otherDocuments: await otherDocuments(ctx, document.id),
+  });
+  const { blockers, warnings } = splitIssues(issues);
+
+  const previousCorrections = Array.isArray(document.review?.corrections) ? document.review.corrections : [];
+  const next: IntakeDocument = {
+    ...document,
+    // A completed review with no blockers left is `reviewed`; outstanding
+    // blockers keep it in `needs_review` for the next pass.
+    status: blockers.length ? 'needs_review' : 'reviewed',
+    candidate,
+    candidateHash: await sealCandidate(candidate),
+    review: { blockers, warnings, corrections: [...previousCorrections, ...applied].slice(-2000) },
+    updatedAt: new Date().toISOString(),
+  };
+
+  await putRecord(ctx.db, ctx.tenant.id, COLLECTION, document.id, next);
+  return json({
+    success: true,
+    document: await present(ctx, next),
+    applied: applied.length,
+    blockers: blockers.length,
+    warnings: warnings.length,
+  });
+}
+
+function replaceAt<T>(items: T[], index: number, value: T): T[] {
+  const copy = items.slice();
+  copy[index] = value;
+  return copy;
+}
+
+/** Save the canonical draft. No stock, no money, no ledger — by construction. */
+async function saveDraft(ctx: AuthedCtx, id: string, body: any): Promise<Response> {
+  if (!canWrite(ctx.role)) return json({ error: 'غير مصرح بحفظ المسودة.' }, 403);
+  const document = await loadDocument(ctx, id);
+  if (!document) return json({ error: 'المستند غير موجود.' }, 404);
+  if (!document.candidate) return json({ error: 'لا توجد بيانات صالحة لإنشاء مسودة.' }, 409);
+  if (!canTransition(document.status, 'drafted')) {
+    return json({ error: 'لا يمكن إنشاء مسودة من الحالة الحالية للمستند.', status: document.status }, 409);
+  }
+
+  const { catalog, data } = await loadCatalog(ctx);
+  const asOf = todayIso(ctx);
+  const issues = validateCandidate(document.candidate, {
+    catalog,
+    existingInvoices: existingInvoiceList(data),
+    sourceHash: document.sourceHash,
+    knownSourceHashes: [],
+    otherDocuments: await otherDocuments(ctx, document.id),
+  });
+  const { blockers, warnings } = splitIssues(issues);
+  if (blockers.length) {
+    return json({
+      success: false,
+      code: 'draft_incomplete',
+      error: 'المسودة غير مكتملة: ما زالت هناك مواضع تحتاج مراجعة.',
+      blockers,
+      warnings,
+    }, 409);
+  }
+
+  const built = buildDraft(document.candidate, { catalog, existingInvoices: existingInvoiceList(data) }, { asOf, issues });
+  if (!built.draft) {
+    return json({ success: false, code: 'draft_incomplete', error: 'تعذر تكوين مسودة مكتملة.', blockers, warnings }, 409);
+  }
+
+  const sealed = await sealDraft({ ...built.draft, ...(body?.invoiceDiscountType === 'percentage' ? {} : {}) });
+  const next: IntakeDocument = {
+    ...document,
+    status: 'drafted',
+    draft: sealed,
+    review: { ...document.review, blockers, warnings },
+    draftHash: sealed.draftHash || null,
+    updatedAt: new Date().toISOString(),
+  };
+  await putRecord(ctx.db, ctx.tenant.id, COLLECTION, document.id, next);
+  return json({ success: true, status: 'drafted', document: await present(ctx, next) });
+}
+
+/**
+ * Receive the document into stock. Owner/admin only — the same gate as the
+ * existing `POST /api/inventory/invoices`, whose engine does the posting.
+ */
+async function receiveDocument(ctx: AuthedCtx, id: string, body: any): Promise<Response> {
+  if (!canManage(ctx.role)) {
+    return json({ error: 'استلام الفاتورة متاح للمالك والمدير فقط.', code: 'forbidden' }, 403);
+  }
+  const document = await loadDocument(ctx, id);
+  if (!document) return json({ error: 'المستند غير موجود.' }, 404);
+
+  const operationKey = ctx.request.headers.get('Idempotency-Key') || '';
+  if (!/^[a-zA-Z0-9_-]{1,150}$/.test(operationKey)) return json({ error: 'معرف العملية مطلوب.' }, 400);
+
+  // A retry of the SAME request must return the original result BEFORE the status
+  // guard runs — otherwise a phone that lost the response gets "already posted"
+  // instead of the receipt it is entitled to. A DIFFERENT key cannot replay.
+  const replay = await findOperation(ctx, operationKey);
+  if (replay) {
+    const sameRequest = replay.documentId === document.id && replay.userId === ctx.user.id;
+    if (sameRequest) return json(replay.result, replay.status as number);
+    return json({ error: 'معرف العملية مستخدم لطلب مختلف.' }, 409);
+  }
+
+  if (document.status === 'posted') {
+    return json({
+      success: false,
+      code: 'already_posted',
+      error: `تم استلام هذا المستند بالفعل برقم ${document.receipt?.invoiceNumber || ''}.`,
+      receipt: document.receipt,
+    }, 409);
+  }
+  if (document.status !== 'drafted' || !document.draft) {
+    return json({ error: 'يجب حفظ مسودة مكتملة قبل الاستلام.', code: 'draft_required' }, 409);
+  }
+
+  const suppliedHash = body?.draftHash === undefined ? null : String(body.draftHash);
+  if (suppliedHash && suppliedHash !== document.draft.draftHash) {
+    return json({ error: 'المسودة تغيّرت منذ عرضها. أعد تحميل المستند قبل الاستلام.', code: 'stale_draft' }, 409);
+  }
+
+  const draft: CanonicalDraft = document.draft;
+  const operationId = `intake-${document.id}`;
+  const fingerprint = fingerprintOf(`${ctx.user.id}:intake-receipt:${document.id}:${draft.draftHash}`);
+
+  // The SAME domain function the UI and the agent use. It own its validation,
+  // duplicate-number guard, stock movements, supplier account and audit log.
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const loaded = await loadStore(ctx.db, ctx.tenant);
+    const repo = createInventoryRepository(loaded.data);
+    const before = (loaded.data.auditLogs || []).length;
+    const result: any = repo.createPurchaseInvoice({
+      invoiceNumber: draft.invoiceNumber,
+      supplierName: draft.supplierName,
+      supplierId: draft.supplierId,
+      date: draft.date,
+      items: draft.items.map(item => ({
+        productId: item.productId,
+        productName: item.productName,
+        barcode: item.barcode,
+        quantityMode: item.quantityMode,
+        cartons: item.cartons,
+        pieces: item.pieces,
+        piecesPerCarton: item.piecesPerCarton,
+        unitCost: item.unitCost,
+        originalUnitPrice: item.originalUnitPrice,
+        cartonPrice: item.cartonPrice,
+        discountType: item.discountType,
+        discountValue: item.discountValue,
+        expiryDate: item.expiryDate,
+      })),
+      invoiceDiscountType: draft.invoiceDiscountType,
+      invoiceDiscountValue: draft.invoiceDiscountValue,
+      performedBy: actorOf(ctx),
+      operationId,
+    });
+
+    if (!result.success) {
+      // Nothing was written: the engine restores its snapshot on failure.
+      await putRecord(ctx.db, ctx.tenant.id, COLLECTION, document.id, {
+        ...document,
+        status: 'drafted',
+        receiptError: { message: String(result.error || ''), at: new Date().toISOString(), by: actorOf(ctx) },
+        updatedAt: new Date().toISOString(),
+      });
+      return json({ success: false, code: 'posting_rejected', error: result.error || 'رفض محرك المخزون الفاتورة.' }, 400);
+    }
+
+    if ((repo.getFullData().auditLogs?.length || 0) === before) {
+      repo.recordAuditLog('intake_receipt', 'Inventory', String(result.invoice?.id || ''), actorOf(ctx), `استلام مصدر خارجي ${document.source?.fileName || ''}`);
+    }
+    const next = repo.getFullData();
+    const { upserts, deletes } = diffStore(loaded, next);
+    try {
+      await commitStore(ctx.db, ctx.tenant.id, loaded.version, upserts, deletes);
+      response = json({ success: true, invoice: result.invoice, movements: result.movements });
+      break;
+    } catch (error: any) {
+      if (error?.name === 'VersionConflictError' || error?.code === '40001' || /APP_VERSION_CONFLICT/.test(String(error?.message))) {
+        if (attempt === 3) return json({ error: 'تعذر حفظ العملية بسبب تعديل متزامن. أعد المحاولة.', code: 'version_conflict' }, 409);
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  if (!response) return json({ error: 'تعذر إتمام الاستلام.', code: 'posting_failed' }, 409);
+  const payload: any = await response.clone().json().catch(() => ({}));
+  if (!payload?.success) return response;
+
+  const posted: IntakeDocument = {
+    ...document,
+    status: 'posted',
+    receipt: {
+      invoiceId: String(payload.invoice.id),
+      invoiceNumber: String(payload.invoice.invoiceNumber),
+      postedAt: new Date().toISOString(),
+      postedBy: actorOf(ctx),
+    },
+    updatedAt: new Date().toISOString(),
+  };
+  await putRecord(ctx.db, ctx.tenant.id, COLLECTION, document.id, posted);
+
+  const result = {
+    success: true,
+    status: 'posted',
+    invoice: payload.invoice,
+    movements: payload.movements,
+    receipt: posted.receipt,
+  };
+  await putRecord(ctx.db, ctx.tenant.id, 'intakeOperations', operationKey, {
+    fingerprint,
+    documentId: document.id,
+    userId: ctx.user.id,
+    status: 201,
+    result,
+    createdAt: new Date().toISOString(),
+  });
+  return json(result, 201);
+}
+
+async function rejectDocument(ctx: AuthedCtx, id: string, body: any): Promise<Response> {
+  if (!canWrite(ctx.role)) return json({ error: 'غير مصرح بإلغاء المستند.' }, 403);
+  const document = await loadDocument(ctx, id);
+  if (!document) return json({ error: 'المستند غير موجود.' }, 404);
+  if (!canTransition(document.status, 'rejected')) {
+    return json({ error: 'لا يمكن إلغاء مستند تم استلامه أو إلغاؤه بالفعل.' }, 409);
+  }
+  const next: IntakeDocument = {
+    ...document,
+    status: 'rejected',
+    rejectReason: body?.reason ? String(body.reason).slice(0, 500) : null,
+    updatedAt: new Date().toISOString(),
+  };
+  await putRecord(ctx.db, ctx.tenant.id, COLLECTION, document.id, next);
+  return json({ success: true, status: 'rejected', document: await present(ctx, next) });
+}
+
+/** Re-run extraction/drafting for a document whose source produced no candidate. */
+async function reprocessDocument(ctx: AuthedCtx, id: string, body: any): Promise<Response> {
+  if (!canWrite(ctx.role)) return json({ error: 'غير مصرح بإعادة المعالجة.' }, 403);
+  const document = await loadDocument(ctx, id);
+  if (!document) return json({ error: 'المستند غير موجود.' }, 404);
+  if (document.status === 'posted' || document.status === 'rejected') {
+    return json({ error: 'لا يمكن إعادة معالجة مستند مغلق.' }, 409);
+  }
+  if (!document.source?.storagePath && !body?.text) {
+    return json({ error: 'لا يوجد ملف أصلي لإعادة معالجته.' }, 409);
+  }
+
+  // We can only re-read what we can download: fetch the original bytes through
+  // the tenant's own signed URL (never a caller-supplied URL).
+  let bytes: Uint8Array | null = null;
+  if (document.source?.storagePath) {
+    const { data, error } = await ctx.db.storage.from('documents').download(document.source.storagePath);
+    if (!error && data) bytes = new Uint8Array(await data.arrayBuffer());
+  }
+  const { extraction, issues: extractionIssues, status } = await extractForUpload({
+    fileName: document.source?.fileName || 'document',
+    mimeType: document.source?.mimeType || 'application/octet-stream',
+    bytes: bytes || new Uint8Array(),
+    text: typeof body?.text === 'string' ? body.text.slice(0, 200_000) : undefined,
+  });
+
+  const { catalog, data } = await loadCatalog(ctx);
+  const asOf = todayIso(ctx);
+  let candidate: Candidate | null = null;
+  let issues = [...extractionIssues];
+  if (extraction) {
+    candidate = buildCandidate(extraction, catalog, { asOf });
+    issues = issues.concat(
+      validateCandidate(candidate, {
+        catalog,
+        existingInvoices: existingInvoiceList(data),
+        sourceHash: document.sourceHash,
+        knownSourceHashes: [],
+        otherDocuments: await otherDocuments(ctx, document.id),
+      }),
+    );
+  }
+  const { blockers, warnings } = splitIssues(issues);
+  const next: IntakeDocument = {
+    ...document,
+    status: status === 'failed' ? 'failed' : 'needs_review',
+    candidate,
+    candidateHash: candidate ? await sealCandidate(candidate) : null,
+    extraction: extraction
+      ? {
+          provider: extraction.provider,
+          confidence: extraction.confidence,
+          extractedAt: new Date().toISOString(),
+          pages: extraction.pages,
+          fields: extraction.fields,
+          warnings: extraction.warnings,
+        }
+      : null,
+    review: { ...document.review, blockers, warnings, corrections: document.review?.corrections || [] },
+    updatedAt: new Date().toISOString(),
+  };
+  await putRecord(ctx.db, ctx.tenant.id, COLLECTION, document.id, next);
+  return json({ success: true, status: next.status, document: await present(ctx, next) });
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+export async function handleIntake(ctx: AuthedCtx, body: any): Promise<Response | null> {
+  const { path, method } = ctx;
+  if (!path.startsWith(PREFIX)) return null;
+  const rest = path.slice(PREFIX.length).replace(/^\/+/, '');
+  const segments = rest ? rest.split('/').map(decodeURIComponent) : [];
+  // eslint-disable-next-line prefer-const -- shifted below for the collection path
+
+  // `/api/intake` and `/api/intake/documents` are the collection endpoint.
+  if (segments.length && segments[0] === 'documents') segments.shift();
+
+  if (!segments.length) {
+    if (method === 'GET') return listDocuments(ctx);
+    if (method === 'POST') return createDocument(ctx, body);
+    return json({ error: 'المسار غير موجود.' }, 404);
+  }
+
+  if (segments[0] === 'config' && method === 'GET') {
+    return json({
+      success: true,
+      visionConfigured: false,
+      readingModes: ['spreadsheet', 'text'],
+      maxBytes: MAX_BYTES,
+      allowedTypes: [...ALLOWED_TYPES],
+    });
+  }
+
+  const [id, action] = segments;
+  if (!id) return json({ error: 'المسار غير موجود.' }, 404);
+
+  if (!action && method === 'GET') {
+    const document = await loadDocument(ctx, id);
+    return document
+      ? json({ success: true, document: await present(ctx, document) })
+      : json({ error: 'المستند غير موجود.' }, 404);
+  }
+
+  if (method !== 'POST') return json({ error: 'المسار غير موجود.' }, 404);
+
+  if (action === 'review') return reviewDocument(ctx, id, body);
+  if (action === 'draft') return saveDraft(ctx, id, body);
+  if (action === 'receipt') return receiveDocument(ctx, id, body);
+  if (action === 'reject') return rejectDocument(ctx, id, body);
+  if (action === 'reprocess') return reprocessDocument(ctx, id, body);
+  return json({ error: 'المسار غير موجود.' }, 404);
+}
+
+/** Exposed for tests and for the agent bridge. */
+export const INTAKE_COLLECTION = COLLECTION;

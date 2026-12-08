@@ -20,6 +20,28 @@ const COST_PRD_001 = '10.5000';
 const COST_PRD_002 = '15.0000';
 
 export const CORPUS: readonly EvalCase[] = [
+  // ---- invoice & document intake -----------------------------------------
+  {
+    intent: 'ايه الفواتير اللي مستنية مراجعة',
+    expectedTool: 'intake.list_documents',
+    expectedParams: {},
+  },
+  {
+    intent: 'show me the invoices that are still blocked',
+    expectedTool: 'intake.list_blockers',
+    expectedParams: {},
+  },
+  {
+    intent: 'تفاصيل المستند اللي رفعته الصبح',
+    expectedTool: 'intake.get_document',
+    expectedParams: { document_id: '11111111-1111-4111-8111-111111111111' },
+  },
+  {
+    intent: 'جهز مسودة فاتورة المورد دي',
+    expectedTool: 'intake.prepare_draft',
+    expectedParams: { document_id: '11111111-1111-4111-8111-111111111111' },
+  },
+
   // ---- read tools ---------------------------------------------------------
   {
     intent: 'ابحث عن products فيها "هوهوز"',

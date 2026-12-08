@@ -641,6 +641,54 @@ export const intelligenceBacktestInput = z
   .strict();
 
 /** `latest` reads the most recent stored plan; `generate` recomputes (read-only: never persisted). */
+// ---------------------------------------------------------------------------
+// Invoice & Document Intelligence intake.
+//
+// These tools can READ a tenant's intake documents and PREPARE a canonical draft.
+// There is deliberately NO tool that receives/posts an invoice: posting moves
+// stock and supplier balances, so it stays a human action with the owner/admin
+// role, through POST /api/intake/documents/:id/receipt.
+// ---------------------------------------------------------------------------
+
+export const intakeListDocumentsInput = z
+  .object({
+    status: z
+      .enum(['uploaded', 'queued', 'processing', 'needs_review', 'reviewed', 'drafted', 'posted', 'rejected', 'failed'])
+      .optional(),
+    /** Only documents that still have at least one blocking issue. */
+    blocked_only: z.boolean().optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+
+export const intakeGetDocumentInput = z
+  .object({
+    document_id: z.string().uuid('must be a document uuid'),
+  })
+  .strict();
+
+export const intakeListBlockersInput = z
+  .object({
+    /** Limit to one document; omit to scan the whole tenant. */
+    document_id: z.string().uuid('must be a document uuid').optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+
+export const intakePrepareDraftInput = z
+  .object({
+    document_id: z.string().uuid('must be a document uuid'),
+    /** Resolve an ambiguous/unmatched line to a catalogue product. */
+    line_product: z
+      .object({
+        line_index: z.number().int().min(1).max(1000),
+        product_record_id: z.string().min(1).max(120),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
 export const intelligenceGetPlanInput = z
   .object({
     source: z.enum(['latest', 'generate']).optional(),
@@ -738,6 +786,10 @@ export const TOOL_INPUT_SCHEMAS = {
   'stock_in.create': stockInCreateInput,
   'stock_out.create': stockOutCreateInput,
   // ---- Deterministic intelligence (read-only, plan is computed by the engine) ----
+  'intake.list_documents': intakeListDocumentsInput,
+  'intake.get_document': intakeGetDocumentInput,
+  'intake.list_blockers': intakeListBlockersInput,
+  'intake.prepare_draft': intakePrepareDraftInput,
   'intelligence.get_plan': intelligenceGetPlanInput,
   'intelligence.get_action': intelligenceGetActionInput,
   'intelligence.list_data_gaps': intelligenceListDataGapsInput,
