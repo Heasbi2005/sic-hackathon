@@ -103,6 +103,7 @@ export const LoginPage: React.FC = () => {
       title={t('auth.login.title')}
       subtitle={t('auth.login.subtitle')}
       formError={formError}
+      className="font-public-display"
     >
       <div className="space-y-4">
         {googleEnabled && (

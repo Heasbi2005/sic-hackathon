@@ -1,7 +1,7 @@
 import React from 'react';
 import { Bot } from 'lucide-react';
-import { AssetSlot } from '../common/AssetSlot';
 import { Badge, Button } from '../ui';
+import { HeroInteractiveStage } from './HeroInteractiveStage';
 import { ScrollReveal } from './ScrollReveal';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
@@ -11,10 +11,10 @@ export const HeroSection: React.FC = () => {
   const { navigate } = useRouter();
 
   return (
-    <section className="bg-brand-50 py-14 lg:py-24 overflow-hidden">
-      <div className="mx-auto max-w-[1200px] px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-12">
+    <section className="bg-brand-50 py-14 lg:py-20 overflow-hidden">
+      <div className="mx-auto max-w-[1200px] px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-10">
         {/* Start column */}
-        <ScrollReveal variant="fade-up" immediate className="lg:col-span-6 space-y-6 text-start">
+        <ScrollReveal variant="fade-up" immediate className="lg:col-span-5 space-y-6 text-start">
           <h1 className="text-[36px] leading-[44px] sm:text-[50px] sm:leading-[58px] font-bold text-text-heading tracking-tight">
             {t('web.hero.h1Lead')}{' '}
             <span className="text-brand-600">{t('web.hero.h1Accent')}</span>
@@ -57,9 +57,9 @@ export const HeroSection: React.FC = () => {
           </div>
         </ScrollReveal>
 
-        {/* End column: Hero illustration */}
-        <ScrollReveal variant="scale-in" delay={0.12} immediate className="lg:col-span-6 relative">
-          <AssetSlot name="home-hero" aspectRatio="3 / 2" fit="contain" bare priority />
+        {/* End column: Interactive live UI stage */}
+        <ScrollReveal variant="scale-in" delay={0.12} immediate className="lg:col-span-7 relative">
+          <HeroInteractiveStage />
         </ScrollReveal>
       </div>
     </section>

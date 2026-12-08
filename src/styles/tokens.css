@@ -154,6 +154,15 @@
   --density-row-height: 56px;
 }
 
+/* Scoped typography override for Home page and Login page only */
+.font-public-display {
+  --font-sans: "Outfit", "Roboto Condensed", "Somar Rounded", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "Outfit", "Roboto Condensed", "Somar Rounded", ui-monospace, "Segoe UI", sans-serif;
+  --font-table: "Outfit", "Roboto Condensed", "Somar Rounded", system-ui, sans-serif;
+  --font-ar-heading: "Outfit", "Roboto Condensed", "Somar Rounded", system-ui, sans-serif;
+  font-family: var(--font-sans);
+}
+
 /* Off-brand accents: older screens hard-code indigo/blue/violet/purple.
  * Fold them into the brand navy so every page stays on-brand. */
 @theme {

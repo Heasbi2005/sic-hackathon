@@ -80,6 +80,7 @@ interface AuthLayoutProps {
   title: string;
   subtitle?: string;
   formError?: string;
+  className?: string;
   children: React.ReactNode;
 }
 
@@ -87,6 +88,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   title,
   subtitle,
   formError,
+  className,
   children,
 }) => {
   const { dir, t } = useLocale();
@@ -98,7 +100,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   });
 
   return (
-    <div className="min-h-screen bg-surface-page flex flex-col font-sans" dir={dir}>
+    <div className={`min-h-screen bg-surface-page flex flex-col font-sans ${className ?? ''}`.trim()} dir={dir}>
       <header className="w-full border-b border-border-default bg-surface-card">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <a

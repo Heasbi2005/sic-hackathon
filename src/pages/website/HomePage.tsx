@@ -50,7 +50,7 @@ export const HomePage: React.FC = () => {
   });
 
   return (
-    <div className="min-h-screen bg-surface-page font-sans text-text-body" dir={dir}>
+    <div className="min-h-screen bg-surface-page font-sans font-public-display text-text-body" dir={dir}>
       <WebsiteHeader />
       <main>
         <HeroSection />
