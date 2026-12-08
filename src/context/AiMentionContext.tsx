@@ -13,6 +13,9 @@ interface AiMentionContextValue {
   mentionedSection: AiMentionSection | null;
   setMentionedSection: (section: AiMentionSection | null) => void;
   assistantOpenNonce: number;
+  isAssistantOpen: boolean;
+  setAssistantOpen: (open: boolean) => void;
+  openAssistant: (section?: AiMentionSection | null) => void;
   openAssistantWithSection: (section: AiMentionSection) => void;
 }
 
@@ -55,14 +58,25 @@ export const AiMentionProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [mentionMode, setMentionMode] = useState(false);
   const [mentionedSection, setMentionedSection] = useState<AiMentionSection | null>(null);
   const [assistantOpenNonce, setAssistantOpenNonce] = useState(0);
+  const [isAssistantOpen, setAssistantOpen] = useState(false);
   const [hoverEl, setHoverEl] = useState<HTMLElement | null>(null);
 
-  const openAssistantWithSection = useCallback((section: AiMentionSection) => {
-    setMentionedSection(section);
+  const openAssistant = useCallback((section?: AiMentionSection | null) => {
+    setMentionedSection(section ?? null);
     setMentionMode(false);
     setHoverEl(null);
+    if (!path.startsWith('/intelligence')) {
+      setAssistantOpen(true);
+    }
     setAssistantOpenNonce(n => n + 1);
-  }, []);
+  }, [path]);
+
+  const openAssistantWithSection = useCallback(
+    (section: AiMentionSection) => {
+      openAssistant(section);
+    },
+    [openAssistant]
+  );
 
   useEffect(() => {
     if (!mentionMode) {
@@ -110,9 +124,19 @@ export const AiMentionProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       mentionedSection,
       setMentionedSection,
       assistantOpenNonce,
+      isAssistantOpen,
+      setAssistantOpen,
+      openAssistant,
       openAssistantWithSection,
     }),
-    [mentionMode, mentionedSection, assistantOpenNonce, openAssistantWithSection]
+    [
+      mentionMode,
+      mentionedSection,
+      assistantOpenNonce,
+      isAssistantOpen,
+      openAssistant,
+      openAssistantWithSection,
+    ]
   );
 
   return (

@@ -30,6 +30,8 @@ import {
   type NavGroupConfig,
 } from '../../config/navigation';
 import { computeNavBadge } from '../../utils/navBadges';
+import { HesabiAgentMark } from '../brand/HesabiAgentMark';
+import { useAiMention } from '../../context/AiMentionContext';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -65,6 +67,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const { showToast } = useToast();
   const { dir, locale, toggleLocale, t } = useLocale();
   const { path, navigate } = useRouter();
+  const { openAssistant, isAssistantOpen } = useAiMention();
   const asideRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
 
@@ -429,9 +432,41 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           {topGroups.map((group, idx) => renderGroup(group, idx))}
         </nav>
 
-        {/* Pinned Bottom Entries (Settings) */}
         <div
           className={`shrink-0 border-t border-border-dark-subtle py-2 ${
+            isCompactRail ? 'px-2' : 'px-2'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              if (path.startsWith('/intelligence')) {
+                navigate('/intelligence?tab=assistant');
+              } else {
+                openAssistant();
+              }
+              if (!isDesktopShell) onClose();
+            }}
+            aria-haspopup="dialog"
+            aria-expanded={isAssistantOpen}
+            aria-label={t('intel.launcher')}
+            title={isCompactRail ? t('nav.agent') : undefined}
+            className={`group relative flex min-h-11 w-full cursor-pointer items-center rounded-md transition-colors duration-150 ${
+              isCompactRail ? 'justify-center px-0' : 'justify-start gap-2.5 px-3 text-start text-[15px]'
+            } ${
+              isAssistantOpen || path.startsWith('/intelligence')
+                ? 'bg-white/10 font-semibold text-text-on-dark'
+                : 'font-medium text-text-on-dark-muted hover:bg-surface-sidebar-hover hover:text-text-on-dark'
+            }`}
+          >
+            <HesabiAgentMark className="size-[22px] shrink-0" />
+            {!isCompactRail && <span className="truncate">{t('nav.agent')}</span>}
+          </button>
+        </div>
+
+        {/* Pinned Bottom Entries (Settings) */}
+        <div
+          className={`shrink-0 py-2 ${
             isCompactRail ? 'px-2' : 'px-2'
           }`}
         >

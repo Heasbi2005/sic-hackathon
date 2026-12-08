@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  AtSign,
   ChevronDown,
   ChevronUp,
   ShieldAlert,
@@ -237,6 +238,49 @@ function getStatusBadgeClasses(status: PlanActionStatus): string {
   return 'bg-surface-muted text-text-muted border border-border-default';
 }
 
+function AskAboutRecommendation({
+  action,
+  compact = false,
+}: {
+  action: InventoryPlanAction;
+  compact?: boolean;
+}) {
+  const mention = useOptionalAiMention();
+  const { t } = useLocale();
+  if (!mention) return null;
+
+  return (
+    <button
+      type="button"
+      data-ai-mention-ui="recommendation"
+      aria-label={t('intel.askAboutAria')}
+      title={t('intel.askAboutAria')}
+      onClick={event => {
+        event.stopPropagation();
+        mention.openAssistant({
+          title: `${action.productName}`,
+          summary: [
+            `الصنف: ${action.productName}`,
+            `الكود: ${action.sku}`,
+            `السبب الظاهر: ${CONDITION_LABELS[action.condition]}`,
+            `التوصية: ${formatRecommendationSentence(action)}`,
+            `التوضيح: ${buildWhyExplanation(action)}`,
+          ].join('\n'),
+          path: '/intelligence',
+        });
+      }}
+      className={
+        compact
+          ? 'inline-flex size-10 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading'
+          : 'inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-text-body transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading'
+      }
+    >
+      <AtSign className="size-4" aria-hidden="true" />
+      {!compact && <span>{t('intel.askAbout')}</span>}
+    </button>
+  );
+}
+
 interface ActionDetailsPanelProps {
   action: InventoryPlanAction;
 }
@@ -251,7 +295,10 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
   return (
     <div className="space-y-5 text-sm">
       <div>
-        <div className="mb-1.5 text-sm font-semibold text-text-heading">لماذا هذه التوصية؟</div>
+        <div className="mb-1.5 flex items-center justify-between gap-3">
+          <div className="text-sm font-semibold text-text-heading">لماذا هذه التوصية؟</div>
+          <AskAboutRecommendation action={action} />
+        </div>
         <p className="leading-7 text-text-body">{why}</p>
       </div>
 
@@ -354,10 +401,16 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   };
 
   useEffect(() => {
-    if (!embedded || !mention?.assistantOpenNonce) return;
-    setEmbeddedTab('assistant');
-    onPanelTabChange?.('assistant');
-  }, [embedded, mention?.assistantOpenNonce, onPanelTabChange]);
+    if (!mention?.assistantOpenNonce) return;
+    if (embedded) {
+      setEmbeddedTab('assistant');
+      onPanelTabChange?.('assistant');
+      return;
+    }
+    if (routedTab !== 'assistant') {
+      navigate('/intelligence?tab=assistant');
+    }
+  }, [embedded, mention?.assistantOpenNonce, onPanelTabChange, routedTab, navigate]);
 
   const [pendingApprovals, setPendingApprovals] = useState(0);
   const [killScope, setKillScope] = useState('none');
@@ -829,7 +882,8 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                           </td>
 
                           <td className="px-4 py-3 text-end align-middle whitespace-nowrap">
-                            <div className="inline-flex items-center gap-3">
+                            <div className="inline-flex items-center gap-2">
+                              <AskAboutRecommendation action={action} compact />
                               {renderActionButtons(action)}
                               <span
                                 aria-hidden="true"
@@ -913,10 +967,13 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                       )}
                     </div>
 
-                    {(NEEDS_DECISION_STATUSES.has(action.status) && !isViewer) ||
-                    (isAdmin && action.status === 'accepted' && action.executionSupported) ? (
-                      <div className="mt-3 pt-1">{renderActionButtons(action, true)}</div>
-                    ) : null}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <AskAboutRecommendation action={action} />
+                      {(NEEDS_DECISION_STATUSES.has(action.status) && !isViewer) ||
+                      (isAdmin && action.status === 'accepted' && action.executionSupported)
+                        ? renderActionButtons(action, true)
+                        : null}
+                    </div>
 
                     {isOpen && (
                       <div
