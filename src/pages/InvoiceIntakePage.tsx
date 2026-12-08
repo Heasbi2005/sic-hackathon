@@ -424,9 +424,14 @@ export const InvoiceIntakePage: React.FC = () => {
       setSelected(body.document as IntakeDoc);
       setLineProduct({});
       setLineQuantity({});
+      // A correction invalidates the previous draft, and the server says so.
+      // Claiming only "saved" would leave the reviewer believing a stale draft is
+      // still current.
       setNotice({
-        tone: body.blockers ? 'info' : 'success',
-        text: `تم حفظ ${body.applied} تصحيح. الموانع المتبقية: ${body.blockers}.`,
+        tone: body.draftInvalidated ? 'info' : body.blockers ? 'info' : 'success',
+        text: body.draftInvalidated
+          ? `تم حفظ ${body.applied} تصحيح. أُبطلت المسودة السابقة لأن الأرقام تغيّرت — احفظ مسودة جديدة قبل الاستلام.`
+          : `تم حفظ ${body.applied} تصحيح. الموانع المتبقية: ${body.blockers}.`,
       });
       await loadList();
     } finally {
@@ -779,7 +784,7 @@ export const InvoiceIntakePage: React.FC = () => {
               {/* totals + actions */}
               <div className="flex flex-col gap-4 border-t border-border-default p-4">
                 {selected.draft ? (
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid gap-3 sm:grid-cols-3" aria-label="مقارنة الإجماليات">
                     <div className="rounded-md bg-surface-muted p-3">
                       <p className="text-xs text-text-muted">إجمالي مطبوع على الورق</p>
                       <p className="font-mono text-lg">
@@ -807,7 +812,9 @@ export const InvoiceIntakePage: React.FC = () => {
                   </div>
                 ) : (
                   <p className="text-sm text-text-muted">
-                    لا توجد مسودة بعد. حفظ المسودة لا يغيّر المخزون.
+                    {selected.status === 'reviewed' || selected.status === 'needs_review'
+                      ? 'لا توجد مسودة حالية. حفظ المسودة لا يغيّر المخزون.'
+                      : 'لا توجد مسودة بعد. حفظ المسودة لا يغيّر المخزون.'}
                   </p>
                 )}
 

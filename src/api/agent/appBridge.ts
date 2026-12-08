@@ -544,6 +544,8 @@ async function executeIntakeDraft(
   if (!built.draft) {
     return { success: false, status: row.status, code: 'draft_incomplete', blockers, warnings };
   }
+  // Re-drafting always produces a NEW sealed draft from the CURRENT candidate,
+  // so an earlier draft (and its hash) is replaced rather than kept alongside.
   const sealed = await sealDraft(built.draft);
   await putRecord(client, tenantId, INTAKE_COLLECTION, documentId, {
     ...row,

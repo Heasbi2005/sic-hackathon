@@ -473,7 +473,13 @@ async function reviewDocument(ctx: AuthedCtx, id: string, body: any): Promise<Re
   if (!canWrite(ctx.role)) return json({ error: 'غير مصرح بمراجعة المستندات.' }, 403);
   const document = await loadDocument(ctx, id);
   if (!document) return json({ error: 'المستند غير موجود.' }, 404);
-  if (!canTransition(document.status, 'reviewed') && document.status !== 'needs_review') {
+  // A drafted document CAN be corrected: the reviewer noticed a typo after saving.
+  // Doing so invalidates the draft (see below), which is the honest outcome —
+  // the numbers the draft was sealed with no longer describe the document.
+  // Staying in the same status is not a transition; it is a save.
+  const revisable = (from: IntakeStatus): boolean =>
+    from === 'needs_review' || from === 'reviewed' || canTransition(from, 'needs_review');
+  if (!revisable(document.status)) {
     return json({ error: 'لا يمكن مراجعة مستند في حالته الحالية.' }, 409);
   }
   if (!document.candidate) return json({ error: 'لا توجد بيانات مقروءة لهذا المستند. ارفع بيانات صحيحة أولاً.' }, 409);
@@ -589,6 +595,10 @@ async function reviewDocument(ctx: AuthedCtx, id: string, body: any): Promise<Re
   const { blockers, warnings } = splitIssues(issues);
 
   const previousCorrections = Array.isArray(document.review?.corrections) ? document.review.corrections : [];
+  // A correction makes any earlier draft obsolete. Keeping it would show stale
+  // totals next to corrected lines and let a stale `draftHash` look current.
+  const draftInvalidated = applied.length > 0 && !!document.draft;
+
   const next: IntakeDocument = {
     ...document,
     // A completed review with no blockers left is `reviewed`; outstanding
@@ -596,6 +606,9 @@ async function reviewDocument(ctx: AuthedCtx, id: string, body: any): Promise<Re
     status: blockers.length ? 'needs_review' : 'reviewed',
     candidate,
     candidateHash: await sealCandidate(candidate),
+    draft: draftInvalidated ? null : document.draft,
+    draftHash: draftInvalidated ? null : document.draftHash ?? null,
+    draftInvalidatedAt: draftInvalidated ? new Date().toISOString() : document.draftInvalidatedAt ?? null,
     review: { blockers, warnings, corrections: [...previousCorrections, ...applied].slice(-2000) },
     updatedAt: new Date().toISOString(),
   };
@@ -607,6 +620,7 @@ async function reviewDocument(ctx: AuthedCtx, id: string, body: any): Promise<Re
     applied: applied.length,
     blockers: blockers.length,
     warnings: warnings.length,
+    draftInvalidated,
   });
 }
 
@@ -869,6 +883,8 @@ async function reprocessDocument(ctx: AuthedCtx, id: string, body: any): Promise
   const next: IntakeDocument = {
     ...document,
     status: status === 'failed' ? 'failed' : 'needs_review',
+    draft: null,
+    draftHash: null,
     candidate,
     candidateHash: candidate ? await sealCandidate(candidate) : null,
     extraction: extraction

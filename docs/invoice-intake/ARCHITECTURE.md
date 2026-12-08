@@ -357,3 +357,49 @@ Total on the branch: **478 passing** across `tests/intake`, `tests/supabase-api`
 `node scripts/check-tokens.mjs` fails on `src/components/website/WebsiteHeader.tsx`
 and `src/context/AiMentionContext.tsx` — **pre-existing at `HEAD`**, unrelated to
 this work (verified by stashing the branch and re-running).
+
+---
+
+## 15. Defects found during review (each one is now a test)
+
+The first pass was green on the happy path. Reviewing it turned up five more real
+problems; all five are fixed and pinned.
+
+| # | Defect | Why it mattered | Test |
+| --- | --- | --- | --- |
+| 1 | `needs_review → drafted` was missing from the transition table (and the table listed a target twice) | a document whose only remaining issues are warnings could never be drafted at all | `lifecycle.test.ts` + the Excel end-to-end test |
+| 2 | Choosing a product to resolve an ambiguous line left `LINE_PRODUCT_AMBIGUOUS` in place | the correction that fixed the blocker could never clear it | acceptance scenario, `applied`/`blockers` assertions |
+| 3 | `\d` does not match `٠-٩`, so digits inside a description ("شيبسي كبير ٥٠ جرام") were read as the quantity | 5 cartons became 5 pieces — a 24× under-receipt | `extract.test.ts` + `parseTextLine` |
+| 4 | The idempotent receipt replay was checked **after** the `already_posted` guard | a phone that lost the response got `409 already_posted` instead of its own receipt | `the whole acceptance scenario`, step 6 |
+| 5 | A correction did **not** invalidate an earlier draft | stale totals stayed on screen next to corrected lines, and the old `draftHash` still looked current | `correcting a drafted document invalidates the draft…` |
+
+Supporting fixes that came out of the same review:
+
+* **A bare letterhead is a guess, not a value.** "شركة النور للتوزيع" printed on
+  its own line is adopted as the supplier *only* when it resolves to a registered
+  supplier. Otherwise it is ignored and `MISSING_SUPPLIER` is reported — guessing
+  would have hidden a blocker the reviewer needed to see.
+* **A failed document is recoverable.** `POST .../reprocess` re-reads the stored
+  original, or accepts pasted text, so a photo that could not be read is not a
+  dead end once someone types the header.
+* **A refused receipt is not cached.** Only a real `201` is stored as an
+  idempotent result, so a rejected attempt does not block the key from being used
+  for the real receipt a moment later.
+* **Rejected documents do not block their own re-upload**, but they do stay in the
+  audit trail.
+
+## 16. Review notes for a future maintainer
+
+* `src/intake/` has **no I/O and no clock**. `asOf` is always injected. If you add
+  a code path that reads `new Date()` inside it, the deterministic tests will
+  start flaking; there is a reason the signature takes `{ asOf }`.
+* Every money value crossing into `src/intake/` is **integer cents**; every money
+  value leaving it for the domain engine is a `/100` decimal. `parseAmountCents`
+  is the only place text becomes a number.
+* The issue codes in `src/intake/messages.ts` are the contract between the server,
+  the UI and the agent tools. Adding a code means adding one message entry
+  (TypeScript enforces completeness via the `Record<IssueCode, …>` type).
+* If `uploadFile` is ever exported from `server/supabase/api.ts`, collapse the
+  duplicated key convention in `server/intake/http.ts`, and keep the storage tests
+  in `tests/supabase-api.test.ts` — they are what proves a tenant cannot read
+  another tenant's blob.

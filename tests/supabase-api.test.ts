@@ -961,6 +961,109 @@ describe('Invoice intake API', { concurrency: 1 }, () => {
     assert.equal((await browser.call('/api/inventory/data')).body.purchaseInvoices.length, 0);
   });
 
+  test('a correctly-keyed retry of a rejected receipt returns the ORIGINAL failure, and nothing else is invented', async () => {
+    const { browser } = await signupStore('intake-retryfail@store.test', 'متجر إعادة المحاولة الفاشلة');
+    await importSeedData(browser, intakeCatalog());
+    const uploaded = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE), 'rf-up-1');
+    const id = uploaded.body.document.id;
+    // Not drafted yet → the receipt is refused and NOT recorded as an operation.
+    assert.equal((await browser.call(`/api/intake/documents/${id}/receipt`, 'POST', {}, 'rf-receipt-1')).status, 409);
+    const operations = db.records.filter(row => row.collection === 'intakeOperations' && row.record_id === 'rf-receipt-1');
+    assert.equal(operations.length, 0, 'a refused receipt must not be cached as a success-shaped replay');
+    // Drafting now works, and the SAME key is still free to be used for real.
+    await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'line.productId', lineIndex: 1, value: 'PRD-CHIPS' }],
+    }, 'rf-edit-1');
+    assert.equal((await browser.call(`/api/intake/documents/${id}/draft`, 'POST', {}, 'rf-draft-1')).status, 200);
+    const receipt = await browser.call(`/api/intake/documents/${id}/receipt`, 'POST', {}, 'rf-receipt-1');
+    assert.equal(receipt.status, 201, JSON.stringify(receipt.body));
+    assert.equal(receipt.body.status, 'posted');
+  });
+
+  test('rejecting a document is terminal and cannot be received afterwards', async () => {
+    const { browser } = await signupStore('intake-reject@store.test', 'متجر الإلغاء');
+    await importSeedData(browser, intakeCatalog());
+    const uploaded = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE), 'rej-up-1');
+    const id = uploaded.body.document.id;
+    const rejected = await browser.call(`/api/intake/documents/${id}/reject`, 'POST', { reason: 'فاتورة مكررة يدوياً' }, 'rej-1');
+    assert.equal(rejected.status, 200, JSON.stringify(rejected.body));
+    assert.equal(rejected.body.status, 'rejected');
+    assert.equal(rejected.body.document.rejectReason, 'فاتورة مكررة يدوياً');
+    assert.equal((await browser.call(`/api/intake/documents/${id}/reject`, 'POST', {}, 'rej-2')).status, 409);
+    assert.equal((await browser.call(`/api/intake/documents/${id}/review`, 'POST', { corrections: [] }, 'rej-3')).status, 409);
+    assert.equal((await browser.call(`/api/intake/documents/${id}/receipt`, 'POST', {}, 'rej-4')).status, 409);
+    // A rejected document does not block a later document with the same number.
+    const again = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE, 'retry.txt'), 'rej-up-2');
+    assert.ok(!again.body.document.review.blockers.some((issue: any) => issue.code === 'DUPLICATE_INVOICE_NUMBER'));
+  });
+
+  test('correcting a drafted document invalidates the draft instead of leaving stale totals', async () => {
+    const { browser } = await signupStore('intake-invalidate@store.test', 'متجر إبطال المسودة');
+    await importSeedData(browser, intakeCatalog());
+    const uploaded = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE), 'inval-up-1');
+    const id = uploaded.body.document.id;
+    const reviewed = await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'line.productId', lineIndex: 1, value: 'PRD-CHIPS' }],
+    }, 'inval-edit-1');
+    assert.equal(reviewed.status, 200, JSON.stringify(reviewed.body));
+    assert.equal(reviewed.body.document.status, 'reviewed');
+
+    const drafted = await browser.call(`/api/intake/documents/${id}/draft`, 'POST', {}, 'inval-draft-1');
+    assert.equal(drafted.status, 200, JSON.stringify(drafted.body));
+    const firstHash = drafted.body.document.draft.draftHash;
+    assert.ok(firstHash);
+
+    // A correction after drafting must invalidate it.
+    const corrected = await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'line.quantity', lineIndex: 2, value: 24 }],
+    }, 'inval-edit-2');
+    assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+    assert.equal(corrected.body.draftInvalidated, true);
+    assert.equal(corrected.body.document.draft, null, 'the stale draft is gone, not silently kept');
+    assert.equal(corrected.body.document.draftHash, null);
+    assert.equal(corrected.body.document.status, 'reviewed');
+
+    // And the old hash can never be used to receive it.
+    const staleReceipt = await browser.call(`/api/intake/documents/${id}/receipt`, 'POST', { draftHash: firstHash }, 'inval-receipt-1');
+    assert.equal(staleReceipt.status, 409);
+    assert.equal((await browser.call('/api/inventory/data')).body.purchaseInvoices.length, 0);
+
+    // Re-drafting yields a NEW hash for the new content.
+    const redrafted = await browser.call(`/api/intake/documents/${id}/draft`, 'POST', {}, 'inval-draft-2');
+    assert.equal(redrafted.status, 200, JSON.stringify(redrafted.body));
+    assert.notEqual(redrafted.body.document.draft.draftHash, firstHash);
+    // 120 x 5.50 + 24 x 4.25 = 660 + 102 = 762
+    assert.equal(redrafted.body.document.draft.totals.netTotal, 762);
+  });
+
+  test('a failed document with no candidate can be corrected by pasting text, then drafted', async () => {
+    const { browser } = await signupStore('intake-reprocess@store.test', 'متجر إعادة المعالجة');
+    await importSeedData(browser, intakeCatalog());
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+    const uploaded = await browser.call('/api/intake/documents', 'POST', {
+      fileName: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      fileData: `data:image/jpeg;base64,${jpeg.toString('base64')}`,
+    }, 'repro-up-1');
+    assert.equal(uploaded.body.document.status, 'failed');
+    const id = uploaded.body.document.id;
+
+    assert.equal((await browser.call(`/api/intake/documents/${id}/review`, 'POST', { corrections: [] }, 'repro-edit-0')).status, 409, 'nothing to correct yet');
+
+    const reprocessed = await browser.call(`/api/intake/documents/${id}/reprocess`, 'POST', {
+      text: INVOICE_PAGE_ONE,
+    }, 'repro-retry-1');
+    assert.equal(reprocessed.status, 200, JSON.stringify(reprocessed.body));
+    assert.equal(reprocessed.body.status, 'needs_review');
+    assert.equal(reprocessed.body.document.candidate.invoiceNumber, 'INV-7781');
+
+    const reviewed = await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'line.productId', lineIndex: 1, value: 'PRD-CHIPS' }],
+    }, 'repro-edit-1');
+    assert.equal(reviewed.status, 200, JSON.stringify(reviewed.body));
+    assert.deepEqual(reviewed.body.document.review.blockers, []);
+  });
+
   test('upload validation: an idempotency key is required and a retry returns the same document', async () => {
     const { browser } = await signupStore('intake-keys@store.test', 'متجر المفاتيح');
     await importSeedData(browser, intakeCatalog());

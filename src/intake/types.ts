@@ -334,6 +334,8 @@ export interface IntakeDocument {
   review: { blockers: ValidationIssue[]; warnings: ValidationIssue[]; corrections: Correction[] };
   draft: CanonicalDraft | null;
   draftHash?: string | null;
+  /** When a correction nulled an earlier draft (the draft is no longer current). */
+  draftInvalidatedAt?: string | null;
   candidateHash?: string | null;
   receipt: { invoiceId: string; invoiceNumber: string; postedAt: string; postedBy: string } | null;
   receiptError?: { message: string; at: string; by: string };
