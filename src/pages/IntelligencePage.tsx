@@ -42,6 +42,9 @@ import type {
 import {
   buildCalculationSteps,
   buildWhyExplanation,
+  EVIDENCE_GROUP_ORDER,
+  EVIDENCE_GROUP_TITLES,
+  evidenceGroup,
   formatEvidenceValue,
   translateEvidenceLabel,
 } from '../intelligence/explain';
@@ -165,6 +168,18 @@ function qty(milli: number | null): string {
   if (milli === null) return '—';
   const value = milli / 1000;
   return Number.isInteger(value) ? String(value) : value.toFixed(3);
+}
+
+/**
+ * Arabic counts inflect by number: 1 توصية، 2 توصيتان، 3–10 توصيات، 11+ توصية.
+ * "1 توصية" was printed for any count, and "2 توصية" is simply wrong.
+ */
+export function actionCountLabel(count: number): string {
+  if (count === 0) return 'لا توجد توصيات';
+  if (count === 1) return 'توصية واحدة';
+  if (count === 2) return 'توصيتان';
+  if (count >= 3 && count <= 10) return `${count} توصيات`;
+  return `${count} توصية`;
 }
 
 function sanitizeArabicText(text: string): string {
@@ -304,39 +319,71 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <div>
-          <div className="mb-2 font-medium text-text-heading">الأرقام المستخدمة</div>
-          <ul className="divide-y divide-border-default overflow-hidden rounded-md border border-border-default bg-surface-card">
-            {visibleEvidence.map(ev => (
-              <li key={ev.label} className="flex items-center justify-between gap-3 px-3 py-2">
-                <span className="text-text-muted">{translateEvidenceLabel(ev.label)}</span>
-                <span className="font-medium tabular-nums text-text-heading ltr-isolate">
-                  {formatEvidenceValue(ev.value)}
-                </span>
-              </li>
-            ))}
-            <li className="flex items-center justify-between gap-3 px-3 py-2">
-              <span className="text-text-muted">قيمة المخزون المعرّض</span>
-              <span className="font-medium tabular-nums text-text-heading ltr-isolate">
-                {formatMoneyEgp(action.financial.inventoryValueAtRiskCents)}
-              </span>
-            </li>
-            {action.financial.unitCostCents !== null && (
-              <li className="flex items-center justify-between gap-3 px-3 py-2">
-                <span className="text-text-muted">تكلفة الوحدة</span>
-                <span className="font-medium tabular-nums text-text-heading ltr-isolate">
-                  {formatMoneyEgp(action.financial.unitCostCents)}
-                </span>
-              </li>
-            )}
-            {action.financial.minimumPriceCents !== null && (
-              <li className="flex items-center justify-between gap-3 px-3 py-2">
-                <span className="text-text-muted">أقل سعر مسموح</span>
-                <span className="font-medium tabular-nums text-text-heading ltr-isolate">
-                  {formatMoneyEgp(action.financial.minimumPriceCents)}
-                </span>
-              </li>
-            )}
-          </ul>
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <span className="font-medium text-text-heading">الأرقام المستخدمة</span>
+            <span className="text-xs text-text-muted">من اللقطة المخزنية المثبّتة</span>
+          </div>
+          {/*
+            Grouped rather than flat: a reader needs to know which numbers
+            describe the shelf, which describe demand, and which are settings.
+            Order and values are the engine's; only the presentation is ours.
+          */}
+          <div className="space-y-2">
+            {EVIDENCE_GROUP_ORDER.map(group => {
+              const items = visibleEvidence.filter(ev => evidenceGroup(ev.label) === group);
+              if (items.length === 0) return null;
+              return (
+                <div
+                  key={group}
+                  className="overflow-hidden rounded-md border border-border-default bg-surface-card"
+                >
+                  <div className="border-b border-border-default bg-surface-muted/60 px-3 py-1.5 text-xs font-semibold text-text-muted">
+                    {EVIDENCE_GROUP_TITLES[group]}
+                  </div>
+                  <dl className="divide-y divide-border-default">
+                    {items.map(ev => (
+                      <div key={ev.label} className="flex items-baseline justify-between gap-3 px-3 py-2">
+                        <dt className="min-w-0 text-text-muted">{translateEvidenceLabel(ev.label)}</dt>
+                        <dd className="shrink-0 font-semibold tabular-nums text-text-heading ltr-isolate">
+                          {formatEvidenceValue(ev.value)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              );
+            })}
+
+            <div className="overflow-hidden rounded-md border border-border-default bg-surface-card">
+              <div className="border-b border-border-default bg-surface-muted/60 px-3 py-1.5 text-xs font-semibold text-text-muted">
+                السعر والتكلفة
+              </div>
+              <dl className="divide-y divide-border-default">
+                <div className="flex items-baseline justify-between gap-3 px-3 py-2">
+                  <dt className="text-text-muted">قيمة المخزون المعرّض</dt>
+                  <dd className="shrink-0 font-semibold tabular-nums text-text-heading ltr-isolate">
+                    {formatMoneyEgp(action.financial.inventoryValueAtRiskCents)}
+                  </dd>
+                </div>
+                {action.financial.unitCostCents !== null && (
+                  <div className="flex items-baseline justify-between gap-3 px-3 py-2">
+                    <dt className="text-text-muted">تكلفة الوحدة</dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-text-heading ltr-isolate">
+                      {formatMoneyEgp(action.financial.unitCostCents)}
+                    </dd>
+                  </div>
+                )}
+                {action.financial.minimumPriceCents !== null && (
+                  <div className="flex items-baseline justify-between gap-3 px-3 py-2">
+                    <dt className="text-text-muted">أقل سعر مسموح</dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-text-heading ltr-isolate">
+                      {formatMoneyEgp(action.financial.minimumPriceCents)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          </div>
         </div>
 
         <div>
@@ -649,11 +696,15 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     const extraConditions = [...counts.keys()].filter(
       c => !PRIMARY_FILTER_CONDITIONS.includes(c)
     );
-    return [...PRIMARY_FILTER_CONDITIONS, ...extraConditions].map(condition => ({
-      condition,
-      label: CONDITION_LABELS[condition],
-      count: counts.get(condition) ?? 0,
-    }));
+    // Only conditions that actually have actions get a chip. A "0" chip is a
+    // dead end: clicking it shows an empty screen, which reads as a bug.
+    return [...PRIMARY_FILTER_CONDITIONS, ...extraConditions]
+      .filter(condition => (counts.get(condition) ?? 0) > 0)
+      .map(condition => ({
+        condition,
+        label: CONDITION_LABELS[condition],
+        count: counts.get(condition) ?? 0,
+      }));
   }, [plan]);
 
   const sortedVisibleActions = useMemo(() => {
@@ -695,7 +746,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
 
   const planMetaSubtitle = useMemo(() => {
     if (activeTab !== 'plan' || !plan) return undefined;
-    return `خطة ${formatArabicDate(plan.analysisDate)} · ${plan.actions.length} توصية · استرداد متوقع ${formatMoneyEgp(openExpectedRecoveryCents)}`;
+    return `خطة ${formatArabicDate(plan.analysisDate)} · ${actionCountLabel(plan.actions.length)} · استرداد متوقع ${formatMoneyEgp(openExpectedRecoveryCents)}`;
   }, [activeTab, plan, openExpectedRecoveryCents]);
 
   const toggleSelect = (id: string) => {
@@ -849,9 +900,17 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                                 <div className="line-clamp-2 text-[17px] font-semibold leading-snug text-text-heading">
                                   {action.productName}
                                 </div>
-                                <div className="mt-0.5 truncate text-sm text-text-muted">
-                                  {CONDITION_LABELS[action.condition]} ·{' '}
-                                  <span className="ltr-isolate">{action.sku}</span>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 truncate text-sm text-text-muted">
+                                  {/* The action type is the actual instruction; it used
+                                      to appear only after expanding the row. */}
+                                  <span className="font-medium text-text-body">
+                                    {ACTION_LABELS[action.actionType]}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{CONDITION_LABELS[action.condition]}</span>
+                                  <span aria-hidden="true" className="ltr-isolate">
+                                    {action.sku}
+                                  </span>
                                 </div>
                               </div>
                             </div>
@@ -936,9 +995,15 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                         <div className="line-clamp-2 text-[17px] font-semibold leading-snug text-text-heading">
                           {action.productName}
                         </div>
-                        <div className="mt-0.5 text-sm text-text-muted">
-                          {CONDITION_LABELS[action.condition]} ·{' '}
-                          <span className="ltr-isolate">{action.sku}</span>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-text-muted">
+                          <span className="font-medium text-text-body">
+                            {ACTION_LABELS[action.actionType]}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{CONDITION_LABELS[action.condition]}</span>
+                          <span aria-hidden="true" className="ltr-isolate">
+                            {action.sku}
+                          </span>
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
