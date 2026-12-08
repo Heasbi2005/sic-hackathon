@@ -26,6 +26,18 @@ import { uuidFromSeed } from '../../agent/core/ids.ts';
 import { arFold } from '../../agent/adapters/supabase.ts';
 import type { Product, ProductBatch, Supplier } from '../../types/inventory';
 import { createInventoryRepository } from '../../../server/inventoryRepository';
+import { sealPlan } from '../../intelligence/plan';
+import {
+  computeBacktest,
+  computePlan,
+  computeRobustAnalysis,
+  computePriceElasticity,
+  computeScenario,
+  planSummaryOf,
+} from '../../intelligence/service';
+import { RULESET_VERSION, ALGORITHM_VERSION } from '../../intelligence/config';
+import { buildWhyExplanation, buildCalculationSteps } from '../../intelligence/explain';
+import type { InventoryPlan, InventoryPlanAction, ScenarioRequest } from '../../intelligence/types';
 import {
   VersionConflictError,
   commitStore,
@@ -33,6 +45,7 @@ import {
   getRecord,
   listRecords,
   loadStore,
+  PLANS,
   type TenantInfo,
 } from '../../../server/supabase/store';
 import { createHash, randomUUID } from 'node:crypto';
@@ -333,6 +346,77 @@ function daysUntil(date: string): number | null {
   const ms = new Date(date).getTime();
   if (!Number.isFinite(ms)) return null;
   return Math.ceil((ms - Date.now()) / 86_400_000);
+}
+
+/** Fixed reporting order for regime scenarios. */
+const REGIME_ORDER = ['low', 'base', 'high'] as const;
+
+const INTELLIGENCE_TOOLS: ReadonlySet<string> = new Set([
+  'intelligence.get_plan',
+  'intelligence.get_action',
+  'intelligence.list_data_gaps',
+  'intelligence.simulate_scenario',
+  'intelligence.backtest',
+  'intelligence.assess_risk',
+  'intelligence.price_elasticity',
+]);
+
+/** Analysis date in the store timezone, as a YYYY-MM-DD key. */
+function analysisDateFor(timezone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+/** Rank map used by the `priority` filter (higher = more urgent). */
+const PRIORITY_RANK: Readonly<Record<string, number>> = {
+  critical: 3,
+  high: 2,
+  medium: 1,
+  low: 0,
+};
+
+/** Maps an app product record id to the id the engine sees (same string). */
+function actionMatchesProduct(action: InventoryPlanAction, productId: string): boolean {
+  return action.productId === productId;
+}
+
+/**
+ * Shapes one action for the assistant. The full trace/evidence is preserved:
+ * the point of these tools is that every number the model may quote arrives
+ * with the formula that produced it.
+ */
+function actionOut(action: InventoryPlanAction) {
+  return {
+    action_id: action.id,
+    product_id: action.productId,
+    product_name: action.productName,
+    sku: action.sku,
+    condition: action.condition,
+    action_type: action.actionType,
+    priority_class: action.priority.class,
+    quantity: action.proposedQuantityMilli === null ? null : action.proposedQuantityMilli / 1000,
+    proposed_price: action.proposedPriceCents === null ? null : action.proposedPriceCents / 100,
+    current_price: action.financial.currentPriceCents === null ? null : action.financial.currentPriceCents / 100,
+    minimum_price: action.financial.minimumPriceCents === null ? null : action.financial.minimumPriceCents / 100,
+    discount_pct: action.financial.proposedDiscountPct,
+    inventory_value_at_risk: action.financial.inventoryValueAtRiskCents / 100,
+    potential_recovery: action.financial.potentialRecoveryCents / 100,
+    net_benefit: action.financial.netBenefitCents / 100,
+    benefit_basis: action.financial.benefitBasis,
+    demand_impact: action.financial.demandImpact,
+    required_units_to_recover_cost: action.financial.requiredUnitsToRecoverCost,
+    data_quality: action.dataQuality,
+    approval_required: action.approvalRequired,
+    execution_supported: action.executionSupported,
+    execution_note: action.executionNote,
+    evidence: action.evidence,
+    formula: action.calculationTrace.formula,
+    assumptions: action.assumptions,
+  };
 }
 
 export function createAppDataBridge(
@@ -820,7 +904,13 @@ export function createAppDataBridge(
   return {
     async read(tool, params) {
       const products = await loadProducts();
-      if (products.length === 0) return null;
+
+      // Preserve the existing fallback contract exactly: with no app products
+      // this bridge serves nothing, so the adapter falls through to the
+      // normalized-table/SQL path. The deterministic-intelligence tools are the
+      // sole exception — they must still answer on a sparse tenant (an honest
+      // "nothing to plan" beats a silent fallthrough).
+      if (products.length === 0 && !INTELLIGENCE_TOOLS.has(tool)) return null;
 
       if (tool === 'reports.stock_summary') {
         return {
@@ -899,6 +989,267 @@ export function createAppDataBridge(
         const wanted = new Set(ids.slice(0, 50).map(String));
         const rows = products.filter((p) => wanted.has(p.id)).map(productOut);
         return { result: { rows, count: rows.length } };
+      }
+
+      // ---- Deterministic intelligence -------------------------------
+      //
+      // These run the real planning engine over the tenant's app records.
+      // They are READ tools: a plan is computed in memory and never persisted,
+      // so the assistant cannot create plan state.
+      if (INTELLIGENCE_TOOLS.has(tool)) {
+        const loaded = await loadStore(client, { id: tenantId } as TenantInfo);
+        const data = loaded.data as any;
+        const timezone: string = data?.appSettings?.timezone || 'Africa/Cairo';
+        const analysisDate = analysisDateFor(timezone);
+        const source = params.source === 'generate' ? 'generate' : 'latest';
+
+        const buildOptions = {
+          tenantId,
+          createdBy: 'agent',
+          planId: 'agent-plan',
+          analysisDate,
+          timezone,
+        };
+
+        const generatePlanNow = (overrides?: { planId?: string }) =>
+          computePlan(data, { ...buildOptions, planId: overrides?.planId || 'agent-plan' });
+
+        if (tool === 'intelligence.list_data_gaps') {
+          const plan = generatePlanNow();
+          return {
+            result: {
+              capabilities: plan.dataQuality.filter((warning) =>
+                ['no_warehouse_dimension', 'no_reservations', 'no_open_purchase_orders',
+                 'no_price_elasticity', 'no_supplier_return_policy'].includes(warning.code),
+              ),
+              warnings: plan.dataQuality.filter((warning) => warning.severity !== 'info'),
+              blocking_count: plan.dataQuality.filter((warning) => warning.severity === 'blocking').length,
+              ruleset_version: RULESET_VERSION,
+              algorithm_version: ALGORITHM_VERSION,
+            },
+          };
+        }
+
+        if (tool === 'intelligence.simulate_scenario') {
+          const toProductId = (recordId: string): string | null => {
+            const found = products.find((p) => p.id === recordId);
+            return found ? found.id : null;
+          };
+          const request: ScenarioRequest = {
+            priceChangePct: (Array.isArray(params.price_change_pct) ? params.price_change_pct : [])
+              .map((row: any) => ({ productId: toProductId(String(row?.product_record_id ?? '')), pct: Number(row?.pct) }))
+              .filter((row): row is { productId: string; pct: number } => Boolean(row.productId) && Number.isFinite(row.pct)),
+            additionalOrderUnits: (Array.isArray(params.additional_order_units) ? params.additional_order_units : [])
+              .map((row: any) => ({ productId: toProductId(String(row?.product_record_id ?? '')), units: Number(row?.units) }))
+              .filter((row): row is { productId: string; units: number } => Boolean(row.productId) && Number.isFinite(row.units)),
+            stopReplenishmentFor: (Array.isArray(params.stop_replenishment_for) ? params.stop_replenishment_for : [])
+              .map((value: unknown) => toProductId(String(value)))
+              .filter((value): value is string => Boolean(value)),
+          };
+          const scenario = computeScenario(data, request, { ...buildOptions, planId: 'agent-scenario' });
+          return {
+            result: {
+              persisted: false as const,
+              base_plan_hash: scenario.scenarioPlan.planHash,
+              deltas: {
+                actions_proposed: scenario.deltas.actionsProposed,
+                inventory_value_at_risk: scenario.deltas.inventoryValueAtRiskCents / 100,
+                potential_recovery: scenario.deltas.potentialRecoveryCents / 100,
+                net_benefit: scenario.deltas.netBenefitCents / 100,
+              },
+              scenario_summary: scenario.scenarioPlan.summary,
+              assumptions: scenario.assumptions,
+            },
+          };
+        }
+
+        if (tool === 'intelligence.assess_risk') {
+          const report = computeRobustAnalysis(data, { analysisDate, timezone, tenantId, createdBy: 'agent' });
+          const limit = typeof params.limit === 'number' ? Math.min(50, Math.max(1, params.limit)) : 10;
+          return {
+            result: {
+              analysis_date: report.analysisDate,
+              products_with_regime_data: report.productsWithLattice,
+              expected_value: report.expectedValueCents / 100,
+              worst_case_regret: report.worstCaseRegretCents / 100,
+              regimes: REGIME_ORDER.map((regime) => ({
+                regime,
+                plan_hash: report.scenarios[regime].planHash,
+                actions: report.scenarios[regime].actionsProposed,
+                inventory_value_at_risk: report.scenarios[regime].inventoryValueAtRiskCents / 100,
+                potential_recovery: report.scenarios[regime].potentialRecoveryCents / 100,
+                scenario_value: report.scenarios[regime].scenarioValueCents / 100,
+              })),
+              // Regret is per product and never summed: the values are not
+              // comparable across products with different scales.
+              regrets: report.regrets.slice(0, limit).map((regret) => ({
+                product_id: regret.productId,
+                product_name: regret.productName,
+                max_regret: regret.maxRegretCents / 100,
+                worst_regime: regret.worstRegime,
+              })),
+              assumptions: report.assumptions,
+              notes: report.notes,
+            },
+          };
+        }
+
+        if (tool === 'intelligence.price_elasticity') {
+          const report = computePriceElasticity(data, {
+            analysisDate,
+            timezone,
+            minimumBuckets: typeof params.minimum_buckets === 'number' ? params.minimum_buckets : undefined,
+            minimumR2: typeof params.minimum_r2 === 'number' ? params.minimum_r2 : undefined,
+          });
+          return {
+            result: {
+              analysis_date: report.analysisDate,
+              price_buckets: report.priceBuckets,
+              products_with_fitted_elasticity: report.fitted,
+              products_rejected: report.rejected,
+              // Explicit flag: false means every markdown this app proposes is an
+              // assumption, and the assistant must say so rather than imply the
+              // price response is known.
+              capability_available: report.capabilityAvailable,
+              products: report.products.map((product) => ({
+                product_id: product.productId,
+                product_name: product.productName,
+                sku: product.sku,
+                // Null (not 0, not -1) when no fit was accepted: a missing
+                // elasticity is missing evidence, not a zero effect.
+                elasticity: product.elasticity,
+                r2: product.r2,
+                observations: product.observations,
+                rejection: product.rejection,
+                reason: product.reason,
+              })),
+              assumptions: report.assumptions,
+              notes: report.notes,
+            },
+          };
+        }
+
+        if (tool === 'intelligence.backtest') {
+          const report = computeBacktest(data, {
+            endDate: analysisDate,
+            originCount: typeof params.origin_count === 'number' ? params.origin_count : 6,
+            stepDays: typeof params.step_days === 'number' ? params.step_days : 30,
+            horizonDays: typeof params.horizon_days === 'number' ? params.horizon_days : 30,
+          });
+          return {
+            result: {
+              // Metrics are returned exactly as computed, nulls included. The
+              // assistant must not round a null into "100%".
+              origins: report.origins,
+              horizon_days: report.horizonDays,
+              metrics: report.metrics,
+              notes: report.notes,
+              per_origin: report.results.map((row) => ({
+                origin: row.origin,
+                horizon_end: row.horizonEnd,
+                actions_proposed: row.actionsProposed,
+                flagged_at_risk_units: row.flaggedAtRiskMilli / 1000,
+                ordered_units: row.orderedMilli / 1000,
+                realised_expired_units: row.realisedExpiredMilli / 1000,
+                realised_sold_units: row.realisedSoldMilli / 1000,
+                plan_hash: row.planHash,
+              })),
+            },
+          };
+        }
+
+        // A stored plan is only usable when its snapshot still matches the
+        // current data. Serving an out-of-date plan would put numbers in front of
+        // the user that no longer describe their inventory, so freshness is
+        // verified by hash rather than by timestamp.
+        const freshPlan = await sealPlan(generatePlanNow());
+        let plan: InventoryPlan | null = null;
+        if (source === 'latest') {
+          const stored = (await listRecords(client, tenantId, PLANS)) as InventoryPlan[];
+          const newest = stored
+            .filter(
+              (record) =>
+                record &&
+                record.tenantId === tenantId &&
+                record.status !== 'superseded' &&
+                // Same facts, same config, same frozen parameters -> same numbers.
+                record.snapshotHash === freshPlan.snapshotHash &&
+                // Compare the auditable decision identity when the stored plan
+                // has one; fall back to the fast hash for plans sealed before
+                // this field existed.
+                (record.decisionHash && freshPlan.decisionHash
+                  ? record.decisionHash === freshPlan.decisionHash
+                  : record.planHash === freshPlan.planHash),
+            )
+            .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))[0];
+          plan = newest ?? null;
+        }
+        const effectivePlan = plan ?? freshPlan;
+
+        if (tool === 'intelligence.get_plan') {
+          const limit = typeof params.limit === 'number' ? Math.min(100, Math.max(1, params.limit)) : 25;
+          const minPriority = typeof params.priority === 'string' ? PRIORITY_RANK[params.priority] : undefined;
+          const filtered = effectivePlan.actions.filter((action) =>
+            minPriority === undefined ? true : PRIORITY_RANK[action.priority.class] >= minPriority,
+          );
+          return {
+            result: {
+              ...planSummaryOf(effectivePlan),
+              plan_source: plan ? 'stored_fresh' : 'generated_live',
+              decision_hash: effectivePlan.decisionHash ?? null,
+              config: {
+                cycle_service_level: effectivePlan.config.replenishment.cycleServiceLevel,
+                safety_stock_method: effectivePlan.config.replenishment.safetyStockMethod,
+                lead_time_days: effectivePlan.config.replenishment.leadTimeDays,
+                target_cover_days: effectivePlan.config.inventory.targetCoverDays,
+                // Which service promise the safety stock targets. Without this a
+                // client cannot tell a 95% cycle service level from a 95% fill
+                // rate, and the two give different reorder points by design.
+                service_level_metric: effectivePlan.config.replenishment.serviceLevelMetric,
+                fill_rate_target: effectivePlan.config.replenishment.fillRateTarget,
+                // Replenishment policy inputs, so the assistant can say whether
+                // the target stock is economic or coverage-based.
+                ordering_cost_cents: effectivePlan.config.replenishment.orderingCostCents,
+                holding_cost_pct_per_year: effectivePlan.config.inventory.holdingCostPctPerYear,
+                minimum_margin_pct: effectivePlan.config.margin.minimumGrossMarginPct,
+                max_discount_pct: effectivePlan.config.margin.maxDiscountPct,
+              },
+              actions_returned: Math.min(limit, filtered.length),
+              actions_total: effectivePlan.actions.length,
+              actions: filtered.slice(0, limit).map(actionOut),
+            },
+          };
+        }
+
+        // ---- intelligence.get_action ----
+        const actionId = typeof params.action_id === 'string' ? params.action_id : null;
+        const productRecordId = typeof params.product_record_id === 'string' ? params.product_record_id : null;
+        const matched = actionId
+          ? effectivePlan.actions.filter((action) => action.id === actionId)
+          : effectivePlan.actions.filter((action) => productRecordId && actionMatchesProduct(action, productRecordId));
+        if (matched.length === 0) {
+          throw new AgentRpcError(
+            '45012',
+            `action_not_found: ${actionId ?? productRecordId ?? '(none)'} — call intelligence.get_plan first`,
+          );
+        }
+        return {
+          result: {
+            plan_hash: effectivePlan.planHash,
+            plan_source: plan ? 'stored_fresh' : 'generated_live',
+            decision_hash: effectivePlan.decisionHash ?? null,
+            actions: matched.slice(0, 20).map((action) => ({
+              ...actionOut(action),
+              calculation_trace: action.calculationTrace,
+              calculation_steps: buildCalculationSteps(action),
+              why: buildWhyExplanation(action),
+              source_state: action.sourceState,
+              batch: action.batchId
+                ? { id: action.batchId, number: action.batchNumber }
+                : null,
+            })),
+          },
+        };
       }
 
       // ---- Native app_records reads (customers, suppliers, companies,
