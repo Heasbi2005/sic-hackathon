@@ -1097,6 +1097,11 @@ export function buildInvoicePdfConfig(
           formatValue: (_v, r) =>
             r.batchNumber ? `${r.productName} · تشغيلة ${r.batchNumber}` : String(r.productName || ''),
         },
+        // The SKU was carried in the row data but never printed on the wide
+        // purchase invoice, so the sheet that reaches the warehouse could not be
+        // matched line-for-line against the shelf. The sales invoice already
+        // prints it (inline with the name).
+        { header: 'كود الصنف', key: 'productCode', align: 'center' },
         { header: 'الكمية', key: 'quantityLabel', align: 'center' },
         {
           header: 'سعر الوحدة',
