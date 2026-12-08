@@ -327,6 +327,12 @@ export function navItemHref(item: NavItemConfig): string {
   return item.route === '/intelligence/approvals' ? resolveLegacyRedirect(item.route) || item.route : item.route;
 }
 
+/** Canonical href for any known route string (falls back to the input). */
+export function navItemHrefForRoute(route: string): string {
+  const item = ALL_NAV_ITEMS.find(entry => entry.route === route);
+  return item ? navItemHref(item) : route;
+}
+
 /** Whether a nav item should look selected for the current path. */
 export function isNavItemActiveForPath(currentPath: string, item: NavItemConfig, search: string = ''): boolean {
   if (item.route === '/intelligence/approvals') {

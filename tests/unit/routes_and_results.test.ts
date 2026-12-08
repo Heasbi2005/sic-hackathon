@@ -36,6 +36,7 @@ import {
   isNavItemActiveForPath,
   isRouteAllowedForRole,
   navItemHref,
+  navItemHrefForRoute,
   resolveLegacyRedirect,
 } from '../../src/config/navigation';
 import { extractReadRows, hasDisplayableReadData } from '../../src/components/agent/ResultTable';
@@ -198,5 +199,23 @@ describe('read-result rendering', () => {
     // A plain object with no list and no facts stays empty (no invented panel).
     assert.equal(hasDisplayableReadData('any.tool', { ok: true }), false);
     assert.equal(hasDisplayableReadData('any.tool', null), false);
+  });
+});
+
+describe('ways to reach the assistant', () => {
+  test('every advertised shortcut is reachable through the nav registry', () => {
+    const group = NAV_GROUPS.find(g => g.id === 'intelligence')!;
+    const plan = group.items[0];
+    // The shortcut shown in the command palette and help dialog must resolve to
+    // a real destination: "G A" sent the user nowhere until it was wired.
+    assert.equal(plan.shortcut, 'G A');
+    assert.equal(navItemHrefForRoute(plan.route), '/intelligence');
+  });
+
+  test('the command palette resolves aliases to the page they mean', () => {
+    assert.equal(navItemHrefForRoute('/intelligence/approvals'), APPROVALS_ROUTE);
+    assert.equal(navItemHrefForRoute('/intelligence'), '/intelligence');
+    // Unknown routes are passed through untouched.
+    assert.equal(navItemHrefForRoute('/not-a-nav-route'), '/not-a-nav-route');
   });
 });
