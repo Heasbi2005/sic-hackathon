@@ -1,8 +1,40 @@
 # Deterministic Rule Specification
 
-Rule set version: `rules-2026-12-05.1`
-Configuration version: `config-2026-12-05.1`
-Engine: `engine-1.0.0` · Math: `math-1.0.0`
+Rule set version: `rules-2026-12-09.3`
+Configuration version: `config-2026-12-09.3`
+Engine: `engine-1.4.0` · Math: `math-1.4.0`
+
+### Changes in engine-1.4.0
+
+| Area | Change |
+| --- | --- |
+| R-05 service level | `replenishment.serviceLevelMetric` selects a cycle service level (default) or a **fill rate**, solved via the normal loss function `L(z*) = (1−β)·Q/σ`. Defaults to `cycle`, so no stored plan changes meaning. |
+| Reporting | `ProductMetrics.serviceLevelMetric` and `effectiveFillRatePct` state the promise and what it achieves; the evidence row and trace name the metric. Quoting a cycle service level for a fill-rate plan would understate service by a wide margin. |
+| Order quantity | `safetyStockMilli` takes `orderQuantityMilli`, because a fill rate is a per-unit promise and therefore depends on how much is ordered. |
+| Unreachable targets | A fill rate inside the search bound that cannot be met is a policy fallback, never a quietly under-served buffer. |
+
+### Changes in engine-1.3.0
+
+| Area | Change |
+| --- | --- |
+| R-06 pricing | The markdown is a **newsvendor decision** maximising expected contribution, using a frozen own-price elasticity when one was fitted. The old "largest discount the margin floor tolerates" search is removed. |
+| Elasticity | `generatePlan` fits each product's elasticity from realised weekly `netUnitPrice` history and freezes it into `config.pricing.elasticityByProduct`. Five named rejections are reported; a rejected fit is never replaced by a default. |
+| Config validation | Category- and product-level overrides are now validated. Previously only the tenant-resolved config was checked, so `products.P1.replenishment.leadTimeDays = -5` was accepted and used. |
+| Observation window | `demand.observationDays` resolves per product and the snapshot now honours it: sales are bucketed per product's own window. Previously every product was measured over the tenant window. |
+| Priority score | The weighted score is **display-only** and no longer a tie-break in action ordering. Priority class and condition decide, and the trace says so. |
+| Regime value | Regret remains a cross-evaluation; the score is excluded from ordering, so `planHash` changes for any plan with a score-driven tie. |
+| Hash stability | `artifactHash` excludes the volatile fields (`createdAt`, `snapshotAt`, `stages`) listed in `VOLATILE_PLAN_FIELDS`, so two runs on identical inputs agree. `canonicalJson` keys sort by `compareIds`, and no `localeCompare` remains anywhere in `src/intelligence`. |
+
+### Changes in engine-1.1.0
+
+| Area | Change |
+| --- | --- |
+| R-05 replenishment | Reorder point now uses statistical safety stock: `SS = z(α)·σ_d·√L` with `α = 0.95`. Falls back to `D·safetyDays` when variance is unavailable, and says so. |
+| Demand mean | Uses the selling-day expected rate `μ_e = Σunits / (N − censoredDays)`. Censored days come from verified zero-stock intervals in the movement ledger only; with no ledger, no correction is applied. |
+| Scenario summary | `actionsByCondition` is rebuilt when actions are withheld, so the summary can never contradict the action list. |
+| Ordering | Every comparator uses `compareIds` (UTF-16 code-unit order). `localeCompare` is forbidden in the engine because ICU builds differ between runtimes and would change tie-breaking. |
+| Margin floor | `minimumPriceCents` uses exact integer arithmetic (`cost·10000/(10000−pct·100)`) instead of floating division + `ceil`. |
+| Evidence | Replenishment findings carry σ, CV, XYZ class, safety-stock method and realised service level. |
 
 Each rule is a pure function of the snapshot, metrics and resolved config. Rules
 produce findings; they do not choose actions. All thresholds come from
@@ -77,8 +109,10 @@ ordering aid (see §8).
 | Output | condition `replenishment_shortage`; at risk = shortfall |
 | Candidate | `replenish` with carton-rounded order quantity |
 | Priority | `high` if position ≤ 0 or shortfall ≥ reorder point / 2, else `medium` |
-| Evidence | demand, lead, safety, position, reorder point, missing-PO warning |
+| Reorder point | `max(reorderLevel, mu_d·L + SS)`, `SS = z(0.95)·σ_d·√L` (see MATHEMATICAL_MODEL §5) |
+| Evidence | demand, σ_d, CV/XYZ class, safety-stock basis + z, realised service level, lead time, position, reorder point, missing-PO warning |
 | Execution | unsupported (no purchase-order draft workflow) |
+| Coverage | 20 new unit tests in `tests/intelligence/phase1-statistical.test.ts` |
 
 ## R-07 MARGIN_FLOOR
 

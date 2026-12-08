@@ -1,0 +1,30 @@
+/**
+ * Public entry point for the Invoice & Document Intelligence intake pipeline.
+ *
+ * No I/O happens in this module tree: callers own storage, authorization and
+ * persistence. That is the same contract as `src/intelligence/`, and it is what
+ * makes the acceptance scenario testable without a camera or a vendor.
+ *
+ * Trust boundary, stated once:
+ *   extraction (spreadsheet/text/fixture/vendor) → candidate → validated draft
+ *   → POST .../receipt → the EXISTING purchase-invoice domain engine.
+ *
+ * Nothing in this tree writes stock, money or a ledger row.
+ */
+
+export * from './types';
+export * from './messages';
+export * from './normalize';
+export * from './matching';
+export * from './candidate';
+export * from './draft';
+export * from './hashing';
+export { extractSpreadsheet } from './extract/spreadsheet';
+export type { SpreadsheetExtractionOptions } from './extract/spreadsheet';
+export { extractText, mergeExtractions, parseTextLine } from './extract/text';
+export {
+  notConfiguredProvider,
+  fixtureProvider,
+  resolveOcrProvider,
+} from './extract/ocrProvider';
+export type { OcrProvider, OcrRequest, OcrOutcome, OcrConfig } from './extract/ocrProvider';

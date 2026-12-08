@@ -3,7 +3,7 @@
  * modified in-memory copy of the source data. Never writes inventory.
  */
 
-import { roundHalfUp, toCents } from './decimal';
+import { compareIds, roundHalfUp, toCents } from './decimal';
 import { computePlanHash, generatePlan, type PlanBuildInput } from './plan';
 import { comparePriority } from './priority';
 import type { InventoryPlan, ScenarioRequest, ScenarioResult } from './types';
@@ -47,12 +47,21 @@ export function runScenario(
       .sort(
         (a, b) =>
           comparePriority(a.priority, b.priority) ||
-          a.productId.localeCompare(b.productId) ||
-          String(a.batchId || '').localeCompare(String(b.batchId || '')),
+          compareIds(a.productId, b.productId) ||
+          compareIds(String(a.batchId || ''), String(b.batchId || '')),
       );
+    // Rebuild the whole summary from the filtered action list. Recomputing only
+    // some fields left `actionsByCondition` describing actions that no longer
+    // exist (e.g. actionsProposed 0 while the breakdown still listed a
+    // replenishment), which made the scenario report internally inconsistent.
+    const actionsByCondition: Record<string, number> = {};
+    for (const action of scenarioPlan.actions) {
+      actionsByCondition[action.condition] = (actionsByCondition[action.condition] || 0) + 1;
+    }
     scenarioPlan.summary = {
       ...scenarioPlan.summary,
       actionsProposed: scenarioPlan.actions.length,
+      actionsByCondition,
       productsRequiringAttention: new Set(scenarioPlan.actions.map(action => action.productId)).size,
       criticalIssues: scenarioPlan.actions.filter(action => action.priority.class === 'critical').length,
       totalInventoryValueAtRiskCents: scenarioPlan.actions.reduce((sum, action) => sum + action.financial.inventoryValueAtRiskCents, 0),

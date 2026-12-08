@@ -10,11 +10,11 @@
 
 import {
   clamp,
+  compareIds,
   formatMoney,
   formatQty,
   fromMilli,
   moneyForQuantity,
-  priceAfterDiscountCents,
   roundHalfUp,
   stableHash,
 } from './decimal';
@@ -22,6 +22,7 @@ import type { Finding } from './rules';
 import type { BatchAssessment } from './metrics';
 import type { SnapshotProduct } from './snapshot';
 import { priorityRank } from './priority';
+import { markdownDecision } from './pricing';
 import type {
   ActionType,
   CalculationTrace,
@@ -77,6 +78,21 @@ const PHYSICAL_CONDITIONS = new Set<ConditionType>([
   'dead_stock',
 ]);
 
+/**
+ * The target-stock half of the replenishment formula, worded for whichever policy
+ * actually ran. A coverage target and an economic one are different claims about
+ * the world; the trace must not describe one while reporting the other.
+ */
+function targetFormula(metrics: Finding['metrics']): string {
+  const r = metrics.replenishment;
+  if (!r.applicable) {
+    return 'target = max(reorderPoint, D × targetCoverDays) [coverage]; order = roundUpToCarton(target − position)';
+  }
+  return r.coverageFloorBinding
+    ? `target = s + Q* floored at D × targetCoverDays [EOQ Q*=${r.eoqUnits}]; order = roundUpToCarton(target − position)`
+    : `target = s + Q* [EOQ Q*=${r.eoqUnits}]; order = roundUpToCarton(target − position)`;
+}
+
 function batchPoolKey(batch: BatchAssessment, index: number): string {
   return batch.batch.id || `synthetic:${index}:${batch.batch.expiryDate || ''}`;
 }
@@ -96,7 +112,7 @@ function compareFindings(a: Finding, b: Finding): number {
   return (
     priorityRank(a.priority.class) - priorityRank(b.priority.class) ||
     CONDITION_RANK[a.condition] - CONDITION_RANK[b.condition] ||
-    a.id.localeCompare(b.id)
+    compareIds(a.id, b.id)
   );
 }
 
@@ -190,7 +206,7 @@ export function allocateFindingQuantities(findings: Finding[]): Finding[] {
     }
   }
 
-  return allocated.sort((a, b) => a.product.id.localeCompare(b.product.id) || compareFindings(a, b));
+  return allocated.sort((a, b) => compareIds(a.product.id, b.product.id) || compareFindings(a, b));
 }
 
 const ACTION_PREFERENCE: Record<ActionType, number> = {
@@ -245,6 +261,22 @@ function conditionalImpact(params: {
   };
 }
 
+/**
+ * Markdown candidate — a newsvendor decision, not a search for the largest
+ * discount the margin floor tolerates.
+ *
+ * The old implementation set `discount = min(policyMaxDiscount, floorFeasible)`
+ * and called the money `conditional_unknown_demand`: it assumed any discount
+ * sells the stock and had no model of how much the discount helps. This uses the
+ * frozen per-product elasticity (when one was accepted) and an empirical demand
+ * distribution to maximise **expected contribution**:
+ *
+ *     E[contribution | price] = Σ_d min(S, d·(P/P₀)^b · H) · P(d) · (P − c)
+ *
+ * When no price beats the current one, NO candidate is produced. Returning the
+ * deepest allowed discount in that case would invent value, which is exactly the
+ * failure mode this replaces.
+ */
 function priceReductionCandidate(
   finding: Finding,
   config: ResolvedRuleConfig,
@@ -258,27 +290,77 @@ function priceReductionCandidate(
   const allowed = finding.metrics.maxAllowedDiscountPct;
   if (floor === null || allowed === null || allowed <= 0 || floor > product.priceCents) return null;
 
-  const discountPct = Math.min(config.margin.maxDiscountPct, allowed);
-  if (discountPct <= 0) return null;
-  const rawPrice = priceAfterDiscountCents(product.priceCents, discountPct);
-  const proposedPrice = Math.max(floor, rawPrice);
-  if (proposedPrice >= product.priceCents) return null;
-  const actualDiscount = roundHalfUp((1 - proposedPrice / product.priceCents) * 10000) / 100;
+  const elasticity = config.pricing.elasticityByProduct?.[product.id] ?? null;
+  // Horizon: the batch's remaining life where one exists, otherwise the coverage
+  // horizon the finding is about. Never a default of "forever".
+  const horizonDays = finding.batch?.daysRemaining !== null && finding.batch?.daysRemaining !== undefined
+    ? finding.batch.daysRemaining
+    : config.inventory.targetCoverDays;
 
-  const financial = conditionalImpact({
-    product,
-    quantityMilli,
-    unitCostCents: product.costCents,
-    unitPriceCents: proposedPrice,
+  // Evaluate the markdown against the WHOLE expiring batch, not just the share
+  // the allocation ledger assigned to this finding: a price change is a product
+  // sale-price update, so it moves all of those units, and sizing the decision on
+  // the allocated slice alone would make a 200-unit batch with 100 units of
+  // demand look like it needs no discount.
+  const markdownStockMilli = finding.batch ? Math.max(quantityMilli, finding.batch.effectiveMilli) : quantityMilli;
+  const decision = markdownDecision({
+    stockMilli: markdownStockMilli,
     currentPriceCents: product.priceCents,
+    unitCostCents: product.costCents,
     minimumPriceCents: floor,
+    maxDiscountPct: Math.min(config.margin.maxDiscountPct, allowed),
+    horizonDays,
+    dailyDemandMilli: product.demand.dailySeriesMilli,
+    elasticity,
+  });
+
+  if (decision.priceCents === null) {
+    // No markdown is expected to beat the current price. Emit a review action
+    // instead of a price cut, and say why — silence here would look like the
+    // engine had nothing to consider.
+    return holdCandidate(finding, `markdown review: ${decision.reason ?? 'no price beat the current price'}`);
+  }
+
+  const proposedPrice = decision.priceCents;
+  const actualDiscount = decision.discountPct;
+  const expectedSoldUnits = decision.expectedUnitsSoldMilli / 1000;
+  const expectedRecoveryCents = decision.expectedRevenueCents;
+  const expectedCostCents = Math.round((expectedSoldUnits * product.costCents));
+  const potentialRecoveryCents = Math.round(expectedSoldUnits * proposedPrice);
+
+  // The benefit is `modeled` only when an elasticity was actually fitted. A
+  // discount whose demand effect is an assumption must be labelled conditional,
+  // however precisely its quantities are reported.
+  const modeled = decision.basis === 'modeled';
+  const financial = {
+    inventoryValueAtRiskCents: moneyForQuantity(product.costCents, quantityMilli),
+    potentialRecoveryCents,
+    // The newsvendor expectation, not "everything sells at the new price".
+    netBenefitCents: expectedRecoveryCents - expectedCostCents,
+    benefitBasis: (modeled ? 'modeled' : 'conditional_unknown_demand') as
+      | 'modeled'
+      | 'conditional_unknown_demand',
+    operatingCostCents: 0,
+    avoidedLossCents: moneyForQuantity(product.costCents, quantityMilli),
+    currentPriceCents: product.priceCents,
+    unitCostCents: product.costCents,
+    minimumPriceCents: floor,
+    proposedPriceCents: proposedPrice,
     proposedDiscountPct: actualDiscount,
+    requiredUnitsToRecoverCost:
+      proposedPrice > 0
+        ? Math.min(
+            Math.ceil(quantityMilli / 1000),
+            Math.ceil((product.costCents * (quantityMilli / 1000)) / proposedPrice),
+          )
+        : null,
+    demandImpact: (modeled ? 'modeled' : 'unknown') as 'modeled' | 'unknown',
     notes: [
-      'No price-elasticity model exists in the source data; the demand impact of this markdown is unknown.',
-      'Recovery is conditional on the full proposed quantity selling at the proposed price.',
+      ...decision.notes,
+      `Expected units sold ${expectedSoldUnits.toFixed(3)} of ${(quantityMilli / 1000).toFixed(3)}; expected leftover ${(decision.expectedUnitsLeftoverMilli / 1000).toFixed(3)}.`,
       `Minimum permitted price floor: ${formatMoney(floor)} (margin ${config.margin.minimumGrossMarginPct}%).`,
     ],
-  });
+  };
 
   return {
     actionType: 'price_reduction',
@@ -294,23 +376,36 @@ function priceReductionCandidate(
       'Executes as a product sale-price update through the authorized product workflow after approval.',
     executionPayload: { productId: product.id, salePrice: fromCentsSafe(proposedPrice) },
     trace: {
-      formula: 'minimumPrice = cost / (1 − M); discount = min(policyMaxDiscount, 1 − minimumPrice/currentPrice); proposedPrice = max(minimumPrice, currentPrice × (1 − discount))',
+      formula: modeled
+        ? 'maximise E[contribution] = Σ_d min(S, d·(P/P₀)^b·H)·P(d)·(P − c) over P ∈ [marginFloor, currentPrice], b = frozen elasticity'
+        : 'maximise E[contribution] = Σ_d min(S, d·H)·P(d)·(P − c) over P ∈ [marginFloor, currentPrice]; price has no modelled demand effect',
       inputs: [
         { name: 'unitCost', value: formatMoney(product.costCents), unit: 'currency' },
         { name: 'currentPrice', value: formatMoney(product.priceCents), unit: 'currency' },
-        { name: 'minimumGrossMarginPct', value: String(config.margin.minimumGrossMarginPct), unit: '%' },
         { name: 'minimumPermittedPrice', value: formatMoney(floor), unit: 'currency' },
         { name: 'maxFeasibleDiscount', value: `${allowed}%`, unit: '%' },
         { name: 'policyMaxDiscount', value: `${config.margin.maxDiscountPct}%`, unit: '%' },
+        { name: 'elasticity', value: elasticity === null ? 'not fitted' : String(elasticity), unit: '' },
+        { name: 'horizonDays', value: String(horizonDays), unit: 'days' },
+        { name: 'criticalRatio', value: decision.criticalRatio.toFixed(4), unit: '' },
+        { name: 'expectedUnitsSold', value: expectedSoldUnits.toFixed(3), unit: product.unit },
+        { name: 'sellThroughProbability', value: `${(decision.sellThroughProbability * 100).toFixed(2)}%`, unit: '' },
       ],
-      result: `${formatQty(quantityMilli)} ${product.unit} proposed at ${formatMoney(proposedPrice)} (${actualDiscount}% off ${formatMoney(product.priceCents)})`,
+      result: `${formatQty(quantityMilli)} ${product.unit} proposed at ${formatMoney(proposedPrice)} (${actualDiscount}% off ${formatMoney(product.priceCents)}), expected recovery ${formatMoney(expectedRecoveryCents)}`,
       precision: config.rounding.money,
     },
-    assumptions: [
-      'Demand does not increase because of the discount (no elasticity data).',
-      'The proposed quantity is the measured at-risk quantity for this condition.',
-      'The markdown is applied to the product sale price, not to a single invoice.',
-    ],
+    assumptions: decision.basis === 'modeled'
+      ? [
+          `Own-price elasticity ${elasticity} is frozen from this product's realised weekly prices; it is applied to the demand level only, not to the spread.`,
+          `Demand over the ${horizonDays}-day horizon is the observed daily distribution scaled by the horizon (no resampling).`,
+          'The markdown is applied to the product sale price, not to a single invoice.',
+          'Competitor prices and promotions are not observed, so cross-price effects are absent.',
+        ]
+      : [
+          'No price-elasticity fit was accepted for this product, so the discount is assumed NOT to change demand; only the price changes.',
+          `Demand over the ${horizonDays}-day horizon is the observed daily distribution scaled by the horizon.`,
+          'The markdown is applied to the product sale price, not to a single invoice.',
+        ],
   };
 }
 
@@ -467,9 +562,37 @@ function replenishmentCandidate(finding: Finding, config: ResolvedRuleConfig): C
       ],
     },
     trace: {
-      formula: 'reorderPoint = D × leadTime + D × safetyDays; target = max(reorderPoint, D × targetCoverDays); order = roundUpToCarton(target − position)',
+      formula:
+        finding.metrics.safetyStockMethod === 'statistical'
+          ? `reorderPoint = D × leadTime + z(α) × σ_d × √leadTime; ${targetFormula(finding.metrics)}`
+          : `reorderPoint = D × leadTime + D × safetyDays; ${targetFormula(finding.metrics)}`,
       inputs: [
         { name: 'dailyDemand', value: finding.metrics.dailyRate.toFixed(3), unit: `${product.unit}/day` },
+        {
+          name: 'dailyDemandStdDev',
+          value: (product.demand.stdDevDailyMilli / 1000).toFixed(3),
+          unit: `${product.unit}/day`,
+        },
+        {
+          name: 'safetyStock',
+          value:
+            finding.metrics.safetyStockMethod === 'statistical'
+              ? `${formatQty(finding.metrics.safetyStockMilli)} (statistical, z=${finding.metrics.serviceLevelZ?.toFixed(4) ?? 'n/a'}, σ-based)`
+              : `${formatQty(finding.metrics.safetyStockMilli)} (policy fallback, ${config.replenishment.safetyDays} days)`,
+          unit: product.unit,
+        },
+        {
+          name: 'effectiveServiceLevel',
+          value:
+            finding.metrics.effectiveServiceLevelPct === null
+              ? 'n/a (no variance evidence)'
+              : `${finding.metrics.effectiveServiceLevelPct.toFixed(2)}%`,
+          unit: 'cycle service level',
+        },
+        // Lead time is an INPUT of the reorder point, so it belongs in the trace:
+        // it is overridable per product/category, and a reader auditing the
+        // number must be able to see which value produced it.
+        { name: 'leadTimeDays', value: String(config.replenishment.leadTimeDays), unit: 'days' },
         { name: 'reorderPoint', value: formatQty(finding.metrics.reorderPointMilli), unit: product.unit },
         { name: 'inventoryPosition', value: formatQty(finding.metrics.inventoryPositionMilli), unit: product.unit },
         { name: 'targetStock', value: formatQty(finding.metrics.targetStockMilli), unit: product.unit },
@@ -479,7 +602,10 @@ function replenishmentCandidate(finding: Finding, config: ResolvedRuleConfig): C
       precision: config.rounding.quantity,
     },
     assumptions: [
-      'Lead time and safety stock come from configuration, not from a supplier record.',
+      finding.metrics.safetyStockMethod === 'statistical'
+        ? `Safety stock assumes normally distributed daily demand at a ${(config.replenishment.cycleServiceLevel * 100).toFixed(1)}% cycle service level; the buffer protects against demand noise only, not lead-time variance.`
+        : `Demand variance was unavailable, so the configured ${config.replenishment.safetyDays}-day policy buffer was used instead of a statistical one.`,
+      'Lead time comes from configuration, not from a supplier record.',
       'Ordering does not change current stock; execution is manual.',
     ],
   };
@@ -622,9 +748,9 @@ export function selectCandidateEntries(
       DATA_QUALITY_RANK[a.candidate.finding.dataQuality] - DATA_QUALITY_RANK[b.candidate.finding.dataQuality] ||
       a.candidate.preference - b.candidate.preference ||
       b.candidate.financial.netBenefitCents - a.candidate.financial.netBenefitCents ||
-      a.candidate.finding.product.id.localeCompare(b.candidate.finding.product.id) ||
-      String(a.candidate.finding.batch?.batch.id || '').localeCompare(String(b.candidate.finding.batch?.batch.id || '')) ||
-      a.candidate.actionType.localeCompare(b.candidate.actionType),
+      compareIds(a.candidate.finding.product.id, b.candidate.finding.product.id) ||
+      compareIds(String(a.candidate.finding.batch?.batch.id || ''), String(b.candidate.finding.batch?.batch.id || '')) ||
+      compareIds(a.candidate.actionType, b.candidate.actionType),
   );
 
   const chosen: Array<{ candidate: Candidate; finding: Finding }> = [];
@@ -636,17 +762,6 @@ export function selectCandidateEntries(
     chosen.push(entry);
   }
   return chosen;
-}
-
-export function selectCandidates(
-  findings: Finding[],
-  config: ResolvedRuleConfig,
-): Array<{ candidate: Candidate; finding: Finding }> {
-  const all: Array<{ candidate: Candidate; finding: Finding }> = [];
-  for (const finding of findings) {
-    for (const candidate of generateCandidates(finding, config)) all.push({ candidate, finding });
-  }
-  return selectCandidateEntries(all);
 }
 
 export function materializeAction(

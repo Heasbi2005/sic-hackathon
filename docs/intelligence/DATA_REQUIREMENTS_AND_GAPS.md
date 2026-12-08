@@ -29,7 +29,10 @@ actually exists, not against an idealized model.
 | Multi-warehouse stock | No | product has a `location` text only | no transfers; warning emitted |
 | Warehouse capacity | No | — | no constraint applied |
 | Transfer cost | No | — | configuration only |
-| Price elasticity / uplift | No | — | demand impact labeled unknown |
+| Realised unit price over time | **Yes** | invoice line `netUnitPrice` | weekly price/quantity buckets; feeds the elasticity fit (engine-1.3.0) |
+| Price elasticity | Derived | realised prices above | fitted, not stored raw; rejected fits reported with a reason |
+| Fixed ordering cost `K` | No | — | `replenishment.orderingCostCents`, default **0 = EOQ disabled** |
+| Holding cost rate `h` | Config | — | `inventory.holdingCostPctPerYear`, default 0.20 of unit cost |
 | Promotions/bundles | No promotion engine | — | promotion review only, no automatic bundle |
 | Approval workflow for inventory | Partial | role checks (`viewer`/`staff`/`admin`/`owner`) | no multi-step approval chain for plans |
 | Idempotency | Yes | `operations` collection + `Idempotency-Key` | used for execution |
@@ -64,8 +67,12 @@ actually exists, not against an idealized model.
 2. **No open purchase orders** ⇒ replenishment may overstate need.
 3. **No supplier return windows** ⇒ returns are disabled by default rather than
    predicted.
-4. **No elasticity** ⇒ markdown quantities are exposure-based, not
-   revenue-optimized; the UI says so.
+4. **Elasticity is derived, and often rejected.** The realised `netUnitPrice` on
+   confirmed invoice lines is sufficient price history, so a log-log fit is
+   attempted per product (engine-1.3.0). It is *rejected* — and the rejection is
+   surfaced — when there are fewer than 8 weekly buckets, fewer than 2 distinct
+   prices, or `r² < 0.30`. A rejected fit is never replaced by a default, and a
+   markdown made without one is labelled `assumption`, not `modeled`.
 5. **Aggregate-only availability** ⇒ reservations/backorders cannot be separated.
 
 ## Recommended next data work (in order)
@@ -73,5 +80,11 @@ actually exists, not against an idealized model.
 1. Add `warehouse_id` to stock/batch movements and a per-warehouse balance view.
 2. Add open purchase orders with expected receipt date and supplier lead time.
 3. Add supplier return policy fields (window, cost, credit basis).
-4. Add a price-elasticity dataset or an explicit, user-approved uplift scenario.
+4. Add explicit price *changes* (promotions, list-price revisions) with effective
+   dates. Realised invoice prices already support a fit, but a deliberate change
+   log separates price response from supply effects and would let more products
+   clear the `r²` floor.
 5. Add reserved/blocked stock fields.
+6. Record the real fixed order cost per supplier. Until `orderingCostCents > 0`
+   the EOQ / `(s, S)` policy stays switched off and replenishment uses the
+   coverage convention.

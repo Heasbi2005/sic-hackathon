@@ -63,6 +63,19 @@ import {
   // Stock In / Stock Out
   stockInCreateInput,
   stockOutCreateInput,
+  // Deterministic intelligence
+  intelligenceGetPlanInput,
+  intelligenceGetActionInput,
+  intelligenceListDataGapsInput,
+  intelligenceSimulateScenarioInput,
+  intelligenceBacktestInput,
+  intelligenceRobustInput,
+  intelligenceElasticityInput,
+  // Invoice & Document Intelligence intake
+  intakeListDocumentsInput,
+  intakeGetDocumentInput,
+  intakeListBlockersInput,
+  intakePrepareDraftInput,
 } from '../contracts/tools.ts';
 
 export interface ToolMeta {
@@ -552,6 +565,132 @@ export const TOOL_REGISTRY: readonly ToolMeta[] = [
     baseTier: 2,
     allowedRoles: WRITE_ROLES,
     inputSchema: stockOutCreateInput,
+  },
+  // ========================================================================
+  // DETERMINISTIC INTELLIGENCE (added in engine-1.1.0)
+  //
+  // Every one of these is `read`: the deterministic planner runs server-side
+  // over the tenant's real records and the tool returns what it computed. The
+  // assistant is never allowed to author a quantity, price or money amount —
+  // those may only be quoted from these results (see
+  // src/agent/gate/numericGuard.ts).
+  // ========================================================================
+  // ========================================================================
+  // INVOICE & DOCUMENT INTELLIGENCE (intake)
+  //
+  // Read everywhere, plus one WIDE-write tool that only builds a draft. No tool
+  // posts: receiving an invoice moves stock and the supplier balance, so it stays
+  // an explicit owner/admin action on POST /api/intake/documents/:id/receipt.
+  // ========================================================================
+  {
+    name: 'intake.list_documents',
+    domain: 'purchasing',
+    description:
+      'List supplier documents that were uploaded for intake (photos, Excel, text) with their status, the supplier/invoice number that were read, and how many blocking issues remain. Use whenever the user asks what invoices are waiting to be reviewed or received.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intakeListDocumentsInput,
+  },
+  {
+    name: 'intake.get_document',
+    domain: 'purchasing',
+    description:
+      'Read ONE intake document in full: the extracted header and lines, the catalogue match per line, every blocking issue and warning with its code, the printed totals versus the recomputed totals, and the canonical draft if it exists. Use this instead of guessing what a document says.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intakeGetDocumentInput,
+  },
+  {
+    name: 'intake.list_blockers',
+    domain: 'purchasing',
+    description:
+      'List only what STOPS the intake documents from being received (ambiguous product match, missing supplier, duplicate invoice number, missing quantity or price, unreadable source). Use before telling the user a document is ready.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intakeListBlockersInput,
+  },
+  {
+    name: 'intake.prepare_draft',
+    domain: 'purchasing',
+    description:
+      'Recompute and store the canonical draft for one intake document, optionally resolving one line to a specific catalogue product. This writes a DRAFT only: it never moves stock, never creates a purchase invoice and never touches a supplier balance. It returns the deterministic blocker if the document is not ready. Receiving is a separate human action.',
+    mode: 'write',
+    baseTier: 2,
+    allowedRoles: WRITE_ROLES,
+    inputSchema: intakePrepareDraftInput,
+  },
+  {
+    name: 'intelligence.get_plan',
+    domain: 'reports',
+    description:
+      'Run the deterministic inventory planning engine and return the current action plan: per-product actions with quantity, price, priority, evidence, the exact formula used, and the plan hash. Use this for ANY question about what to reorder, discount, write off or review, or about expiry/overstock/slow-moving exposure. Never estimate these numbers yourself — quote this result.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intelligenceGetPlanInput,
+  },
+  {
+    name: 'intelligence.get_action',
+    domain: 'reports',
+    description:
+      'Explain ONE planned action in full: the calculation trace (formula + every input), the evidence, the assumptions, the data-quality status and the source state. Use after intelligence.get_plan when the user asks "why" or "how did you get that number".',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intelligenceGetActionInput,
+  },
+  {
+    name: 'intelligence.list_data_gaps',
+    domain: 'reports',
+    description:
+      'List what the engine CANNOT determine from the current records (missing cost, missing expiry date, no warehouse dimension, no open purchase orders, no price elasticity, no supplier return policy) with severity. Use before claiming a figure is unknown, and never invent a value that appears here.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intelligenceListDataGapsInput,
+  },
+  {
+    name: 'intelligence.simulate_scenario',
+    domain: 'reports',
+    description:
+      'Run a hypothetical what-if through the same deterministic engine and return the deltas (never persists anything). Supports a price change percentage per product, extra incoming units per product, and withholding replenishment for chosen products. The result states its own assumptions.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intelligenceSimulateScenarioInput,
+  },
+  {
+    name: 'intelligence.backtest',
+    domain: 'reports',
+    description:
+      'Walk-forward evaluation of the planning engine over the store\'s own history: replays the planner at past origins with no look-ahead and scores it (expiry recall/precision, at-risk overstatement, replenishment hit rate and over-order, plan stability). Use ONLY when the user asks whether the plan/recommendations are accurate, reliable or trustworthy, or asks to see how well the system has been predicting. Report the metric values and any caveat notes verbatim; never characterise the engine as accurate or inaccurate beyond what the numbers and notes state.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intelligenceBacktestInput,
+  },
+  {
+    name: 'intelligence.assess_risk',
+    domain: 'reports',
+    description:
+      'Assess how sensitive the plan is to demand uncertainty. Re-plans under a LOW, BASE and HIGH demand regime derived from each product\'s own observed demand distribution (p10 / expected / p90), and reports per-product minimax regret. Use when the user asks how risky, uncertain or robust the plan is, what happens if demand is lower/higher than expected, or which decisions they should worry about. Report the regimes, the regret values and the stated assumptions verbatim; do not characterise the risk beyond what is returned.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intelligenceRobustInput,
+  },
+  {
+    name: 'intelligence.price_elasticity',
+    domain: 'reports',
+    description:
+      "Report each product's fitted own-price elasticity and, for products where the fit was rejected, the exact reason. Fitted from the product's own realised weekly prices (log-log regression on revenue-weighted weekly buckets). Use when the user asks whether a discount will work, how demand responds to price, or whether the app has enough price history to model a markdown. If a product has no accepted fit, say plainly that its price response is unknown and that any markdown is an assumption — never invent an elasticity or an uplift.",
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: intelligenceElasticityInput,
   },
 ] as const;
 

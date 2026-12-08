@@ -27,10 +27,13 @@ import {
   VersionConflictError,
 } from './store';
 import {
+  ALGORITHM_VERSION,
+  RULESET_VERSION,
   checkActionFreshness,
   decideAction,
   generatePlan,
   markPlanSuperseded,
+  sealPlan,
   runScenario,
   setActionStatus,
   SYSTEM_CONFIG,
@@ -38,6 +41,7 @@ import {
   type ScenarioRequest,
 } from '../../src/intelligence';
 import type { InventoryPlan } from '../../src/intelligence/types';
+import { toPlanInput } from '../../src/intelligence/service';
 
 const PLAN_PREFIX = '/api/intelligence';
 const MAX_SCENARIO_ITEMS = 100;
@@ -51,6 +55,7 @@ function planDate(timezone = 'Africa/Cairo'): string {
   }).format(new Date());
 }
 
+/** Shared with the agent's intelligence tools so both paths agree exactly. */
 function buildInput(
   data: DatabaseSchema,
   tenantId: string,
@@ -58,19 +63,7 @@ function buildInput(
   planId: string,
   analysisDate: string,
 ): PlanBuildInput {
-  return {
-    data: {
-      products: data.products || [],
-      stockOutInvoices: data.stockOutInvoices || [],
-      purchaseInvoices: data.purchaseInvoices || [],
-      returns: data.returns || [],
-      movements: data.movements || [],
-    },
-    analysisDate,
-    tenantId,
-    createdBy: actor,
-    planId,
-  };
+  return toPlanInput(data, { tenantId, createdBy: actor, planId, analysisDate });
 }
 
 async function loadPlan(ctx: AuthedCtx, planId: string): Promise<InventoryPlan | null> {
@@ -86,6 +79,11 @@ function summaryOf(plan: InventoryPlan) {
     analysisDate: plan.analysisDate,
     snapshotHash: plan.snapshotHash,
     planHash: plan.planHash,
+    // The audit identities are stored on the plan record; expose them in the
+    // summary too, otherwise a client can see a planHash but has no way to check
+    // that a recomputation reproduces the same DECISION content.
+    decisionHash: plan.decisionHash,
+    artifactHash: plan.artifactHash,
     status: plan.status,
     summary: plan.summary,
   };
@@ -153,9 +151,10 @@ export async function handleIntelligence(
   if (segments[0] === 'plans' && !segments[1] && method === 'POST') {
     if (!canWrite(ctx.role)) return json({ success: false, error: 'غير مصرح بإنشاء خطة.' }, 403);
     const loaded = await loadStore(ctx.db, ctx.tenant);
-    const plan = generatePlan(
+    // sealPlan attaches the auditable SHA-256 identities before persistence.
+    const plan = await sealPlan(generatePlan(
       buildInput(loaded.data, ctx.tenant.id, actorOf(ctx), crypto.randomUUID(), planDate()),
-    );
+    ));
     await putRecord(ctx.db, ctx.tenant.id, PLANS, plan.id, plan);
     return json({ success: true, plan }, 201);
   }
@@ -170,9 +169,9 @@ export async function handleIntelligence(
     const previous = await loadPlan(ctx, segments[1]);
     if (!previous) return json({ success: false, error: 'الخطة غير موجودة.' }, 404);
     const loaded = await loadStore(ctx.db, ctx.tenant);
-    const plan = generatePlan(
+    const plan = await sealPlan(generatePlan(
       buildInput(loaded.data, ctx.tenant.id, actorOf(ctx), crypto.randomUUID(), planDate()),
-    );
+    ));
     plan.supersedesPlanId = previous.id;
     const superseded = markPlanSuperseded(previous, plan.id);
     await putRecord(ctx.db, ctx.tenant.id, PLANS, superseded.id, superseded);

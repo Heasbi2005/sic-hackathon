@@ -602,6 +602,134 @@ export const stockOutCreateInput = z
   .strict();
 
 /** Union of every tool input schema, keyed by tool name (for dispatch). */
+// ===========================================================================
+// Deterministic intelligence (Phase 2).
+//
+// These tools never compute a decision. Each one runs the deterministic
+// planning engine over the tenant's real data and returns the stored result.
+// The assistant may quote what they return and nothing else.
+// ===========================================================================
+
+/** Quantile/regime risk analysis of the current plan (read-only). */
+export const intelligenceRobustInput = z
+  .object({
+    /** Optional: limit the reported per-product regrets (default 10, max 50). */
+    limit: z.number().int().min(1).max(50).optional(),
+  })
+  .strict();
+
+/** Own-price elasticity evidence per product (read-only analysis). */
+export const intelligenceElasticityInput = z
+  .object({
+    /** Minimum weekly price/quantity buckets before a fit is attempted. */
+    minimum_buckets: z.number().int().min(2).max(520).optional(),
+    /** Minimum r² before a fitted slope counts as evidence rather than noise. */
+    minimum_r2: z.number().min(0).max(1).optional(),
+  })
+  .strict();
+
+/** Walk-forward evaluation of the planner over past data (read-only). */
+export const intelligenceBacktestInput = z
+  .object({
+    /** Number of historical origins to evaluate (default 6, max 24). */
+    origin_count: z.number().int().min(1).max(24).optional(),
+    /** Spacing between origins in days (default 30). */
+    step_days: z.number().int().min(1).max(365).optional(),
+    /** Outcome window after each origin in days (default 30). */
+    horizon_days: z.number().int().min(1).max(365).optional(),
+  })
+  .strict();
+
+/** `latest` reads the most recent stored plan; `generate` recomputes (read-only: never persisted). */
+// ---------------------------------------------------------------------------
+// Invoice & Document Intelligence intake.
+//
+// These tools can READ a tenant's intake documents and PREPARE a canonical draft.
+// There is deliberately NO tool that receives/posts an invoice: posting moves
+// stock and supplier balances, so it stays a human action with the owner/admin
+// role, through POST /api/intake/documents/:id/receipt.
+// ---------------------------------------------------------------------------
+
+export const intakeListDocumentsInput = z
+  .object({
+    status: z
+      .enum(['uploaded', 'queued', 'processing', 'needs_review', 'reviewed', 'drafted', 'posted', 'rejected', 'failed'])
+      .optional(),
+    /** Only documents that still have at least one blocking issue. */
+    blocked_only: z.boolean().optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+
+export const intakeGetDocumentInput = z
+  .object({
+    document_id: z.string().uuid('must be a document uuid'),
+  })
+  .strict();
+
+export const intakeListBlockersInput = z
+  .object({
+    /** Limit to one document; omit to scan the whole tenant. */
+    document_id: z.string().uuid('must be a document uuid').optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+
+export const intakePrepareDraftInput = z
+  .object({
+    document_id: z.string().uuid('must be a document uuid'),
+    /** Resolve an ambiguous/unmatched line to a catalogue product. */
+    line_product: z
+      .object({
+        line_index: z.number().int().min(1).max(1000),
+        product_record_id: z.string().min(1).max(120),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+export const intelligenceGetPlanInput = z
+  .object({
+    source: z.enum(['latest', 'generate']).optional(),
+    /** Cap the number of actions returned (default 25, max 100). */
+    limit: z.number().int().min(1).max(100).optional(),
+    /** Only return actions at or above this priority class. */
+    priority: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+  })
+  .strict();
+
+export const intelligenceGetActionInput = z
+  .object({
+    /** Action id from `intelligence.get_plan` (e.g. `act-...`). */
+    action_id: z.string().min(1).max(120).optional(),
+    /** Alternatively identify the product and read all of its actions. */
+    product_record_id: z.string().min(1).max(120).optional(),
+    source: z.enum(['latest', 'generate']).optional(),
+  })
+  .strict()
+  .refine(
+    (value) => Boolean(value.action_id) !== Boolean(value.product_record_id),
+    { message: 'provide exactly one of action_id or product_record_id' },
+  );
+
+export const intelligenceListDataGapsInput = z.object({}).strict();
+
+export const intelligenceSimulateScenarioInput = z
+  .object({
+    /** Note: read-only. Plans are never persisted by this tool. */
+    price_change_pct: z
+      .array(z.object({ product_record_id: z.string().min(1).max(120), pct: z.number() }).strict())
+      .max(100)
+      .optional(),
+    additional_order_units: z
+      .array(z.object({ product_record_id: z.string().min(1).max(120), units: z.number() }).strict())
+      .max(100)
+      .optional(),
+    stop_replenishment_for: z.array(z.string().min(1).max(120)).max(100).optional(),
+  })
+  .strict();
+
 export const TOOL_INPUT_SCHEMAS = {
   'inventory.search_products': searchProductsInput,
   'inventory.get_stock': getStockInput,
@@ -657,6 +785,18 @@ export const TOOL_INPUT_SCHEMAS = {
   // ---- Stock In / Stock Out ----
   'stock_in.create': stockInCreateInput,
   'stock_out.create': stockOutCreateInput,
+  // ---- Deterministic intelligence (read-only, plan is computed by the engine) ----
+  'intake.list_documents': intakeListDocumentsInput,
+  'intake.get_document': intakeGetDocumentInput,
+  'intake.list_blockers': intakeListBlockersInput,
+  'intake.prepare_draft': intakePrepareDraftInput,
+  'intelligence.get_plan': intelligenceGetPlanInput,
+  'intelligence.get_action': intelligenceGetActionInput,
+  'intelligence.list_data_gaps': intelligenceListDataGapsInput,
+  'intelligence.simulate_scenario': intelligenceSimulateScenarioInput,
+  'intelligence.backtest': intelligenceBacktestInput,
+  'intelligence.assess_risk': intelligenceRobustInput,
+  'intelligence.price_elasticity': intelligenceElasticityInput,
 } as const satisfies Record<string, z.ZodTypeAny>;
 
 export type ToolInputName = keyof typeof TOOL_INPUT_SCHEMAS;

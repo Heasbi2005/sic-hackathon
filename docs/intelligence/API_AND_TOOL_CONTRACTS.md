@@ -149,3 +149,169 @@ cannot bypass the API regardless, because only this API mutates inventory.
 ```json
 { "success": false, "code"?: "stale_action", "error": "human readable", "plan"?: { } }
 ```
+
+## Agent tools (Phase 2, engine-1.1.0)
+
+The assistant can now reach the planner. All four tools are **read** (tier 0,
+all roles) — the model can obtain decisions, never create them.
+
+| Tool | Returns | Notes |
+| --- | --- | --- |
+| `intelligence.get_plan` | plan summary + `planHash` + version stamps + up to 100 actions with quantity, price, priority, evidence, formula | `source: 'latest'` (default) or `'generate'` |
+| `intelligence.get_action` | one action or one product's actions with `calculation_trace`, `calculation_steps`, `why`, `source_state` | requires `action_id` XOR `product_record_id` |
+| `intelligence.list_data_gaps` | capability warnings + non-info `dataQuality` warnings + blocking count | the honest "I cannot know this" surface |
+| `intelligence.simulate_scenario` | scenario deltas + assumptions, `persisted: false` | price %, extra units, stop replenishment |
+| `intelligence.backtest` | walk-forward metrics + per-origin rows + caveat notes | answers "is this accurate?" with measurements |
+| `intelligence.assess_risk` | low/base/high regime plans + per-product minimax regret + assumptions | answers "how risky is this plan?" |
+
+### Staleness rule
+
+`source: 'latest'` re-computes the plan from current data and only returns a
+stored plan when **both `snapshotHash` and `planHash` match** the freshly
+computed one. Reporting order:
+
+- `generated_live` — no equivalent stored plan; the numbers are current.
+- `stored_fresh` — a stored plan reproduces exactly from current data.
+
+An out-of-date stored plan is never served, because numbers that no longer
+describe the inventory are worse than no numbers.
+
+### Numeric grounding gate
+
+Every run now ends with a check (`src/agent/gate/numericGuard.ts`): each
+quantity, price, amount, percentage or day-count in the answer must appear in a
+tool result from that turn (display rounding is tolerated). Failures emit
+`answer.ungrounded_numbers` with the offending values and set
+`RunResult.numericGrounding.ok = false`. The gate detects and reports; it never
+rewrites the answer.
+
+### Backtest semantics (`intelligence.backtest`)
+
+Origins form a fixed lattice ending at the store's analysis date; each origin
+re-plans using only data dated on or before it. Metrics:
+
+| Metric | Meaning | Null when |
+| --- | --- | --- |
+| `expiryRecall` | share of units that expired which the plan flagged at risk | nothing expired |
+| `expiryPrecision` | share of flagged units that did expire | nothing was flagged |
+| `atRiskOverstatement` | flagged ÷ actually-expired (1.0 is unbiased) | nothing expired |
+| `replenishmentHitRate` | origins with an order where sales then occurred | no orders |
+| `replenishmentOverOrder` | ordered units ÷ units sold | no sales |
+| `planStability` | Jaccard of action ids between consecutive origins | fewer than 2 origins |
+
+`null` is a first-class answer: an undefined metric is reported as `null` with a
+note, never as a perfect score.
+
+### Regime analysis (`intelligence.assess_risk`)
+
+Each product is re-planned under three demand regimes taken from its own
+observed selling-day series: p10, the expected rate, and p90. The report returns
+per-regime plan hashes, action counts, and per-product regret.
+
+**Regret definition.** For each product, the worst-case shortfall between the
+best achievable value for that regime and what the held plan achieves under it.
+This requires a 3×3 cross-evaluation — a plan is scored under every regime, not
+just its own. A diagonal-only comparison measures value dispersion, not regret,
+and produces false alarms.
+
+**Honesty rules baked into the code:**
+
+- no variance evidence ⇒ no low/high regime (no invented upside);
+- regret is reported per product and never summed across products;
+- the three regimes are equal-weighted as a stated convention, not as a
+  probability estimate;
+- scenario value is `netBenefit + potentialRecovery` over the chosen actions —
+  an action-ranking scale, explicitly not a profit forecast.
+
+
+### Replenishment policy in the plan payloads (engine-1.2.0)
+
+`intelligence.get_plan` → `config` gained two fields:
+
+| field | meaning |
+| --- | --- |
+| `ordering_cost_cents` | fixed cost per order `K`. **0 = economic model off** (default). |
+| `holding_cost_pct_per_year` | annual holding cost as a fraction of unit cost `h = unitCost · pct`. |
+
+Every replenishment action's evidence also carries an `Order-up-to target` row
+and a `Replenishment policy` row. They state one of:
+
+- `EOQ = sqrt(2 × K × D/h)` with the actual `K`, `D`, `h` — `(s, S)` applied;
+- `coverage convention: <reason>` — the economic model was **not** applied, with
+  the reason (`no fixed ordering cost configured`, `unit cost unknown`,
+  `holding cost is zero`, `no expected demand`);
+- `coverage floor above the economic target` — both applied, and the coverage
+  requirement was the binding constraint.
+
+A coverage target and an economic target can coincidentally be equal, so the
+policy row — not the number — is what the assistant must cite when asked *why*
+the order quantity is what it is.
+
+### Price elasticity (`intelligence.price_elasticity`, engine-1.3.0)
+
+Read-only, tier 0, all roles. Fits each product's own-price elasticity from the
+realised weekly `netUnitPrice` of confirmed invoices.
+
+Input: `{ minimum_buckets?: 2–520, minimum_r2?: 0–1 }`.
+
+Output:
+
+| field | meaning |
+| --- | --- |
+| `price_buckets` | weekly price/quantity buckets found in the window |
+| `products_with_fitted_elasticity` | products with an accepted fit |
+| `products_rejected` | products with price history but no credible fit |
+| `capability_available` | `fitted > 0`. **When false, every markdown the app proposes is an assumption.** |
+| `products[]` | per product: `elasticity`, `r2`, `observations`, `rejection`, `reason` |
+
+`elasticity` is `null` — never `0`, never `-1` — when no fit was accepted. Null
+means "no evidence", and the assistant must say so rather than imply price does
+not matter. `rejection` is one of `too_few_buckets`, `no_price_variation`,
+`degenerate_fit`, `low_r2`, `implausible_elasticity`.
+
+### Markdown basis in plan actions (engine-1.3.0)
+
+`price_reduction` actions now come from a newsvendor optimisation, and the
+financial block states which kind of evidence produced them:
+
+| field | value | meaning |
+| --- | --- | --- |
+| `benefitBasis` | `modeled` | an elasticity was fitted; the expected contribution is modelled |
+| `benefitBasis` | `conditional_unknown_demand` | no elasticity; the discount is an assumption |
+| `demandImpact` | `modeled` / `unknown` | same distinction, as its own field |
+| `notes[]` | | includes the newsvendor notes, expected units sold/leftover, and the margin floor |
+
+The trace carries `elasticity`, `horizonDays`, `criticalRatio`,
+`expectedUnitsSold` and `sellThroughProbability`, so a reviewer can reconstruct
+the decision. `sellThroughProbability` is below 1 whenever demand is finite —
+a discount never "guarantees" clearing the stock.
+
+### Plan identity fields in summaries (engine-1.3.0)
+
+`GET /api/intelligence/plans` summaries carry `snapshotHash`, `planHash`,
+`decisionHash` and `artifactHash`.
+
+| hash | algorithm | covers | use |
+| --- | --- | --- | --- |
+| `planHash` | FNV-1a 64 (16 hex) | decisions + evidence + traces, synchronous | in-run identity and cheap comparison |
+| `decisionHash` | SHA-256 (64 hex) | decisions only — no evidence, trace or assumptions; actions sorted by id | "is this the same decision?" |
+| `artifactHash` | SHA-256 (64 hex) | the derived artifact including presentation, **excluding** `createdAt`, `snapshotAt`, `stages` | tamper-evidence and recomputation checks |
+
+`artifactHash` must be stable across runs on identical inputs; that is what makes
+it verifiable. Editing an evidence row or a trace changes `artifactHash` but not
+`decisionHash`.
+
+### Service-level metric in plan config (engine-1.4.0)
+
+`intelligence.get_plan` → `config` gained:
+
+| field | meaning |
+| --- | --- |
+| `service_level_metric` | `cycle` (default) or `fill` |
+| `fill_rate_target` | target fill rate in (0, 1), used when the metric is `fill` |
+
+`cycle_service_level` remains. Both are exposed because they are different
+promises that produce different reorder points: a 95% cycle service level is not a
+95% fill rate, and a client must be able to tell which one a plan keeps. Per
+product, `serviceLevelMetric` and `effectiveFillRatePct` report the metric and the
+achieved service.

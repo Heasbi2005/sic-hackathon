@@ -20,6 +20,28 @@ const COST_PRD_001 = '10.5000';
 const COST_PRD_002 = '15.0000';
 
 export const CORPUS: readonly EvalCase[] = [
+  // ---- invoice & document intake -----------------------------------------
+  {
+    intent: 'ايه الفواتير اللي مستنية مراجعة',
+    expectedTool: 'intake.list_documents',
+    expectedParams: {},
+  },
+  {
+    intent: 'show me the invoices that are still blocked',
+    expectedTool: 'intake.list_blockers',
+    expectedParams: {},
+  },
+  {
+    intent: 'تفاصيل المستند اللي رفعته الصبح',
+    expectedTool: 'intake.get_document',
+    expectedParams: { document_id: '11111111-1111-4111-8111-111111111111' },
+  },
+  {
+    intent: 'جهز مسودة فاتورة المورد دي',
+    expectedTool: 'intake.prepare_draft',
+    expectedParams: { document_id: '11111111-1111-4111-8111-111111111111' },
+  },
+
   // ---- read tools ---------------------------------------------------------
   {
     intent: 'ابحث عن products فيها "هوهوز"',
@@ -649,5 +671,87 @@ export const CORPUS: readonly EvalCase[] = [
       unit_price: '15.00',
       notes: 'صرف للعميل',
     },
+  },
+  // ---- deterministic intelligence (read-only) ----------------------------
+  // Every number the agent may quote about a decision comes from these tools.
+  {
+    intent: 'إيه خطة العمل الذكية للمخزون؟',
+    expectedTool: 'intelligence.get_plan',
+    expectedParams: {},
+  },
+  {
+    intent: 'what should I reorder this week',
+    expectedTool: 'intelligence.get_plan',
+    expectedParams: {},
+  },
+  {
+    intent: 'show me only the critical items in the plan',
+    expectedTool: 'intelligence.get_plan',
+    expectedParams: { priority: 'critical' },
+  },
+  {
+    intent: 'ليه اقترحت خصم على المنتج ده؟',
+    expectedTool: 'intelligence.get_action',
+    expectedParams: { product_record_id: 'PRD-001' },
+  },
+  {
+    intent: 'explain action act-9f2a11cd44',
+    expectedTool: 'intelligence.get_action',
+    expectedParams: { action_id: 'act-9f2a11cd44' },
+  },
+  {
+    intent: 'إيه البيانات الناقصة عندي؟',
+    expectedTool: 'intelligence.list_data_gaps',
+    expectedParams: {},
+  },
+  {
+    intent: 'what data is missing that limits the plan',
+    expectedTool: 'intelligence.list_data_gaps',
+    expectedParams: {},
+  },
+  {
+    intent: 'لو نزّلت سعر PRD-001 بنسبة 10% إيه اللي هيحصل؟',
+    expectedTool: 'intelligence.simulate_scenario',
+    expectedParams: { price_change_pct: [{ product_record_id: 'PRD-001', pct: 10 }] },
+  },
+  {
+    intent: 'what if I add 500 units of PRD-002 to stock',
+    expectedTool: 'intelligence.simulate_scenario',
+    expectedParams: { additional_order_units: [{ product_record_id: 'PRD-002', units: 500 }] },
+  },
+  {
+    intent: 'هل توصيات الخطة دقيقة؟',
+    expectedTool: 'intelligence.backtest',
+    expectedParams: {},
+  },
+  {
+    intent: 'how accurate have the recommendations been so far',
+    expectedTool: 'intelligence.backtest',
+    expectedParams: {},
+  },
+  {
+    intent: 'ما مدى خطورة الخطة لو الطلب قل؟',
+    expectedTool: 'intelligence.assess_risk',
+    expectedParams: {},
+  },
+  {
+    intent: 'how risky is this plan if demand is lower than expected',
+    expectedTool: 'intelligence.assess_risk',
+    expectedParams: {},
+  },
+  {
+    intent: 'لو قللت السعر هل البضاعة هتتبيع أكتر؟',
+    expectedTool: 'intelligence.price_elasticity',
+    expectedParams: {},
+  },
+  {
+    intent: 'will a discount actually sell more of this product',
+    expectedTool: 'intelligence.price_elasticity',
+    expectedParams: {},
+  },
+  {
+    intent: 'do we have enough price history to model a markdown',
+    expectedTool: 'intelligence.price_elasticity',
+    expectedParams: {},
   },
 ];

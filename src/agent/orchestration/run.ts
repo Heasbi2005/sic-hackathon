@@ -29,6 +29,7 @@ import type {
 } from '../core/types.ts';
 import { assertWriteAllowed } from '../gate/policyGate.ts';
 import { sanitizeResultDeep } from '../gate/sanitize.ts';
+import { checkNumericGrounding, type NumericGuardResult } from '../gate/numericGuard.ts';
 
 /** A model-proposed tool call sequence for one user turn. */
 export interface ModelTurn {
@@ -269,7 +270,8 @@ export interface RunEvent {
     | 'tool.read'
     | 'proposal.previewed'
     | 'tool.denied'
-    | 'run.step';
+    | 'run.step'
+    | 'answer.ungrounded_numbers';
   readonly data: Record<string, unknown>;
 }
 
@@ -282,6 +284,16 @@ export interface RunResult {
   readonly events: readonly RunEvent[];
   /** Set when the run aborted with a business SQLSTATE. */
   readonly error?: { readonly code: string; readonly message: string };
+  /**
+   * Result of the "no ungrounded number" check over the final answer.
+   *
+   * `ok: false` means the answer contained at least one number that no tool
+   * result in this run supports. The answer is still returned (blocking text
+   * would be worse UX than a visible audit flag) but the event stream carries
+   * `answer.ungrounded_numbers` so the UI/log can surface it and it can be
+   * alerted on. Nothing here ever rewrites the text.
+   */
+  readonly numericGrounding?: NumericGuardResult;
 }
 
 export interface RunOrchestratorOptions {
@@ -294,6 +306,11 @@ export interface RunOrchestratorOptions {
   maxFollowUpRounds?: number;
   /** Hard cap on dispatched tool calls per run (default 12). */
   maxToolCalls?: number;
+  /**
+   * Enforce that the final answer states no number that is absent from a tool
+   * result (default true). Detection only — see `RunResult.numericGrounding`.
+   */
+  enforceNumericGrounding?: boolean;
 }
 
 const DEFAULT_MAX_FOLLOW_UP_ROUNDS = 3;
@@ -311,6 +328,7 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
     newRunId = () => crypto.randomUUID(),
     maxFollowUpRounds = DEFAULT_MAX_FOLLOW_UP_ROUNDS,
     maxToolCalls = DEFAULT_MAX_TOOL_CALLS,
+    enforceNumericGrounding = true,
   } = options;
   const roundLimit = Number.isFinite(maxFollowUpRounds) && maxFollowUpRounds >= 0
     ? Math.floor(maxFollowUpRounds)
@@ -531,7 +549,21 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
       if (!finalText.trim()) finalText = fallbackSummary(reads, proposals);
     }
 
+    // Step 8: the answer may only quote numbers a tool produced.
+    let numericGrounding: NumericGuardResult | undefined;
+    if (enforceNumericGrounding && finalText.trim()) {
+      numericGrounding = checkNumericGrounding(finalText, reads, proposals);
+      if (!numericGrounding.ok) {
+        emit('answer.ungrounded_numbers', {
+          count: numericGrounding.ungrounded.length,
+          values: numericGrounding.ungrounded.map((finding) => finding.raw),
+          checked: numericGrounding.checked,
+          grounded: numericGrounding.grounded,
+        });
+      }
+    }
+
     emit('run.completed', { run_id: runId });
-    return { runId, text: finalText, reads, proposals, events };
+    return { runId, text: finalText, reads, proposals, events, numericGrounding };
   };
 }

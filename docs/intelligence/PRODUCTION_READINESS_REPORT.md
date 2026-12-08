@@ -24,7 +24,7 @@ integration gaps remain.
 | Concurrency | ⚠️ last write wins on plan JSON | `putRecord` upsert, no optimistic plan version |
 | Performance at scale | ⚠️ untested | whole inventory loaded into memory; plan JSON may be large |
 | Pagination | ⚠️ list capped, plan returned whole | no action pagination |
-| Agent tool registration | ❌ not wired | endpoints exist; assistant tool metadata/migration not added |
+| Agent tool registration | ✅ wired (engine-1.1.0) | 4 read-only tools served from `app_records`; `list_data_gaps` works on sparse tenants; stale plans are never served |
 | UI | ✅ builds | accept/reject/execute/recalculate/scenario/export; not browser-tested |
 | Observability | ⚠️ minimal | stage log + audit entry; no metrics/tracing for plan generation |
 
@@ -62,8 +62,9 @@ integration gaps remain.
 - **No reserved stock.** Available stock is the recorded product quantity.
 - **No plan-level optimistic concurrency.** Two reviewers can overwrite each
   other's decisions; the inventory execution itself is idempotent.
-- **Agent tools not registered.** The assistant cannot yet call the planning
-  API through the tool runtime, though the endpoints are ready.
+- **Agent tools are read-only.** The assistant can obtain and explain decisions
+  but cannot change configuration (proposed as Phase 2b: a
+  `intelligence.propose_config_change` proposal envelope).
 - **Large catalogs.** Snapshot + plan are computed in memory per request. No
   batching/background job/caching yet.
 - **Single currency display.** Amounts use the store currency; no FX.

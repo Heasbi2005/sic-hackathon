@@ -188,6 +188,10 @@ export interface ResolvedRuleConfig {
     observationDays: number;
     weeklyWeights: number[] | null;
     treatStockoutAsSuppressed: boolean;
+    /** CV below this is classified X (steady demand). */
+    variabilityXMax: number;
+    /** CV below this (but at/above X) is classified Y; above is Z. */
+    variabilityYMax: number;
   };
   expiry: {
     warningDays: number;
@@ -198,17 +202,50 @@ export interface ResolvedRuleConfig {
     minimumGrossMarginPct: number;
     maxDiscountPct: number;
   };
+  pricing: {
+    /**
+     * Frozen own-price elasticities, per product. Produced by the Learn stage
+     * (`fitElasticities`) and consumed read-only by the decide path, so a plan
+     * stays a pure function of (snapshot, frozen coefficients, config).
+     */
+    elasticityByProduct: Record<string, number>;
+    /** Minimum weekly buckets required before an elasticity may be fitted. */
+    minimumBuckets: number;
+    /** Minimum r² before a fitted slope is treated as evidence rather than noise. */
+    minimumR2: number;
+  };
   inventory: {
     targetCoverDays: number;
     slowMovingCoverDays: number;
     slowMovingVelocityThreshold: number;
     deadStockDays: number;
     highExposureCents: number;
+    /** Annual holding cost as a fraction of unit cost. Used by EOQ only. */
+    holdingCostPctPerYear: number;
   };
   replenishment: {
     leadTimeDays: number;
+    /** Fallback safety-stock days, used when demand variance is unavailable. */
     safetyDays: number;
     roundToCarton: boolean;
+    /** 'statistical' = z·σ·√L. 'policy' = fixed safetyDays (legacy behaviour). */
+    safetyStockMethod: 'statistical' | 'policy';
+    /**
+     * Which service promise the safety stock targets.
+     * - `cycle`: probability of no stockout in a replenishment cycle (classic α).
+     * - `fill`: fraction of units actually served (β) — what buyers mean.
+     * Defaults to `cycle`, so enabling this never changes a plan silently.
+     */
+    serviceLevelMetric: 'cycle' | 'fill';
+    /** Target cycle service level, e.g. 0.95. Determines the z value. */
+    cycleServiceLevel: number;
+    /** Target fill rate, e.g. 0.95, used when `serviceLevelMetric = 'fill'`. */
+    fillRateTarget: number;
+    /**
+     * Fixed cost of placing one order, cents. 0 disables the economic order
+     * quantity model and keeps the coverage-based target (default).
+     */
+    orderingCostCents: number;
   };
   supplierReturns: {
     enabled: boolean;
@@ -237,7 +274,19 @@ export interface InventoryPlan {
   status: PlanStatus;
   snapshotAt: string;
   snapshotHash: string;
+  /**
+   * Fast in-run plan identity (FNV-1a 64). Used to compare plans computed in the
+   * same process. NOT the audit value — use `decisionHash` for that.
+   */
   planHash: string;
+  /**
+   * SHA-256 of the decision content only (quantities, prices, priority class,
+   * versions). This is what an approval references; presentation changes do not
+   * invalidate it. Set by `sealPlan`.
+   */
+  decisionHash?: string;
+  /** SHA-256 of the whole stored artifact, for tamper evidence. Set by `sealPlan`. */
+  artifactHash?: string;
   rulesetVersion: string;
   configurationVersion: string;
   algorithmVersion: string;

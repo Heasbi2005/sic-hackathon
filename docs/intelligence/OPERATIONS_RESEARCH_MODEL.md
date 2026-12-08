@@ -1,5 +1,9 @@
 # Operations Research Model
 
+> **Status.** §1–§8 describe `engine-1.0.0`. Section 9 records what
+> `engine-1.1.0` changed (demand distribution + statistical safety stock) and
+> which of the gaps in `OR_UPGRADE_PLAN.md` remain open.
+
 ## 1. Decision variables
 
 For product `i`, batch `b`, action type `a`:
@@ -128,3 +132,45 @@ No random tie-breaking and no dependence on input array order (verified by test)
 
 It reruns the same engine and returns deltas. Scenarios are never persisted and
 never modify inventory. No sales uplift is assumed for price changes.
+
+## 9. What engine-1.1.0 changed, and what is still open
+
+### Implemented (Phase 0 + Phase 1 of `OR_UPGRADE_PLAN.md`)
+
+1. **Demand is now a distribution, not a scalar.** `snapshot.ts` buckets the same
+   confirmed invoices into a per-day integer series on
+   `demand.dailySeriesMilli`, and derives `stdDevDailyMilli`,
+   `coefficientOfVariation` and an XYZ `variabilityClass`. This is the missing
+   *Learn* input for every stochastic policy downstream.
+2. **Safety stock is statistical.** `metrics.ts::safetyStockMilli` implements
+   `SS = z(α)·σ_d·√L` with an explicit cycle service level (default 95%) and a
+   documented policy fallback when variance is unavailable. The reorder point is
+   `max(reorderLevel, μ_d·L + SS)`.
+3. **Ordering is locale-free.** All comparators use `compareIds` (UTF-16 code-unit
+   order). `localeCompare` previously made tie-breaking — and therefore
+   `planHash` — depend on the runtime's ICU build.
+4. **The margin floor is exact.** `minimumPriceCents` uses integer arithmetic
+   instead of `Math.ceil(cost / (1 − m))`.
+5. **Explanations carry the model.** Replenishment evidence and traces state σ,
+   CV/XYZ class, which safety-stock method ran, the z value and the realised
+   cycle service level — so a reviewer can see whether a number is statistical
+   or a policy constant.
+
+### Still open (unchanged by this phase)
+
+| Gap | Where it is addressed |
+| --- | --- |
+| EOQ / `(s,S)` — ordering and holding cost are still absent | `OR_UPGRADE_PLAN.md` §2.4 |
+| Newsvendor / elasticity pricing; markdown is still a policy search | §2.3, needs the price event log (§6.1) |
+| Robust quantile scenarios (minimax regret) | §2.5 |
+| `decisionHash` vs `artifactHash` split, SHA-256 audit hash | §4.2–4.3 |
+| Priority score is displayed but does not decide | §2.6 |
+| Assistant has no intelligence tools | §5, Phase 2 |
+| Walk-forward backtest of decision *quality* | §7, Phase 3 |
+
+The separability argument in §4 still holds: no shared budget, no warehouse
+dimension, no freight tiers. **No LP/MILP solver is warranted yet.** The
+statistical changes above alter the *parameters* of each independent decision
+pool, not the structure of the selection problem, so lexicographic selection per
+pool remains exact for the generated candidate set.
+
