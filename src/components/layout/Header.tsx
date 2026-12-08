@@ -244,6 +244,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
         else if (lower === 's') { e.preventDefault(); navigate('/sales/new'); }
         else if (lower === 'p') { e.preventDefault(); navigate('/purchases/new'); }
         else if (lower === 'i') { e.preventDefault(); navigate('/inventory/items'); }
+        else if (lower === 'a') { e.preventDefault(); navigate('/intelligence'); }
         return;
       }
       if (lower === 'g') {

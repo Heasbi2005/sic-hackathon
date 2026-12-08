@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Boxes, Clock, FileSpreadsheet, Search, Users, X } from 'lucide-react';
-import { ALL_NAV_ITEMS, isNavItemVisible, type NavItemConfig } from '../../config/navigation';
+import { ALL_NAV_ITEMS, isNavItemVisible, navItemHrefForRoute, type NavItemConfig } from '../../config/navigation';
 import { useAuth } from '../../context/AuthContext';
 import { useInventory } from '../../context/InventoryContext';
 import { useLocale } from '../../context/LocaleContext';
@@ -228,7 +228,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
 
   const handleSelect = (entry: PaletteEntry) => {
     onClose();
-    navigate(entry.route);
+    // Go through the shared canonical href: an entry whose route is a friendly
+    // alias (/intelligence/approvals) must land on the page it means, not on a
+    // URL the shell then has to redirect.
+    navigate(navItemHrefForRoute(entry.route));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
