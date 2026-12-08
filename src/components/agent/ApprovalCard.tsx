@@ -16,79 +16,7 @@ import type { ProposalItem } from './client';
 import { errorText, AgentApiError, approveProposal, rejectProposal } from './client';
 import { formatDecimalText } from './ResultTable';
 import { useLocale } from '../../context/LocaleContext';
-
-const TOOL_LABELS: Record<string, Record<string, string>> = {
-  ar: {
-    'inventory.stock_adjustment': 'تسوية مخزون',
-    'inventory.stock_write_off': 'إعدام مخزون (هالك)',
-    'sales.record_payment': 'تسجيل سداد',
-    'inventory.bulk_price_change': 'تغيير أسعار جماعي',
-    'companies.create': 'إنشاء شركة',
-    'companies.update': 'تعديل شركة',
-    'companies.archive': 'أرشفة شركة',
-    'customers.create': 'إضافة طرف (عميل)',
-    'suppliers.create': 'إضافة مورد',
-    'products.create': 'إضافة صنف',
-  },
-  en: {
-    'inventory.stock_adjustment': 'Stock adjustment',
-    'inventory.stock_write_off': 'Stock write-off',
-    'sales.record_payment': 'Record payment',
-    'inventory.bulk_price_change': 'Bulk price change',
-    'companies.create': 'Create company',
-    'companies.update': 'Update company',
-    'companies.archive': 'Archive company',
-    'customers.create': 'Create party (customer)',
-    'suppliers.create': 'Create supplier',
-    'products.create': 'Create product',
-  },
-};
-
-const PARAM_LABELS: Record<string, Record<string, string>> = {
-  ar: {
-    item_record_id: 'الصنف',
-    item_record_ids: 'الأصناف',
-    delta: 'الكمية المعدَّلة',
-    reason: 'السبب',
-    amount: 'المبلغ',
-    method: 'طريقة الدفع',
-    direction: 'الاتجاه',
-    party_record_id: 'كود الطرف',
-    updates: 'عدد التعديلات',
-    warehouse_id: 'المستودع',
-    period_key: 'الفترة المحاسبية',
-  },
-  en: {
-    item_record_id: 'Item',
-    item_record_ids: 'Items',
-    delta: 'Adjusted quantity',
-    reason: 'Reason',
-    amount: 'Amount',
-    method: 'Payment method',
-    direction: 'Direction',
-    party_record_id: 'Party code',
-    updates: 'Number of changes',
-    warehouse_id: 'Warehouse',
-    period_key: 'Accounting period',
-  },
-};
-
-const METHOD_LABELS: Record<string, Record<string, string>> = {
-  ar: {
-    cash: 'نقدي',
-    wallet: 'محفظة إلكترونية',
-    bank_transfer: 'تحويل بنكي',
-    cheque: 'شيك',
-    credit: 'آجل',
-  },
-  en: {
-    cash: 'Cash',
-    wallet: 'E-wallet',
-    bank_transfer: 'Bank transfer',
-    cheque: 'Cheque',
-    credit: 'Credit',
-  },
-};
+import { METHOD_LABELS, paramLabel, toolLabel } from './approvalLabels';
 
 const TIER_STYLES: Record<number, string> = {
   1: 'bg-emerald-100 text-emerald-800',
@@ -136,8 +64,8 @@ interface ApprovalCardProps {
 
 export const ApprovalCard: React.FC<ApprovalCardProps> = ({ item, onDecided, footer }) => {
   const { locale, t } = useLocale();
-  const toolLabels = TOOL_LABELS[locale] ?? TOOL_LABELS.ar;
-  const paramLabels = PARAM_LABELS[locale] ?? PARAM_LABELS.ar;
+  const label = (tool: string) => toolLabel(tool, locale);
+  const pLabel = (key: string) => paramLabel(key, locale);
   const methodLabels = METHOD_LABELS[locale] ?? METHOD_LABELS.ar;
   const id = item.id ?? item.proposal_id ?? '';
   const tier = item.risk_tier ?? 1;
@@ -201,12 +129,12 @@ export const ApprovalCard: React.FC<ApprovalCardProps> = ({ item, onDecided, foo
     <div
       className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs"
       role="group"
-      aria-label={`${t('agent.cardAria')}: ${toolLabels[item.tool] ?? item.tool}`}
+      aria-label={`${t('agent.cardAria')}: ${label(item.tool)}`}
     >
       {/* Header: tool + tier + status + expiry */}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-bold text-slate-900">
-          {toolLabels[item.tool] ?? item.tool}
+          {label(item.tool)}
         </span>
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${TIER_STYLES[tier] ?? 'bg-slate-100 text-slate-700'}`}>
           {TIER_NAME_KEYS[tier] ? t(TIER_NAME_KEYS[tier]) : `${t('agent.tier')} ${tier}`}
@@ -238,7 +166,7 @@ export const ApprovalCard: React.FC<ApprovalCardProps> = ({ item, onDecided, foo
           if (key === 'updates' && Array.isArray(value)) {
             return (
               <div key={key} className="flex gap-1">
-                <dt className="font-medium text-slate-500">{paramLabels[key] ?? key}:</dt>
+                <dt className="font-medium text-slate-500">{pLabel(key)}:</dt>
                 <dd className="text-slate-800">{value.length} {t('agent.itemsCount')}</dd>
               </div>
             );
@@ -251,7 +179,7 @@ export const ApprovalCard: React.FC<ApprovalCardProps> = ({ item, onDecided, foo
                 : String(value ?? '—');
           return (
             <div key={key} className="flex gap-1">
-              <dt className="font-medium text-slate-500">{paramLabels[key] ?? key}:</dt>
+              <dt className="font-medium text-slate-500">{pLabel(key)}:</dt>
               <dd className="break-all text-slate-800">{display}</dd>
             </div>
           );
@@ -290,6 +218,40 @@ export const ApprovalCard: React.FC<ApprovalCardProps> = ({ item, onDecided, foo
         <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-xs">
           <div className="mb-1 font-bold text-slate-600">{t('agent.party')}</div>
           <div className="text-slate-800">{String(impact.party_name ?? impact.party_record_id ?? '—')}</div>
+        </div>
+      )}
+      {/*
+        Line detail. A receipt with 12 lines used to show only the first line's
+        balance, so an approver could not see WHAT they were approving. Every
+        figure below is copied from the server snapshot.
+      */}
+      {impactKind === 'stock' && Array.isArray((impact as any).lines) && (impact as any).lines.length > 1 && (
+        <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-xs">
+          <div className="mb-1 font-bold text-slate-600">
+            {t('agent.linesLabel')} ({(impact as any).lines.length})
+          </div>
+          <ul className="max-h-40 space-y-1 overflow-y-auto">
+            {(impact as any).lines.slice(0, 40).map((line: Record<string, unknown>, i: number) => (
+              <li key={String(line.item_id ?? i)} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200/70 py-1 last:border-b-0">
+                <span className="min-w-0 truncate text-slate-800">
+                  {String(line.item_name ?? line.item_id ?? '—')}
+                </span>
+                <span className="shrink-0 tabular-nums text-slate-600" dir="ltr">
+                  {formatDecimalText(line.stock_before)} → {formatDecimalText(line.stock_after)}
+                  {String(line.uom ?? '') ? ` ${String(line.uom)}` : ''}
+                  {line.line_total != null ? ` · ${formatDecimalText(line.line_total)}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 font-semibold text-slate-700">
+            {impact.total_qty != null && (
+              <span>{t('agent.totalQty')}: {formatDecimalText(impact.total_qty)}</span>
+            )}
+            {impact.total_value != null && (
+              <span>{t('agent.totalValue')}: {formatDecimalText(impact.total_value)}</span>
+            )}
+          </div>
         </div>
       )}
       {impactKind === 'prices' && Array.isArray(impact.items) && (
