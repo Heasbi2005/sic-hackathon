@@ -12,6 +12,7 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
       <Input
         ref={ref}
         type={visible ? 'text' : 'password'}
+        dir="ltr"
         className={`ltr-isolate text-start ${className}`}
         endAdornment={
           <button

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { HesabiAgentMark } from '../brand/HesabiAgentMark';
 import { useLocale } from '../../context/LocaleContext';
+import { useOptionalAiMention } from '../../context/AiMentionContext';
+import { useRouter } from '../../router/Router';
 import { Skeleton } from '../ui';
 
 const IntelligencePage = lazy(() =>
@@ -18,9 +20,22 @@ const FOCUSABLE =
  */
 export const FloatingIntelligence: React.FC = () => {
   const { dir, t } = useLocale();
+  const { path, navigate } = useRouter();
+  const mention = useOptionalAiMention();
   const [isOpen, setIsOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+
+  useEffect(() => {
+    if (!mention || mention.assistantOpenNonce === 0) return;
+    if (path.startsWith('/intelligence')) {
+      navigate('/intelligence?tab=assistant');
+      return;
+    }
+    setIsOpen(true);
+    // Open only when a new mention is created, not on every route change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nonce is the trigger
+  }, [mention?.assistantOpenNonce]);
 
   useEffect(() => {
     if (!isOpen) return;

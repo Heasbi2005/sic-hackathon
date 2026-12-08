@@ -42,6 +42,7 @@ import { ApprovalCard } from './ApprovalCard';
 import { buildConversationHistory, summarizeToolResults } from './history';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
+import { useOptionalAiMention } from '../../context/AiMentionContext';
 
 interface ChatMessage {
   readonly id: string;
@@ -107,6 +108,7 @@ const QUICK_CHIPS: ReadonlyArray<{ icon: React.ComponentType<{ className?: strin
 export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onProposalChange }) => {
   const { locale, isRtl, t } = useLocale();
   const { navigate } = useRouter();
+  const mention = useOptionalAiMention();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -215,6 +217,19 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
     if (!message || sending) return;
     setInput('');
     setSending(true);
+    const section = mention?.mentionedSection;
+    const outbound = section
+      ? [
+          message,
+          '',
+          'سياق الشاشة المشار إليه (اعتمد عليه في الإجابة، واستخدم أدوات القراءة إن احتجت أرقاماً أحدث):',
+          `الصفحة: ${section.path}`,
+          `القسم: ${section.title}`,
+          section.summary ? `المحتوى الظاهر:\n${section.summary}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : message;
     setMessages((prev) => [
       ...prev,
       { id: `u-${Date.now()}`, role: 'user', text: message, ts: Date.now() },
@@ -231,7 +246,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
     );
 
     try {
-      const run = await postRun(message, history);
+      const run = await postRun(outbound, history);
       setMessages((prev) => [
         ...prev,
         { id: `a-${run.run_id}`, role: 'agent', text: run.text, ts: Date.now(), run },
@@ -478,6 +493,22 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
 
       {/* Composer */}
       <div className="p-3 sm:p-4">
+        {mention?.mentionedSection && (
+          <div className="mb-2 flex items-start gap-2 rounded-md border border-brand-600/30 bg-brand-50 px-3 py-2 text-xs text-brand-800">
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold">{t('intel.mentionPinned')}</span>
+              <span className="mx-1">·</span>
+              <span>{mention.mentionedSection.title}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => mention.setMentionedSection(null)}
+              className="shrink-0 cursor-pointer font-medium text-brand-700 hover:text-brand-900"
+            >
+              {t('intel.mentionClear')}
+            </button>
+          </div>
+        )}
         <form
           className="flex items-end gap-1.5 rounded-full border border-slate-200 bg-white py-1.5 pe-1.5 ps-2 shadow-md transition-shadow focus-within:border-teal-500 focus-within:ring-4 focus-within:ring-teal-100"
           onSubmit={(e) => {

@@ -24,6 +24,7 @@ import type { ExpiryAlert } from '../../utils/expiry';
 import type { Locale, MessageKey } from '../../i18n/dictionary';
 import {
   AlertTriangle,
+  AtSign,
   Bell,
   Calculator,
   CheckCircle2,
@@ -41,6 +42,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { useAiMention } from '../../context/AiMentionContext';
 
 interface HeaderProps {
   onToggleSidebar?: () => void;
@@ -152,6 +154,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     useInventory();
   const { locale, dir, isRtl, t } = useLocale();
   const { path, navigate } = useRouter();
+  const { mentionMode, setMentionMode } = useAiMention();
 
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
@@ -797,6 +800,26 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             </div>
           )}
 
+          <button
+            type="button"
+            data-ai-mention-ui="trigger"
+            onClick={() => {
+              setMentionMode(!mentionMode);
+              setIsAlertsOpen(false);
+              setIsProfileOpen(false);
+            }}
+            aria-pressed={mentionMode}
+            aria-label={t('intel.mentionAria')}
+            title={t('intel.mentionTitle')}
+            className={`relative flex size-11 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 ${
+              mentionMode
+                ? 'bg-brand-50 text-brand-600'
+                : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
+            }`}
+          >
+            <AtSign className="size-5" aria-hidden="true" />
+          </button>
+
           {/* Notifications Bell */}
           <button
             ref={alertsButtonRef}
@@ -860,6 +883,15 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
 
       {alertsPortal}
       {profilePortal}
+
+      {mentionMode && (
+        <div
+          data-ai-mention-ui="banner"
+          className="sticky top-[var(--topbar-height)] z-20 border-b border-brand-600/20 bg-brand-50 px-4 py-2 text-sm text-brand-800 sm:px-6"
+        >
+          {t('intel.mentionHint')}
+        </div>
+      )}
     </>
   );
 };

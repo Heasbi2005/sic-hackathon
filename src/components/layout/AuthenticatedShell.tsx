@@ -3,13 +3,14 @@ import { InventoryProvider } from '../../context/InventoryContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
-import { isRouteAllowedForRole, resolveLegacyRedirect } from '../../config/navigation';
+import { getBreadcrumbsForPath, isRouteAllowedForRole, resolveLegacyRedirect } from '../../config/navigation';
 import { BrandLogo } from '../brand/BrandLogo';
 import { Skeleton } from '../ui';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { BottomNavigation } from './BottomNavigation';
 import { FloatingIntelligence } from './FloatingIntelligence';
+import { AiMentionProvider } from '../../context/AiMentionContext';
 
 const DashboardPage = lazy(() => import('../../pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
 const InventoryPage = lazy(() => import('../../pages/InventoryPage').then(m => ({ default: m.InventoryPage })));
@@ -138,7 +139,11 @@ const AuthenticatedShellInner: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         <Header onToggleSidebar={() => setIsSidebarOpen(prev => !prev)} />
 
-        <main className="flex-1 p-4 md:p-8 pb-24 md:pb-12 max-w-7xl w-full mx-auto">
+        <main
+          className="flex-1 p-4 md:p-8 pb-24 md:pb-12 max-w-7xl w-full mx-auto"
+          data-ai-page="true"
+          data-ai-title={t(getBreadcrumbsForPath(path).at(-1)?.labelKey || 'nav.dashboard')}
+        >
           <Suspense
             fallback={
               <div role="status" aria-label={t('shell.pageLoading')} className="space-y-6">
@@ -172,7 +177,9 @@ const AuthenticatedShellInner: React.FC = () => {
 
 export const AuthenticatedShell: React.FC = () => (
   <InventoryProvider>
-    <AuthenticatedShellInner />
+    <AiMentionProvider>
+      <AuthenticatedShellInner />
+    </AiMentionProvider>
   </InventoryProvider>
 );
 

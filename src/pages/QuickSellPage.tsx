@@ -1605,172 +1605,144 @@ export const QuickSellPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Fixed/Sticky Bottom Footer Bar: soft top shadow, 24px padding */}
-      <footer className="sticky bottom-16 z-30 mt-auto rounded-lg border border-border-default bg-surface-card p-6 shadow-top md:bottom-2">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          {/* Start Group: Payment Method */}
-          <div className="space-y-3">
-            <span className="block text-sm font-medium text-text-muted">طريقة الدفع</span>
-            <div className="flex flex-wrap items-center gap-3">
-              <div
-                role="radiogroup"
-                aria-label="طريقة الدفع"
-                className="inline-flex rounded-lg border border-border-default bg-surface-muted p-1"
-              >
+      <footer className="sticky bottom-16 z-30 mt-auto rounded-lg border border-border-default bg-surface-card px-4 py-3 shadow-top md:bottom-2">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <div
+              role="radiogroup"
+              aria-label="طريقة الدفع"
+              className="inline-flex rounded-md border border-border-default bg-surface-muted p-0.5"
+            >
+              {(
+                [
+                  ['paid', 'نقدي'],
+                  ['credit', 'آجل'],
+                  ['partial', 'جزئي'],
+                ] as const
+              ).map(([mode, label]) => {
+                const active = paymentStatus === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setPaymentStatus(mode)}
+                    className={`min-h-9 cursor-pointer rounded px-3 text-sm font-medium transition-colors duration-150 ${
+                      active
+                        ? 'bg-navy font-semibold text-text-on-dark'
+                        : 'text-text-body hover:text-text-heading'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {paymentStatus === 'partial' && (
+              <>
+                <label htmlFor="sell-partial-paid" className="text-sm text-text-muted">
+                  المدفوع
+                </label>
+                <input
+                  id="sell-partial-paid"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={paidAmount}
+                  onChange={e =>
+                    setPaidAmount(e.target.value === '' ? '' : Math.max(0, Number(e.target.value)))
+                  }
+                  placeholder="0.00"
+                  className="h-9 w-24 rounded-md border border-border-input bg-surface-card px-2 text-end text-sm font-medium tabular-nums focus:border-brand-600 focus:outline-none"
+                />
+                <span className="text-sm text-text-muted">
+                  متبقي{' '}
+                  <span className="font-semibold text-text-heading tabular-nums ltr-isolate">
+                    {fmtMoney(partialPaymentPreview.remainingAmount)}
+                  </span>
+                </span>
+              </>
+            )}
+
+            <div className="flex h-9 items-center overflow-hidden rounded-md border border-border-input bg-surface-card">
+              <label htmlFor="invoice-discount-val" className="ps-2.5 text-xs text-text-muted">
+                خصم
+              </label>
+              <input
+                id="invoice-discount-val"
+                type="number"
+                min="0"
+                step="0.01"
+                value={invoiceDiscountValue}
+                onChange={e => setInvoiceDiscountValue(Math.max(0, Number(e.target.value) || 0))}
+                className="h-full w-16 bg-transparent px-2 text-end text-sm font-medium tabular-nums focus:outline-none"
+              />
+              <div className="flex h-full items-center border-s border-border-input bg-surface-muted p-0.5">
                 {(
                   [
-                    ['paid', 'نقدي'],
-                    ['credit', 'آجل'],
-                    ['partial', 'جزئي'],
+                    ['FIXED', 'ج.م'],
+                    ['PERCENT', '%'],
                   ] as const
-                ).map(([mode, label]) => {
-                  const active = paymentStatus === mode;
+                ).map(([unitKey, unitLabel]) => {
+                  const active = invoiceDiscountType === unitKey;
                   return (
                     <button
-                      key={mode}
+                      key={unitKey}
                       type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setPaymentStatus(mode)}
-                      className={`min-h-10 cursor-pointer rounded-md px-4 text-base font-medium transition-colors duration-150 ${
-                        active
-                          ? 'bg-navy font-semibold text-text-on-dark'
-                          : 'text-text-body hover:text-text-heading'
+                      onClick={() => setInvoiceDiscountType(unitKey)}
+                      className={`h-full min-w-8 cursor-pointer rounded px-1.5 text-xs font-semibold ${
+                        active ? 'bg-navy text-text-on-dark' : 'text-text-muted hover:text-text-heading'
                       }`}
                     >
-                      {label}
+                      {unitLabel}
                     </button>
                   );
                 })}
               </div>
-
-              {paymentStatus === 'partial' && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <label htmlFor="sell-partial-paid" className="text-sm text-text-muted">
-                      المدفوع
-                    </label>
-                    <input
-                      id="sell-partial-paid"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={paidAmount}
-                      onChange={e =>
-                        setPaidAmount(
-                          e.target.value === '' ? '' : Math.max(0, Number(e.target.value))
-                        )
-                      }
-                      placeholder="0.00"
-                      className="h-11 w-32 rounded-md border border-border-input bg-surface-card px-3 text-end text-base font-medium text-text-heading tabular-nums focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex items-center gap-1.5 text-base">
-                    <span className="text-sm text-text-muted">المتبقي:</span>
-                    <span className="font-semibold text-text-heading tabular-nums ltr-isolate">
-                      {fmtMoney(partialPaymentPreview.remainingAmount)}
-                    </span>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
-          {/* End Group: Stacked Summary + Buttons */}
-          <div className="flex flex-col gap-4 sm:min-w-[360px]">
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-4 text-base">
-                <span className="text-text-muted">المجموع</span>
-                <span className="font-medium text-text-heading tabular-nums ltr-isolate">
-                  {fmtMoney(invoiceSummary.grossTotal)}
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <div className="pe-1 text-end">
+              <div className="flex items-baseline justify-end gap-1.5">
+                <span className="text-sm text-text-muted">المطلوب</span>
+                <span
+                  className={`text-xl font-bold tabular-nums ltr-isolate ${
+                    invoiceSummary.finalNetTotal < 0 ? 'text-danger' : 'text-text-heading'
+                  }`}
+                >
+                  {fmtMoney(invoiceSummary.finalNetTotal)}
                 </span>
+                <span className="text-xs text-text-muted">ج.م</span>
               </div>
-
-              <div className="flex items-center justify-between gap-4 text-base">
-                <label htmlFor="invoice-discount-val" className="text-text-muted">
-                  خصم على الفاتورة
-                </label>
-                <div className="flex h-11 w-44 items-center overflow-hidden rounded-md border border-border-input bg-surface-card focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
-                  <input
-                    id="invoice-discount-val"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={invoiceDiscountValue}
-                    onChange={e =>
-                      setInvoiceDiscountValue(Math.max(0, Number(e.target.value) || 0))
-                    }
-                    className="h-full min-w-0 flex-1 bg-transparent px-3 text-end text-base font-medium text-text-heading tabular-nums focus:outline-none"
-                  />
-                  <div className="flex h-full shrink-0 items-center border-s border-border-input bg-surface-muted p-0.5">
-                    {(
-                      [
-                        ['FIXED', 'ج.م'],
-                        ['PERCENT', '%'],
-                      ] as const
-                    ).map(([unitKey, unitLabel]) => {
-                      const active = invoiceDiscountType === unitKey;
-                      return (
-                        <button
-                          key={unitKey}
-                          type="button"
-                          onClick={() => setInvoiceDiscountType(unitKey)}
-                          className={`h-full min-w-9 cursor-pointer rounded px-2 text-xs font-semibold transition-colors duration-150 ${
-                            active
-                              ? 'bg-navy text-text-on-dark'
-                              : 'text-text-muted hover:text-text-heading'
-                          }`}
-                        >
-                          {unitLabel}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+              <div className="text-[11px] text-text-muted tabular-nums">
+                قبل الخصم {fmtMoney(invoiceSummary.grossTotal)}
+                {isAdmin && invoiceSummary.grossTotal > 0
+                  ? ` · هامش ${invoiceSummary.overallMargin.toFixed(1)}%`
+                  : ''}
               </div>
-
-              <div className="flex items-baseline justify-between gap-4 border-t border-border-default pt-2.5">
-                <span className="text-base font-semibold text-text-heading">الإجمالي المطلوب</span>
-                <div className="flex items-baseline gap-1.5 tabular-nums">
-                  <span
-                    className={`text-[34px] font-bold leading-tight ltr-isolate ${
-                      invoiceSummary.finalNetTotal < 0 ? 'text-danger' : 'text-text-heading'
-                    }`}
-                  >
-                    {fmtMoney(invoiceSummary.finalNetTotal)}
-                  </span>
-                  <span className="text-sm font-medium text-text-muted">ج.م</span>
-                </div>
-              </div>
-
-              {isAdmin && invoiceSummary.grossTotal > 0 && (
-                <div className="text-end text-xs text-text-muted tabular-nums">
-                  متوسط الهامش: {invoiceSummary.overallMargin.toFixed(1)}%
-                </div>
-              )}
             </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                disabled={isSubmitting}
-                onClick={() => void handleSaveSale(false, true)}
-              >
-                حفظ وفاتورة جديدة
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                title="Ctrl+Enter"
-                isLoading={isSubmitting}
-                onClick={() => void handleSaveSale(false, false)}
-              >
-                حفظ
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              disabled={isSubmitting}
+              onClick={() => void handleSaveSale(false, true)}
+            >
+              حفظ وفاتورة جديدة
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              title="Ctrl+Enter"
+              isLoading={isSubmitting}
+              onClick={() => void handleSaveSale(false, false)}
+            >
+              حفظ
+            </Button>
           </div>
         </div>
       </footer>

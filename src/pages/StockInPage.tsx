@@ -539,22 +539,27 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'mode',
-        header: 'الطريقة',
-        widthClass: 'w-20',
+        header: 'استلام',
+        widthClass: 'w-24',
         align: 'center',
         renderCell: ({ row, registerInputRef, onKeyDown }) => (
           <button
             ref={registerInputRef}
             type="button"
+            title={
+              row.purchaseMode === 'cartons'
+                ? 'استلام بالكراتين: اكتب عدد الكراتين وسعة الكرتونة'
+                : 'استلام بالقطع: أدخل عدد القطع مباشرة بدون كراتين'
+            }
             onClick={() =>
               updateRow(row.id, {
                 purchaseMode: row.purchaseMode === 'cartons' ? 'pieces' : 'cartons',
               })
             }
             onKeyDown={onKeyDown}
-            className="h-9 w-full cursor-pointer rounded border border-border-input bg-surface-muted px-2 text-sm font-medium text-text-heading hover:bg-surface-card"
+            className="h-9 w-full cursor-pointer rounded border border-border-input bg-surface-muted px-1.5 text-xs font-semibold text-text-heading hover:bg-surface-card"
           >
-            {row.purchaseMode === 'cartons' ? 'كرتونة' : 'قطعة'}
+            {row.purchaseMode === 'cartons' ? 'بالكراتين' : 'بالقطع'}
           </button>
         ),
       },
@@ -611,7 +616,7 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'totalPieces',
-        header: 'إجمالي القطع',
+        header: 'القطع',
         widthClass: 'w-24',
         align: 'end',
         readOnly: false,
@@ -895,6 +900,9 @@ export const StockInPage: React.FC = () => {
         onDiscardDraft={discardDraft}
         toolbarLabel="بنود فاتورة الاستلام"
       />
+      <p className="text-sm text-text-muted">
+        استلام بالكراتين: عدد الكراتين × العبوة في الكرتونة. استلام بالقطع: بدّل عمود الاستلام إلى «بالقطع» ثم أدخل الكمية مباشرة.
+      </p>
 
       {/* Sticky Bottom Totals Bar */}
       <div className="sticky bottom-16 z-20 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border-default bg-surface-card p-4 shadow-sm md:bottom-2">

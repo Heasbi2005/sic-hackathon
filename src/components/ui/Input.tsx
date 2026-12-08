@@ -20,6 +20,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       endAdornment,
       className = '',
       id,
+      dir,
       ...props
     },
     ref
@@ -34,7 +35,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const hasEndContent = Boolean((icon && iconPosition === 'end') || endAdornment);
 
     const inputElement = (
-      <div className="relative w-full">
+      <div className="relative w-full" dir={dir}>
         {hasStartIcon && (
           <div className="absolute inset-y-0 start-3 flex items-center text-text-muted pointer-events-none">
             {icon}
@@ -43,6 +44,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         <input
           ref={ref}
           id={inputId}
+          dir={dir}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className={`w-full min-h-11 bg-surface-card border rounded-md text-base text-text-heading text-start placeholder:text-text-subtle transition-colors duration-150 focus:outline-none focus:ring-2 disabled:bg-surface-muted disabled:text-text-subtle disabled:cursor-not-allowed px-3.5 py-2 ${

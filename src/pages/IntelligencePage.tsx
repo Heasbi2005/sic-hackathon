@@ -38,6 +38,13 @@ import type {
   PlanListEntry,
   PriorityClass,
 } from '../intelligence/types';
+import {
+  buildCalculationSteps,
+  buildWhyExplanation,
+  formatEvidenceValue,
+  translateEvidenceLabel,
+} from '../intelligence/explain';
+import { useOptionalAiMention } from '../context/AiMentionContext';
 
 const CONDITION_LABELS: Record<ConditionType, string> = {
   expired_stock: 'منتهي الصلاحية',
@@ -174,7 +181,6 @@ function evidenceValue(action: InventoryPlanAction, label: string): string | nul
 
 function formatRecommendationSentence(action: InventoryPlanAction): string {
   const unitQty = action.proposedQuantityMilli !== null ? `${qty(action.proposedQuantityMilli)} وحدة` : null;
-  const batchQty = evidenceValue(action, 'Batch quantity');
   const availableQty = evidenceValue(action, 'Available quantity');
   const remainingShelf = evidenceValue(action, 'Remaining shelf life');
   const daysOfCover = evidenceValue(action, 'Days of cover');
@@ -182,9 +188,14 @@ function formatRecommendationSentence(action: InventoryPlanAction): string {
 
   switch (action.actionType) {
     case 'price_reduction': {
-      if (unitQty && batchQty) return `خفّض السعر · ${unitQty} من ${batchQty} معرّضة للخطر`;
-      if (unitQty && remainingShelf) return `خفّض السعر · ${unitQty} · متبقي ${remainingShelf}`;
-      if (unitQty) return `خفّض السعر · ${unitQty}`;
+      const proposed = action.proposedPriceCents ?? action.financial.proposedPriceCents;
+      const discount = action.financial.proposedDiscountPct;
+      const priceBit =
+        proposed !== null
+          ? ` إلى ${formatMoneyEgp(proposed)}${discount != null ? ` (−${discount}%)` : ''}`
+          : '';
+      if (unitQty && remainingShelf) return `خفّض السعر على ${unitQty}${priceBit} · متبقي ${remainingShelf}`;
+      if (unitQty) return `خفّض السعر على ${unitQty}${priceBit}`;
       return 'خفّض السعر لتسريع التصريف';
     }
     case 'supplier_return':
@@ -228,73 +239,83 @@ function getStatusBadgeClasses(status: PlanActionStatus): string {
 
 interface ActionDetailsPanelProps {
   action: InventoryPlanAction;
-  plan: InventoryPlan;
 }
 
-const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action, plan }) => (
-  <div className="space-y-4">
-    <div className="text-sm font-semibold text-text-heading">لماذا هذه التوصية؟</div>
-    <div className="grid gap-4 text-sm lg:grid-cols-3">
+const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
+  const calc = buildCalculationSteps(action);
+  const why = buildWhyExplanation(action);
+  const visibleEvidence = action.evidence.filter(
+    ev => ev.label !== 'Allocated quantity after overlap check' || action.evidence.length <= 4
+  );
+
+  return (
+    <div className="space-y-5 text-sm">
       <div>
-        <div className="mb-1.5 font-medium text-text-heading">الأدلة والبيانات</div>
-        <ul className="space-y-1">
-          {action.evidence.map(ev => (
-            <li key={ev.label} className="flex justify-between gap-2">
-              <span className="text-text-muted">{ev.label}</span>
+        <div className="mb-1.5 text-sm font-semibold text-text-heading">لماذا هذه التوصية؟</div>
+        <p className="leading-7 text-text-body">{why}</p>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div>
+          <div className="mb-2 font-medium text-text-heading">الأرقام المستخدمة</div>
+          <ul className="divide-y divide-border-default overflow-hidden rounded-md border border-border-default bg-surface-card">
+            {visibleEvidence.map(ev => (
+              <li key={ev.label} className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-text-muted">{translateEvidenceLabel(ev.label)}</span>
+                <span className="font-medium tabular-nums text-text-heading ltr-isolate">
+                  {formatEvidenceValue(ev.value)}
+                </span>
+              </li>
+            ))}
+            <li className="flex items-center justify-between gap-3 px-3 py-2">
+              <span className="text-text-muted">قيمة المخزون المعرّض</span>
               <span className="font-medium tabular-nums text-text-heading ltr-isolate">
-                {sanitizeArabicText(ev.value)}
+                {formatMoneyEgp(action.financial.inventoryValueAtRiskCents)}
               </span>
             </li>
-          ))}
-        </ul>
-      </div>
-
-      <div>
-        <div className="mb-1.5 font-medium text-text-heading">معادلة الحساب والقاعدة</div>
-        <div className="rounded border border-border-default bg-surface-card p-3 font-mono text-xs ltr-isolate">
-          <div>{action.calculationTrace.formula}</div>
-          <div className="mt-1 font-semibold">⇒ {action.calculationTrace.result}</div>
+            {action.financial.unitCostCents !== null && (
+              <li className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-text-muted">تكلفة الوحدة</span>
+                <span className="font-medium tabular-nums text-text-heading ltr-isolate">
+                  {formatMoneyEgp(action.financial.unitCostCents)}
+                </span>
+              </li>
+            )}
+            {action.financial.minimumPriceCents !== null && (
+              <li className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-text-muted">أقل سعر مسموح</span>
+                <span className="font-medium tabular-nums text-text-heading ltr-isolate">
+                  {formatMoneyEgp(action.financial.minimumPriceCents)}
+                </span>
+              </li>
+            )}
+          </ul>
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted">
-          <span>القاعدة: {action.priority.rule}</span>
-          <span>الأولوية: {PRIORITY_LABELS[action.priority.class]}</span>
-        </div>
-      </div>
 
-      <div>
-        <div className="mb-1.5 font-medium text-text-heading">التفاصيل المالية والخطة</div>
-        <div className="space-y-1 text-text-muted">
-          <div className="flex justify-between gap-2">
-            <span>قيمة المخزون المعرّض للخطر</span>
-            <span className="font-medium tabular-nums text-text-heading ltr-isolate">
-              {formatMoneyEgp(action.financial.inventoryValueAtRiskCents)}
-            </span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span>تكلفة الوحدة</span>
-            <span className="font-medium tabular-nums text-text-heading ltr-isolate">
-              {formatMoneyEgp(action.financial.unitCostCents)}
-            </span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span>حد السعر</span>
-            <span className="font-medium tabular-nums text-text-heading ltr-isolate">
-              {formatMoneyEgp(action.financial.minimumPriceCents)}
-            </span>
-          </div>
-          <div className="flex justify-between gap-2 pt-1 text-xs">
-            <span>إصدار القواعد</span>
-            <span className="font-mono ltr-isolate">{plan.rulesetVersion}</span>
-          </div>
-          <div className="flex justify-between gap-2 text-xs">
-            <span>بصمة الخطة</span>
-            <span className="font-mono ltr-isolate">{plan.planHash.slice(0, 8)}</span>
+        <div>
+          <div className="mb-2 font-medium text-text-heading">طريقة الحساب</div>
+          <div className="rounded-md border border-border-default bg-surface-card p-3">
+            <p className="text-text-muted">{calc.intro}</p>
+            <ol className="mt-2 space-y-1.5 text-text-body">
+              {calc.steps.map(step => (
+                <li key={step} className="flex gap-2">
+                  <span className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-600" />
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-3 border-t border-border-default pt-2 font-medium text-text-heading">
+              {calc.result}
+            </p>
+            <p className="mt-2 text-xs text-text-muted">
+              الأولوية: {PRIORITY_LABELS[action.priority.class]}
+            </p>
           </div>
         </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 type IntelTab = 'plan' | 'assistant' | 'approvals';
 
@@ -308,12 +329,18 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({ embedded = f
   const { t } = useLocale();
   const { search, navigate } = useRouter();
   const { showToast } = useToast();
+  const mention = useOptionalAiMention();
   const [embeddedTab, setEmbeddedTab] = useState<IntelTab>('plan');
 
   const requestedTab = new URLSearchParams(search).get('tab') as IntelTab | null;
   const routedTab: IntelTab =
     requestedTab === 'assistant' || requestedTab === 'approvals' ? requestedTab : 'plan';
   const activeTab: IntelTab = embedded ? embeddedTab : routedTab;
+
+  useEffect(() => {
+    if (!embedded || !mention?.assistantOpenNonce) return;
+    setEmbeddedTab('assistant');
+  }, [embedded, mention?.assistantOpenNonce]);
 
   const [pendingApprovals, setPendingApprovals] = useState(0);
   const [killScope, setKillScope] = useState('none');
@@ -803,7 +830,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({ embedded = f
                         {isOpen && (
                           <tr className="bg-surface-muted/25">
                             <td colSpan={5} className="px-6 py-4">
-                              <ActionDetailsPanel action={action} plan={plan} />
+                              <ActionDetailsPanel action={action} />
                             </td>
                           </tr>
                         )}
@@ -879,7 +906,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({ embedded = f
                         className="mt-4 border-t border-border-default pt-4"
                         onClick={e => e.stopPropagation()}
                       >
-                        <ActionDetailsPanel action={action} plan={plan} />
+                        <ActionDetailsPanel action={action} />
                       </div>
                     )}
                   </div>

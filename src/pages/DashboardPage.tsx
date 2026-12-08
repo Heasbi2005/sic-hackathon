@@ -238,7 +238,11 @@ const DailySalesChart: React.FC<{
         : [0, Math.floor((coords.length - 1) / 2), coords.length - 1];
 
   return (
-    <section className="flex h-full flex-col rounded-lg border border-border-default bg-surface-card p-6">
+    <section
+      data-ai-section="sales-trend"
+      data-ai-title={t('dash.salesTrend')}
+      className="flex h-full flex-col rounded-lg border border-border-default bg-surface-card p-6"
+    >
       <div className="mb-4 flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-text-heading">{t('dash.salesTrend')}</h2>
       </div>
@@ -605,7 +609,11 @@ export const DashboardPage: React.FC = () => {
         <>
           {/* ROW 1: 4 KPI cards in one row */}
           <div className="space-y-3">
-            <section className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <section
+              data-ai-section="kpis"
+              data-ai-title={t('dash.title')}
+              className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4"
+            >
               <button
                 type="button"
                 onClick={() => navigate('/sales/invoices')}
@@ -719,7 +727,11 @@ export const DashboardPage: React.FC = () => {
               <DailySalesChart points={data.salesTrend} currency={data.currency} />
             </div>
 
-            <section className="flex h-full flex-col rounded-lg border border-border-default bg-surface-card lg:col-span-2">
+            <section
+              data-ai-section="needs-attention"
+              data-ai-title={t('dash.needsAttention')}
+              className="flex h-full flex-col rounded-lg border border-border-default bg-surface-card lg:col-span-2"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default px-6 py-4">
                 <h2 className="text-base font-semibold text-text-heading">
                   {t('dash.needsAttention')}
@@ -792,7 +804,11 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           {/* ROW 3: Top selling items, full width */}
-          <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
+          <section
+            data-ai-section="top-selling"
+            data-ai-title={t('dash.topSelling')}
+            className="overflow-hidden rounded-lg border border-border-default bg-surface-card"
+          >
             <div className="flex items-center justify-between gap-4 border-b border-border-default px-6 py-4">
               <h2 className="text-base font-semibold text-text-heading">
                 {t('dash.topSelling')}

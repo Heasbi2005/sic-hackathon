@@ -1045,15 +1045,15 @@ export function buildInvoicePdfConfig(
       : formatDateArabic(d.createdAt);
 
     return {
-      title: `فاتورة استلام وتوريد رقم ${d.invoiceNumber}`,
-      subtitle: 'إيصال استلام بضاعة وتوريد رسمي معتمد',
-      badge: 'فاتورة توريد واستلام بضاعة',
+      title: `فاتورة استلام ${d.invoiceNumber}`,
+      subtitle: 'استلام بضاعة من المورد',
+      badge: 'فاتورة استلام بضاعة',
       documentNumber: d.invoiceNumber,
       date: formattedDate,
       storeName,
       profile,
       format,
-      orientation: isThermal ? 'portrait' : 'landscape',
+      orientation: 'portrait',
       partyName: d.supplierName,
       partyLabel: 'شركة التوريد / المورد',
       metadata: [
@@ -1067,13 +1067,13 @@ export function buildInvoicePdfConfig(
         { label: 'المسؤول عن الاستلام', value: d.performedBy || 'أمين المستودع' },
       ],
       summaryStats: [
-        {label:'حالة السداد',value:financial.paymentStatus==='partial'?'سداد جزئي':financial.paymentStatus==='paid'?'مسدد بالكامل':financial.paymentStatus==='overpaid'?'دفعة زيادة':'آجل'},
-        { label: 'إجمالي القطع المستلمة', value: Number(d.totalPieces || 0).toLocaleString('ar-EG-u-nu-latn') },
-        { label: 'الإجمالي قبل الخصم', value: formatEGP(d.totalGross || 0) },
-        { label: 'إجمالي الخصومات', value: `-${formatEGP(d.totalDiscounts || 0)}` },
-        { label: 'الصافي بعد المرتجعات', value: formatEGP(financial.adjustedNetTotal) },
-        { label: 'المدفوع المحدث', value: financial.paymentDataIncomplete?'غير متاح':formatEGP(financial.amountPaid) },
-        { label: financial.remainingAmount < 0 ? 'دفعة مقدمة' : 'المتبقي للمورد', value: financial.paymentDataIncomplete?'غير متاح':formatEGP(Math.abs(financial.remainingAmount)) },
+        { label: 'حالة السداد', value: financial.paymentStatus==='partial'?'سداد جزئي':financial.paymentStatus==='paid'?'مسدد بالكامل':financial.paymentStatus==='overpaid'?'دفعة زيادة':'آجل' },
+        { label: 'عدد القطع', value: Number(d.totalPieces || 0).toLocaleString('en-US') },
+        { label: 'قبل الخصم', value: formatEGP(d.totalGross || 0) },
+        { label: 'الخصم', value: formatEGP(d.totalDiscounts || 0) },
+        { label: 'الصافي للمورد', value: formatEGP(financial.adjustedNetTotal) },
+        { label: 'المدفوع', value: financial.paymentDataIncomplete ? 'غير متاح' : formatEGP(financial.amountPaid) },
+        { label: financial.remainingAmount < 0 ? 'زيادة مدفوعة' : 'المتبقي', value: financial.paymentDataIncomplete ? 'غير متاح' : formatEGP(Math.abs(financial.remainingAmount)) },
       ],
       columns: isThermal ? [
         { header: 'الصنف', key: 'productName' },
@@ -1092,11 +1092,12 @@ export function buildInvoicePdfConfig(
         },
       ] : [
         {
-          header: 'الصنف والكود',
+          header: 'الصنف',
           key: 'productName',
-          formatValue: (_v, r) => `${r.productName} (${r.productCode})${r.batchNumber ? ` [تشغيلة: ${r.batchNumber}]` : ''}`,
+          formatValue: (_v, r) =>
+            r.batchNumber ? `${r.productName} · تشغيلة ${r.batchNumber}` : String(r.productName || ''),
         },
-        { header: 'الكمية المستلمة', key: 'quantityLabel', align: 'center' },
+        { header: 'الكمية', key: 'quantityLabel', align: 'center' },
         {
           header: 'سعر الوحدة',
           key: 'unitCost',
@@ -1105,13 +1106,7 @@ export function buildInvoicePdfConfig(
         },
         { header: 'الخصم', key: 'discountLabel', align: 'center' },
         {
-          header: 'صافي الوحدة',
-          key: 'netUnitPrice',
-          align: 'center',
-          formatValue: v => formatEGP(v),
-        },
-        {
-          header: 'الإجمالي الصافي',
+          header: 'الإجمالي',
           key: 'subtotalNet',
           align: 'left',
           formatValue: v => formatEGP(v),
@@ -1125,7 +1120,7 @@ export function buildInvoicePdfConfig(
           it.quantityMode === 'cartons' && it.cartons > 0
             ? `${it.cartons} كرتونة × ${it.piecesPerCarton || 1} = ${it.quantity ?? it.pieces} ${it.unit || 'قطعة'}`
             : `${it.quantity ?? it.pieces} ${it.unit || 'قطعة'}`,
-        unitCost: it.originalUnitPrice || it.unitCost,
+        unitCost: it.netUnitPrice || it.originalUnitPrice || it.unitCost,
         discountLabel: it.discountAmount > 0 ? `${it.discountPercentage}% (-${formatEGP(it.discountAmount)})` : '—',
         netUnitPrice: it.netUnitPrice,
         subtotalNet: it.subtotalNet ?? (it.pieces * (it.unitCost || 0)),

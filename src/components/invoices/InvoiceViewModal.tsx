@@ -70,7 +70,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
     if (invoice.type === 'purchase') {
       const d = invoice.data;
       return {
-        badge: 'فاتورة توريد واستلام بضاعة',
+        badge: 'فاتورة استلام بضاعة',
         badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-200',
         icon: <ArrowDownLeft className="w-5 h-5 text-emerald-600" />,
         number: d.invoiceNumber,
@@ -280,10 +280,16 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
               {/* Items in thermal slip */}
               <div className="py-2 border-b border-dashed border-slate-300 divide-y divide-dashed divide-slate-200">
                 {invoice.type === 'purchase' && invoice.data.items.map((it, i) => (
-                  <div key={i} className="py-1.5 flex justify-between">
+                  <div key={i} className="py-1.5 flex justify-between gap-2">
                     <div>
                       <span className="font-bold font-sans block">{it.productName}</span>
-                      <span className="text-[10px] text-slate-500">{it.pieces} ق × {it.unitCost?.toFixed(2)} ج</span>
+                      <span className="text-[10px] text-slate-500">
+                        {it.quantityMode === 'cartons' && it.cartons > 0
+                          ? `${it.cartons} كرتونة × ${it.piecesPerCarton || 1} = ${it.quantity ?? it.pieces} ق`
+                          : `${it.quantity ?? it.pieces} ق`}
+                        {' × '}
+                        {(it.netUnitPrice || it.unitCost || 0).toFixed(2)} ج
+                      </span>
                     </div>
                     <span className="font-bold">{(it.subtotalNet || (it.pieces * (it.unitCost || 0))).toFixed(2)}</span>
                   </div>
@@ -376,12 +382,9 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                   <h1 className="text-xl sm:text-2xl font-black text-slate-900">
                     {storeName}
                   </h1>
-                  <p className="text-xs text-slate-600 font-semibold mt-0.5">
-                    منظومة إدارة مخازن التوزيع والسلع الاستهلاكية (FMCG فائقة الدقة المالية)
+                  <p className="text-xs text-slate-600 font-medium mt-0.5">
+                    فاتورة استلام وتوريد
                   </p>
-                  <div className="flex items-center gap-3 mt-1 text-[11px] text-slate-500 font-medium">
-                    <span>سجل تجاري: 28491 / بطاقة ضريبية: 928-114</span>
-                  </div>
                 </div>
               </div>
 
@@ -431,62 +434,59 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                     <tr>
-                      <th className="p-3">م</th>
-                      <th className="p-3">الصنف والكود</th>
+                      <th className="p-3 w-10">م</th>
+                      <th className="p-3">الصنف</th>
                       <th className="p-3 text-center">الكمية</th>
-                      <th className="p-3 text-center">سعر الشراء الأصلي</th>
-                      <th className="p-3 text-center">الخصم المحفوظ</th>
-                      <th className="p-3 text-center">صافي سعر الوحدة</th>
-                      <th className="p-3 text-left">الإجمالي الصافي</th>
+                      <th className="p-3 text-center">سعر الوحدة</th>
+                      <th className="p-3 text-center">الخصم</th>
+                      <th className="p-3 text-end">الإجمالي</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {invoice.data.items.map((it, idx) => (
                       <tr key={it.id || idx} className="hover:bg-slate-50/50">
-                        <td className="p-3 font-bold text-slate-400">{idx + 1}</td>
+                        <td className="p-3 text-slate-400">{idx + 1}</td>
                         <td className="p-3">
-                          <div className="font-bold text-slate-900">{it.productName}</div>
-                          <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                            SKU: {it.productCode} {it.barcode ? `| باركود: ${it.barcode}` : ''}
-                            {it.batchNumber ? ` | تشغيلة: ${it.batchNumber}` : ''}
-                          </div>
+                          <div className="font-semibold text-slate-900">{it.productName}</div>
+                          {(it.productCode || it.batchNumber) && (
+                            <div className="mt-0.5 text-[11px] text-slate-500">
+                              {it.productCode ? `كود ${it.productCode}` : ''}
+                              {it.batchNumber ? ` · تشغيلة ${it.batchNumber}` : ''}
+                            </div>
+                          )}
                         </td>
                         <td className="p-3 text-center">
                           {it.quantityMode === 'cartons' && it.cartons > 0 ? (
                             <>
-                              <span className="font-bold text-slate-900">
+                              <span className="font-semibold text-slate-900">
                                 {it.cartons} كرتونة × {it.piecesPerCarton || 1}
                               </span>
-                              <span className="block text-[10px] text-slate-500">
-                                = {it.quantity ?? it.pieces} قطعة
+                              <span className="block text-[11px] text-slate-500">
+                                {it.quantity ?? it.pieces} قطعة
                               </span>
                             </>
                           ) : (
-                            <span className="font-bold text-slate-900">{it.quantity ?? it.pieces} قطعة</span>
+                            <span className="font-semibold text-slate-900">
+                              {it.quantity ?? it.pieces} قطعة
+                            </span>
                           )}
                         </td>
-                        <td className="p-3 text-center font-bold text-slate-700">
-                          {formatEGP(it.originalUnitPrice || it.unitCost)}
+                        <td className="p-3 text-center tabular-nums">
+                          {formatEGP(it.netUnitPrice || it.originalUnitPrice || it.unitCost)}
                           {it.quantityMode === 'cartons' && it.cartonPrice ? (
-                            <span className="block text-[10px] font-normal text-slate-500">
-                              سعر الكرتونة: {formatEGP(it.cartonPrice)}
+                            <span className="block text-[11px] text-slate-500">
+                              الكرتونة {formatEGP(it.cartonPrice)}
                             </span>
                           ) : null}
                         </td>
-                        <td className="p-3 text-center">
+                        <td className="p-3 text-center tabular-nums">
                           {it.discountAmount > 0 ? (
-                            <div>
-                              <span className="font-bold text-rose-600">-{formatEGP(it.discountAmount)}</span>
-                              <span className="block text-[10px] text-slate-500">({it.discountPercentage}%)</span>
-                            </div>
+                            <span className="text-rose-600">-{formatEGP(it.discountAmount)}</span>
                           ) : (
                             <span className="text-slate-400">—</span>
                           )}
                         </td>
-                        <td className="p-3 text-center font-mono font-bold text-slate-900">
-                          {formatEGP(it.netUnitPrice)}
-                        </td>
-                        <td className="p-3 text-left font-mono font-black text-slate-900">
+                        <td className="p-3 text-end font-semibold tabular-nums text-slate-900">
                           {formatEGP(it.subtotalNet)}
                         </td>
                       </tr>
