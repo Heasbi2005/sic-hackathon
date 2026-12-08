@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Eye, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { Check, Eye, ExternalLink, RefreshCw, RotateCcw, X } from 'lucide-react';
 import {
   approveProposal,
   errorText,
@@ -9,6 +9,8 @@ import {
   type ProposalItem,
 } from './client';
 import { ApprovalCard } from './ApprovalCard';
+import { executedPath, executedRecordId } from './approvalLabels';
+import { useRouter } from '../../router/Router';
 import { useLocale } from '../../context/LocaleContext';
 import {
   Button,
@@ -41,6 +43,7 @@ const STATUS_KEYS: Record<string, string> = {
 
 export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }) => {
   const { locale, t } = useLocale();
+  const { navigate } = useRouter();
   const [items, setItems] = useState<ProposalItem[]>([]);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -277,6 +280,21 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
                 onClick={() => setInspected(item)}
                 aria-label={t('agent.cardAria')}
               />
+              {/*
+                A decided proposal used to be a dead end: the user could see that
+                an invoice was created but not open it. The server returns the
+                created record's id, so link straight to it.
+              */}
+              {item.status === 'executed' && executedRecordId(item) && executedPath(item) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  icon={<ExternalLink className="size-3.5" />}
+                  onClick={() => navigate(executedPath(item)!)}
+                  aria-label={t('agent.openRecord')}
+                />
+              )}
               {isPending && (
                 <>
                   <Button

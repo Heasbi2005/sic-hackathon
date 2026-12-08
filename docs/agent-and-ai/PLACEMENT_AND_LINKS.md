@@ -93,3 +93,45 @@ prepares **drafts**. No tool posts an invoice, moves stock or touches a supplier
 balance — enforced by absence from the registry (`src/agent/tools/registry.ts`),
 and by the `intake.prepare_draft` tier-2 approval. Receiving and approvals are
 explicit human actions on their own screens.
+
+## 5. The approval card is the last screen before money moves
+
+Every review here started from one question: *what can the approver actually
+see?* Three answers were wrong.
+
+**13 of the 16 tools that need a human decision had no name.** The inbox showed
+the raw registry id as the card title — `purchase_invoices.create`,
+`stock_out.create`, `inventory_audits.confirm`. An approver was asked to authorise
+a goods receipt by reading a database identifier. All 16 now have an Arabic and
+an English name (`src/components/agent/approvalLabels.ts`), and
+`tests/unit/approval_readability.test.ts` fails the build if a new tool is added
+without one.
+
+**The parameter table spoke in column names.** `invoice_record_id`, `unit_cost`,
+`linked_invoice_id`, `overpayment_handling`. Those are now the words on the paper
+the user holds (الفاتورة، سعر التكلفة، الفاتورة المرتبطة). The test asserts every
+parameter a **write** tool accepts has a label in both languages — read-tool
+filters are excluded on purpose, because they never appear on a card.
+
+**A multi-line receipt showed one line.** The server sends the full impact
+snapshot (`lines[]` with `stock_before → stock_after`, `unit_cost`, `line_total`,
+plus `total_qty` and `total_value`), and the card rendered only `lines[0]`. An
+approver of a 12-line delivery saw the first product's balance and nothing else.
+The card now lists every line and both totals — all copied from the snapshot,
+never recomputed in the browser.
+
+Finally, an **executed** proposal was a dead end: the inbox could tell you an
+invoice was created but not open it. When the server's result carries a record
+id, the row now links to that record.
+
+## 6. Rules encoded in tests
+
+| Rule | Test |
+| --- | --- |
+| every write/tier≥2 tool has an Arabic **and** English name | `approval_readability.test.ts` |
+| those names are distinct, so two actions cannot be confused | same |
+| every write parameter has a human label in both languages | same |
+| an executed proposal links to the record it created, or to nothing | same |
+| no agent link points at a retired route | `routes_and_results.test.ts` |
+| a viewer is never linked to a write-only page | same |
+| object answers that carry facts are displayed, not dropped | same |
