@@ -7,3 +7,7 @@ dist
 
 /server/generated/prisma
 .env*
+
+# Runtime dev/test store (server/storage.ts DATA_DIR). Contains password
+# hashes and session tokens; regenerated on demand, never committed.
+/data/

@@ -213,7 +213,7 @@ export function evaluateRules(
   // -------------------------------------------------------------------------
   // Rule OVERSTOCK — stock above the configured maximum cover.
   // -------------------------------------------------------------------------
-  if (metrics.excessMilli > 0 && product.demand.dailyRateMicro > 0) {
+  if (metrics.excessMilli > 0 && metrics.dailyRate > 0) {
     const exposure = moneyForQuantity(product.costCents, metrics.excessMilli);
     const priority = assessPriority({
       rule: 'OVERSTOCK',
@@ -248,11 +248,23 @@ export function evaluateRules(
         },
       ],
       trace: {
-        formula: 'excess = max(0, available − max(reorderLevel, dailyDemand × targetCoverDays))',
+        // The baseline follows the active replenishment policy, so the formula
+        // string must too — a coverage formula sitting next to an EOQ target
+        // would describe a calculation that did not happen.
+        formula: metrics.replenishment.applicable
+          ? 'excess = max(0, available − max(reorderLevel, s + Q*))'
+          : 'excess = max(0, available − max(reorderLevel, dailyDemand × targetCoverDays))',
         inputs: [
           { name: 'available', value: formatQty(product.availableMilli), unit: product.unit },
           { name: 'dailyDemand', value: metrics.dailyRate.toFixed(3), unit: `${product.unit}/day` },
           { name: 'targetCoverDays', value: String(config.inventory.targetCoverDays), unit: 'days' },
+          {
+            name: 'replenishmentPolicy',
+            value: metrics.replenishment.applicable
+              ? `s + Q* (Q*=${metrics.replenishment.eoqUnits})`
+              : 'coverage',
+            unit: '',
+          },
           { name: 'maximumStock', value: formatQty(metrics.maximumStockMilli), unit: product.unit },
         ],
         result: `${formatQty(product.availableMilli)} − ${formatQty(metrics.maximumStockMilli)} = ${formatQty(metrics.excessMilli)} ${product.unit}`,
@@ -399,8 +411,39 @@ export function evaluateRules(
         {
           label: 'Reorder point',
           value: formatQty(metrics.reorderPointMilli),
-          source: `dailyDemand × (leadTime ${config.replenishment.leadTimeDays}d + safety ${config.replenishment.safetyDays}d)`,
+          source: `mu_d × leadTime ${config.replenishment.leadTimeDays}d + safety stock ${formatQty(metrics.safetyStockMilli)}`,
         },
+        {
+          label: 'Safety stock basis',
+          value:
+            metrics.safetyStockMethod !== 'statistical'
+              ? `policy fallback: ${config.replenishment.safetyDays} days of mean demand`
+              : metrics.serviceLevelMetric === 'fill'
+                // A fill-rate buffer keeps z well below the cycle-service z, so
+                // the two must never be quoted interchangeably.
+                ? `fill rate ${(config.replenishment.fillRateTarget * 100).toFixed(1)}% → z=${metrics.serviceLevelZ?.toFixed(4)} × σ_d ${(product.demand.stdDevDailyMilli / 1000).toFixed(3)} × √${config.replenishment.leadTimeDays}; expected fill rate ${metrics.effectiveFillRatePct?.toFixed(2) ?? 'n/a'}%`
+                : `cycle service ${(config.replenishment.cycleServiceLevel * 100).toFixed(1)}% → z=${metrics.serviceLevelZ?.toFixed(4)} × σ_d ${(product.demand.stdDevDailyMilli / 1000).toFixed(3)} × √${config.replenishment.leadTimeDays}; realised cycle service ${metrics.effectiveServiceLevelPct?.toFixed(2) ?? 'n/a'}%`,
+          source: metrics.safetyStockMethod === 'statistical'
+            ? `demand distribution + config (${metrics.serviceLevelMetric === 'fill' ? 'fill rate' : 'cycle service level'})`
+            : 'config only',
+        },
+        {
+          label: 'Demand variability (CV / class)',
+          value:
+            product.demand.coefficientOfVariation === null
+              ? 'not available (no demand)'
+              : `${product.demand.coefficientOfVariation.toFixed(3)} → class ${product.demand.variabilityClass}`,
+          source: source.sales,
+        },
+        {
+          label: 'Expected daily demand (selling days)',
+          value: `${(product.demand.expectedDailyRateMicro / 1_000_000).toFixed(3)} ${product.unit}/day`,
+          source:
+            product.demand.stockoutDays > 0
+              ? `${source.sales} — ${product.demand.stockoutDays} stockout day(s) excluded from ${product.demand.windowDays}`
+              : `${source.sales} — no censored days`,
+        },
+        ...replenishmentEvidence(metrics),
         {
           label: 'Outstanding purchase orders',
           value: 'not available in source data',
@@ -408,11 +451,29 @@ export function evaluateRules(
         },
       ],
       trace: {
-        formula: 'reorderPoint = dailyDemand × leadTimeDays + dailyDemand × safetyDays; shortfall = max(0, reorderPoint − inventoryPosition)',
+        formula:
+          metrics.safetyStockMethod === 'statistical'
+            ? 'reorderPoint = mu_d × leadTimeDays + z(α) × σ_d × √leadTimeDays; shortfall = max(0, reorderPoint − inventoryPosition)'
+            : 'reorderPoint = mu_d × leadTimeDays + mu_d × safetyDays; shortfall = max(0, reorderPoint − inventoryPosition)',
         inputs: [
           { name: 'dailyDemand', value: metrics.dailyRate.toFixed(3), unit: `${product.unit}/day` },
           { name: 'leadTimeDays', value: String(config.replenishment.leadTimeDays), unit: 'days' },
-          { name: 'safetyDays', value: String(config.replenishment.safetyDays), unit: 'days' },
+          { name: 'safetyStock', value: formatQty(metrics.safetyStockMilli), unit: product.unit },
+          {
+            name: 'safetyStockMethod',
+            value: metrics.safetyStockMethod === 'statistical' ? 'statistical' : 'policy fallback',
+            unit: '',
+          },
+          {
+            // The metric is part of the decision: z differs between a 95% cycle
+            // service level and a 95% fill rate by design.
+            name: 'serviceLevelMetric',
+            value:
+              metrics.serviceLevelMetric === 'fill'
+                ? `fill rate ${(config.replenishment.fillRateTarget * 100).toFixed(1)}% (realised ${metrics.effectiveFillRatePct?.toFixed(2) ?? 'n/a'}%)`
+                : `cycle service ${(config.replenishment.cycleServiceLevel * 100).toFixed(1)}% (realised ${metrics.effectiveServiceLevelPct?.toFixed(2) ?? 'n/a'}%)`,
+            unit: '',
+          },
           { name: 'inventoryPosition', value: formatQty(metrics.inventoryPositionMilli), unit: product.unit },
           { name: 'reorderPoint', value: formatQty(metrics.reorderPointMilli), unit: product.unit },
         ],
@@ -421,6 +482,46 @@ export function evaluateRules(
       },
     });
   }
+
+/**
+ * Evidence rows describing HOW the replenishment target was chosen.
+ *
+ * The coverage target and an economic `(s, S)` target can produce the same
+ * number for different reasons, so the plan must say which one it used and, when
+ * the economic model does not apply, why not. Silence here would let an operator
+ * believe an EOQ was optimised when it was never computed.
+ */
+function replenishmentEvidence(metrics: ProductMetrics): EvidenceItem[] {
+  const r = metrics.replenishment;
+  if (r.applicable) {
+    return [
+      {
+        label: 'Order-up-to target (s, S)',
+        value: `${formatQty(r.targetStockMilli)} — economic order quantity ${r.eoqUnits}`,
+        source: `EOQ = sqrt(2 × K ${formatMoney(r.orderingCostCents)} × D ${r.annualDemandUnits.toFixed(0)}/yr ÷ h ${formatMoney(r.holdingCostPerUnitCents)})`,
+      },
+      {
+        label: 'Replenishment policy',
+        value: r.coverageFloorBinding
+          ? `order up to S = s + Q* with Q* ${r.eoqUnits}, but the coverage requirement is binding`
+          : `order up to S = s + Q* = ${formatQty(metrics.reorderPointMilli)} + ${r.eoqUnits}`,
+        source: r.coverageFloorBinding ? 'coverage floor above the economic target' : 'economic order quantity',
+      },
+    ];
+  }
+  return [
+    {
+      label: 'Order-up-to target',
+      value: formatQty(r.targetStockMilli),
+      source: `coverage convention: ${r.notApplicableReason ?? 'economic model not applicable'}`,
+    },
+    {
+      label: 'Replenishment policy',
+      value: `coverage: max(reorderPoint, mu_d × targetCoverDays)`,
+      source: 'config only — no ordering/holding cost trade-off applied',
+    },
+  ];
+}
 
   // -------------------------------------------------------------------------
   // Rule MARGIN_FLOOR — current price is already below the permitted margin.

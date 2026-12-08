@@ -278,17 +278,28 @@ describe('deterministic rule evaluation and actions', () => {
     assert.ok(expired.some(item => item.actionType === 'quarantine_disposal'));
   });
 
-  test('replenishment uses lead time, safety stock and carton rounding', () => {
+  test('replenishment uses lead time, statistical safety stock and carton rounding', () => {
     const plan = planOf({
       products: [product({ quantity: 5, minStockLimit: 10, piecesPerCarton: 12, batches: [] })],
       stockOutInvoices: [sale({ quantity: 600 })],
     });
     const replenish = plan.actions.find(item => item.actionType === 'replenish')!;
     assert.ok(replenish);
-    // D=20/day, lead=7, safety=7 -> reorder point 280; target max(280,600)=600
-    assert.equal(replenish.proposedQuantityMilli, 600 * 1000);
+    // Worked example (engine-1.4.0, statistical safety stock):
+    //   600 units sold on one day of a 30-day window
+    //   mean  mu = 600/30 = 20 units/day
+    //   sigma = sqrt( (29*20^2 + 580^2) / 29 ) = sqrt(12000) = 109.54 units/day
+    //   SS    = z(0.95)*sigma*sqrt(L) = 1.6449 * 109.54 * sqrt(7) = 476.7 -> 477
+    //   ROP   = mu*L + SS = 140 + 477 = 617   (floor: reorder level 10)
+    //   target= max(617, mu*targetCoverDays=600) = 617
+    //   order = 617 - 5 on hand = 612 -> already an exact 12-unit carton multiple
+    assert.equal(replenish.proposedQuantityMilli, 612 * 1000);
     assert.equal(replenish.executionSupported, false);
     assert.equal(replenish.approvalRequired, true);
+    // The trace must name the method that produced the buffer.
+    const trace = replenish.calculationTrace.inputs.find(input => input.name === 'safetyStock');
+    assert.ok(trace);
+    assert.match(trace!.value, /statistical/);
   });
 
   test('overlapping batch expiry and product overstock never allocate the same units twice', () => {
@@ -442,5 +453,80 @@ describe('mathematical invariants', () => {
   test('date arithmetic is timezone-independent at day precision', () => {
     assert.equal(daysBetween('2026-12-05', '2026-12-10'), 5);
     assert.equal(daysBetween('2026-12-05', '2026-12-01'), -4);
+  });
+});
+
+/**
+ * Phase 6 — the economic replenishment target, through the real engine.
+ *
+ * `orderingCostCents: 0` is the shipped default, so these two runs must differ
+ * ONLY because the economic model was switched on. If the default ever started
+ * computing an EOQ, every stored plan's target stock would silently change.
+ */
+describe('economic replenishment target (EOQ)', () => {
+  /** 10 units/day for 30 days, known cost, 12 pieces per carton. */
+  function demandInput(): SnapshotInput {
+    return {
+      products: [product({ quantity: 200, costPrice: 5, salePrice: 8 })],
+      // Every sale must sit inside the observation window (the 30 days ending on
+      // ANALYSIS_DATE), otherwise the engine — correctly — treats the missing
+      // days as zero-demand days and the expected rate drops.
+      stockOutInvoices: Array.from({ length: 30 }, (_, i) =>
+        sale({
+          quantity: 10,
+          date: new Date(Date.UTC(2026, 10, 6 + i)).toISOString().slice(0, 10),
+        }),
+      ),
+    };
+  }
+
+  const eoqConfig = {
+    ...SYSTEM_CONFIG,
+    replenishment: { ...SYSTEM_CONFIG.replenishment, orderingCostCents: 2000 },
+  };
+
+  function metricsWith(config: typeof SYSTEM_CONFIG) {
+    const snapshot = buildSnapshot(demandInput(), ANALYSIS_DATE, config);
+    return computeProductMetrics(snapshot.products[0], config, null);
+  }
+
+  test('the default configuration keeps the coverage-based target', () => {
+    const metrics = metricsWith(SYSTEM_CONFIG);
+    assert.equal(SYSTEM_CONFIG.replenishment.orderingCostCents, 0);
+    assert.equal(metrics.replenishment.applicable, false);
+    assert.equal(metrics.replenishment.method, 'coverage');
+    assert.equal(metrics.replenishment.notApplicableReason, 'no fixed ordering cost configured');
+    // max(reorderPoint 140, mu_d × targetCoverDays 300) = 300; the 200 units on
+    // hand leave 100 short, rounded up to 108 (9 cartons).
+    assert.equal(metrics.reorderPointMilli, 140_000);
+    assert.equal(metrics.targetStockMilli, 300_000);
+    assert.equal(metrics.reorderQuantityMilli, 108_000);
+  });
+
+  test('switching the model on produces an (s, S) target of s + Q*', () => {
+    const metrics = metricsWith(eoqConfig);
+    assert.equal(metrics.replenishment.applicable, true);
+    assert.equal(metrics.replenishment.method, 'eoq_order_up_to');
+    // D = 10/day × 365 = 3650/yr; h = 20% × 500 cents = 100 cents/unit/yr;
+    // Q* = sqrt(2 × 2000 × 3650 / 100) = 382.099...
+    // S = s + Q* = 140 + 382.099 = 522.099 -> 528 with a 12-unit carton, which
+    // also clears the 300-unit coverage floor.
+    assert.equal(metrics.replenishment.holdingCostPerUnitCents, 100);
+    assert.equal(metrics.replenishment.annualDemandUnits, 3650);
+    assert.equal(metrics.replenishment.eoqUnits, 382.099);
+    assert.equal(metrics.replenishment.coverageFloorBinding, false);
+    assert.equal(metrics.targetStockMilli, 528_000);
+    assert.equal(metrics.reorderQuantityMilli, 336_000);
+    // 528 − 200 on hand = 328 short, rounded up to 336 (28 cartons).
+  });
+
+  test('the reorder point itself is untouched by the economic model', () => {
+    // (s, S) changes the order-up-to level, never the trigger level: safety stock
+    // is a service-level decision, and cost optimisation must not degrade it.
+    const off = metricsWith(SYSTEM_CONFIG);
+    const on = metricsWith(eoqConfig);
+    assert.equal(on.reorderPointMilli, off.reorderPointMilli);
+    assert.equal(on.safetyStockMilli, off.safetyStockMilli);
+    assert.equal(on.serviceLevelZ, off.serviceLevelZ);
   });
 });

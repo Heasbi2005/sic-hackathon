@@ -8,12 +8,15 @@ import {
   CALCULATION_VERSION,
   NUMERIC_PRECISION,
   RULESET_VERSION,
+  mergeConfigs,
   resolveConfig,
   resolveProductConfig,
   validateConfig,
   type ConfigPolicy,
+  type DeepPartialConfig,
 } from './config';
-import { canonicalJson, formatQty, moneyForQuantity, stableHash } from './decimal';
+import { canonicalJson, compareIds, formatQty, moneyForQuantity, stableHash } from './decimal';
+import { stableHashStrong } from './hashing';
 import { computeProductMetrics } from './metrics';
 import {
   allocateFindingQuantities,
@@ -23,6 +26,7 @@ import {
 } from './actions';
 import { comparePriority } from './priority';
 import { evaluateRules } from './rules';
+import { fitElasticities } from './pricing';
 import {
   buildSnapshot,
   daysBetween,
@@ -88,8 +92,48 @@ const CONDITION_ORDER: Record<ConditionType, number> = {
   warehouse_imbalance: 7,
 };
 
-function validateConfigOrThrow(config: ResolvedRuleConfig): ResolvedRuleConfig {
+const UNVALIDATED_BLOCKS = [
+  'demand',
+  'inventory',
+  'replenishment',
+  'expiry',
+  'pricing',
+  'margin',
+  'financial',
+] as const;
+
+function validateConfigOrThrow(
+  config: ResolvedRuleConfig,
+  policy?: ConfigPolicy,
+): ResolvedRuleConfig {
   const problems = validateConfig(config);
+  if (problems.length) throw new Error(`Invalid rules configuration: ${problems.join('; ')}`);
+  if (!policy) return config;
+
+  // Per-product and per-category overrides are resolved *after* the tenant check
+  // and were previously never validated, so a policy could set
+  // `products.P1.replenishment.leadTimeDays = -5` (or a service level of 2) and
+  // the engine would happily compute with it. Validate each override against the
+  // fully-resolved config the engine will actually use.
+  const check = (label: string, resolved: ResolvedRuleConfig) => {
+    const issues = validateConfig(resolved);
+    if (issues.length) problems.push(`${label}: ${issues.join('; ')}`);
+  };
+  const hasOverride = (block: unknown) =>
+    !!block && typeof block === 'object' &&
+    Object.keys(block as object).some(key => (UNVALIDATED_BLOCKS as readonly string[]).includes(key));
+
+  for (const [category, override] of Object.entries(policy.categories || {})) {
+    if (!override || !hasOverride(override)) continue;
+    check(`category "${category}"`, resolveProductConfig(policy, category, ''));
+  }
+  for (const [productId, override] of Object.entries(policy.products || {})) {
+    if (!override || !hasOverride(override)) continue;
+    // The category is unknown here; validate on top of the tenant layer only, so
+    // the report names the product's own invalid value rather than its
+    // category's.
+    check(`product "${productId}"`, mergeConfigs(config, override as DeepPartialConfig));
+  }
   if (problems.length) throw new Error(`Invalid rules configuration: ${problems.join('; ')}`);
   return config;
 }
@@ -233,6 +277,74 @@ export function assertPlanInvariants(plan: InventoryPlan): void {
   }
 }
 
+/**
+ * The decision content of a plan: everything an approval is actually about.
+ *
+ * Deliberately excludes presentation — evidence labels, traces, assumptions and
+ * the human-readable summary. Rewording an explanation must not invalidate an
+ * approval, and including it meant a copy edit changed the "decision hash".
+ */
+export function decisionContent(plan: InventoryPlan) {
+  return {
+    snapshotHash: plan.snapshotHash,
+    rulesetVersion: plan.rulesetVersion,
+    configurationVersion: plan.configurationVersion,
+    algorithmVersion: plan.algorithmVersion,
+    calculationVersion: plan.calculationVersion,
+    actions: [...plan.actions]
+      .sort((a, b) => compareIds(a.id, b.id))
+      .map(action => ({
+        id: action.id,
+        productId: action.productId,
+        batchId: action.batchId,
+        condition: action.condition,
+        actionType: action.actionType,
+        quantity: action.proposedQuantityMilli,
+        price: action.proposedPriceCents,
+        priorityClass: action.priority.class,
+      })),
+  };
+}
+
+/**
+ * SHA-256 over the decision content. This is the value approvals reference and
+ * the value `planHash` holds. Sync FNV was insufficient: an audited approval
+ * backed by a 64-bit non-cryptographic hash is a weak claim.
+ */
+export async function computeDecisionHash(plan: InventoryPlan): Promise<string> {
+  return stableHashStrong(decisionContent(plan));
+}
+
+/**
+ * Fields that are BY DESIGN different on every run: wall-clock stamps and
+ * measured stage durations. They are excluded from the artifact hash and listed
+ * in `VOLATILE_PLAN_FIELDS` so the exclusion is a stated decision rather than a
+ * hidden `delete`.
+ */
+export const VOLATILE_PLAN_FIELDS = ['createdAt', 'snapshotAt', 'stages', 'artifactHash', 'decisionHash', 'planHash'] as const;
+
+/**
+ * SHA-256 over the plan's DERIVED content — everything the engine computed from
+ * (snapshot, config), presentation included.
+ *
+ * Excluding the volatile fields is what makes this a verification hash at all:
+ * including `createdAt`/`snapshotAt`/`stages` meant two runs on identical inputs
+ * produced different artifact hashes, so the hash could never confirm that a
+ * stored record matched a recomputation. It still changes when a decision, an
+ * evidence row, a trace or an assumption changes — which is what tamper-evidence
+ * needs — and `decisionHash` remains the narrower identity that ignores
+ * presentation.
+ */
+export async function computeArtifactHash(plan: InventoryPlan): Promise<string> {
+  const content: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(plan)) {
+    if ((VOLATILE_PLAN_FIELDS as readonly string[]).includes(key)) continue;
+    content[key] = value;
+  }
+  return stableHashStrong(content);
+}
+
+/** Fast, synchronous identity used only to compare plans within one run. */
 export function computePlanHash(plan: InventoryPlan): string {
   return stableHash({
     snapshotHash: plan.snapshotHash,
@@ -266,22 +378,58 @@ export function generatePlan(input: PlanBuildInput): InventoryPlan {
   const timezone = input.timezone || 'Africa/Cairo';
   const tenantConfig = stageRunner.run(
     'Validate configuration',
-    () => validateConfigOrThrow(resolveConfig(input.configPolicy)),
+    () => validateConfigOrThrow(resolveConfig(input.configPolicy), input.configPolicy),
     config => `${config.configVersion} (validated with no problems)`,
   );
 
   const snapshot = stageRunner.run(
     'Read and validate inventory snapshot',
-    () => buildSnapshot(input.data, input.analysisDate, tenantConfig, timezone),
+    () =>
+      buildSnapshot(
+        input.configPolicy ? { ...input.data, configPolicy: input.configPolicy } : input.data,
+        input.analysisDate,
+        tenantConfig,
+        timezone,
+      ),
     value =>
       `${value.totals.productsAnalyzed} products, ${value.totals.batchesAnalyzed} batches, ${value.warnings.length} data warnings`,
+  );
+
+  // LEARN → FREEZE. Fit the elasticities once, from the snapshot's realised
+  // weekly prices, and freeze them into config. The decide path below only reads
+  // `config.pricing.elasticityByProduct`, so the plan remains a pure function of
+  // (snapshot, frozen coefficients, config) — the regression is not part of the
+  // decision and cannot drift between two runs on the same data.
+  const pricingStage = stageRunner.run(
+    'Fit price elasticities (frozen)',
+    () => {
+      const { fits, rejections } = fitElasticities(snapshot.priceBuckets, {
+        minimumBuckets: tenantConfig.pricing.minimumBuckets,
+        minimumR2: tenantConfig.pricing.minimumR2,
+      });
+      const elasticityByProduct: Record<string, number> = {};
+      for (const [productId, fit] of fits) elasticityByProduct[productId] = fit.elasticity;
+      return { fits, rejections, elasticityByProduct };
+    },
+    value =>
+      `${value.fits.size} accepted, ${value.rejections.size} rejected, ${snapshot.priceBuckets.length} weekly price buckets`,
   );
 
   const analyses = stageRunner.run(
     'Calculate deterministic metrics',
     () =>
       snapshot.products.map(product => {
-        const config = resolveProductConfig(input.configPolicy, product.category, product.id);
+        const resolved = resolveProductConfig(input.configPolicy, product.category, product.id);
+        // Frozen elasticity overrides whatever the policy carried: it is derived
+        // from THIS snapshot's evidence, and a stale stored coefficient must not
+        // silently outlive the data it was fitted on.
+        const config: ResolvedRuleConfig = {
+          ...resolved,
+          pricing: {
+            ...resolved.pricing,
+            elasticityByProduct: pricingStage.elasticityByProduct,
+          },
+        };
         const agingDays = product.lastStockInAt
           ? Math.max(0, daysBetween(product.lastStockInAt, input.analysisDate))
           : null;
@@ -330,9 +478,9 @@ export function generatePlan(input: PlanBuildInput): InventoryPlan {
         (a, b) =>
           comparePriority(a.priority, b.priority) ||
           CONDITION_ORDER[a.condition] - CONDITION_ORDER[b.condition] ||
-          a.productId.localeCompare(b.productId) ||
-          String(a.batchId || '').localeCompare(String(b.batchId || '')) ||
-          a.actionType.localeCompare(b.actionType),
+          compareIds(a.productId, b.productId) ||
+          compareIds(String(a.batchId || ''), String(b.batchId || '')) ||
+          compareIds(a.actionType, b.actionType),
       );
     },
     value => `${value.length} actions ranked`,
@@ -378,6 +526,20 @@ export function generatePlan(input: PlanBuildInput): InventoryPlan {
     hash => `plan hash ${hash}`,
   );
   return plan;
+}
+
+/**
+ * Adds the auditable identities to a finished plan.
+ *
+ * Separate from `generatePlan` because WebCrypto is async while the engine is
+ * synchronous by design; the deterministic core stays pure and the strong hash
+ * is applied at the boundary that persists the plan.
+ */
+export async function sealPlan(plan: InventoryPlan): Promise<InventoryPlan> {
+  const sealed = { ...plan };
+  sealed.decisionHash = await computeDecisionHash(sealed);
+  sealed.artifactHash = await computeArtifactHash(sealed);
+  return sealed;
 }
 
 /** Stable digest of a plan's decision content (excludes status/timestamps). */

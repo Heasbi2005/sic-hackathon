@@ -8,18 +8,21 @@
 
 import type { ResolvedRuleConfig } from './types';
 
-export const RULESET_VERSION = 'rules-2026-12-05.1';
-export const ALGORITHM_VERSION = 'engine-1.0.0';
-export const CALCULATION_VERSION = 'math-1.0.0';
-export const NUMERIC_PRECISION = 'money:cents;qty:milli;rate:micro;rounding:half_up';
+export const RULESET_VERSION = 'rules-2026-12-09.3';
+export const ALGORITHM_VERSION = 'engine-1.4.0';
+export const CALCULATION_VERSION = 'math-1.4.0';
+export const NUMERIC_PRECISION = 'money:cents;qty:milli;rate:micro;sigma:milli;rounding:half_up';
 
 export const SYSTEM_CONFIG: ResolvedRuleConfig = {
-  configVersion: 'config-2026-12-05.1',
+  configVersion: 'config-2026-12-09.3',
   demand: {
     observationDays: 30,
     // null = simple average. Example when enabled: [4,3,2,1] recent week first.
     weeklyWeights: null,
     treatStockoutAsSuppressed: true,
+    // Standard XYZ segmentation cut-offs for the coefficient of variation.
+    variabilityXMax: 0.5,
+    variabilityYMax: 1,
   },
   expiry: {
     warningDays: 30,
@@ -30,17 +33,38 @@ export const SYSTEM_CONFIG: ResolvedRuleConfig = {
     minimumGrossMarginPct: 10,
     maxDiscountPct: 25,
   },
+  pricing: {
+    // Frozen own-price elasticities (Phase 5). Filled by the Learn stage from
+    // realised weekly prices; deliberately NOT computed inside the decide path,
+    // so a plan is always a pure function of (snapshot, frozen coefficients,
+    // config). An empty map means no product has a credible fit and markdowns
+    // must be modelled as demand-neutral rather than with a guessed uplift.
+    elasticityByProduct: {},
+    minimumBuckets: 8,
+    minimumR2: 0.3,
+  },
   inventory: {
     targetCoverDays: 30,
     slowMovingCoverDays: 60,
     slowMovingVelocityThreshold: 0.5,
     deadStockDays: 90,
     highExposureCents: 50000,
+    holdingCostPctPerYear: 0.2,
   },
   replenishment: {
     leadTimeDays: 7,
     safetyDays: 7,
     roundToCarton: true,
+    // Statistical safety stock is the default: SS = z(alpha) * sigma_d * sqrt(L)
+    safetyStockMethod: 'statistical',
+    // 'cycle' keeps the historical behaviour; 'fill' protects a unit fill rate
+    // instead and needs the replenishment quantity as well as sigma.
+    serviceLevelMetric: 'cycle',
+    cycleServiceLevel: 0.95,
+    fillRateTarget: 0.95,
+    // 0 = economic order quantity disabled; the coverage-based target is used.
+    // Set this per tenant to switch replenishment to an EOQ / (s,S) policy.
+    orderingCostCents: 0,
   },
   supplierReturns: {
     // The app supports supplier returns, but supplies no return-window/policy
@@ -166,6 +190,37 @@ export function validateConfig(config: ResolvedRuleConfig): string[] {
   }
   if (!(config.margin.maxDiscountPct >= 0 && config.margin.maxDiscountPct <= 100)) {
     problems.push('margin.maxDiscountPct must be in [0, 100]');
+  }
+  if (!(config.replenishment.cycleServiceLevel > 0.5 && config.replenishment.cycleServiceLevel < 1)) {
+    problems.push('replenishment.cycleServiceLevel must be strictly between 0.5 and 1');
+  }
+  if (!['cycle', 'fill'].includes(config.replenishment.serviceLevelMetric)) {
+    problems.push("replenishment.serviceLevelMetric must be 'cycle' or 'fill'");
+  }
+  if (!(config.replenishment.fillRateTarget > 0 && config.replenishment.fillRateTarget < 1)) {
+    problems.push('replenishment.fillRateTarget must be strictly between 0 and 1');
+  }
+  if (!(config.replenishment.orderingCostCents >= 0)) {
+    problems.push('replenishment.orderingCostCents must be >= 0 (0 disables the EOQ model)');
+  }
+  const elasticityEntries = Object.entries(config.pricing?.elasticityByProduct || {});
+  for (const [productId, value] of elasticityEntries) {
+    if (!Number.isFinite(value) || value >= 0) {
+      problems.push(`pricing.elasticityByProduct.${productId} must be a negative number`);
+    }
+  }
+  positiveInt(config.pricing?.minimumBuckets ?? 0, 'pricing.minimumBuckets', 520);
+  if (!((config.pricing?.minimumR2 ?? -1) >= 0 && (config.pricing?.minimumR2 ?? -1) <= 1)) {
+    problems.push('pricing.minimumR2 must be between 0 and 1');
+  }
+  if (!(config.inventory.holdingCostPctPerYear > 0 && config.inventory.holdingCostPctPerYear <= 1)) {
+    problems.push('inventory.holdingCostPctPerYear must be in (0, 1]');
+  }
+  if (!['statistical', 'policy'].includes(config.replenishment.safetyStockMethod)) {
+    problems.push("replenishment.safetyStockMethod must be 'statistical' or 'policy'");
+  }
+  if (!(config.demand.variabilityXMax > 0 && config.demand.variabilityYMax > config.demand.variabilityXMax)) {
+    problems.push('demand.variabilityXMax must be > 0 and demand.variabilityYMax must exceed it');
   }
   if (config.demand.weeklyWeights) {
     if (!config.demand.weeklyWeights.every(weight => Number.isFinite(weight) && weight > 0)) {
