@@ -25,6 +25,12 @@ const INLINE_STYLE_ALLOWLIST = new Set([
   'src/components/common/SearchableProductSelect.tsx',
   'src/components/layout/Header.tsx',
   'src/pages/MovementsPage.tsx',
+  // Pure geometry driven by measurement at runtime — there is no class for
+  // "put this box at these pixel coordinates". Colors and radii here are tokens.
+  'src/context/AiMentionContext.tsx',
+  // Scroll progress: a motion value folded onto transform scale. The color and
+  // height are tokens; only the interpolation is inline.
+  'src/components/website/WebsiteHeader.tsx',
 ]);
 
 const ARBITRARY_VALUE_ALLOWLIST = new Set([
