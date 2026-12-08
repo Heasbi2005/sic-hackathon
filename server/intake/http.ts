@@ -32,6 +32,8 @@ import {
   validateCandidate,
   extractSpreadsheet,
   extractText,
+  matchSupplier,
+  parseDocumentDate,
   type Candidate,
   type Catalog,
   type CanonicalDraft,
@@ -45,6 +47,8 @@ import {
 const PREFIX = '/api/intake';
 const COLLECTION = 'intakeDocuments';
 const MAX_BYTES = 5 * 1024 * 1024;
+/** Page 1 is the upload; appended pages stop here so one document stays reviewable. */
+const MAX_PAGES = 10;
 const ALLOWED_TYPES = new Set([
   'application/pdf',
   'image/png',
@@ -79,6 +83,26 @@ const TRANSITIONS: Record<IntakeStatus, IntakeStatus[]> = {
 
 export function canTransition(from: IntakeStatus, to: IntakeStatus): boolean {
   return (TRANSITIONS[from] || []).includes(to);
+}
+
+/**
+ * Merge extra pages (a second photo, a continuation sheet) into an existing
+ * extraction.
+ *
+ * The brief's "two photos of one invoice" is this path: the pages are merged with
+ * `mergeExtractions`, which keeps the FIRST page that has a given header field and
+ * appends lines in order — the same function the pure tests exercise. The result
+ * is then re-validated from scratch; a merge can never inherit a stale pass.
+ */
+function mergePages(base: ExtractionResult | null, extra: ExtractionResult[], pageOffset: number): ExtractionResult {
+  if (!base) return extra.length ? mergeExtractions(extra) : { provider: 'none', confidence: null, pages: [], fields: {}, lines: [], warnings: [] };
+  if (!extra.length) return base;
+  const shifted = extra.map(page => ({
+    ...page,
+    pages: page.pages.map(entry => ({ ...entry, page: entry.page + pageOffset })),
+    lines: page.lines.map(line => ({ ...line, page: (typeof line.page === 'number' ? line.page : 1) + pageOffset })),
+  }));
+  return mergeExtractions([base, ...shifted]);
 }
 
 /** A stored idempotent result: the exact body and status the first call produced. */
@@ -212,11 +236,22 @@ async function loadDocument(ctx: AuthedCtx, id: string): Promise<IntakeDocument 
 async function present(ctx: AuthedCtx, document: IntakeDocument, options: { url?: boolean } = {}) {
   const includeUrl = options.url !== false;
   const originalUrl = includeUrl ? await signedUrlFor(ctx, document.source?.storagePath || '') : undefined;
+  // Every appended page gets its own signed link, in page order, so a reviewer
+  // can actually check the continuation page against what was read from it.
+  const pageUrls: Array<{ fileName: string; page: number; url: string | null }> = [];
+  if (includeUrl) {
+    for (const [i, page] of (document.source?.pages || []).entries()) {
+      pageUrls.push({ fileName: page.fileName, page: i + 2, url: await signedUrlFor(ctx, page.storagePath) });
+    }
+  }
   return {
     ...document,
     originalUrl,
-    // Derived at read time from the stored candidate + current catalogue, so a
-    // reviewer always sees the blockers against today's products.
+    pageUrls,
+    // These are the issues recorded when the candidate was last validated. They
+    // are NOT recomputed on read (that would hide nothing but cost a full
+    // catalogue load per request); `saveDraft` and `receive` each re-validate
+    // from scratch, and those are the two paths that can move money.
     blockers: document.review?.blockers ?? [],
     warnings: document.review?.warnings ?? [],
   };
@@ -352,7 +387,16 @@ async function createDocument(ctx: AuthedCtx, body: any): Promise<Response> {
   if (extraction) {
     candidate = buildCandidate(extraction, catalog, { asOf });
     if (body?.fields && typeof body.fields === 'object') {
-      candidate = applyHeaderOverrides(candidate, body.fields, catalog);
+      const overridden = applyHeaderOverrides(candidate, body.fields, catalog);
+      candidate = overridden.candidate;
+      for (const field of overridden.rejected) {
+        issues.push({
+          code: 'MISSING_DATE',
+          severity: 'warning',
+          message: 'قيمة التاريخ المُدخلة غير صالحة. استخدم صيغة سنة-شهر-يوم مثل 2026-12-01؛ تم تجاهلها.',
+          field,
+        });
+      }
     }
     issues = issues.concat(
       validateCandidate(candidate, {
@@ -419,29 +463,57 @@ async function createDocument(ctx: AuthedCtx, body: any): Promise<Response> {
   return json(result, 201);
 }
 
-function applyHeaderOverrides(candidate: Candidate, fields: Record<string, unknown>, catalog: Catalog): Candidate {
-  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
-  const supplierName = text(fields.supplierName) ?? candidate.supplierName;
-  const invoiceNumber = text(fields.invoiceNumber) ?? candidate.invoiceNumber;
-  const date = text(fields.date) ?? candidate.date;
-  const supplierMatch = supplierName === candidate.supplierName
-    ? candidate.supplierMatch
-    : { ...candidate.supplierMatch };
-  return {
-    ...candidate,
-    supplierName,
-    invoiceNumber,
-    date,
-    supplierMatch,
-    supplierId: supplierName === candidate.supplierName ? candidate.supplierId : supplierIdByName(catalog, supplierName),
-  };
-}
+/**
+ * Header values supplied at upload time (e.g. typed by the reviewer while the
+ * photo could not be read).
+ *
+ * Two rules:
+ *  - a supplied value REPLACES the extracted one and re-runs the same matching,
+ *    so the result is identical to what `buildCandidate` would have produced
+ *    had the document printed that value;
+ *  - a supplied DATE must be a real `YYYY-MM-DD`. Coercing arbitrary text into
+ *    `date` would have put junk into the invoice date, which the domain engine
+ *    then slices with `slice(0, 10)`.
+ *
+ * Unusable values are ignored here and reported by `validateCandidate`
+ * (MISSING_SUPPLIER / MISSING_DATE), never guessed.
+ */
+function applyHeaderOverrides(
+  candidate: Candidate,
+  fields: Record<string, unknown>,
+  catalog: Catalog,
+): { candidate: Candidate; rejected: string[] } {
+  const rejected: string[] = [];
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, 200) : null);
 
-function supplierIdByName(catalog: Catalog, name: string | null): string | null {
-  if (!name) return null;
-  const key = name.trim().replace(/\s+/g, ' ');
-  const match = catalog.suppliers.find(supplier => supplier.name.trim() === key);
-  return match ? match.id : null;
+  let supplierName = candidate.supplierName;
+  let supplierMatch = candidate.supplierMatch;
+  let supplierId = candidate.supplierId;
+  const suppliedSupplier = text(fields.supplierName);
+  if (suppliedSupplier) {
+    supplierName = suppliedSupplier;
+    supplierMatch = matchSupplier(suppliedSupplier, catalog.suppliers);
+    supplierId = supplierMatch.id;
+  }
+
+  let invoiceNumber = candidate.invoiceNumber;
+  const suppliedNumber = text(fields.invoiceNumber);
+  if (suppliedNumber) invoiceNumber = suppliedNumber;
+
+  let date = candidate.date;
+  const suppliedDate = text(fields.date);
+  if (suppliedDate) {
+    const parsed = parseDocumentDate(suppliedDate);
+    if (parsed) date = parsed;
+    else rejected.push('date');
+  } else if (fields.date !== undefined && fields.date !== null && String(fields.date).trim() !== '') {
+    rejected.push('date');
+  }
+
+  return {
+    candidate: { ...candidate, supplierName, supplierMatch, supplierId, invoiceNumber, date },
+    rejected,
+  };
 }
 
 async function listDocuments(ctx: AuthedCtx): Promise<Response> {
@@ -501,13 +573,16 @@ async function reviewDocument(ctx: AuthedCtx, id: string, body: any): Promise<Re
 
     if (field === 'supplierName' || field === 'invoiceNumber' || field === 'date') {
       const before = candidate[field];
-      candidate = { ...candidate, [field]: value === null ? null : String(value).slice(0, 200) };
-      if (field === 'supplierName') {
-        candidate = {
-          ...candidate,
-          supplierId: supplierIdByName(catalog, candidate.supplierName),
-          supplierMatch: { ...candidate.supplierMatch, id: supplierIdByName(catalog, candidate.supplierName) },
-        };
+      // Re-use the SAME override path as upload, so a corrected header is matched
+      // exactly like an extracted one (a real supplier match, and a validated
+      // date rather than whatever string arrived).
+      const overridden = applyHeaderOverrides(candidate, { [field]: value }, catalog);
+      candidate = overridden.candidate;
+      if (overridden.rejected.length) {
+        return json({
+          error: 'قيمة التاريخ غير صالحة. استخدم صيغة سنة-شهر-يوم مثل 2026-12-01.',
+          code: 'invalid_date',
+        }, 400);
       }
       applied.push({ field, before, after: candidate[field], actor, at });
       continue;
@@ -665,7 +740,9 @@ async function saveDraft(ctx: AuthedCtx, id: string, body: any): Promise<Respons
     return json({ success: false, code: 'draft_incomplete', error: 'تعذر تكوين مسودة مكتملة.', blockers, warnings }, 409);
   }
 
-  const sealed = await sealDraft({ ...built.draft, ...(body?.invoiceDiscountType === 'percentage' ? {} : {}) });
+  // The invoice-level discount is computed by the deterministic pipeline from the
+  // document's own lines; a request body cannot inject one here.
+  const sealed = await sealDraft(built.draft);
   const next: IntakeDocument = {
     ...document,
     status: 'drafted',
@@ -717,6 +794,75 @@ async function receiveDocument(ctx: AuthedCtx, id: string, body: any): Promise<R
   const suppliedHash = body?.draftHash === undefined ? null : String(body.draftHash);
   if (suppliedHash && suppliedHash !== document.draft.draftHash) {
     return json({ error: 'المسودة تغيّرت منذ عرضها. أعد تحميل المستند قبل الاستلام.', code: 'stale_draft' }, 409);
+  }
+
+  // ---- re-validate against the CURRENT data before anything is written -----
+  //
+  // A draft is a snapshot. Between drafting and receiving, a product can be
+  // deleted or archived and the invoice can be entered by someone else. The
+  // engine's inline product auto-creation would then CREATE a product from the
+  // draft's name instead of failing — which is why this check exists here and
+  // not only in `saveDraft`.
+  const current = await loadCatalog(ctx);
+  const liveIssues = document.candidate
+    ? validateCandidate(document.candidate, {
+        catalog: current.catalog,
+        existingInvoices: existingInvoiceList(current.data),
+        sourceHash: document.sourceHash,
+        knownSourceHashes: [],
+        otherDocuments: await otherDocuments(ctx, document.id),
+      })
+    : [];
+  const liveBlockers = splitIssues(liveIssues).blockers;
+
+  const missingProducts = document.draft.items
+    .map(item => item.productId)
+    .filter(productId => !current.catalog.products.some(product => product.id === productId));
+  const archivedProducts = document.draft.items
+    .filter(item => current.catalog.products.some(product => product.id === item.productId && product.isArchived))
+    .map(item => item.productName);
+
+  if (liveBlockers.length || missingProducts.length || archivedProducts.length) {
+    const blockers = [...liveBlockers];
+    for (const productId of missingProducts) {
+      blockers.push({
+        code: 'LINE_PRODUCT_UNMATCHED',
+        severity: 'blocker',
+        message: `الصنف ${productId} لم يعد موجوداً في المخزن. أعد فتح المسودة واختر صنفاً موجوداً.`,
+        field: 'draft',
+        details: { productId, reason: 'deleted_after_draft' },
+      });
+    }
+    for (const productName of archivedProducts) {
+      blockers.push({
+        code: 'LINE_PRODUCT_UNMATCHED',
+        severity: 'blocker',
+        message: `الصنف «${productName}» موقوف. أعد تفعيله أو اختر صنفاً آخر قبل الاستلام.`,
+        field: 'draft',
+        details: { productName, reason: 'archived_after_draft' },
+      });
+    }
+    // Nothing was written: reset to needs_review so the reviewer sees why.
+    await putRecord(ctx.db, ctx.tenant.id, COLLECTION, document.id, {
+      ...document,
+      status: 'needs_review',
+      draft: null,
+      draftHash: null,
+      draftInvalidatedAt: new Date().toISOString(),
+      review: { ...document.review, blockers },
+      receiptError: {
+        message: 'تغيّرت بيانات المخزن بعد حفظ المسودة، فتم إيقاف الاستلام.',
+        at: new Date().toISOString(),
+        by: actorOf(ctx),
+      },
+      updatedAt: new Date().toISOString(),
+    });
+    return json({
+      success: false,
+      code: 'stale_draft',
+      error: 'تغيّرت بيانات المخزن بعد حفظ المسودة. راجع الموانع وأعد حفظ المسودة قبل الاستلام.',
+      blockers,
+    }, 409);
   }
 
   const draft: CanonicalDraft = document.draft;
@@ -818,6 +964,180 @@ async function receiveDocument(ctx: AuthedCtx, id: string, body: any): Promise<R
     createdAt: new Date().toISOString(),
   });
   return json(result, 201);
+}
+
+/** Append one more page (another photo / sheet) to an existing document. */
+async function addPages(ctx: AuthedCtx, id: string, body: any): Promise<Response> {
+  if (!canWrite(ctx.role)) return json({ error: 'غير مصرح بإضافة صفحات.' }, 403);
+  const document = await loadDocument(ctx, id);
+  if (!document) return json({ error: 'المستند غير موجود.' }, 404);
+  if (document.status === 'posted' || document.status === 'rejected') {
+    return json({ error: 'لا يمكن إضافة صفحات لمستند مغلق.' }, 409);
+  }
+
+  const operationKey = ctx.request.headers.get('Idempotency-Key') || '';
+  if (!/^[a-zA-Z0-9_-]{1,150}$/.test(operationKey)) return json({ error: 'معرف العملية مطلوب.' }, 400);
+  const replay = await findOperation(ctx, operationKey);
+  if (replay) {
+    return replay.documentId === document.id && replay.userId === ctx.user.id
+      ? json(replay.result, replay.status as number)
+      : json({ error: 'معرف العملية مستخدم لطلب مختلف.' }, 409);
+  }
+
+  const fileName = String(body?.fileName || '').slice(0, 200);
+  if (!fileName) return json({ error: 'اسم الملف مطلوب.' }, 400);
+  const match = typeof body?.fileData === 'string' ? body.fileData.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/) : null;
+  const mimeType = String(match?.[1] || body?.mimeType || '').split(';')[0].trim().toLowerCase();
+  if (!ALLOWED_TYPES.has(mimeType)) return json({ error: 'نوع الملف غير مدعوم لقراءة الفواتير.' }, 400);
+
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(Buffer.from(match?.[2] || String(body?.fileData || ''), 'base64'));
+  } catch {
+    return json({ error: 'بيانات الملف غير صالحة.' }, 400);
+  }
+  if (!bytes.length) return json({ error: 'الملف فارغ.' }, 400);
+  if (bytes.length > MAX_BYTES) return json({ error: 'الحد الأقصى للملف ٥ ميجابايت.' }, 413);
+
+  const pageHash = await hashBytes(bytes);
+  // Duplicate guard covers the original AND every page already appended: the
+  // same photo added twice would silently double the printed lines.
+  const knownPageHashes = [document.sourceHash, ...(document.source.pages || []).map(page => page.hash)];
+  if (knownPageHashes.includes(pageHash)) {
+    return json({ error: 'هذه الصفحة مضافة بالفعل لهذا المستند.', code: 'duplicate_page' }, 409);
+  }
+  const pageCount = 1 + (document.source.pages || []).length;
+  if (pageCount >= MAX_PAGES) {
+    return json({ error: `لا يمكن تجاوز ${MAX_PAGES} صفحات للمستند الواحد.`, code: 'too_many_pages' }, 409);
+  }
+
+  // Page 1 is the original upload, so the first appended page is page 2. Getting
+  // this wrong renumbers the new lines onto page 1 and loses the page boundary.
+  const pageIndex = (document.source.pages || []).length + 2;
+  const stored = await storeOriginal(ctx, fileName, mimeType, bytes, `${document.id}-p${pageIndex}`);
+
+  const extra = await extractForUpload({
+    fileName,
+    mimeType,
+    bytes,
+    text: typeof body?.text === 'string' ? body.text.slice(0, 200_000) : undefined,
+  });
+
+  const baseExtraction = document.extraction
+    ? {
+        provider: document.extraction.provider,
+        confidence: document.extraction.confidence,
+        pages: document.extraction.pages,
+        fields: document.extraction.fields as ExtractionResult['fields'],
+        lines: document.candidate
+          ? document.candidate.lines.map(line => ({
+              description: line.description,
+              barcode: line.barcode,
+              quantity: line.cartons !== null && line.quantityMode === 'cartons' ? line.cartons : line.quantityPieces,
+              quantityMode: line.quantityMode,
+              piecesPerCarton: line.piecesPerCarton,
+              unitPrice: line.unitPriceCents === null ? null : line.unitPriceCents / 100,
+              cartonPrice: line.cartonPriceCents === null ? null : line.cartonPriceCents / 100,
+              lineTotal: line.printedLineTotalCents === null ? null : line.printedLineTotalCents / 100,
+              expiryDate: line.expiryDate,
+              page: line.sourcePage,
+            }))
+          : [],
+        warnings: document.extraction.warnings,
+      }
+    : null;
+
+  // Readability is judged on the PAGE, not on the merged result: the merge
+  // always inherits page 1's fields and lines, so testing the merge would call
+  // any blank page readable.
+  const extraExtraction = extra.extraction;
+  // "Readable" means it carried goods or identifying header data. A stray line
+  // of thanks is captured as a letterhead by the text extractor: that is not
+  // evidence of anything and must not rewrite the document.
+  const PAGE_EVIDENCE_FIELDS = ['supplierName', 'invoiceNumber', 'date', 'subtotal', 'discountTotal', 'netTotal', 'totalPieces', 'currency'];
+  const extraReadable = !!extraExtraction
+    && (extraExtraction.lines.length > 0
+      || PAGE_EVIDENCE_FIELDS.some(key => String((extraExtraction.fields as Record<string, unknown>)[key] ?? '').trim() !== ''));
+  const merged = extraReadable
+    ? mergePages(baseExtraction, [extraExtraction as ExtractionResult], pageIndex - 1)
+    : null;
+  const { catalog, data } = await loadCatalog(ctx);
+  const asOf = todayIso(ctx);
+  const mergedReadable = !!merged;
+  const candidate = merged ? buildCandidate(merged, catalog, { asOf }) : document.candidate;
+
+  const issues = candidate
+    ? validateCandidate(candidate, {
+        catalog,
+        existingInvoices: existingInvoiceList(data),
+        sourceHash: document.sourceHash,
+        knownSourceHashes: [],
+        otherDocuments: await otherDocuments(ctx, document.id),
+      })
+    : [...extra.issues];
+  const { blockers, warnings } = splitIssues(issues);
+
+  // A page that taught us nothing is stored and flagged, but it must not
+  // rewrite the candidate, the status or a draft that is still correct.
+  const hasReadableContent = mergedReadable && !!candidate;
+  const pageWarnings: ValidationIssue[] = hasReadableContent
+    ? warnings
+    : [...warnings, {
+        code: 'PAGE_UNREADABLE',
+        severity: 'warning',
+        message: 'أُضيفت الصفحة لكن لم يُقرأ منها أي صنف أو بيانات؛ لم تتغير بيانات المستند.',
+        field: 'source',
+      }];
+  const next: IntakeDocument = {
+    ...document,
+    status: hasReadableContent ? (blockers.length ? 'needs_review' : 'reviewed') : document.status,
+    // A new page invalidates any draft: the numbers it was sealed with covered
+    // one fewer page.
+    draft: hasReadableContent ? null : document.draft,
+    draftHash: hasReadableContent ? null : document.draftHash ?? null,
+    draftInvalidatedAt: hasReadableContent && document.draft
+      ? new Date().toISOString()
+      : document.draftInvalidatedAt ?? null,
+    source: {
+      ...document.source,
+      pages: [...(document.source.pages || []), { storagePath: stored.path, fileName, mimeType, size: bytes.length, hash: pageHash }],
+    },
+    extraction: hasReadableContent
+      ? {
+          provider: merged.provider,
+          confidence: merged.confidence,
+          extractedAt: new Date().toISOString(),
+          pages: merged?.pages || document.extraction?.pages || [],
+          fields: (merged?.fields || document.extraction?.fields || {}) as Record<string, unknown>,
+          warnings: merged?.warnings || document.extraction?.warnings || [],
+        }
+      : document.extraction,
+    candidate: hasReadableContent ? candidate : document.candidate,
+    candidateHash: candidate ? await sealCandidate(candidate) : document.candidateHash ?? null,
+    review: {
+      blockers: hasReadableContent ? blockers : document.review?.blockers || [],
+      warnings: pageWarnings,
+      corrections: document.review?.corrections || [],
+    },
+    updatedAt: new Date().toISOString(),
+  };
+  await putRecord(ctx.db, ctx.tenant.id, COLLECTION, document.id, next);
+
+  const result = {
+    success: true,
+    document: await present(ctx, next),
+    pageIndex,
+    linesAdded: Math.max(0, (merged?.lines.length || 0) - (baseExtraction?.lines.length || 0)),
+  };
+  await putRecord(ctx.db, ctx.tenant.id, 'intakeOperations', operationKey, {
+    fingerprint: fingerprintOf(`${ctx.user.id}:intake-pages:${document.id}:${pageHash}`),
+    documentId: document.id,
+    userId: ctx.user.id,
+    status: 200,
+    result,
+    createdAt: new Date().toISOString(),
+  });
+  return json(result);
 }
 
 async function rejectDocument(ctx: AuthedCtx, id: string, body: any): Promise<Response> {
@@ -946,6 +1266,7 @@ export async function handleIntake(ctx: AuthedCtx, body: any): Promise<Response 
 
   if (method !== 'POST') return json({ error: 'المسار غير موجود.' }, 404);
 
+  if (action === 'pages') return addPages(ctx, id, body);
   if (action === 'review') return reviewDocument(ctx, id, body);
   if (action === 'draft') return saveDraft(ctx, id, body);
   if (action === 'receipt') return receiveDocument(ctx, id, body);

@@ -31,6 +31,7 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  Plus,
   RefreshCw,
   ShieldAlert,
   Upload,
@@ -84,7 +85,13 @@ type CandidateLine = {
 type IntakeDoc = {
   id: string;
   status: string;
-  source: { kind: string; fileName: string; mimeType: string; size: number };
+  source: {
+    kind: string;
+    fileName: string;
+    mimeType: string;
+    size: number;
+    pages?: Array<{ fileName: string; mimeType: string; size: number }>;
+  };
   candidate: {
     supplierName: string | null;
     invoiceNumber: string | null;
@@ -105,6 +112,8 @@ type IntakeDoc = {
   } | null;
   receipt: { invoiceNumber: string; invoiceId: string; postedAt: string } | null;
   originalUrl?: string;
+  /** Extra pages appended to the same invoice, in page order (page 2 onwards). */
+  pageUrls?: Array<{ fileName: string; page: number; url: string | null }>;
   createdAt: string;
 };
 
@@ -353,6 +362,50 @@ export const InvoiceIntakePage: React.FC = () => {
       reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(file);
     });
+
+  /**
+   * Append a continuation page to the document already open. The server re-reads
+   * the whole document, so the notice must not promise anything about lines.
+   */
+  const addPage = async (file: File) => {
+    if (!selected) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      if (file.size > 5 * 1024 * 1024) {
+        setNotice({ tone: 'error', text: 'الحد الأقصى للملف ٥ ميجابايت.' });
+        return;
+      }
+      const fileData = await readAsBase64(file);
+      const response = await authFetch(`/api/intake/documents/${selected.id}/pages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          fileData,
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setNotice({ tone: 'error', text: body.error || 'تعذر إضافة الصفحة.' });
+        return;
+      }
+      setSelected(body.document as IntakeDoc);
+      setNotice({
+        tone: body.linesAdded > 0 ? 'info' : 'error',
+        text:
+          body.linesAdded > 0
+            ? `أُضيفت الصفحة ${body.pageIndex} وقرأت ${body.linesAdded} صنفاً. أُلغيت أي مسودة سابقة — راجع الموانع ثم احفظ مسودة جديدة.`
+            : `حُفظت الصفحة ${body.pageIndex} للأرشيف، لكن لم يُقرأ منها أي صنف أو بيانات. لم تتغير البيانات ولا المسودة.`,
+      });
+      await loadList();
+    } catch {
+      setNotice({ tone: 'error', text: 'خطأ في الاتصال أثناء إضافة الصفحة.' });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const upload = async (file: File, text?: string) => {
     setBusy(true);
@@ -633,7 +686,57 @@ export const InvoiceIntakePage: React.FC = () => {
                   )}
                   <p className="text-xs text-text-muted">
                     {selected.source.fileName} · {Math.round(selected.source.size / 1024)} كيلوبايت
+                    {selected.source.pages?.length ? ` · +${selected.source.pages.length} صفحة` : ''}
                   </p>
+
+                  {/*
+                    A continuation page belongs to the SAME invoice: adding it here
+                    rather than uploading again keeps one document, one receipt and
+                    one stock movement.
+                  */}
+                  {selected.status !== 'posted' && selected.status !== 'rejected' && (
+                    <div className="flex flex-col gap-2">
+                      <label
+                        className={`inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-border-input px-3 py-1.5 text-xs text-text-body hover:bg-surface-muted ${
+                          busy ? 'pointer-events-none opacity-50' : ''
+                        }`}
+                      >
+                        <Plus size={14} />
+                        إضافة صفحة لنفس الفاتورة
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept=".xlsx,.xls,.csv,.pdf,image/*,text/plain"
+                          onChange={event => {
+                            const file = event.target.files?.[0];
+                            if (file) void addPage(file);
+                            event.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {(selected.pageUrls?.length || 0) > 0 && (
+                        <ul className="flex flex-col gap-1 text-xs">
+                          {selected.pageUrls!.map(page => (
+                            <li key={page.page} className="flex items-center justify-between gap-2">
+                              <span className="truncate text-text-muted">
+                                صفحة {page.page} · {page.fileName}
+                              </span>
+                              {page.url && (
+                                <a
+                                  href={page.url}
+                                  target="_blank"
+                                  rel="noreferrer noopener"
+                                  className="text-brand-600 underline"
+                                >
+                                  فتح
+                                </a>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-3 p-4">

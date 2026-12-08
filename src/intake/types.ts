@@ -64,6 +64,7 @@ export type IssueCode =
   | 'EXPIRY_BEFORE_INVOICE'
   | 'NEGATIVE_AMOUNT'
   | 'NOT_CONFIGURED'
+  | 'PAGE_UNREADABLE'
   | 'STATUS_TRANSITION_INVALID'
   | 'DRAFT_INCOMPLETE';
 
@@ -318,6 +319,12 @@ export interface IntakeDocument {
     /** Storage key, tenant-prefixed and server-generated. */
     storagePath: string;
     fileId: string;
+    /**
+     * Extra pages appended after the first (a second photo of the same invoice).
+     * The first page lives in the four fields above; this array is empty for a
+     * single-page document.
+     */
+    pages?: Array<{ storagePath: string; fileName: string; mimeType: string; size: number; hash: string }>;
   };
   /** SHA-256 of the uploaded bytes — the duplicate-upload guard. */
   sourceHash: string;

@@ -455,8 +455,9 @@ async function executeIntakeDraft(
     throw new AgentRpcError('22023', `document_closed: ${row.status}`);
   }
 
-  let candidate = row.candidate as IntakeCandidate | null;
-  if (!candidate) throw new AgentRpcError('22023', 'document_has_no_readable_candidate');
+  if (!row.candidate) throw new AgentRpcError('22023', 'document_has_no_readable_candidate');
+  // Copy: the correction below must not mutate the row we persist.
+  let candidate: IntakeCandidate = JSON.parse(JSON.stringify(row.candidate)) as IntakeCandidate;
 
   // Optional: resolve one line to a catalogue product, exactly like the reviewer
   // does in the UI (the ambiguity blocker is cleared by a human/tool choice).

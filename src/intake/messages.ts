@@ -20,6 +20,10 @@ export const ISSUE_MESSAGES: Record<IssueCode, MessageSpec> = {
     severity: 'blocker',
     message: 'لم يتم استخراج أي بيانات من الملف. أعد تصوير الفاتورة في إضاءة جيدة أو أدخل البيانات يدوياً.',
   },
+  PAGE_UNREADABLE: {
+    severity: 'warning',
+    message: 'أُضيفت الصفحة لكن لم يُقرأ منها أي بيانات؛ لم تتغير أصناف المستند أو إجمالياته.',
+  },
   NO_LINES: {
     severity: 'blocker',
     message: 'لم يتم العثور على أي بند في الفاتورة. تأكد من ظهور جدول الأصناف بالكامل في الصورة.',

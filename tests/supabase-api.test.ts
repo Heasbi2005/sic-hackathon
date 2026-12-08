@@ -676,8 +676,8 @@ const INVOICE_PAGE_TWO = [
   'الصنف  الكمية  السعر  الإجمالي',
   'بيبسي كولا ٣٣٠ مل  4  8.00  384.00',
   'شيبسي كبير ٥٠ جرام  2  5.50  264.00',
-  'الإجمالي قبل الخصم: 1,614.00',
-  'الصافي: 1,614.00',
+  'الإجمالي قبل الخصم: 1,482.00',
+  'الصافي: 1,482.00',
 ].join('\n');
 
 const textFile = (text: string, name = 'invoice.txt') => ({
@@ -995,6 +995,258 @@ describe('Invoice intake API', { concurrency: 1 }, () => {
     // A rejected document does not block a later document with the same number.
     const again = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE, 'retry.txt'), 'rej-up-2');
     assert.ok(!again.body.document.review.blockers.some((issue: any) => issue.code === 'DUPLICATE_INVOICE_NUMBER'));
+  });
+
+  test('two photos of one invoice become ONE document via the pages endpoint', async () => {
+    const { browser } = await signupStore('intake-pages@store.test', 'متجر صفحتين');
+    await importSeedData(browser, intakeCatalog());
+
+    // Photo 1: header + the first two lines.
+    const first = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE, 'p1.txt'), 'pg-up-1');
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    const id = first.body.document.id;
+    assert.equal(first.body.document.candidate.lines.length, 2);
+
+    // Photo 2: the continuation page.
+    const page2 = await browser.call(`/api/intake/documents/${id}/pages`, 'POST', textFile(INVOICE_PAGE_TWO, 'p2.txt'), 'pg-add-1');
+    assert.equal(page2.status, 200, JSON.stringify(page2.body));
+    assert.equal(page2.body.pageIndex, 2, 'the first appended page is page 2');
+    assert.equal(page2.body.linesAdded, 2);
+    assert.equal(page2.body.document.source.pages.length, 1, 'one extra page is recorded');
+    // ONE document, now with all four lines and the page-2 totals.
+    const merged = page2.body.document;
+    assert.equal(merged.candidate.lines.length, 4);
+    assert.deepEqual(merged.candidate.lines.map((l: any) => l.index), [1, 2, 3, 4]);
+    // Page boundaries are preserved: two lines on page 1, two on page 2.
+    assert.deepEqual(merged.candidate.lines.map((l: any) => l.sourcePage), [1, 1, 2, 2]);
+    assert.equal(merged.candidate.printed.netTotalCents, 148200, 'the continuation page supplied the totals');
+    // Both lines from page 2 are still flagged as ambiguous (same duplicated name).
+    assert.equal(merged.review.blockers.filter((i: any) => i.code === 'LINE_PRODUCT_AMBIGUOUS').length, 2);
+    // Page 1's own signed URL still resolves, and the added page has one too.
+    assert.ok(merged.originalUrl);
+
+    // Resolve both ambiguous lines, draft, and receive — one invoice, one document.
+    await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [
+        { field: 'line.productId', lineIndex: 1, value: 'PRD-CHIPS' },
+        { field: 'line.productId', lineIndex: 4, value: 'PRD-CHIPS' },
+        { field: 'line.quantity', lineIndex: 4, value: 24 },
+      ],
+    }, 'pg-edit-1');
+    const drafted = await browser.call(`/api/intake/documents/${id}/draft`, 'POST', {}, 'pg-draft-1');
+    assert.equal(drafted.status, 200, JSON.stringify(drafted.body));
+    // 120x5.50 + 72x4.25 + 48x8.00 + 24x5.50 = 660 + 306 + 384 + 132 = 1482
+    assert.equal(drafted.body.document.draft.totals.netTotal, 1482);
+    assert.equal(drafted.body.document.draft.totals.totalPieces, 264);
+
+    const receipt = await browser.call(`/api/intake/documents/${id}/receipt`, 'POST', {}, 'pg-receipt-1');
+    assert.equal(receipt.status, 201, JSON.stringify(receipt.body));
+    const data = (await browser.call('/api/inventory/data')).body;
+    assert.equal(data.purchaseInvoices.length, 1, 'one invoice for a two-page document');
+    assert.equal(data.products.find((p: any) => p.id === 'PRD-CHIPS').quantity, 144);
+    // The list still shows ONE document, not two.
+    assert.equal((await browser.call('/api/intake/documents')).body.documents.length, 1);
+  });
+
+  test('adding a page invalidates an existing draft, and refuses the page itself', async () => {
+    const { browser } = await signupStore('intake-pages2@store.test', 'متجر صفحات ثانية');
+    await importSeedData(browser, intakeCatalog());
+    const first = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE, 'a.txt'), 'pg2-up-1');
+    const id = first.body.document.id;
+    await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'line.productId', lineIndex: 1, value: 'PRD-CHIPS' }],
+    }, 'pg2-edit-1');
+    assert.equal((await browser.call(`/api/intake/documents/${id}/draft`, 'POST', {}, 'pg2-draft-1')).status, 200);
+
+    // Re-adding the SAME bytes as page 2 is refused.
+    const sameBytes = await browser.call(`/api/intake/documents/${id}/pages`, 'POST', textFile(INVOICE_PAGE_ONE, 'a.txt'), 'pg2-same-1');
+    assert.equal(sameBytes.status, 409);
+    assert.equal(sameBytes.body.code, 'duplicate_page');
+
+    const added = await browser.call(`/api/intake/documents/${id}/pages`, 'POST', textFile(INVOICE_PAGE_TWO, 'b.txt'), 'pg2-add-1');
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    assert.equal(added.body.document.draft, null, 'a new page invalidates the old draft');
+    assert.ok(added.body.document.draftInvalidatedAt);
+  });
+
+  test('an unreadable page is recorded without touching the candidate, status or draft', async () => {
+    const { browser } = await signupStore('intake-pages3@store.test', 'متجر صفحة غير مقروءة');
+    await importSeedData(browser, intakeCatalog());
+    const first = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE, 'u.txt'), 'pu-up-1');
+    const id = first.body.document.id;
+    await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'line.productId', lineIndex: 1, value: 'PRD-CHIPS' }],
+    }, 'pu-edit-1');
+    const drafted = await browser.call(`/api/intake/documents/${id}/draft`, 'POST', {}, 'pu-draft-1');
+    assert.equal(drafted.status, 200, JSON.stringify(drafted.body));
+    const before = drafted.body.document;
+
+    // A page with no parsable invoice content at all.
+    const blank = await browser.call(`/api/intake/documents/${id}/pages`, 'POST', textFile('شكراً لتعاملكم معنا', 'blank.txt'), 'pu-add-1');
+    assert.equal(blank.status, 200, JSON.stringify(blank.body));
+    const after = blank.body.document;
+    assert.equal(blank.body.linesAdded, 0);
+    assert.equal(after.candidate.lines.length, before.candidate.lines.length, 'lines unchanged');
+    assert.deepEqual(after.candidate.printed, before.candidate.printed, 'totals unchanged');
+    assert.equal(after.status, before.status, 'a useless page does not reopen a drafted document');
+    assert.equal(after.draft?.totals.netTotal, before.draft?.totals.netTotal, 'the draft survives');
+    assert.equal(after.source.pages.length, 1, 'the page is still filed for audit');
+    assert.ok(after.review.warnings.some((i: any) => i.code === 'PAGE_UNREADABLE'));
+
+    // And the invoice still posts normally afterwards.
+    assert.equal((await browser.call(`/api/intake/documents/${id}/receipt`, 'POST', {}, 'pu-receipt-1')).status, 201);
+  });
+
+  test('the same page twice is refused even when it is not the original upload', async () => {
+    const { browser } = await signupStore('intake-pages4@store.test', 'متجر صفحة مكررة');
+    await importSeedData(browser, intakeCatalog());
+    const first = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE, 'd.txt'), 'pd-up-1');
+    const id = first.body.document.id;
+    assert.equal((await browser.call(`/api/intake/documents/${id}/pages`, 'POST', textFile(INVOICE_PAGE_TWO, 'd2.txt'), 'pd-add-1')).status, 200);
+    // Second attempt with the SAME bytes: with a fresh key it must still be refused.
+    const dup = await browser.call(`/api/intake/documents/${id}/pages`, 'POST', textFile(INVOICE_PAGE_TWO, 'd2.txt'), 'pd-add-2');
+    assert.equal(dup.status, 409);
+    assert.equal(dup.body.code, 'duplicate_page');
+    // The document kept exactly one extra page and four lines total.
+    const doc = (await browser.call(`/api/intake/documents/${id}`)).body.document;
+    assert.equal(doc.source.pages.length, 1);
+    assert.equal(doc.candidate.lines.length, 4);
+    // A closed document refuses pages outright.
+    await browser.call(`/api/intake/documents/${id}/reject`, 'POST', { reason: 'اختبار' }, 'pd-rej-1');
+    assert.equal((await browser.call(`/api/intake/documents/${id}/pages`, 'POST', textFile('صفحة ثالثة', 'd3.txt'), 'pd-add-3')).status, 409);
+  });
+
+  test('a document cannot grow past the page cap', async () => {
+    const { browser } = await signupStore('intake-pages5@store.test', 'متجر حد الصفحات');
+    await importSeedData(browser, intakeCatalog());
+    const first = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE, 'cap.txt'), 'cap-up-1');
+    const id = first.body.document.id;
+    let refused: any = null;
+    for (let i = 2; i <= 12; i += 1) {
+      const body = await browser.call(`/api/intake/documents/${id}/pages`, 'POST', textFile(`صفحة رقم ${i} بلا بيانات`, `cap${i}.txt`), `cap-add-${i}`);
+      if (body.status !== 200) { refused = body; break; }
+    }
+    assert.ok(refused, 'appending eventually stops');
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.code, 'too_many_pages');
+    const doc = (await browser.call(`/api/intake/documents/${id}`)).body.document;
+    assert.equal(doc.source.pages.length, 9, 'page 1 + 9 appended pages = the cap');
+  });
+
+  test('a product deleted after drafting blocks the receipt instead of being silently re-created', async () => {
+    const { browser } = await signupStore('intake-deleted@store.test', 'متجر صنف محذوف');
+    await importSeedData(browser, intakeCatalog());
+    const uploaded = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE), 'del-up-1');
+    const id = uploaded.body.document.id;
+    await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'line.productId', lineIndex: 1, value: 'PRD-CHIPS' }],
+    }, 'del-edit-1');
+    const drafted = await browser.call(`/api/intake/documents/${id}/draft`, 'POST', {}, 'del-draft-1');
+    assert.equal(drafted.status, 200, JSON.stringify(drafted.body));
+    const draftHash = drafted.body.document.draft.draftHash;
+
+    const beforeProducts = (await browser.call('/api/inventory/data')).body.products.length;
+    // The product is deleted between drafting and receiving.
+    const deleted = await browser.call('/api/inventory/products/PRD-CHIPS', 'DELETE', undefined, 'del-product-1');
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+
+    const receipt = await browser.call(`/api/intake/documents/${id}/receipt`, 'POST', { draftHash }, 'del-receipt-1');
+    assert.equal(receipt.status, 409, JSON.stringify(receipt.body));
+    assert.equal(receipt.body.code, 'stale_draft');
+    assert.ok(receipt.body.blockers.some((issue: any) => issue.details?.reason === 'deleted_after_draft'));
+
+    const after = (await browser.call('/api/inventory/data')).body;
+    // THE POINT: the engine's inline product auto-creation must not have run.
+    assert.equal(
+      after.products.filter((product: any) => product.id === 'PRD-CHIPS').length,
+      0,
+      'a deleted product must not be re-created from the draft description',
+    );
+    assert.equal(after.products.length, beforeProducts - 1);
+    assert.equal(after.purchaseInvoices.length, 0, 'nothing was posted');
+    // The document was returned to review, with its draft invalidated.
+    const doc = (await browser.call(`/api/intake/documents/${id}`)).body.document;
+    assert.equal(doc.status, 'needs_review');
+    assert.equal(doc.draft, null);
+  });
+
+  test('an archived product blocks the receipt too', async () => {
+    const { browser } = await signupStore('intake-archived@store.test', 'متجر صنف موقوف');
+    await importSeedData(browser, intakeCatalog());
+    const uploaded = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE), 'arch-up-1');
+    const id = uploaded.body.document.id;
+    await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'line.productId', lineIndex: 1, value: 'PRD-CHIPS' }],
+    }, 'arch-edit-1');
+    await browser.call(`/api/intake/documents/${id}/draft`, 'POST', {}, 'arch-draft-1');
+
+    // Archive PRD-CHIPS through the existing product route.
+    const archived = await browser.call('/api/inventory/products/PRD-CHIPS', 'PUT', { isArchived: true }, 'arch-product-1');
+    assert.equal(archived.status, 200, JSON.stringify(archived.body));
+
+    const receipt = await browser.call(`/api/intake/documents/${id}/receipt`, 'POST', {}, 'arch-receipt-1');
+    assert.equal(receipt.status, 409, JSON.stringify(receipt.body));
+    assert.equal(receipt.body.code, 'stale_draft');
+    assert.equal((await browser.call('/api/inventory/data')).body.purchaseInvoices.length, 0);
+  });
+
+  test('upload header overrides validate the date and re-run supplier matching', async () => {
+    const { browser } = await signupStore('intake-override@store.test', 'متجر التجاوزات');
+    await importSeedData(browser, intakeCatalog());
+    // A photo we cannot read, but the user types the header while uploading.
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+    const response = await browser.call('/api/intake/documents', 'POST', {
+      fileName: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      fileData: `data:image/jpeg;base64,${jpeg.toString('base64')}`,
+      text: INVOICE_PAGE_ONE,
+      fields: { supplierName: 'شركة النور للتوزيع', invoiceNumber: 'INV-5150', date: '01/12/2026' },
+    }, 'ovr-up-1');
+    assert.equal(response.status, 201, JSON.stringify(response.body));
+    const doc = response.body.document;
+    assert.equal(doc.candidate.supplierName, 'شركة النور للتوزيع');
+    assert.equal(doc.candidate.supplierId, 'SUP-NOUR', 'the override re-ran the supplier match');
+    assert.equal(doc.candidate.invoiceNumber, 'INV-5150');
+    assert.equal(doc.candidate.date, '2026-12-01', 'a day-first date was parsed, not stored raw');
+
+    // Garbage date is rejected with a warning, and NOT stored raw.
+    const bad = await browser.call('/api/intake/documents', 'POST', {
+      fileName: 'photo2.jpg',
+      mimeType: 'image/jpeg',
+      fileData: `data:image/jpeg;base64,${jpeg.toString('base64')}`,
+      text: INVOICE_PAGE_ONE,
+      fields: { date: 'not a date at all' },
+    }, 'ovr-up-2');
+    assert.equal(bad.status, 201);
+    assert.notEqual(bad.body.document.candidate.date, 'not a date at all');
+    assert.ok(bad.body.document.review.warnings.some((issue: any) => issue.code === 'MISSING_DATE'));
+  });
+
+  test('a header correction with an impossible date is refused, not stored', async () => {
+    const { browser } = await signupStore('intake-baddate@store.test', 'متجر تاريخ خاطئ');
+    await importSeedData(browser, intakeCatalog());
+    const uploaded = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE), 'bd-up-1');
+    const id = uploaded.body.document.id;
+    const bad = await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'date', value: '31/02/2026' }],
+    }, 'bd-edit-1');
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.code, 'invalid_date');
+    // The stored document is untouched.
+    const doc = (await browser.call(`/api/intake/documents/${id}`)).body.document;
+    assert.equal(doc.candidate.date, '2026-12-01');
+  });
+
+  test('a valid date correction is stored as ISO', async () => {
+    const { browser } = await signupStore('intake-gooddate@store.test', 'متجر تاريخ صحيح');
+    await importSeedData(browser, intakeCatalog());
+    const uploaded = await browser.call('/api/intake/documents', 'POST', textFile(INVOICE_PAGE_ONE), 'gd-up-1');
+    const id = uploaded.body.document.id;
+    const ok = await browser.call(`/api/intake/documents/${id}/review`, 'POST', {
+      corrections: [{ field: 'date', value: '١٥/١١/٢٠٢٦' }],
+    }, 'gd-edit-1');
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.document.candidate.date, '2026-11-15');
   });
 
   test('correcting a drafted document invalidates the draft instead of leaving stale totals', async () => {

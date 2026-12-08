@@ -362,8 +362,8 @@ this work (verified by stashing the branch and re-running).
 
 ## 15. Defects found during review (each one is now a test)
 
-The first pass was green on the happy path. Reviewing it turned up five more real
-problems; all five are fixed and pinned.
+The first pass was green on the happy path. Reviewing it turned up the real
+problems below; every one is fixed and pinned by a test.
 
 | # | Defect | Why it mattered | Test |
 | --- | --- | --- | --- |
@@ -372,6 +372,14 @@ problems; all five are fixed and pinned.
 | 3 | `\d` does not match `٠-٩`, so digits inside a description ("شيبسي كبير ٥٠ جرام") were read as the quantity | 5 cartons became 5 pieces — a 24× under-receipt | `extract.test.ts` + `parseTextLine` |
 | 4 | The idempotent receipt replay was checked **after** the `already_posted` guard | a phone that lost the response got `409 already_posted` instead of its own receipt | `the whole acceptance scenario`, step 6 |
 | 5 | A correction did **not** invalidate an earlier draft | stale totals stayed on screen next to corrected lines, and the old `draftHash` still looked current | `correcting a drafted document invalidates the draft…` |
+| 6 | Reviewing a `drafted` document was rejected outright (`canTransition(x, x)` is false) | a reviewer could not fix a typo without throwing the draft away | `reviewing a drafted document…` |
+| 7 | Header overrides skipped supplier re-matching and date parsing | `١٥/١١/٢٠٢٦` was stored as-is; a renamed supplier kept the old id | `uploading with header overrides…`, `an Arabic-Indic date…` |
+| 8 | A product deleted between draft and receipt was **silently re-created inline** by the engine | stock was posted against a phantom product | `a product deleted after drafting blocks the receipt…` |
+| 9 | The agent draft path mutated the stored candidate in place | a second tool call saw the first call's corrections | `prepare_draft` evals |
+| 10 | The first appended page was numbered **1**, so its lines were renumbered onto page 1 | page boundaries were lost and the page-2 totals were ignored | `two photos of one invoice become ONE document…` |
+| 11 | Duplicate-page detection only compared against the original upload | appending the same continuation page twice doubled its printed lines | `the same page twice is refused…` |
+| 12 | An unreadable appended page rewrote status and destroyed the draft | a stray "thank you" line — captured as a letterhead — demoted a drafted document to `needs_review` | `an unreadable page is recorded without touching the candidate…` |
+| 13 | There was no page cap and every page was re-read unbounded | one document could grow without limit | `a document cannot grow past the page cap` |
 
 Supporting fixes that came out of the same review:
 
@@ -403,3 +411,33 @@ Supporting fixes that came out of the same review:
   duplicated key convention in `server/intake/http.ts`, and keep the storage tests
   in `tests/supabase-api.test.ts` — they are what proves a tenant cannot read
   another tenant's blob.
+
+## 17. Multi-page documents
+
+A paper invoice often arrives as two photos, or as one photo of page 1 and one of
+the continuation page. Treating those as two uploads would mean two documents,
+two drafts and — worst case — two receipts for one delivery.
+
+`POST /api/intake/documents/:id/pages` appends a page to the **existing**
+document:
+
+* Page 1 is the original upload; the first appended page is **page 2**. The
+  offset is applied to every extracted line's `sourcePage`, so the reviewer keeps
+  the page boundary.
+* Header fields are merged with page 1 winning (page 1 carries the invoice number
+  and supplier); totals printed on the continuation page are adopted when page 1
+  did not print them.
+* The whole document is re-read and re-validated from scratch. A merge can never
+  inherit page 1's validation.
+* **A new page invalidates any draft** (`draft: null`, `draftInvalidatedAt` set):
+  the sealed numbers covered fewer pages. The reviewer must save a new draft.
+* A page that carries **no evidence** — no lines and no identifying header field —
+  is still stored for the audit trail and flagged `PAGE_UNREADABLE` (a warning).
+  It changes no candidate, no status and no draft.
+* The same bytes cannot be appended twice (`409 duplicate_page`), including the
+  original upload's own hash, and a document stops at 10 pages (`409
+  too_many_pages`).
+* `posted` and `rejected` documents refuse pages: an invoice that already moved
+  stock must never grow.
+* Every page gets a signed URL in `pageUrls`, so the reviewer can check the
+  continuation page against the lines read from it.
