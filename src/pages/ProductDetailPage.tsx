@@ -8,6 +8,7 @@ import React, { useState } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../router/Router';
+import { productEditRoute } from '../config/routes';
 import {
   Boxes,
   ArrowRight,
@@ -208,7 +209,7 @@ export const ProductDetailPage: React.FC = () => {
             <Button
               variant="primary"
               size="md"
-              onClick={() => navigate(`/products/${product.id}/edit`)}
+              onClick={() => navigate(productEditRoute(product.id))}
               icon={<Edit2 className="size-4" />}
             >
               تعديل الصنف
@@ -221,12 +222,12 @@ export const ProductDetailPage: React.FC = () => {
                 {
                   id: 'receive',
                   label: 'استلام بضاعة',
-                  onClick: () => navigate(`/stock-in?productId=${product.id}`),
+                  onClick: () => navigate(`/purchases/new?productId=${product.id}`),
                 },
                 {
                   id: 'sell',
                   label: 'صرف لماركت',
-                  onClick: () => navigate(`/stock-out?productId=${product.id}`),
+                  onClick: () => navigate(`/sales/new?productId=${product.id}`),
                 },
                 {
                   id: 'adjust',

@@ -17,6 +17,7 @@ import {
   Plus,
   RotateCcw,
   Send,
+  ShieldCheck,
   ShoppingCart,
   Trash2,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ import { AgentMessageContent } from './AgentMessageContent';
 import { ResultTable, hasDisplayableReadData } from './ResultTable';
 import { ApprovalCard } from './ApprovalCard';
 import { buildConversationHistory, summarizeToolResults } from './history';
+import { recordRouteForTool } from '../../config/routes';
 import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { useOptionalAiMention } from '../../context/AiMentionContext';
@@ -82,24 +84,27 @@ function resultRecordId(result: Record<string, unknown> | null | undefined): str
   return null;
 }
 
-/** Deep-link target for an executed write, when the tool maps to a known page. */
-function viewPathFor(tool: string, id: string | null): string | null {
-  if (!id) return null;
-  if (tool.startsWith('companies.')) return `/companies/${encodeURIComponent(id)}`;
-  if (tool.startsWith('suppliers.')) return '/suppliers';
-  if (tool.startsWith('customers.')) return '/accounts';
-  if (tool.includes('invoice')) return '/invoices';
-  if (tool.includes('product') || tool.includes('item') || tool.includes('stock')) {
-    return `/products/${encodeURIComponent(id)}`;
-  }
-  if (tool.includes('audit')) return '/inventory-audit';
-  return null;
+/**
+ * Deep-link target for an executed write.
+ *
+ * Delegates to the shared route table: this function used to build retired URLs
+ * (`/accounts`, `/products/:id`, `/invoices`), and the shell's legacy redirect
+ * then unmounted the page under the user's feet.
+ */
+function viewPathFor(tool: string, id: string | null, role?: string | null): string | null {
+  return recordRouteForTool(tool, id, role);
 }
 
+/**
+ * Opening prompts. The labels are also the literal sentences sent, so they are
+ * phrased the way a shop owner speaks and they land on the eval corpus intents
+ * (see src/agent/evals/corpus.ts) rather than on free-form prose.
+ */
 const QUICK_CHIPS: ReadonlyArray<{ icon: React.ComponentType<{ className?: string }>; labelKey: string }> = [
+  { icon: FileText, labelKey: 'agent.chip.intake' },
   { icon: Package, labelKey: 'agent.chip.lowStock' },
+  { icon: BarChart3, labelKey: 'agent.chip.plan' },
   { icon: ShoppingCart, labelKey: 'agent.chip.addProduct' },
-  { icon: BarChart3, labelKey: 'agent.chip.report' },
 ];
 
 function tokensToRecord(tokens: Map<string, string>): Record<string, string> {
@@ -472,6 +477,11 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
             <div>
               <h3 className="text-[17px] font-semibold text-text-heading">{t('agent.hello')}</h3>
               <p className="mt-1 text-[15px] leading-6 text-text-muted">{t('agent.heroDesc')}</p>
+              {/* The boundary is the product promise: say it where the user starts. */}
+              <p className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-text-muted">
+                <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
+                <span>{t('agent.heroSafety')}</span>
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
               {QUICK_CHIPS.map(chip => (
@@ -541,7 +551,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                   const result = (ex.result ?? null) as Record<string, unknown> | null;
                   const message = String(result?.message ?? t('agent.executedOk'));
                   const recId = resultRecordId(result);
-                  const path = viewPathFor(ex.tool, recId);
+                  const path = viewPathFor(ex.tool, recId, currentUser?.role);
                   return (
                     <div
                       key={`${m.id}-exec-${i}`}

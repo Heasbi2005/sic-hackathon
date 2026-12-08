@@ -647,8 +647,13 @@ export const InvoiceIntakePage: React.FC = () => {
             <div className="p-8">
               <EmptyState
                 title="اختر مستنداً للمراجعة"
-                description="ستظهر هنا صورة الأصل بجانب البيانات التي قرأها النظام."
+                description="اختر مستنداً من القائمة، أو ارفع فاتورة جديدة، وستظهر هنا صورة الأصل بجانب البيانات التي قرأها النظام."
                 icon={<ImageIcon size={24} />}
+                action={
+                  <span className="text-xs text-text-muted">
+                    المستندات المرفوعة تظهر في القائمة على اليمين.
+                  </span>
+                }
               />
             </div>
           ) : (
