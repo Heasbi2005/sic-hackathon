@@ -14,8 +14,10 @@ import {
   ALL_NAV_ITEMS,
   MOBILE_PRIMARY_TAB_PATHS,
   NAV_GROUPS,
+  isNavItemActiveForPath,
   isNavItemVisible,
   isNavPathActive,
+  navItemHref,
 } from '../../config/navigation';
 import { computeNavBadge } from '../../utils/navBadges';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
@@ -25,7 +27,7 @@ interface BottomNavigationProps {
 }
 
 export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
-  const { path, navigate } = useRouter();
+  const { path, search, navigate } = useRouter();
   const { products, reorderAlerts, expiryAlerts, stockOutInvoices } = useInventory();
   const { currentUser, logout } = useAuth();
   const { showToast } = useToast();
@@ -82,7 +84,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
         <div className="relative mx-auto flex h-full max-w-lg items-center justify-around gap-1">
           {primaryItems.map(item => {
             const Icon = item.icon;
-            const active = isNavPathActive(path, item.route);
+            const active = isNavItemActiveForPath(path, item, search);
             const badge = computeNavBadge(item.badgeSource, {
               products,
               reorderAlerts,
@@ -94,7 +96,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleNavigate(item.route)}
+                onClick={() => handleNavigate(navItemHref(item))}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex min-h-12 min-w-11 flex-1 cursor-pointer select-none flex-col items-center justify-center rounded-md px-1 py-1.5 transition-colors duration-150 ${
                   active
@@ -175,13 +177,13 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-start">
                     {group.items.map(item => {
-                      const active = isNavPathActive(path, item.route);
+                      const active = isNavItemActiveForPath(path, item, search);
                       const Icon = item.icon;
                       return (
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => handleNavigate(item.route)}
+                          onClick={() => handleNavigate(navItemHref(item))}
                           className={`flex min-h-12 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-start transition-colors duration-150 ${
                             active
                               ? 'border-brand-600 bg-brand-50 font-bold text-brand-700'

@@ -11,7 +11,9 @@ import {
   Receipt,
   RotateCcw,
   Settings,
+  ShieldCheck,
   ShoppingCart,
+  Sparkles,
   TrendingUp,
   Truck,
   Users,
@@ -206,6 +208,28 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     ],
   },
   {
+    id: 'intelligence',
+    titleKey: 'nav.groupIntelligence',
+    collapsible: true,
+    items: [
+      {
+        id: 'intelligence-plan',
+        labelKey: 'nav.smartInventory',
+        icon: Sparkles,
+        route: '/intelligence',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+        shortcut: 'G A',
+      },
+      {
+        id: 'intelligence-approvals',
+        labelKey: 'nav.approvals',
+        icon: ShieldCheck,
+        route: '/intelligence/approvals',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+    ],
+  },
+  {
     id: 'system',
     titleKey: 'nav.groupSystem',
     collapsible: false,
@@ -291,12 +315,47 @@ export interface BreadcrumbSegment {
   route?: string;
 }
 
+/**
+ * Canonical destination for a nav item.
+ *
+ * Approvals lives on the Intelligence page as a tab, so its nav entry carries a
+ * friendly `/intelligence/approvals` path that the router rewrites to
+ * `?tab=approvals`. Every link (sidebar, bottom sheet, command palette) goes
+ * through here so there is one definition of "where approvals are".
+ */
+export function navItemHref(item: NavItemConfig): string {
+  return item.route === '/intelligence/approvals' ? resolveLegacyRedirect(item.route) || item.route : item.route;
+}
+
+/** Whether a nav item should look selected for the current path. */
+export function isNavItemActiveForPath(currentPath: string, item: NavItemConfig, search: string = ''): boolean {
+  if (item.route === '/intelligence/approvals') {
+    return isNavPathActive(currentPath, '/intelligence') && new URLSearchParams(search).get('tab') === 'approvals';
+  }
+  if (item.route === '/intelligence') {
+    // The plan tab is the default: do not highlight "planning" while the
+    // approvals tab is the one on screen.
+    return isNavPathActive(currentPath, '/intelligence') && new URLSearchParams(search).get('tab') !== 'approvals';
+  }
+  return isNavPathActive(currentPath, item.route);
+}
+
 export function getBreadcrumbsForPath(currentPath: string): BreadcrumbSegment[] {
   if (currentPath === '/sales/new') {
     return [
       { labelKey: 'nav.groupSales' },
       { labelKey: 'nav.salesInvoices', route: '/sales/invoices' },
       { labelKey: 'topbar.newInvoiceAction' },
+    ];
+  }
+
+  // /intelligence/approvals is a first-class destination but shares the
+  // Intelligence page; without this it fell through to a bare "Dashboard" crumb.
+  if (currentPath === '/intelligence/approvals') {
+    return [
+      { labelKey: 'nav.groupIntelligence' },
+      { labelKey: 'nav.smartInventory', route: '/intelligence' },
+      { labelKey: 'nav.approvals' },
     ];
   }
 
@@ -388,7 +447,7 @@ export function resolveLegacyRedirect(path: string, search: string = ''): string
   if (path === '/agent') {
     return appendRemainingSearch('/intelligence', { tab: 'assistant' });
   }
-  if (path === '/agent/approvals') {
+  if (path === '/agent/approvals' || path === '/intelligence/approvals') {
     return appendRemainingSearch('/intelligence', { tab: 'approvals' });
   }
   if (path === '/team') {

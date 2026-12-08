@@ -380,14 +380,20 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const { t } = useLocale();
-  const { search, navigate } = useRouter();
+  const { path, search, navigate } = useRouter();
   const { showToast } = useToast();
   const mention = useOptionalAiMention();
   const [embeddedTab, setEmbeddedTab] = useState<IntelTab>('assistant');
 
+  // `/intelligence/approvals` is the sidebar's canonical approvals link; the
+  // shell rewrites it to `?tab=approvals`, but resolve it here too so the first
+  // paint is already correct and a deep link never flashes the plan tab.
   const requestedTab = new URLSearchParams(search).get('tab') as IntelTab | null;
-  const routedTab: IntelTab =
-    requestedTab === 'assistant' || requestedTab === 'approvals' ? requestedTab : 'plan';
+  const routedTab: IntelTab = /^\/intelligence\/approvals\/?$/.test(path)
+    ? 'approvals'
+    : requestedTab === 'assistant' || requestedTab === 'approvals'
+      ? requestedTab
+      : 'plan';
   const activeTab: IntelTab = embedded ? (panelTab ?? embeddedTab) : routedTab;
 
   const changeTab = (tab: IntelTab) => {

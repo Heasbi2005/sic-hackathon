@@ -14,6 +14,15 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Inbox } from 'lucide-react';
 import { useRouter } from '../../router/Router';
 import { useLocale } from '../../context/LocaleContext';
+import {
+  PURCHASE_INVOICES_ROUTE,
+  SALES_INVOICES_ROUTE,
+  STOCKTAKE_ROUTE,
+  TREASURY_ROUTE,
+  companyRoute,
+  customerRoute,
+  productRoute,
+} from '../../config/routes';
 
 /** Labels for the SQL result fields per locale (unknown keys fall through). */
 const LABELS: Record<string, Record<string, string>> = {
@@ -144,21 +153,84 @@ function formatCell(key: string, value: unknown, locale: 'ar' | 'en'): string {
   return s;
 }
 
-/** Rows whose record_id links back to the original ERP product record. */
-function rowLink(row: Record<string, unknown>): string | null {
+/**
+ * Link back to the ORIGINAL record for a result row.
+ *
+ * Previously every row was assumed to be a product, so customer / supplier /
+ * invoice tables rendered an "open" link that navigated to
+ * `/products/<a customer id>` — a 404 in the router, which fell back to the
+ * dashboard. The link now follows the row's own identity.
+ */
+function rowLink(row: Record<string, unknown>, tool: string): string | null {
   const id = row.record_id ?? row.item_record_id;
-  return typeof id === 'string' && id ? `/products/${encodeURIComponent(id)}` : null;
+  const recordId = typeof id === 'string' && id ? id : null;
+
+  if (tool.startsWith('customers.')) return recordId ? customerRoute(recordId) : null;
+  if (tool.startsWith('suppliers.') || tool.startsWith('companies.')) {
+    return companyRoute(recordId);
+  }
+  if (tool.startsWith('purchase_invoices.')) return PURCHASE_INVOICES_ROUTE;
+  if (tool.startsWith('sales_invoices.')) return SALES_INVOICES_ROUTE;
+  if (tool.startsWith('payment_vouchers.')) return TREASURY_ROUTE;
+  if (tool.startsWith('inventory_audits.')) return STOCKTAKE_ROUTE;
+  // Products and stock rows carry a real product id.
+  if (recordId && (row.barcode !== undefined || row.code !== undefined || row.balance !== undefined || tool.startsWith('inventory.'))) {
+    return productRoute(recordId);
+  }
+  return recordId ? productRoute(recordId) : null;
 }
+
+const ROW_CONTAINER_KEYS = [
+  'rows',
+  'items',
+  'products',
+  'batches',
+  'data',
+  'records',
+  'results',
+  'documents',
+  'invoices',
+  'actions',
+  'proposals',
+  'entitlements',
+  'gaps',
+  'blockers',
+  'warnings',
+  'lines',
+  'runs',
+] as const;
 
 export function extractReadRows(result: unknown): Array<Record<string, unknown>> {
   if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
   if (result !== null && typeof result === 'object') {
     const obj = result as Record<string, unknown>;
-    for (const key of ['rows', 'items', 'products', 'batches', 'data']) {
+    for (const key of ROW_CONTAINER_KEYS) {
       if (Array.isArray(obj[key])) return obj[key] as Array<Record<string, unknown>>;
     }
   }
   return [];
+}
+
+/**
+ * Scalar fields of an object envelope that no row list covers.
+ *
+ * Some tools answer with facts, not tables (`intake.get_document` returns the
+ * header it read, `intelligence.get_plan` returns a hash and a count). Those
+ * results used to be dropped entirely by `hasDisplayableReadData`, so the user
+ * saw a prose answer with the actual evidence invisible.
+ */
+function envelopeFacts(result: unknown): Array<{ key: string; value: string }> {
+  if (result === null || typeof result !== 'object' || Array.isArray(result)) return [];
+  const obj = result as Record<string, unknown>;
+  const out: Array<{ key: string; value: string }> = [];
+  for (const [key, value] of Object.entries(obj)) {
+    if (key === 'ok' || key === 'rows' || key === 'items') continue;
+    if (Array.isArray(value) || (value !== null && typeof value === 'object')) continue;
+    if (value === null || value === undefined || value === '') continue;
+    out.push({ key, value: String(value) });
+    if (out.length >= 12) break;
+  }
+  return out;
 }
 
 /** Whether a read envelope carries summary stats or non-empty rows to display as a table/grid. */
@@ -167,8 +239,13 @@ export function hasDisplayableReadData(tool: string, result: unknown): boolean {
     const obj = result as Record<string, unknown>;
     if (SUMMARY_KEYS.some((k) => obj[k] !== undefined)) return true;
   }
-  return extractReadRows(result).length > 0;
+  if (extractReadRows(result).length > 0) return true;
+  // A tool that answered with facts still has something to show.
+  return envelopeFacts(result).length > 0;
 }
+
+/** Envelope keys that are noise in a fact list (identity plumbing). */
+const FACT_HIDDEN_KEYS = new Set(['tenant_id']);
 
 interface ResultTableProps {
   readonly tool: string;
@@ -230,6 +307,19 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
   }
 
   if (rows.length === 0) {
+    const facts = envelopeFacts(result).filter(f => !FACT_HIDDEN_KEYS.has(f.key));
+    if (facts.length > 0) {
+      return (
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-lg border border-border-default bg-surface-card p-3 text-xs sm:grid-cols-2">
+          {facts.map(f => (
+            <div key={f.key} className="flex items-baseline justify-between gap-3 border-b border-border-default py-1 last:border-b-0">
+              <dt className="shrink-0 font-medium text-text-muted">{labels[f.key] ?? f.key}</dt>
+              <dd className="truncate text-end font-semibold text-text-heading">{formatCell(f.key, f.value, locale)}</dd>
+            </div>
+          ))}
+        </dl>
+      );
+    }
     const isHealthyCheck = tool === 'reports.low_stock' || tool === 'reports.expiring_batches';
     return (
       <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-xs text-slate-600 shadow-xs">
@@ -266,7 +356,7 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {visibleRows.slice(0, 50).map((row, i) => {
-              const link = rowLink(row);
+              const link = rowLink(row, tool);
               return (
                 <tr key={String(row.record_id ?? row.item_record_id ?? row.batch_number ?? i)} className="hover:bg-slate-50">
                   {columns.map((c) => (

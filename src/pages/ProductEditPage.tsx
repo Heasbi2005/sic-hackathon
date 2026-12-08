@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { useRouter } from '../router/Router';
+import { productRoute } from '../config/routes';
 import { BarcodeScanner } from '../components/scanner/BarcodeScanner';
 import { QuickAddCompanyCard } from '../components/common/QuickAddCompanyCard';
 import { parseBarcode } from '../utils/barcodeParser';
@@ -180,7 +181,7 @@ export const ProductEditPage: React.FC = () => {
 
     if (res.success) {
       showToast(`تم تحديث بيانات الصنف «${name}» بنجاح`);
-      navigate(`/products/${product.id}`);
+      navigate(productRoute(product.id));
     } else {
       setErrorMessage(res.error || 'حصل خطأ أثناء حفظ التعديلات');
     }
@@ -191,7 +192,7 @@ export const ProductEditPage: React.FC = () => {
       <div className="flex items-center gap-2 text-sm text-text-muted">
         <button
           type="button"
-          onClick={() => navigate(`/products/${product.id}`)}
+          onClick={() => navigate(productRoute(product.id))}
           className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 font-medium text-text-muted transition-colors duration-150 hover:text-text-heading"
         >
           <ArrowRight className="size-4 rtl-flip" />
@@ -414,7 +415,7 @@ export const ProductEditPage: React.FC = () => {
         </div>
 
         <div className="flex flex-col-reverse items-stretch justify-end gap-3 border-t border-border-default pt-6 sm:flex-row sm:items-center">
-          <Button type="button" variant="ghost" size="md" onClick={() => navigate(`/products/${product.id}`)}>
+          <Button type="button" variant="ghost" size="md" onClick={() => navigate(productRoute(product.id))}>
             إلغاء
           </Button>
           <Button

@@ -24,8 +24,10 @@ import { brandConfig } from '../../config/brand';
 import {
   NAV_GROUPS,
   getNavGroupForRoute,
+  isNavItemActiveForPath,
   isNavItemVisible,
   isNavPathActive,
+  navItemHref,
   normalizeRole,
   type NavGroupConfig,
 } from '../../config/navigation';
@@ -66,7 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const { logout, currentUser } = useAuth();
   const { showToast } = useToast();
   const { dir, locale, toggleLocale, t } = useLocale();
-  const { path, navigate } = useRouter();
+  const { path, search, navigate } = useRouter();
   const { openAssistant, isAssistantOpen } = useAiMention();
   const asideRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -259,7 +261,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         {!isGroupCollapsed && (
           <div className="space-y-0.5" onKeyDown={handleGroupKeyDown}>
             {visibleItems.map(item => {
-              const active = isNavPathActive(path, item.route);
+              const active = isNavItemActiveForPath(path, item, search);
               const Icon = item.icon;
               const label = t(item.labelKey);
               const badge = computeNavBadge(item.badgeSource, {
@@ -274,7 +276,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                   key={item.id}
                   type="button"
                   data-nav-item="true"
-                  onClick={() => handleNavClick(item.route)}
+                  onClick={() => handleNavClick(navItemHref(item))}
                   aria-current={active ? 'page' : undefined}
                   aria-label={label}
                   title={isCompactRail ? label : undefined}
