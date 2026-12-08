@@ -1,34 +1,24 @@
 /**
  * src/components/agent/AgentChat.tsx — the assistant conversation surface.
  *
- * Conversational AI layout (header lives in AgentPage):
- *  - Hero welcome card with quick-action chips when the transcript is empty
- *  - Message rows with avatars, bubbles, timestamps and read ticks
- *  - Approval cards only render when an operation genuinely needs approval
- *  - Direct-execution results (tier ≤ 1) confirm inline as success cards
- *    with an optional deep-link ("View") to the created record
- *  - Read results render as compact tables inline
- *  - Pill composer: attachment button, auto-growing textarea,
- *    Enter to send / Shift+Enter for a new line, circular send button
+ * Dashboard conversation surface:
+ *  - Compact archive bar, document-style turns, and a rectangular composer
+ *  - Approval cards only when an operation needs confirmation
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
-  Bot,
-  CheckCheck,
   CircleCheck,
   FileText,
   History,
   Package,
-  Paperclip,
   Plus,
   RotateCcw,
   Send,
   ShoppingCart,
   Trash2,
-  User,
 } from 'lucide-react';
 import {
   postRun,
@@ -46,6 +36,8 @@ import { useLocale } from '../../context/LocaleContext';
 import { useRouter } from '../../router/Router';
 import { useOptionalAiMention } from '../../context/AiMentionContext';
 import { useAuth } from '../../context/AuthContext';
+import { HesabiAgentMark } from '../brand/HesabiAgentMark';
+import { Button } from '../ui';
 import {
   createConversationId,
   loadArchive,
@@ -119,7 +111,7 @@ function recordToTokens(record: Record<string, string> | undefined): Map<string,
 }
 
 export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onProposalChange }) => {
-  const { locale, isRtl, t } = useLocale();
+  const { locale, t } = useLocale();
   const { navigate } = useRouter();
   const { currentUser } = useAuth();
   const mention = useOptionalAiMention();
@@ -154,7 +146,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
     const el = taRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [input]);
 
   const timeLabel = useCallback(
@@ -397,65 +389,49 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
     }
   }
 
-  const agentAvatar = (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-indigo-200 bg-indigo-100 text-indigo-600" aria-hidden="true">
-      <Bot className="size-4" />
-    </span>
-  );
-  const userAvatar = (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-700 text-white" aria-hidden="true">
-      <User className="size-4" />
-    </span>
-  );
-
+  const agentMark = <HesabiAgentMark className="size-8 shrink-0" />;
   const currentTitle = titleFromMessages(messages, t('agent.untitledChat'));
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface-card">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border-default px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border-default px-4 py-2.5">
         <button
           type="button"
           onClick={() => setArchiveOpen(open => !open)}
           aria-expanded={archiveOpen}
           aria-label={t('agent.archiveTitle')}
-          className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+          className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 ${
             archiveOpen
-              ? 'bg-brand-50 text-brand-700'
+              ? 'bg-surface-muted text-text-heading'
               : 'text-text-body hover:bg-surface-muted hover:text-text-heading'
           }`}
         >
           <History className="size-4" aria-hidden="true" />
           <span>{t('agent.archive')}</span>
         </button>
-        <p className="min-w-0 flex-1 truncate text-xs font-medium text-text-heading">{currentTitle}</p>
-        <button
-          type="button"
-          onClick={startNewChat}
-          aria-label={t('agent.newChatAria')}
-          className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-text-body transition-colors hover:bg-surface-muted hover:text-text-heading"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          <span>{t('agent.newChat')}</span>
-        </button>
+        <p className="min-w-0 flex-1 truncate text-sm font-medium text-text-heading">{currentTitle}</p>
+        <Button type="button" variant="outline" size="sm" icon={<Plus className="size-4" />} onClick={startNewChat}>
+          {t('agent.newChat')}
+        </Button>
       </div>
 
       {archiveOpen && (
-        <div className="max-h-56 shrink-0 overflow-y-auto border-b border-border-default bg-surface-muted/40">
+        <div className="max-h-56 shrink-0 overflow-y-auto border-b border-border-default bg-surface-muted/50">
           {archived.length === 0 ? (
-            <p className="px-4 py-6 text-center text-xs text-text-muted">{t('agent.archiveEmpty')}</p>
+            <p className="px-4 py-8 text-center text-sm text-text-muted">{t('agent.archiveEmpty')}</p>
           ) : (
-            <ul className="divide-y divide-border-default">
+            <ul>
               {archived.map(item => {
                 const active = item.id === activeId;
                 return (
-                  <li key={item.id} className={`flex items-center gap-1 ${active ? 'bg-brand-50' : ''}`}>
+                  <li key={item.id} className={`flex items-center gap-1 ${active ? 'bg-surface-card' : ''}`}>
                     <button
                       type="button"
                       onClick={() => applyConversation(item)}
-                      className="min-w-0 flex-1 cursor-pointer px-4 py-2.5 text-start"
+                      className="min-h-11 min-w-0 flex-1 cursor-pointer px-4 py-2.5 text-start"
                     >
-                      <span className="block truncate text-sm font-medium text-text-heading">{item.title}</span>
-                      <span className="mt-0.5 block text-[11px] text-text-muted tabular-nums ltr-isolate">
+                      <span className="block truncate text-[15px] font-medium text-text-heading">{item.title}</span>
+                      <span className="mt-0.5 block text-xs text-text-muted tabular-nums ltr-isolate">
                         {new Date(item.updatedAt).toLocaleString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
                           month: 'short',
                           day: 'numeric',
@@ -468,9 +444,9 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                       type="button"
                       onClick={() => deleteConversation(item.id)}
                       aria-label={t('agent.deleteChat')}
-                      className="me-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-danger-bg hover:text-danger-text"
+                      className="me-2 inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-danger-bg hover:text-danger-text"
                     >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      <Trash2 className="size-4" aria-hidden="true" />
                     </button>
                   </li>
                 );
@@ -480,10 +456,9 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
         </div>
       )}
 
-      {/* Transcript */}
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 pb-6">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
         {resumedRun && messages.length === 0 && (
-          <div className="flex items-center justify-center gap-1.5 rounded-md bg-surface-muted px-3 py-1.5 text-center text-[11px] text-text-muted" role="status">
+          <div className="flex items-center justify-center gap-1.5 text-center text-xs text-text-muted" role="status">
             <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
             <span>
               {t('agent.resumed')} ({resumedRun.slice(0, 8)}…). {t('agent.resumedHint')}
@@ -492,20 +467,22 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
         )}
 
         {messages.length === 0 && (
-          <div className="flex flex-col items-start gap-2.5 border-b border-border-default pb-3">
-            <p className="text-xs text-text-muted">
-              <span className="font-semibold text-text-heading">{t('agent.hello')}</span> — {t('agent.heroDesc')}
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {QUICK_CHIPS.map((chip) => (
+          <div className="mx-auto flex max-w-xl flex-col items-start gap-4 pt-6">
+            <HesabiAgentMark className="size-12" />
+            <div>
+              <h3 className="text-[17px] font-semibold text-text-heading">{t('agent.hello')}</h3>
+              <p className="mt-1 text-[15px] leading-6 text-text-muted">{t('agent.heroDesc')}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {QUICK_CHIPS.map(chip => (
                 <button
                   key={chip.labelKey}
                   type="button"
                   onClick={() => void send(t(chip.labelKey))}
                   disabled={sending}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border-default bg-surface-muted/50 px-2.5 py-1 text-xs font-medium text-text-body transition-colors hover:border-border-strong hover:text-text-heading disabled:opacity-60"
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border-input bg-surface-card px-3.5 text-sm font-medium text-text-heading transition-colors duration-150 hover:bg-surface-muted disabled:opacity-60"
                 >
-                  <chip.icon className="size-3.5 text-brand-600" aria-hidden="true" />
+                  <chip.icon className="size-4 text-text-muted" aria-hidden="true" />
                   {t(chip.labelKey)}
                 </button>
               ))}
@@ -513,35 +490,33 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
           </div>
         )}
 
-        {messages.map((m) =>
+        {messages.map(m =>
           m.role === 'user' ? (
-            <div key={m.id} className={`flex items-end gap-2 ${isRtl ? 'justify-start' : 'justify-end'}`}>
-              {isRtl ? userAvatar : null}
-              <div className="max-w-[80%]">
-                <div className="rounded-2xl rounded-ee-md bg-teal-700 px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
+            <div key={m.id} className="flex justify-end">
+              <div className="max-w-[min(36rem,88%)]">
+                <div
+                  dir="auto"
+                  className="rounded-md bg-navy px-4 py-3 text-[15px] leading-6 text-text-on-dark"
+                >
                   {m.text}
                 </div>
-                <div className={`mt-1 flex items-center gap-1 text-[10px] text-slate-400 ${isRtl ? 'flex-row-reverse' : ''}`}>
-                  <span>{timeLabel(m.ts)}</span>
-                  <CheckCheck className="size-3 text-teal-600" aria-label="read" />
-                </div>
+                <div className="mt-1.5 text-end text-xs text-text-subtle tabular-nums">{timeLabel(m.ts)}</div>
               </div>
-              {isRtl ? null : userAvatar}
             </div>
           ) : (
-            <div key={m.id} className={`flex items-end gap-2 ${isRtl ? 'justify-end' : 'justify-start'}`}>
-              {agentAvatar}
-              <div className="w-full max-w-[90%] min-w-0 space-y-2">
+            <div key={m.id} className="flex items-start gap-3">
+              {agentMark}
+              <div className="min-w-0 flex-1 space-y-3">
                 {m.error && (
-                  <div className="rounded-2xl rounded-es-md border border-rose-100 bg-rose-50 px-4 py-2.5 text-xs text-rose-700" role="alert">
+                  <div className="rounded-md border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger-text" role="alert">
                     {m.error}
                   </div>
                 )}
                 {m.text && (
-                  <div className="w-fit max-w-full rounded-xl rounded-es-sm border border-border-default bg-surface-card px-3.5 py-2.5">
+                  <div className="rounded-md bg-surface-muted/80 px-4 py-3">
                     <AgentMessageContent text={m.text} />
                     {m.run && ((m.run.reads?.length ?? 0) > 0 || (m.run.proposals?.length ?? 0) > 0) && (
-                      <p className="mt-1.5 border-t border-border-default pt-1 text-[10px] text-text-muted ltr-isolate">
+                      <p className="mt-2 border-t border-border-default pt-2 text-xs text-text-muted ltr-isolate">
                         {locale === 'ar' ? 'مبني على: ' : 'Based on: '}
                         {[...(m.run.reads ?? []).map(r => r.tool), ...(m.run.proposals ?? []).map(p => p.tool)]
                           .filter(Boolean)
@@ -551,12 +526,12 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                   </div>
                 )}
                 {m.run?.error && !m.text && (
-                  <div className="rounded-2xl rounded-es-md border border-rose-100 bg-rose-50 px-4 py-2.5 text-xs text-rose-700" role="alert">
+                  <div className="rounded-md border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger-text" role="alert">
                     {errorText(m.run.error, locale)}
                   </div>
                 )}
                 {(m.run?.reads ?? [])
-                  .filter((r) => !m.text.trim() || hasDisplayableReadData(r.tool, r.result))
+                  .filter(r => !m.text.trim() || hasDisplayableReadData(r.tool, r.result))
                   .map((r, i) => (
                     <ResultTable key={`${m.id}-read-${i}`} tool={r.tool} result={r.result} />
                   ))}
@@ -570,38 +545,28 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                   return (
                     <div
                       key={`${m.id}-exec-${i}`}
-                      className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-3"
+                      className="flex items-center gap-3 rounded-md border border-success/30 bg-success-bg p-3"
                     >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white" aria-hidden="true">
-                        <CircleCheck className="size-4" />
-                      </span>
+                      <CircleCheck className="size-5 shrink-0 text-success" aria-hidden="true" />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-bold text-emerald-900">{message}</div>
+                        <div className="truncate text-sm font-semibold text-success-text">{message}</div>
                         {recId && (
-                          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-emerald-700">
+                          <div className="mt-0.5 flex items-center gap-1 text-xs text-success-text">
                             <FileText className="size-3 shrink-0" aria-hidden="true" />
                             {t('agent.recordId')}: <span className="ltr-isolate">{recId}</span>
                           </div>
                         )}
                       </div>
                       {path && (
-                        <button
-                          type="button"
-                          onClick={() => navigate(path)}
-                          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-emerald-600 bg-white px-3 py-1 text-[11px] font-bold text-emerald-700 transition-colors hover:bg-emerald-100"
-                        >
+                        <Button type="button" variant="outline" size="sm" onClick={() => navigate(path)}>
                           {t('agent.view')}
-                          <ArrowRight className="size-3 rtl-flip" aria-hidden="true" />
-                        </button>
+                          <ArrowRight className="size-3.5 rtl-flip" aria-hidden="true" />
+                        </Button>
                       )}
                       {ex.undo_token && (
-                        <button
-                          type="button"
-                          onClick={() => void undo(ex.proposal_id)}
-                          className="shrink-0 cursor-pointer rounded-full border border-emerald-300 px-2.5 py-1 text-[10px] font-bold text-emerald-700 transition-colors hover:bg-emerald-100"
-                        >
+                        <Button type="button" variant="ghost" size="sm" onClick={() => void undo(ex.proposal_id)}>
                           {t('agent.undo')}
-                        </button>
+                        </Button>
                       )}
                     </div>
                   );
@@ -609,8 +574,8 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                 {mergeStatuses(m.run?.proposals ?? [], proposalOverlay).map((p, i) => {
                   const pid = String(p.id ?? p.proposal_id ?? i);
                   if (!needsApproval(p)) return null;
-                  const executedHit = (m.run?.executed ?? []).find((x) => x.proposal_id === pid);
-                  const failedHit = (m.run?.execution_errors ?? []).find((x) => x.proposal_id === pid);
+                  const executedHit = (m.run?.executed ?? []).find(x => x.proposal_id === pid);
+                  const failedHit = (m.run?.execution_errors ?? []).find(x => x.proposal_id === pid);
                   const item: ProposalItem = executedHit
                     ? {
                         ...p,
@@ -624,94 +589,90 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                     <div key={`${m.id}-prop-${i}`} className="space-y-2">
                       <ApprovalCard
                         item={item}
-                        onDecided={() => { void refreshOverlay(); onProposalChange?.(); }}
+                        onDecided={() => {
+                          void refreshOverlay();
+                          onProposalChange?.();
+                        }}
                       />
                       {failedHit && (
-                        <div className="rounded-2xl bg-rose-50 p-2 text-[11px] text-rose-700" role="alert">
+                        <div className="rounded-md bg-danger-bg p-2 text-xs text-danger-text" role="alert">
                           {failedHit.code}: {failedHit.message}
                         </div>
                       )}
                     </div>
                   );
                 })}
-                <div className="text-[10px] text-slate-400">{timeLabel(m.ts)}</div>
+                <div className="text-xs text-text-subtle tabular-nums">{timeLabel(m.ts)}</div>
               </div>
             </div>
           ),
         )}
 
         {sending && (
-          <div className={`flex items-end gap-2 ${isRtl ? 'justify-end' : 'justify-start'}`}>
-            {agentAvatar}
-            <div className="flex items-center gap-1.5 rounded-2xl rounded-es-md border border-slate-200/80 bg-white px-4 py-3 shadow-xs" role="status" aria-label={t('agent.thinking')}>
-              <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:0ms]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:150ms]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:300ms]" />
+          <div className="flex items-start gap-3" role="status" aria-label={t('agent.thinking')}>
+            {agentMark}
+            <div className="rounded-md bg-surface-muted/80 px-4 py-3 text-sm text-text-muted">
+              {t('agent.thinking')}
             </div>
           </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      {/* Composer */}
-      <div className="p-3 sm:p-4">
+      <div className="shrink-0 border-t border-border-default bg-surface-card px-4 py-3 sm:px-6">
         {mention?.mentionedSection && (
-          <div className="mb-2 flex items-start gap-2 rounded-md border border-brand-600/30 bg-brand-50 px-3 py-2 text-xs text-brand-800">
+          <div className="mb-2 flex items-start gap-2 rounded-md border border-border-input bg-surface-muted px-3 py-2 text-sm text-text-body">
             <span className="min-w-0 flex-1">
-              <span className="font-semibold">{t('intel.mentionPinned')}</span>
-              <span className="mx-1">·</span>
+              <span className="font-semibold text-text-heading">{t('intel.mentionPinned')}</span>
+              <span className="mx-1 text-text-muted">·</span>
               <span>{mention.mentionedSection.title}</span>
             </span>
             <button
               type="button"
               onClick={() => mention.setMentionedSection(null)}
-              className="shrink-0 cursor-pointer font-medium text-brand-700 hover:text-brand-900"
+              className="min-h-11 shrink-0 cursor-pointer px-2 font-medium text-text-heading hover:text-text-muted"
             >
               {t('intel.mentionClear')}
             </button>
           </div>
         )}
         <form
-          className="flex items-end gap-1.5 rounded-full border border-slate-200 bg-white py-1.5 pe-1.5 ps-2 shadow-md transition-shadow focus-within:border-teal-500 focus-within:ring-4 focus-within:ring-teal-100"
-          onSubmit={(e) => {
+          onSubmit={e => {
             e.preventDefault();
             void send();
           }}
         >
-          <button
-            type="button"
-            aria-label={t('agent.attachAria')}
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-          >
-            <Paperclip className="size-4" aria-hidden="true" />
-          </button>
-          <textarea
-            ref={taRef}
-            value={input}
-            rows={1}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            placeholder={t('agent.placeholder')}
-            aria-label={t('agent.placeholder')}
-            disabled={sending}
-            className="max-h-32 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-slate-400 disabled:opacity-60"
-          />
-          <span className="hidden shrink-0 pb-2 text-[10px] whitespace-nowrap text-slate-400 lg:inline">
-            {t('agent.newLineHint')}
-          </span>
-          <button
-            type="submit"
-            disabled={sending || input.trim().length === 0}
-            aria-label={t('agent.sendAria')}
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-teal-700 text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-          >
-            <Send className="size-4 rtl-flip" aria-hidden="true" />
-          </button>
+          <div className="rounded-md border border-border-input bg-surface-card focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
+            <textarea
+              ref={taRef}
+              value={input}
+              rows={1}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+              placeholder={t('agent.placeholder')}
+              aria-label={t('agent.placeholder')}
+              disabled={sending}
+              className="max-h-40 min-h-12 w-full resize-none bg-transparent px-3.5 py-3 text-[15px] leading-6 text-text-heading outline-none placeholder:text-text-muted disabled:opacity-60"
+            />
+            <div className="flex items-center justify-between gap-3 px-2.5 pb-2.5">
+              <span className="text-xs text-text-subtle">{t('agent.newLineHint')}</span>
+              <Button
+                type="submit"
+                variant="dark"
+                size="md"
+                icon={<Send className="size-4 rtl-flip" />}
+                disabled={sending || input.trim().length === 0}
+                aria-label={t('agent.sendAria')}
+              >
+                {t('agent.send')}
+              </Button>
+            </div>
+          </div>
         </form>
       </div>
     </div>

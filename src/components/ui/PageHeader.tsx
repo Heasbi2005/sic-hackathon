@@ -5,16 +5,27 @@ import { Button } from './Button';
 
 interface PageContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
+  /** Fill a parent drawer without the default page padding. */
+  flush?: boolean;
 }
 
 export const PageContainer: React.FC<PageContainerProps> = ({
   children,
   className = '',
+  flush = false,
   ...props
 }) => {
   const { dir } = useLocale();
   return (
-    <div className={`flex flex-col gap-6 pb-12 ${className}`} dir={dir} {...props}>
+    <div
+      className={
+        flush
+          ? `flex h-full min-h-0 flex-col gap-3 overflow-hidden ${className}`
+          : `flex flex-col gap-6 pb-12 ${className}`
+      }
+      dir={dir}
+      {...props}
+    >
       {children}
     </div>
   );

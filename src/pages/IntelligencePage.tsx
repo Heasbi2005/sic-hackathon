@@ -317,30 +317,47 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
   );
 };
 
-type IntelTab = 'plan' | 'assistant' | 'approvals';
+export type IntelTab = 'plan' | 'assistant' | 'approvals';
 
 interface IntelligencePageProps {
   /** Keeps tab changes inside the floating panel instead of navigating away. */
   embedded?: boolean;
+  panelTab?: IntelTab;
+  onPanelTabChange?: (tab: IntelTab) => void;
 }
 
-export const IntelligencePage: React.FC<IntelligencePageProps> = ({ embedded = false }) => {
+export const IntelligencePage: React.FC<IntelligencePageProps> = ({
+  embedded = false,
+  panelTab,
+  onPanelTabChange,
+}) => {
   const { currentUser } = useAuth();
   const { t } = useLocale();
   const { search, navigate } = useRouter();
   const { showToast } = useToast();
   const mention = useOptionalAiMention();
-  const [embeddedTab, setEmbeddedTab] = useState<IntelTab>('plan');
+  const [embeddedTab, setEmbeddedTab] = useState<IntelTab>('assistant');
 
   const requestedTab = new URLSearchParams(search).get('tab') as IntelTab | null;
   const routedTab: IntelTab =
     requestedTab === 'assistant' || requestedTab === 'approvals' ? requestedTab : 'plan';
-  const activeTab: IntelTab = embedded ? embeddedTab : routedTab;
+  const activeTab: IntelTab = embedded ? (panelTab ?? embeddedTab) : routedTab;
+
+  const changeTab = (tab: IntelTab) => {
+    setInboxKey(k => k + 1);
+    if (embedded) {
+      onPanelTabChange?.(tab);
+      setEmbeddedTab(tab);
+      return;
+    }
+    navigate(tab === 'plan' ? '/intelligence' : `/intelligence?tab=${tab}`);
+  };
 
   useEffect(() => {
     if (!embedded || !mention?.assistantOpenNonce) return;
     setEmbeddedTab('assistant');
-  }, [embedded, mention?.assistantOpenNonce]);
+    onPanelTabChange?.('assistant');
+  }, [embedded, mention?.assistantOpenNonce, onPanelTabChange]);
 
   const [pendingApprovals, setPendingApprovals] = useState(0);
   const [killScope, setKillScope] = useState('none');
@@ -919,66 +936,60 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({ embedded = f
     );
   };
 
+  const planActions = activeTab === 'plan' && (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        variant="dark"
+        size="md"
+        onClick={() => void startPlan()}
+        disabled={starting || isViewer}
+      >
+        {starting ? 'جاري التخطيط…' : 'إنشاء خطة جديدة'}
+      </Button>
+      {plan && (
+        <>
+          <Button
+            variant="outline"
+            size="md"
+            onClick={() => void recalculate()}
+            disabled={isViewer || busyAction === 'recalculate'}
+          >
+            إعادة حساب
+          </Button>
+          <Button variant="ghost" size="md" onClick={exportPlan}>
+            تصدير
+          </Button>
+          <Button variant="ghost" size="md" onClick={() => setShowPlanInfo(true)}>
+            معلومات الخطة
+          </Button>
+        </>
+      )}
+    </div>
+  );
+
   return (
-    <PageContainer className="gap-4">
-      <PageHeader
-        title={t('nav.smartInventory')}
-        subtitle={planMetaSubtitle}
-        tabVariant="underline"
-        tabs={[
-          { id: 'plan', label: t('intel.tabPlan') },
-          { id: 'assistant', label: t('intel.tabAssistant') },
-          {
-            id: 'approvals',
-            label: t('intel.tabApprovals'),
-            count: pendingApprovals > 0 ? pendingApprovals : undefined,
-          },
-        ]}
-        activeTab={activeTab}
-        onTabChange={next => {
-          const tab = next as IntelTab;
-          setInboxKey(k => k + 1);
-          if (embedded) {
-            setEmbeddedTab(tab);
-            return;
-          }
-          navigate(tab === 'plan' ? '/intelligence' : `/intelligence?tab=${tab}`);
-        }}
-        primaryAction={
-          activeTab === 'plan' ? (
-            <Button
-              variant="dark"
-              size="md"
-              onClick={() => void startPlan()}
-              disabled={starting || isViewer}
-            >
-              {starting ? 'جاري التخطيط…' : 'إنشاء خطة جديدة'}
-            </Button>
-          ) : undefined
-        }
-        secondaryActions={
-          activeTab === 'plan' && plan
-            ? [
-                {
-                  id: 'recalculate',
-                  label: 'إعادة حساب',
-                  onClick: () => void recalculate(),
-                  disabled: isViewer || busyAction === 'recalculate',
-                },
-                {
-                  id: 'json',
-                  label: 'تصدير',
-                  onClick: exportPlan,
-                },
-                {
-                  id: 'plan-info',
-                  label: 'معلومات الخطة',
-                  onClick: () => setShowPlanInfo(true),
-                },
-              ]
-            : undefined
-        }
-      />
+    <PageContainer flush={embedded} className={embedded ? '' : 'gap-4'}>
+      {embedded ? (
+        activeTab === 'plan' ? planActions : null
+      ) : (
+        <PageHeader
+          title={t('nav.smartInventory')}
+          subtitle={planMetaSubtitle}
+          tabVariant="underline"
+          tabs={[
+            { id: 'plan', label: t('intel.tabPlan') },
+            { id: 'assistant', label: t('intel.tabAssistant') },
+            {
+              id: 'approvals',
+              label: t('intel.tabApprovals'),
+              count: pendingApprovals > 0 ? pendingApprovals : undefined,
+            },
+          ]}
+          activeTab={activeTab}
+          onTabChange={next => changeTab(next as IntelTab)}
+          primaryAction={activeTab === 'plan' ? planActions : undefined}
+        />
+      )}
 
       {killScope !== 'none' && activeTab !== 'plan' && (
         <div
@@ -995,7 +1006,9 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({ embedded = f
       <div
         className={
           activeTab === 'assistant'
-            ? 'min-h-[540px] flex-1 overflow-hidden rounded-lg border border-border-default bg-surface-card'
+            ? `flex-1 overflow-hidden bg-surface-card ${
+                embedded ? 'min-h-0 rounded-md border border-border-default' : 'min-h-[540px] rounded-lg border border-border-default'
+              }`
             : 'hidden'
         }
       >
