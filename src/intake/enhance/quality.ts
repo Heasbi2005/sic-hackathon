@@ -59,6 +59,7 @@ export interface QualityReport {
   noise: number | null;
   /** Faintest 20% of ink, so the reviewer learns the print is thin. */
   faintInk?: boolean;
+
   warningsAr: string[];
 }
 
@@ -302,6 +303,44 @@ export function hasFaintInk(image: GrayImage): boolean {
   // Ink that is only 60 levels darker than paper is thin; real thermal print is
   // usually 120+ levels darker.
   return paper - dark < 60 && paper - dark > 12;
+}
+
+
+/**
+ * Text-line height measured from an OCR read, in source pixels.
+ *
+ * A row-projection "comb" was the obvious way to guess this before reading, and it is
+ * wrong on exactly the photos that need it: a receipt shot at an angle has its rows
+ * smeared diagonally, so the bands never separate and the estimate came out at 43 px
+ * for a document whose glyphs are about 10 px tall. Measuring a number that badly
+ * would have silently disabled the correction it was meant to trigger.
+ *
+ * So the height is taken from what the engine actually reported: the median height of
+ * the lines it found, scaled back to source pixels by the page height. This is a
+ * measurement of the read, so `null` means "no read to measure", never "assume fine".
+ */
+export function measuredTextHeightPx(
+  lines: Array<{ box: { y0: number; y1: number } | null }>,
+  pageHeightPx: number | null,
+): number | null {
+  if (!pageHeightPx || !Number.isFinite(pageHeightPx)) return null;
+  const heights = lines
+    .filter(line => line.box && line.box.y1 > line.box.y0)
+    .map(line => (line.box!.y1 - line.box!.y0) * pageHeightPx)
+    .filter(height => height > 0)
+    .sort((a, b) => a - b);
+  if (heights.length < 3) return null;
+  /**
+   * Lower quartile, not median.
+   *
+   * Every error here is one-directional: skew merges neighbouring rows and a
+   * descender stretches a box, so a measured line height is never *smaller* than the
+   * glyphs in it. On the real receipt the median came out at 28 px while the actual
+   * rows were 13–24 px, which is precisely the value that made the enlargement look
+   * unnecessary. A low quantile biases towards the smallest text, which is the text
+   * that loses its decimal point.
+   */
+  return Math.round(heights[Math.floor(heights.length / 4)] * 10) / 10;
 }
 
 export interface QualityOptions {

@@ -9,10 +9,37 @@
  * NOT_CONFIGURED instead of pretending.
  */
 
-import { test, describe } from 'node:test';
+import { test, describe, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { extractForUpload } from '../../server/intake/http';
 import type { VisionProvider } from '../../src/intake/extract/visionProvider';
+
+/**
+ * These tests describe the cascade *without* a pixel reader, so the in-process engine
+ * is off.
+ *
+ * Once Tesseract and its language data became real dependencies, a fake 64-byte PNG
+ * here started reaching a real worker; the fallback then produced an extraction and
+ * "the image could not be read" stopped being true. Whether that happens must not
+ * depend on which optional packages are installed, so the engine set is pinned.
+ */
+const savedEnv = { ...process.env };
+afterEach(() => {
+  process.env = { ...savedEnv };
+});
+
+/**
+ * Pin the engine set for one test.
+ *
+ * `afterEach` restores the environment, so setting this once at describe-time only
+ * covers the first test in the block — the rest silently regained the locally
+ * installed engine and started really OCR-ing a 64-byte fake PNG.
+ */
+function useNoOcrEngine(): void {
+  process.env.INTAKE_OCR_ENGINE = 'http';
+  delete process.env.INTAKE_OCR_URL;
+  delete process.env.INTAKE_OCR_FALLBACK_URL;
+}
 
 /** Minimal valid PNG header so dimension sniffing has something real. */
 function pngBytes(width = 1600, height = 1200): Uint8Array {
@@ -47,7 +74,11 @@ const readingProvider: VisionProvider = {
 };
 
 describe('uploading a photo reaches the vision provider', () => {
+  // No OCR engine: this block is about the vision branch, and a real local engine
+  // would answer where the test expects the vision provider to.
+
   test('with a provider, an image is read and needs review', async () => {
+    useNoOcrEngine();
     const outcome = await extractForUpload(
       { fileName: 'invoice.png', mimeType: 'image/png', bytes: pngBytes(), tenantId: 't1' },
       { visionProvider: readingProvider },
@@ -61,6 +92,7 @@ describe('uploading a photo reaches the vision provider', () => {
   });
 
   test('the image was prepared before being sent, and that fact is on the record', async () => {
+    useNoOcrEngine();
     const outcome = await extractForUpload(
       { fileName: 'invoice.png', mimeType: 'image/png', bytes: pngBytes(1600, 1200), tenantId: 't1' },
       { visionProvider: readingProvider },
@@ -77,6 +109,7 @@ describe('uploading a photo reaches the vision provider', () => {
   });
 
   test('a provider that cannot read the image fails with a re-shoot message', async () => {
+    useNoOcrEngine();
     const blind: VisionProvider = {
       name: 'blind',
       available: true,
@@ -101,6 +134,7 @@ describe('uploading a photo reaches the vision provider', () => {
   });
 
   test('a PDF is accepted when a provider is configured', async () => {
+    useNoOcrEngine();
     const outcome = await extractForUpload(
       { fileName: 'invoice.pdf', mimeType: 'application/pdf', bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]), tenantId: 't1' },
       { visionProvider: readingProvider },
@@ -110,7 +144,9 @@ describe('uploading a photo reaches the vision provider', () => {
 });
 
 describe('without a key the deployment still tells the truth', () => {
+
   test('no provider means NOT_CONFIGURED, not a guess', async () => {
+    useNoOcrEngine();
     const outcome = await extractForUpload(
       { fileName: 'invoice.png', mimeType: 'image/png', bytes: pngBytes(), tenantId: 't1' },
       { visionProvider: null },
@@ -126,6 +162,7 @@ describe('without a key the deployment still tells the truth', () => {
   });
 
   test('non-image paths are untouched by the vision change', async () => {
+    useNoOcrEngine();
     // A real workbook, built with the same XLSX library the extractor uses —
     // a two-line CSV is not a table it can find columns in.
     const XLSX = await import('xlsx');
@@ -184,6 +221,7 @@ describe('the engine is told what to expect, and its arithmetic is verified', ()
   };
 
   test('the tenant catalog reaches the prompt before the image is read', async () => {
+    useNoOcrEngine();
     const { provider, seen } = recordingProvider({
       provider: 'recording',
       confidence: 0.9,
@@ -208,6 +246,7 @@ describe('the engine is told what to expect, and its arithmetic is verified', ()
   });
 
   test('a wrong multiplication is caught and surfaced, without changing the line', async () => {
+    useNoOcrEngine();
     const { provider } = recordingProvider({
       provider: 'recording',
       confidence: 0.9,
@@ -239,6 +278,7 @@ describe('the engine is told what to expect, and its arithmetic is verified', ()
   });
 
   test('a consistent document records that the arithmetic holds', async () => {
+    useNoOcrEngine();
     const { provider } = recordingProvider({
       provider: 'recording',
       confidence: 0.95,
@@ -259,6 +299,7 @@ describe('the engine is told what to expect, and its arithmetic is verified', ()
   });
 
   test('a document whose lines do not add up to the printed total is flagged', async () => {
+    useNoOcrEngine();
     const { provider } = recordingProvider({
       provider: 'recording',
       confidence: 0.9,

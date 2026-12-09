@@ -26,6 +26,7 @@ import {
   flattenIllumination,
   rotate,
   unsharp,
+  upscale,
 } from './operations';
 import type { VariantOperation, VariantPlan } from './plan';
 import type { QualityReport } from './quality';
@@ -39,6 +40,11 @@ export interface ApplyOptions {
    * punctuation, and the quality report already told the user to re-shoot.
    */
   sharpen?: boolean;
+  /**
+   * Integer enlargement for the `upscale` operation, measured from a previous read.
+   * See `upscaleFactorFor`; 1 means the text is already tall enough.
+   */
+  upscaleFactor?: number;
 }
 
 /** Apply one variant's operations to a grayscale plane. */
@@ -62,6 +68,14 @@ function applyOperation(
       // Below the negligible threshold, rotating costs resampling and buys nothing.
       if (angle === null || Math.abs(angle) < 0.6) return image;
       return rotate(image, angle);
+    }
+    case 'upscale': {
+      // The factor must come from a measurement of the *read*, never from a guess
+      // about the image: `options.upscaleFactor` is supplied by the cascade after it
+      // has word boxes to measure. Mode 'upscale' also implies re-sharpening, since
+      // interpolated strokes are exactly what loses a decimal point.
+      const factor = options.upscaleFactor ?? 1;
+      return factor > 1 ? upscale(image, { factor }) : image;
     }
     case 'illumination':
       return flattenIllumination(image);

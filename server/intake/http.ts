@@ -575,19 +575,22 @@ export async function extractForUpload(
       modelId: process.env.INTAKE_VISION_MODEL_ID,
     });
 
-    if (!vision) {
-      // Still unavailable, but now say what it takes to turn it on rather than
-      // leaving the operator guessing whether it is broken or unborn.
-      issues.push({
-        code: 'NOT_CONFIGURED',
-        severity: 'blocker',
-        message:
-          'قراءة الصور وملفات PDF تحتاج مفتاح قراءة مستندات (GEMINI_API_KEY) غير مُعدّ في هذا التشغيل. ارفع ملف Excel أو ألصق نص الفاتورة، أو أضف المفتاح لتشغيل قراءة الصور.',
-        field: 'source',
-      });
-      return { extraction: null, issues, status: 'failed' };
-    }
-
+    /**
+     * No document-reading key — but that is not the only way to read a photo.
+     *
+     * This used to return a `NOT_CONFIGURED` blocker immediately, which is why a
+     * deployment without `GEMINI_API_KEY` could never read a photograph even though it
+     * shipped a working in-process OCR engine. A picture of an invoice is text plus
+     * geometry, and that is exactly what an OCR engine returns.
+     *
+     * Rather than branching here, the failure is routed through the SAME fallback and
+     * diagnosis path a provider error takes. That path has three outcomes and picks the
+     * honest one: the receipt is extracted by rules; or the engines are faults of the
+     * deployment (`NOT_CONFIGURED` / `PROVIDER_UNAVAILABLE`, never blamed on the
+     * photo); or the document genuinely yielded nothing (`SOURCE_UNREADABLE`, with a
+     * re-shoot instruction). Duplicating that decision here produced a generic
+     * "service unavailable" for a document that OCR could in fact read.
+     */
     /**
      * Tell the model what this tenant's invoices look like before it reads, so it
      * can check its own arithmetic against the invariants the pipeline enforces
@@ -598,6 +601,21 @@ export async function extractForUpload(
       currency: process.env.INTAKE_CURRENCY || 'EGP',
       maxVocabulary: Number(process.env.INTAKE_VISION_VOCAB || '') || undefined,
     });
+
+    const outcome = vision
+      ? await vision.extract({
+          bytes: prepared.bytes,
+          mimeType: prepared.mimeType,
+          fileName: input.fileName,
+          tenantId: input.tenantId || 'unknown',
+          languages: ['ar', 'en'],
+          expectations: { prompt: expectations.prompt, summary: expectations.summary },
+        })
+      : ({
+          ok: false as const,
+          code: 'NOT_CONFIGURED' as const,
+          message: 'no_vision_provider_configured',
+        });
 
     /**
      * Measure the photo once, before reading it.
@@ -617,15 +635,6 @@ export async function extractForUpload(
           assessOnly: true,
         })
       : null;
-
-    const outcome = await vision.extract({
-      bytes: prepared.bytes,
-      mimeType: prepared.mimeType,
-      fileName: input.fileName,
-      tenantId: input.tenantId || 'unknown',
-      languages: ['ar', 'en'],
-      expectations: { prompt: expectations.prompt, summary: expectations.summary },
-    });
 
     if (!outcome.ok) {
       /**
@@ -672,10 +681,31 @@ export async function extractForUpload(
         outcome.code,
       );
       if (deploymentFault) {
+        /**
+         * Two different incomplete deployments, two different sentences.
+         *
+         * Both mean "nothing here can read a photo", but the operator's next action
+         * differs: one is a missing key, the other a missing engine. This used to
+         * collapse to a single «خدمة قراءة المستندات مش متاحة» that named neither,
+         * after an earlier warning had already said something vaguer still.
+         */
+        const noVisionKey = outcome.code === 'NOT_CONFIGURED';
+        /**
+         * Drop the OCR cascade's own `NOT_CONFIGURED` warning when the blocker below
+         * says the same thing in fuller form. Two issues with one code, one of them
+         * vaguer, is how a reviewer ends up quoting the weaker sentence.
+         */
+        if (noVisionKey) {
+          for (let index = issues.length - 1; index >= 0; index -= 1) {
+            if (issues[index].code === 'NOT_CONFIGURED' && issues[index].severity !== 'blocker') issues.splice(index, 1);
+          }
+        }
         issues.push({
-          code: outcome.code === 'NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'PROVIDER_UNAVAILABLE',
+          code: noVisionKey ? 'NOT_CONFIGURED' : 'PROVIDER_UNAVAILABLE',
           severity: 'blocker',
-          message: diagnosis.messageAr,
+          message: noVisionKey
+            ? 'قراءة الصور في هذا التشغيل مش مُفعّلة: مفيش مفتاح قراءة مستندات (GEMINI_API_KEY)، ومفيش محرك قراءة صور محلي. ارفع ملف Excel أو ألصق نص الفاتورة، أو اضبط المفتاح أو محرك القراءة عشان الصور تتقرأ.'
+            : diagnosis.messageAr,
           field: 'source',
           details: {
             failureCode: diagnosis.code,

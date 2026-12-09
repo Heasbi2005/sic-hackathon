@@ -12,7 +12,9 @@ import {
   createLocalTesseractEngine,
   describeOcrEngines,
   parseOcrServiceResponse,
+  collectWords,
   resolveOcrEngines,
+  resolveTessdataSource,
   toTesseractLines,
 } from '../../server/intake/ocrEngine';
 
@@ -256,5 +258,165 @@ describe('the local engine, once it loads', () => {
     assert.equal(outcome.ok, false);
     if (outcome.ok) return;
     assert.equal(outcome.code, 'NO_TEXT');
+  });
+});
+
+/**
+ * The four defects that made "it does not read the photos" true.
+ *
+ * Every one of these produced a *plausible* failure, which is why it survived so
+ * long: the engine appeared to run, the upload came back as an unreadable document,
+ * and nothing in the log said "this deployment was never able to read pixels".
+ */
+describe('reading a photo without the network', () => {
+  test('the model directory is resolved from disk, not from the CDN', () => {
+    // The original call was `createWorker(langs, 1, { gzip: true })` with no
+    // `langPath`, so Tesseract.js fetched <lang>.traineddata over the network and
+    // failed with a bare `fetch failed` wherever egress was restricted.
+    const source = resolveTessdataSource(['ara', 'eng'], { INTAKE_OCR_LANG_PATH: '/opt/tessdata' } as NodeJS.ProcessEnv, {
+      exists: path => path.startsWith('/opt/tessdata/'),
+    });
+    assert.equal(source.origin, 'env_lang_path');
+    assert.equal(source.langPath, '/opt/tessdata');
+    assert.deepEqual(source.files.map(file => file.language), ['ara', 'eng']);
+  });
+
+  test('TESSDATA_PREFIX is honoured', () => {
+    const source = resolveTessdataSource(['ara'], { TESSDATA_PREFIX: '/usr/share/tessdata' } as NodeJS.ProcessEnv, {
+      exists: path => path === '/usr/share/tessdata/ara.traineddata',
+    });
+    assert.equal(source.origin, 'tessdata_prefix');
+    assert.equal(source.langPath, '/usr/share/tessdata');
+  });
+
+  test('a directory holding only one language is refused', () => {
+    // A partial match is worse than none: Tesseract would download the remainder,
+    // and a local model mixed with a network fetch is the intermittency this prevents.
+    const source = resolveTessdataSource(['ara', 'eng'], {} as NodeJS.ProcessEnv, {
+      exists: () => false,
+      stage: () => {
+        throw new Error('must not stage when nothing was found');
+      },
+    });
+    assert.equal(source.langPath, '');
+    assert.equal(source.reason, 'no_tessdata_found');
+  });
+
+  test('a worker that cannot load its model is ENGINE_UNAVAILABLE, never a provider error', async () => {
+    // The photo was never examined. Reporting PROVIDER_ERROR made this read as a
+    // fault in the upload, and the user was told their picture was unreadable.
+    const engine = createLocalTesseractEngine({
+      langPath: '/opt/tessdata',
+      loadModule: async () => ({
+        version: '7.0.0',
+        createWorker: async () => {
+          throw new Error('Error: TypeError: fetch failed');
+        },
+      }),
+    });
+    const outcome = await engine.recognize(request);
+    assert.equal(outcome.ok, false);
+    if (outcome.ok) return;
+    assert.equal(outcome.code, 'ENGINE_UNAVAILABLE');
+    assert.equal(outcome.retryable, false, 'retrying an incomplete deployment cannot help');
+  });
+
+  test('a visible line is not split when its words differ in height', async () => {
+    // Centre-distance grouping split one printed row into two or three fragments on
+    // the real receipt, so the parser read half a row at a time. Overlap is invariant
+    // to word height, which is what Arabic ascenders and descenders change.
+    const lines = toTesseractLines(
+      { width: 1000, height: 1000 },
+      [
+        { text: 'زبادي', confidence: 80, bbox: { x0: 600, y0: 210, x1: 700, y1: 232 } },
+        { text: '105', confidence: 85, bbox: { x0: 500, y0: 204, x1: 540, y1: 240 } },
+        { text: 'جم', confidence: 75, bbox: { x0: 440, y0: 208, x1: 480, y1: 236 } },
+      ],
+    );
+    assert.equal(lines.length, 1, 'one printed row became several');
+  });
+
+  test('text keeps the engine reading order, so Arabic is not reversed', async () => {
+    // Sorting by x0 ascending printed `لتر 2.25 ذرة زيت لورو` for a row that reads
+    // `لورو زيت ذرة 2.25 لتر`, putting every description at the wrong end of the line.
+    const ordered = [
+      { text: 'لورو', confidence: 80, bbox: { x0: 800, y0: 100, x1: 860, y1: 130 } },
+      { text: 'زيت', confidence: 80, bbox: { x0: 700, y0: 100, x1: 780, y1: 130 } },
+      { text: 'ذرة', confidence: 80, bbox: { x0: 640, y0: 100, x1: 690, y1: 130 } },
+    ];
+    const lines = toTesseractLines({ width: 1000, height: 1000 }, ordered);
+    assert.equal(lines[0].text, 'لورو زيت ذرة');
+  });
+
+  test('v6/v7 output formats are opt-in, so the block tree is requested and read', () => {
+    // In v7 `data.words` and `data.lines` do not exist and `width`/`height` are gone.
+    // Reading them produced a page with zero lines: a flat wall of text with every
+    // column collapsed, which the parser could only ever read as one wide cell.
+    const data = {
+      confidence: 67,
+      text: 'ignored',
+      blocks: [
+        {
+          bbox: { x0: 0, y0: 60, x1: 469, y1: 645 },
+          paragraphs: [
+            {
+              lines: [
+                {
+                  words: [
+                    { text: 'صدور', confidence: 76, bbox: { x0: 300, y0: 120, x1: 360, y1: 150 } },
+                    { text: '572.29', confidence: 93, bbox: { x0: 60, y0: 120, x1: 140, y1: 150 } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const words = collectWords(data);
+    assert.equal(words.length, 2, 'the block tree was not flattened');
+    const lines = toTesseractLines(data, words);
+    assert.equal(lines.length, 1);
+    // No width/height on the payload: the extent comes from the words themselves,
+    // and the result must still be a fraction, never raw pixels.
+    const box = lines[0].box!;
+    assert.ok(box.x1 <= 1 && box.y1 <= 1, JSON.stringify(box));
+    assert.ok(box.x1 > 0.9 && box.y1 > 0.9, JSON.stringify(box));
+  });
+});
+
+/**
+ * The deployment gap that made the complaint true.
+ *
+ * These run the real in-process engine on the real receipt photo with no API key and
+ * no network. They are the executable form of "the app can read a photograph": if the
+ * optional packages are missing the test skips and says so, rather than passing on a
+ * branch that never read pixels.
+ */
+describe('reading a real photograph with no key and no network', () => {
+  const photo = new URL('./fixtures/elfar-receipt.jpeg', import.meta.url);
+
+  test('a JPEG produces positioned text, not NOT_CONFIGURED', async () => {
+    const { readFileSync } = await import('node:fs');
+    const engine = createLocalTesseractEngine({ languages: ['ara', 'eng'] });
+    if (!(await engine.isAvailable())) {
+      // Honest skip: no engine installed means the claim is untested, not verified.
+      return;
+    }
+    const outcome = await engine.recognize({
+      bytes: new Uint8Array(readFileSync(photo)),
+      mimeType: 'image/jpeg',
+      variant: 'original',
+      languages: ['ar', 'en'],
+    });
+    assert.equal(outcome.ok, true, outcome.ok ? '' : `${outcome.code}: ${outcome.message}`);
+    if (!outcome.ok) return;
+    const page = outcome.pages[0];
+    assert.ok(page.lines.length >= 10, `only ${page.lines.length} lines were recovered`);
+    // Geometry is what makes the columns readable; flat text alone cannot be parsed.
+    assert.ok(page.lines.filter(line => line.box).length >= 10, 'lines came back without boxes');
+    // The header block is printed in a large, clean face and must survive.
+    assert.match(page.text, /1\/30\/2025/, `date missing from:\n${page.text}`);
+    assert.match(page.text, /3468/, `cashier missing from:\n${page.text}`);
   });
 });

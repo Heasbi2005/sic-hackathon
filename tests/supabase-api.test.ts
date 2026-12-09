@@ -1000,7 +1000,23 @@ describe('Invoice intake API', { concurrency: 1 }, () => {
 
     const config = await browser.call('/api/intake/config');
     assert.equal(config.body.visionConfigured, false);
-    assert.deepEqual(config.body.readingModes, ['spreadsheet', 'text']);
+    /**
+     * `ocr` is now a reading mode whenever an engine can actually run.
+     *
+     * This assertion used to pin `['spreadsheet','text']`, which encoded the defect:
+     * the deployment listed no pixel reader even though an in-process OCR engine was
+     * installed, and `describeOcrEngines` was never able to say otherwise because the
+     * engine could not find its language model. The list is asserted by *membership*
+     * rather than exact shape so it does not break wherever tesseract is absent:
+     * what matters is that the config tells the truth about this deployment.
+     */
+    assert.ok(Array.isArray(config.body.readingModes));
+    assert.ok(config.body.readingModes.includes('spreadsheet') && config.body.readingModes.includes('text'));
+    assert.equal(
+      config.body.readingModes.includes('ocr'),
+      Boolean(config.body.ocrConfigured),
+      'readingModes disagreed with the engine probe',
+    );
   });
 
   test('an Excel price list is read for real and becomes a postable draft', async () => {
