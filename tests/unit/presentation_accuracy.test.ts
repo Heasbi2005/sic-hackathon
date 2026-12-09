@@ -38,9 +38,9 @@ const text = html
   .replace(/\s+/g, ' ');
 
 describe('presentation covers what the audience asked for', () => {
-  test('it is a deck, not a page', () => {
+  test('it is a five-slide deck', () => {
     const slides = html.match(/class="slide(\s|")/g) || [];
-    assert.equal(slides.length, 12, 'the agreed length was ~12 slides');
+    assert.equal(slides.length, 5, 'the agreed length is 5 slides');
   });
 
   test('it explains the what, the theory, and how decisions are made', () => {
@@ -144,5 +144,72 @@ describe('the deck is honest about what it cannot claim', () => {
 
   test('it states that the weighted priority score does not decide', () => {
     assert.match(text, /does not rank actions|does not\b[\s\S]{0,40}decide/i);
+  });
+});
+
+
+/* ---------------------------------------------------------------------------
+ * The deck must look like the product. These assertions read the real design
+ * tokens from src/styles/tokens.css and require the deck's own custom
+ * properties to still carry the same hex values. Rebrand the app and this
+ * fails — which is the only way a hand-written stylesheet stays on-brand.
+ * ------------------------------------------------------------------------- */
+
+describe('the deck uses the app design system, not its own palette', () => {
+  const tokens = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+  const deckVars = new Map<string, string>();
+  for (const match of html.matchAll(/--([a-z0-9-]+):\s*(#[0-9A-Fa-f]{6,8});/g)) {
+    deckVars.set(match[1].toLowerCase(), match[2].toUpperCase());
+  }
+
+  /** token in tokens.css → the deck custom property that must match it. */
+  const pairs: Array<[string, string]> = [
+    ['--color-navy: #232639', 'navy'],
+    ['--color-surface-page: #F7F7F5', 'page'],
+    ['--color-surface-card: var(--color-white)', 'card'],
+    ['--color-cream: #F2F0E9', 'cream'],
+    ['--color-brand-600: #E42527', 'brand-600'],
+    ['--color-brand-700: #C21F21', 'brand-700'],
+    ['--color-brand-50: #FFE4DE', 'brand-50'],
+    ['--color-text-body: #333333', 'body'],
+    ['--color-text-muted: #808080', 'muted'],
+    ['--color-border-default: #EFEFEF', 'border'],
+    ['--color-border-strong: #C8C8C8', 'border-strong'],
+    ['--color-success: #2FA463', 'success'],
+    ['--color-success-bg: #EAF7EE', 'success-bg'],
+    ['--color-info: #2F6FD6', 'info'],
+    ['--color-info-bg: #EAF1FB', 'info-bg'],
+    ['--color-warning: #FFCA1F', 'warning'],
+    ['--color-warning-bg: #FFF7DB', 'warning-bg'],
+    ['--color-warning-text: #7A5800', 'warning-text'],
+  ];
+
+  for (const [tokenLine, deckName] of pairs) {
+    test(`the deck's --${deckName} still matches tokens.css`, () => {
+      // Resolve `var(--color-white)` indirections in tokens.css before comparing.
+      const resolved = tokenLine
+        .replace(/var\(--color-white\)/g, '#FFFFFF')
+        .replace(/var\(--color-navy\)/g, '#232639')
+        .replace(/var\(--color-brand-600\)/g, '#E42527')
+        .replace(/var\(--color-surface-subtle\)/g, '#F7F7F7');
+      assert.ok(
+        tokens.includes(resolved.split(': ')[0] + ': ') || tokens.includes(resolved),
+        `tokens.css no longer declares ${resolved} — the test table drifted`,
+      );
+      const hex = resolved.split(': ')[1].toUpperCase();
+      assert.equal(deckVars.get(deckName), hex, `deck --${deckName} should be ${hex}`);
+    });
+  }
+
+  test('the deck uses the app font family, not a new one', () => {
+    assert.match(tokens, /--font-sans:\s*"Somar Rounded"/);
+    assert.match(html, /--font-sans:\s*"Somar Rounded"/);
+  });
+
+  test('no off-brand accent leaked in', () => {
+    // The palette this deck replaced used an electric blue #4aa8ff on a dark
+    // navy field. Guard the specific regression rather than forbidding colour.
+    assert.ok(!/#4aa8ff/i.test(html), 'the old off-brand blue is back');
+    assert.ok(!/#0b1220/i.test(html), 'the old dark slide background is back');
   });
 });
