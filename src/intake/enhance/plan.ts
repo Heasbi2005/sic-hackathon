@@ -25,6 +25,7 @@ import type { QualityReport } from './quality';
 
 export type VariantOperation =
   | 'original'
+  | 'upscale'
   | 'deskew'
   | 'illumination'
   | 'clahe'
@@ -58,6 +59,7 @@ export const MAX_VARIANTS = 3;
  * was never sampled, so it is offered only when contrast is still healthy.
  */
 const SHARPEN_MIN_CONTRAST = 55;
+
 
 export function planVariants(report: QualityReport): EnhancementPlan {
   const variants: VariantPlan[] = [];
@@ -115,6 +117,18 @@ export function planVariants(report: QualityReport): EnhancementPlan {
   } else if (report.faintInk) {
     skippedAr.push('ما استخدمناش النسخة الأبيض/الأسود لأن الطباعة واضحة بما يكفي، والتحويل كان هيضيّع تفاصيل الحروف.');
   }
+
+  /**
+   * Enlargement is not planned here, and that is deliberate.
+   *
+   * It was tempting to decide it up front from a row-projection estimate of text
+   * height, but measured on a real angling-shot receipt that estimate said 43 px for
+   * ~10 px glyphs — confidently wrong, in the direction that disables the fix. The
+   * factor can only come from a read, so it is applied by the intake cascade after the
+   * first read: see `needsUpscale` / `upscaleFactorFor`, and the `upscale` step in
+   * `applyOperation`. Planning it blind would have been a guess wearing a measurement's
+   * clothes.
+   */
 
   if (blurred) {
     if (report.contrast !== null && report.contrast >= SHARPEN_MIN_CONTRAST && !noisy) {

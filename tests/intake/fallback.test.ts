@@ -51,12 +51,28 @@ const OCR_RESPONSE = {
 const savedEnv = { ...process.env };
 const savedFetch = globalThis.fetch;
 
+/**
+ * These tests are about the *layered* reader, so the in-process engine is disabled.
+ *
+ * Once Tesseract and its language data became real dependencies it started actually
+ * loading here, which meant a fake 33-byte PNG went into a real worker and every
+ * "the engine is unavailable" test exercised a natively-installed engine instead. That
+ * is not hermetic: the assertions then depend on which optional packages the machine
+ * happens to have. `INTAKE_OCR_ENGINE=http` makes the cascade use only the mocked
+ * service below, which is what these tests were always describing.
+ */
 afterEach(() => {
   process.env = { ...savedEnv };
   globalThis.fetch = savedFetch;
 });
 
+/** Use only the mocked HTTP engine, never a locally installed Tesseract. */
+function useHttpOnly(): void {
+  process.env.INTAKE_OCR_ENGINE = 'http';
+}
+
 function useEngine(response: unknown = OCR_RESPONSE, status = 200): void {
+  useHttpOnly();
   process.env.INTAKE_OCR_URL = 'https://ocr.test/run';
   globalThis.fetch = (async () =>
     new Response(JSON.stringify(response), { status, headers: { 'content-type': 'application/json' } })) as typeof fetch;
@@ -121,6 +137,9 @@ describe('the engine is down too', () => {
 
 describe('nothing is configured at all', () => {
   test('the reviewer is told what is missing and how to keep working', async () => {
+    // No HTTP engine, and no locally installed one either: the honest answer is that
+    // this deployment cannot read pixels at all.
+    useHttpOnly();
     delete process.env.INTAKE_OCR_URL;
     const outcome = await extractForUpload(
       { fileName: 'invoice.jpg', mimeType: 'image/jpeg', bytes: pngBytes(), tenantId: 't1' },

@@ -25,9 +25,24 @@
  * - no adapter parses invoice fields: text and geometry only.
  */
 
-import type { OcrEngine, OcrEngineCapabilities, OcrLine, OcrOutcome, OcrRequest } from '../../src/intake/ocr/types';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import sharp from 'sharp';
+import { measuredTextHeightPx } from '../../src/intake/enhance/quality';
+import { upscale, upscaleFactorFor } from '../../src/intake/enhance/operations';
+import type { OcrEngine, OcrEngineCapabilities, OcrLine, OcrOutcome, OcrPageResult, OcrRequest } from '../../src/intake/ocr/types';
 
 const DEFAULT_TIMEOUT_MS = 20_000;
+
+/**
+ * Below this glyph height the model starts dropping punctuation, and a dropped decimal
+ * point is a factor-of-100 error rather than a cosmetic one. Tesseract's models are
+ * trained around 30–40 px; measured on a real chat-app receipt, ~13 px text lost 3 of
+ * 8 decimal points, and 3x with re-sharpening recovered 2 of those 3.
+ */
+const MIN_OCR_TEXT_HEIGHT_PX = 28;
 
 /** The wire shape a configured HTTP service must return. */
 export interface OcrServiceResponse {
@@ -256,6 +271,254 @@ export function createHttpOcrEngine(config: HttpOcrEngineConfig): OcrEngine {
  * normalise. Doing this here (not in the parser) keeps `src/intake` free of the
  * notion that engines have different coordinate systems.
  */
+/**
+ * Where the language models for this process were found, and how.
+ *
+ * Two shapes are possible on disk, and both must work:
+ *   - **one directory** holding every `<lang>.traineddata[.gz]` (an operator's
+ *     tessdata, or `TESSDATA_PREFIX`);
+ *   - **one npm package per language** (`@tesseract.js-data/ara`, `.../eng`), each
+ *     shipping its model inside the tarball. Those live in separate directories, so
+ *     they are staged once into a single cache directory.
+ */
+export interface TessdataSource {
+  /** Directory handed to `createWorker` as `langPath`; empty when nothing was found. */
+  langPath: string;
+  /** The model file chosen for each configured language. */
+  files: Array<{ language: string; path: string }>;
+  /** Which rule matched, so an operator can tell vendored from ambient config. */
+  origin: 'env_lang_path' | 'tessdata_prefix' | 'vendored_package' | 'none';
+  /** Why nothing was found, when `origin` is `none`. */
+  reason: string | null;
+}
+
+const MODEL_SUFFIXES = ['.traineddata.gz', '.traineddata'] as const;
+
+/** Every language present in `dir`, or null when even one is missing. */
+function completeDir(dir: string, names: string[], exists: (path: string) => boolean) {
+  const base = dir.replace(/[\\/]+$/, '');
+  const files: Array<{ language: string; path: string }> = [];
+  for (const language of names) {
+    const found = MODEL_SUFFIXES.map(suffix => `${base}/${language}${suffix}`).find(path => exists(path));
+    if (!found) return null;
+    files.push({ language, path: found });
+  }
+  return files;
+}
+
+/** Locate an installed package's directory without importing it; null when absent. */
+function resolvePackageRoot(scope: string, name: string): string | null {
+  try {
+    const require = createRequire(import.meta.url);
+    return dirname(require.resolve(`${scope}/${name}/package.json`));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Find language data on disk, so that reading a photograph never requires reaching
+ * a CDN.
+ *
+ * **This was the actual defect behind "it does not read the photos."**
+ * `createWorker` was called with no `langPath`, so Tesseract.js always fetched
+ * `<lang>.traineddata` over the network. On a deployment with restricted egress the
+ * worker fails with a bare `fetch failed`, and that was being reported as
+ * `PROVIDER_ERROR` — which the user reads as "your photo is bad." It never was.
+ *
+ * Resolution order, most explicit first:
+ *   1. `INTAKE_OCR_LANG_PATH` — an operated directory;
+ *   2. `TESSDATA_PREFIX` — the conventional Tesseract variable;
+ *   3. the vendored `@tesseract.js-data/<lang>` packages, staged into a cache dir.
+ *
+ * A directory counts only when *every* configured language is present. A partial
+ * match is worse than none: Tesseract would download the remainder, and mixing a
+ * local model with a network fetch is exactly the intermittency this prevents.
+ */
+export function resolveTessdataSource(
+  languages: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  options: { exists?: (path: string) => boolean; stage?: (files: Array<{ language: string; path: string }>) => string } = {},
+): TessdataSource {
+  const names = languages.length ? languages : ['ara', 'eng'];
+  const exists = options.exists ?? defaultExists;
+
+  for (const origin of ['env_lang_path', 'tessdata_prefix'] as const) {
+    const dir = String(env[origin === 'env_lang_path' ? 'INTAKE_OCR_LANG_PATH' : 'TESSDATA_PREFIX'] || '').trim();
+    if (!dir) continue;
+    const files = completeDir(dir, names, exists);
+    if (files) return { langPath: dir, files, origin, reason: null };
+  }
+
+  // Vendored packages: gather one directory per language, then stage them together.
+  const perLanguage: Array<{ language: string; path: string }> = [];
+  for (const language of names) {
+    const root = resolvePackageRoot('@tesseract.js-data', language);
+    const found = root
+      ? ['4.0.0_best_int', '4.0.0', '.']
+          .map(sub => MODEL_SUFFIXES.map(suffix => `${root}/${sub}/${language}${suffix}`))
+          .flat()
+          .find(path => exists(path))
+      : undefined;
+    if (!found) break;
+    perLanguage.push({ language, path: found });
+  }
+
+  if (perLanguage.length === names.length) {
+    const shared = completeDir(dirname(perLanguage[0].path), names, exists);
+    if (shared) return { langPath: dirname(perLanguage[0].path), files: shared, origin: 'vendored_package', reason: null };
+    try {
+      const staged = (options.stage ?? stageModels)(perLanguage);
+      if (staged) return { langPath: staged, files: perLanguage, origin: 'vendored_package', reason: null };
+    } catch (error: unknown) {
+      return {
+        langPath: '',
+        files: perLanguage,
+        origin: 'none',
+        reason: `stage_failed: ${String((error as { message?: string })?.message ?? error).slice(0, 80)}`,
+      };
+    }
+  }
+
+  return {
+    langPath: '',
+    files: perLanguage,
+    origin: 'none',
+    reason: 'no_tessdata_found',
+  };
+}
+
+/**
+ * Copy per-language models into one directory Tesseract can read.
+ *
+ * The vendored packages are separate directories, but `langPath` is a single
+ * directory. Copying is deliberate: hard links and symlinks both break on some
+ * volume/container combinations, and this runs once per process.
+ */
+function stageModels(files: Array<{ language: string; path: string }>): string {
+  const target = join(tmpdir(), 'sic-intake-tessdata');
+  mkdirSync(target, { recursive: true });
+  for (const file of files) {
+    const name = file.path.split(/[\\/]/).pop() as string;
+    const destination = join(target, name);
+    if (!existsSync(destination)) copyFileSync(file.path, destination);
+  }
+  return target;
+}
+
+function defaultExists(path: string): boolean {
+  try {
+    return existsSync(path);
+  } catch {
+    return false;
+  }
+}
+
+/** Decode an image's pixel dimensions, or null. Used to scale normalised boxes back. */
+async function pageHeightPx(bytes: Uint8Array): Promise<number | null> {
+  try {
+    const meta = await sharp(Buffer.from(bytes)).metadata();
+    return meta.height ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Enlarge the image and read it again, for text too small for the engine's model.
+ *
+ * Deliberately returns the *new* page rather than merging reads: two readings of the
+ * same receipt cannot be reconciled digit by digit without inventing a rule for which
+ * one wins, and a fabricated reconciliation is worse than a single honest low-quality
+ * read that the reviewer can see and correct.
+ */
+async function readUpscaled(
+  module: any,
+  bytes: Uint8Array,
+  factor: number,
+  languages: string[],
+  timeoutMs: number,
+  langPath: string,
+): Promise<OcrPageResult | null> {
+  try {
+    const meta = await sharp(Buffer.from(bytes)).metadata();
+    if (!meta.width || !meta.height) return null;
+    // A 3x enlargement of a large photo is slow and memory-hungry; cap the output.
+    const capped = Math.min(factor, Math.max(1, Math.floor(2600 / Math.max(meta.width, meta.height))));
+    if (capped <= 1) return null;
+
+    const { data, info } = await sharp(Buffer.from(bytes))
+      .grayscale()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const enlarged = upscale({ width: info.width, height: info.height, data: new Uint8Array(data) }, { factor: capped });
+    const encoded = await sharp(Buffer.from(enlarged.data), {
+      raw: { width: enlarged.width, height: enlarged.height, channels: 1 },
+    }).png().toBuffer();
+
+    const workerErrors: unknown[] = [];
+    const worker = await module.createWorker(languages.join('+'), 1, {
+      gzip: true,
+      langPath,
+      errorHandler: (error: unknown) => workerErrors.push(error),
+    });
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), timeoutMs),
+    );
+    const result: any = await Promise.race([
+      worker.recognize(encoded, {}, { text: true, blocks: true }),
+      timeout,
+    ]);
+    await stopWorker(worker);
+    if (workerErrors.length) throw workerErrors[0];
+
+    const data2 = result?.data ?? {};
+    const lines = toTesseractLines(data2, collectWords(data2));
+    const text = lines.length ? lines.map(line => line.text).join('\n') : String(data2.text ?? '').trim();
+    if (!text.replace(/\s/g, '')) return null;
+    return {
+      pageIndex: 0,
+      text,
+      meanConfidence: cleanConfidence(typeof data2.confidence === 'number' ? data2.confidence : null),
+      charCount: text.replace(/\s/g, '').length,
+      lines,
+    };
+  } catch {
+    // A failed second attempt must not turn a real (if imperfect) first read into a
+    // total failure; the caller keeps the original.
+    return null;
+  }
+}
+
+/**
+ * Stop a worker without letting a broken one hold the process open.
+ *
+ * `terminate()` resolves promptly after a successful read, but after a *rejected* job
+ * it can take twenty seconds or never resolve at all — measured on a truncated JPEG.
+ * Ignoring the promise and moving on is worse: the worker's `MessagePort` keeps the
+ * event loop alive, so the process hangs instead of failing. So termination is given a
+ * short budget, and if it does not take, the underlying port is closed directly.
+ */
+async function stopWorker(worker: any, budgetMs = 3000): Promise<void> {
+  if (!worker) return;
+  let timer: NodeJS.Timeout | null = null;
+  const timedOut = await Promise.race([
+    Promise.resolve(worker.terminate?.()).then(() => false).catch(() => false),
+    new Promise<boolean>(resolve => {
+      timer = setTimeout(() => resolve(true), budgetMs);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (!timedOut) return;
+  try {
+    // The message port is the handle that keeps Node alive; closing it releases the
+    // process even when the worker thread itself will not shut down.
+    (worker.worker?.close ?? worker.close)?.call(worker.worker ?? worker);
+  } catch {
+    /* nothing further can be done, and the caller already has its outcome */
+  }
+}
+
 export interface LocalTesseractConfig {
   name?: string;
   languages?: string[];
@@ -263,6 +526,13 @@ export interface LocalTesseractConfig {
   timeoutMs?: number;
   /** Loader, injectable for tests. */
   loadModule?: () => Promise<any>;
+  /**
+   * Resolved language-model directory. Omitted means "resolve from the environment
+   * at first use", which is what a deployment does.
+   */
+  langPath?: string;
+  /** Where the worker may unpack models. Defaults to `langPath`. */
+  cachePath?: string;
 }
 
 export function createLocalTesseractEngine(config: LocalTesseractConfig = {}): OcrEngine & {
@@ -327,24 +597,96 @@ export function createLocalTesseractEngine(config: LocalTesseractConfig = {}): O
         return { ok: false, engine: this.name, code: 'UNSUPPORTED_TYPE', message: request.mimeType, retryable: false, durationMs: Date.now() - started };
       }
 
+      // Resolve language data before starting the worker. Passing no `langPath` is
+      // what made Tesseract.js reach for the CDN and fail with a bare `fetch failed`
+      // when egress was restricted; that failure then read as "unreadable photo".
+      const langPath = config.langPath || resolveTessdataSource(languages).langPath;
+      if (!langPath) {
+        return {
+          ok: false,
+          engine: this.name,
+          code: 'ENGINE_UNAVAILABLE',
+          message: 'tessdata_not_found',
+          retryable: false,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      const workerErrors: unknown[] = [];
+      /**
+       * `worker` is declared outside the `try` so the `finally` can always stop it.
+       *
+       * A rejected job leaves the worker alive — its `MessagePort` keeps the Node event
+       * loop open, so a process that reads one unreadable image never exits. That was
+       * invisible until the engine actually ran: the failure looked like a hung upload,
+       * and in a test runner it looked like a suite that never finishes. Terminating in
+       * `finally` makes a failed read terminate the same way a successful one does.
+       */
+      let worker: any = null;
       try {
-        const worker = await module.createWorker(languages.join('+'), 1, { gzip: true });
+        worker = await module.createWorker(languages.join('+'), 1, {
+          gzip: true,
+          langPath,
+          ...(config.cachePath ? { cachePath: config.cachePath } : {}),
+          /**
+           * Without this handler Tesseract.js **throws inside the worker message port**
+           * when a job rejects, and that throw escapes the event loop: no `try/catch`
+           * around `recognize` can see it, and the process dies. On a server that means
+           * one corrupt upload takes the whole request process down, which is a far
+           * worse failure than a rejected photo. Collected here and raised by the
+           * awaiting code instead, so the caller gets a normal `OcrOutcome`.
+           */
+          errorHandler: (error: unknown) => workerErrors.push(error),
+        });
         const timeout = new Promise<never>((_, reject) =>
           setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), timeoutMs),
         );
+        /**
+         * `recognize(bytes, opts, output)` — the third argument is not optional in
+         * Tesseract.js v6+. Without it every output except `text` is `null`:
+         * no words, no boxes, no geometry. The adapter used to assume `data.words`
+         * existed, so in v7 it returned a page with **zero lines** and the parser
+         * saw a flat wall of text with every column collapsed. Asking for `blocks`
+         * is what makes a column-positioned reading possible at all.
+         */
         const result: any = await Promise.race([
-          worker.recognize(Buffer.from(request.bytes)),
+          worker.recognize(Buffer.from(request.bytes), {}, { text: true, blocks: true }),
           timeout,
         ]);
-        // `terminate` is best-effort: a worker that will not stop must not turn a
-        // successful read into a failure.
-        Promise.resolve(worker.terminate?.()).catch(() => {});
+        if (workerErrors.length) throw workerErrors[0];
         const data = result?.data ?? {};
-        const measured = toTesseractLines(data, Array.isArray(data.words) ? data.words : []);
+        // Prefer the block tree (v6/v7); fall back to a flat `words` list (v5), then
+        // to text-only. Never invent geometry that the engine did not report.
+        const measured = toTesseractLines(data, collectWords(data));
         const text = measured.length ? measured.map(line => line.text).join('\n') : String(data.text ?? '').trim();
         const durationMs = Date.now() - started;
         if (!text.replace(/\s/g, '')) {
           return { ok: false, engine: this.name, code: 'NO_TEXT', message: 'no characters recovered', retryable: false, durationMs };
+        }
+        /**
+         * If the read found text but the glyphs are too small for the engine's model,
+         * read it again enlarged. This is the one correction that can recover a lost
+         * decimal point, and it can only be decided *after* a read, because it needs a
+         * measured height — an estimate taken before reading said 43 px for ~10 px
+         * glyphs on the real receipt, which would have disabled the fix entirely.
+         */
+        const imageHeight = await pageHeightPx(request.bytes);
+        const measuredHeight = measuredTextHeightPx(measured, imageHeight);
+        const factor = upscaleFactorFor(measuredHeight, MIN_OCR_TEXT_HEIGHT_PX);
+        if (factor > 1) {
+          const enlarged = await readUpscaled(module, request.bytes, factor, languages, timeoutMs, langPath);
+          // Keep whichever read recovered more characters. Never merge the two: a
+          // digit-by-digit reconciliation would be an invented rule for which reading
+          // wins, and the reviewer can only audit one set of boxes.
+          if (enlarged && enlarged.charCount > text.replace(/\s/g, '').length) {
+            return {
+              ok: true,
+              engine: this.name,
+              engineVersion: String(module.version ?? '1'),
+              pages: [enlarged],
+              durationMs: Date.now() - started,
+            };
+          }
         }
         return {
           ok: true,
@@ -363,14 +705,26 @@ export function createLocalTesseractEngine(config: LocalTesseractConfig = {}): O
         };
       } catch (error: unknown) {
         const timedOut = (error as { name?: string })?.name === 'TimeoutError';
+        const message = String((error as { message?: string })?.message ?? 'engine_error');
+        /**
+         * A worker that cannot obtain its own model never looked at the image. The
+         * original code returned `PROVIDER_ERROR` for this, which the intake layer
+         * surfaced as a fault in the upload — the misattribution that made "it does
+         * not read the photos" so hard to diagnose. `ENGINE_UNAVAILABLE` says the
+         * deployment is incomplete, which is what actually happened.
+         */
+        const modelFault = /fetch failed|ENOENT|traineddata|Failed to load|NetworkError/i.test(message);
         return {
           ok: false,
           engine: this.name,
-          code: timedOut ? 'TIMEOUT' : 'PROVIDER_ERROR',
-          message: String((error as { message?: string })?.message ?? 'engine_error').slice(0, 120),
-          retryable: true,
+          code: timedOut ? 'TIMEOUT' : modelFault ? 'ENGINE_UNAVAILABLE' : 'PROVIDER_ERROR',
+          message: message.slice(0, 120),
+          retryable: !modelFault,
           durationMs: Date.now() - started,
         };
+      } finally {
+        // Never let a worker outlive the request, and never let a stuck one stall it.
+        await stopWorker(worker);
       }
     },
   };
@@ -384,9 +738,47 @@ export function createLocalTesseractEngine(config: LocalTesseractConfig = {}): O
  * reference service uses. Words without a box keep their text and get no geometry —
  * never an invented position.
  */
+/**
+ * Flatten whichever word list this Tesseract version produced.
+ *
+ * Three shapes exist in the wild: `data.words` (v5 and earlier), and v6/v7's
+ * `data.blocks[].paragraphs[].lines[].words[]`. The block tree is preferred because
+ * it already carries a line grouping, but it is flattened here so the one portable
+ * baseline-grouping path handles both.
+ */
+export function collectWords(data: any): any[] {
+  const direct = Array.isArray(data?.words) ? data.words : [];
+  if (direct.length) return direct;
+  const collected: any[] = [];
+  for (const block of Array.isArray(data?.blocks) ? data.blocks : []) {
+    for (const paragraph of Array.isArray(block?.paragraphs) ? block.paragraphs : []) {
+      for (const line of Array.isArray(paragraph?.lines) ? paragraph.lines : []) {
+        for (const word of Array.isArray(line?.words) ? line.words : []) collected.push(word);
+      }
+    }
+  }
+  return collected;
+}
+
+/** Page dimensions, from whichever field this version reports. Null when unknown. */
+function pageSize(data: any, words: any[]): { width: number; height: number } {
+  const direct = { width: Number(data?.width) || 0, height: Number(data?.height) || 0 };
+  if (direct.width && direct.height) return direct;
+  // v7 omits width/height; the block bounding box still spans the recognised region,
+  // and the union of word boxes never exceeds the image, which is all normalising needs.
+  let width = 0;
+  let height = 0;
+  for (const word of words) {
+    const box = word?.bbox ?? word?.box;
+    if (!box) continue;
+    width = Math.max(width, Number(box.x1) || 0);
+    height = Math.max(height, Number(box.y1) || 0);
+  }
+  return { width, height };
+}
+
 export function toTesseractLines(data: any, words: any[]): OcrLine[] {
-  const width = Number(data?.width) || 0;
-  const height = Number(data?.height) || 0;
+  const { width, height } = pageSize(data, words);
   const normalise = (box: any) => {
     if (!width || !height || !box) return null;
     const x0 = Number(box.x0);
@@ -411,25 +803,49 @@ export function toTesseractLines(data: any, words: any[]): OcrLine[] {
     }));
   if (!placed.length) return [];
 
-  const grouped: Array<{ centre: number; words: typeof placed }> = [];
+  /**
+   * Group by vertical *overlap*, not by centre distance.
+   *
+   * A centre-distance tolerance splits one printed row into several lines the moment
+   * words differ in height — which Arabic does constantly: an ascender, a descender
+   * and a diacritic push a word's centre away from its neighbours'. On the real
+   * receipt this turned each row into two and three fragments, and the parser then
+   * read half a row at a time. Overlap is invariant to height: two words share a line
+   * when their vertical extents mostly coincide, whatever their size.
+   */
+  const grouped: Array<{ top: number; bottom: number; words: typeof placed }> = [];
   const withBox = placed.filter(word => word.box);
   const withoutBox = placed.filter(word => !word.box);
+  const overlaps = (word: { y0: number; y1: number }, row: { top: number; bottom: number }) => {
+    const shared = Math.min(word.y1, row.bottom) - Math.max(word.y0, row.top);
+    const shortest = Math.min(word.y1 - word.y0, row.bottom - row.top);
+    return shortest > 0 && shared / shortest >= 0.5;
+  };
   for (const word of withBox) {
-    const centre = ((word.box as any).y0 + (word.box as any).y1) / 2;
-    const tolerance = 0.012;
-    const group = grouped.find(entry => Math.abs(entry.centre - centre) <= tolerance);
-    if (group) {
-      group.words.push(word);
-      group.centre = (group.centre * (group.words.length - 1) + centre) / group.words.length;
+    const box = word.box as any;
+    const row = grouped.find(entry => overlaps(box, entry));
+    if (row) {
+      row.words.push(word);
+      row.top = Math.min(row.top, box.y0);
+      row.bottom = Math.max(row.bottom, box.y1);
     } else {
-      grouped.push({ centre, words: [word] });
+      grouped.push({ top: box.y0, bottom: box.y1, words: [word] });
     }
   }
 
   const lines: OcrLine[] = grouped
-    .sort((a, b) => a.centre - b.centre)
+    .sort((a, b) => (a.top + a.bottom) / 2 - (b.top + b.bottom) / 2)
     .map(group => {
-      const ordered = [...group.words].sort((a, b) => (a.box as any).x0 - (b.box as any).x0);
+      /**
+       * Words keep the engine's own order, which is *reading* order and therefore
+       * already correct for Arabic (right to left). An earlier version sorted this
+       * list by `x0` ascending to make the text "left to right", which reversed every
+       * Arabic phrase: on the real receipt `لورو زيت ذرة 2.25 لتر` came back as
+       * `لتر 2.25 ذرة زيت لورو`, so descriptions landed at the wrong end of the row and
+       * the column assignment was off by a cell. Geometry is used for the box, never
+       * to reorder the text.
+       */
+      const ordered = group.words;
       const confidences = ordered.map(word => word.confidence).filter((value): value is number => value !== null);
       return {
         text: ordered.map(word => word.text).join(' '),

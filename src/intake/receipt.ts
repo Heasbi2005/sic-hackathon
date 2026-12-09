@@ -234,6 +234,22 @@ export function extractFromOcr(pages: OcrPageResult[], options: ReceiptExtractio
     ...(options.notes ?? []),
   ];
 
+  /**
+   * Say out loud when the read itself was weak.
+   *
+   * A mean confidence of 64 is a warning about the *reading*, and it is not the
+   * same claim as any per-line verdict: a row can look internally consistent while
+   * both its digits are wrong, and the reviewer needs to know the difference between
+   * "this line is suspicious" and "this whole page was hard to read". The confidence
+   * is never adjusted, and no threshold here can make a page look better than it was.
+   */
+  const confidence = options.confidence ?? meanConfidence(sorted);
+  if (typeof confidence === 'number' && confidence > 0 && confidence < WEAK_READ_CONFIDENCE) {
+    warnings.push(
+      `جودة القراءة الآلية دي ضعيفة (ثقة ${Math.round(confidence)}٪ من ١٠٠) — الحروف مطابقة للمطبوع بس ممكن يكون فيه رقم أو نقطة عشرية ضاعت. راجع كل سطر قبل الحفظ، والأفضل تصوّرها أقرب وبإضاءة أحسن.`,
+    );
+  }
+
   if (paid || remaining) {
     warnings.push(
       [
@@ -286,6 +302,9 @@ export function extractFromOcr(pages: OcrPageResult[], options: ReceiptExtractio
     },
   };
 }
+
+/** Below this mean confidence the read itself is reported as weak, not just a line. */
+const WEAK_READ_CONFIDENCE = 75;
 
 /** Mean of the per-page mean confidences, rounded. Null when no page reported one. */
 export function meanConfidence(pages: OcrPageResult[]): number | null {
