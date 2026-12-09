@@ -178,7 +178,8 @@ jsdom against a fixed plan fixture using the compiled production CSS:
 - `scripts/tmp-shots/out/plan.html` — the captured screen
 - `scripts/tmp-shots/out/screens.html` — the same markup in 1440px and 390px frames
 
-Regenerate with `npx tsx scripts/tmp-shots/render-plan-html.ts` after `vite build`.
+Regenerate with `npx tsx scripts/tmp-shots/render-plan-html.ts` (run `vite build` first and copy
+`dist/assets/index-*.css` to `scripts/tmp-shots/out/app.css`).
 The DOM is real; only the pixels are not baked into an image.
 
 ## 9. Unresolved / honest gaps
