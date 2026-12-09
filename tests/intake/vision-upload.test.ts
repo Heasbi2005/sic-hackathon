@@ -14,6 +14,9 @@ import assert from 'node:assert/strict';
 import { extractForUpload } from '../../server/intake/http';
 import type { VisionProvider } from '../../src/intake/extract/visionProvider';
 
+// These tests exercise the injected vision seam, not the bundled local OCR engine.
+process.env.INTAKE_OCR_ENGINE = 'http';
+
 /** Minimal valid PNG header so dimension sniffing has something real. */
 function pngBytes(width = 1600, height = 1200): Uint8Array {
   const bytes = new Uint8Array(64);

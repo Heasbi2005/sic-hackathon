@@ -183,6 +183,12 @@ export async function putRecord(db: SupabaseClient, tenantId: string, collection
   if (error) throw error;
 }
 
+export async function deleteRecord(db: SupabaseClient, tenantId: string, collection: string, id: string) {
+  const { error } = await db.from('app_records').delete()
+    .eq('tenant_id', tenantId).eq('collection', collection).eq('record_id', id);
+  if (error) throw error;
+}
+
 export async function deleteAllRecords(db: SupabaseClient, tenantId: string) {
   const { error } = await db.from('app_records').delete().eq('tenant_id', tenantId);
   if (error) throw error;

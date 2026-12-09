@@ -25,6 +25,7 @@
  * - no adapter parses invoice fields: text and geometry only.
  */
 
+import path from 'node:path';
 import type { OcrEngine, OcrEngineCapabilities, OcrLine, OcrOutcome, OcrRequest } from '../../src/intake/ocr/types';
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -327,18 +328,23 @@ export function createLocalTesseractEngine(config: LocalTesseractConfig = {}): O
         return { ok: false, engine: this.name, code: 'UNSUPPORTED_TYPE', message: request.mimeType, retryable: false, durationMs: Date.now() - started };
       }
 
+      let worker: any;
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
       try {
-        const worker = await module.createWorker(languages.join('+'), 1, { gzip: true });
-        const timeout = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), timeoutMs),
-        );
+        const trainedDataPath = process.env.INTAKE_OCR_LANG_PATH || path.join(process.cwd(), 'node_modules/.cache/tesseract-data');
+        worker = await module.createWorker(languages.join('+'), 1, {
+          gzip: true,
+          langPath: trainedDataPath,
+          // Tesseract.js otherwise throws rejected job messages as uncaught errors.
+          errorHandler: () => {},
+        });
+        const timeout = new Promise<never>((_, reject) => {
+          timeoutHandle = setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), timeoutMs);
+        });
         const result: any = await Promise.race([
           worker.recognize(Buffer.from(request.bytes)),
           timeout,
         ]);
-        // `terminate` is best-effort: a worker that will not stop must not turn a
-        // successful read into a failure.
-        Promise.resolve(worker.terminate?.()).catch(() => {});
         const data = result?.data ?? {};
         const measured = toTesseractLines(data, Array.isArray(data.words) ? data.words : []);
         const text = measured.length ? measured.map(line => line.text).join('\n') : String(data.text ?? '').trim();
@@ -371,6 +377,10 @@ export function createLocalTesseractEngine(config: LocalTesseractConfig = {}): O
           retryable: true,
           durationMs: Date.now() - started,
         };
+      } finally {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
+        // Always release the worker, including malformed inputs and timeouts.
+        Promise.resolve(worker?.terminate?.()).catch(() => {});
       }
     },
   };
