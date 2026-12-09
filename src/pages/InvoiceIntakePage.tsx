@@ -23,6 +23,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from '../router/Router';
 import {
   AlertTriangle,
   Camera,
@@ -335,6 +336,26 @@ export const InvoiceIntakePage: React.FC = () => {
   useEffect(() => {
     void loadList();
   }, [loadList]);
+
+  /**
+   * Deep link support: the assistant's upload card hands off with
+   * /purchases/intake?document=<id>. Without this the owner would land on the
+   * document list and have to find the invoice they just uploaded — which is the
+   * same "now go hunt for it" friction the upload card exists to remove.
+   */
+  const { search } = useRouter();
+  const deepLinkedId = (() => {
+    const params = new URLSearchParams(search || '');
+    return params.get('document') || params.get('id') || '';
+  })();
+
+  useEffect(() => {
+    if (!deepLinkedId) return;
+    if (selected?.id === deepLinkedId) return;
+    void loadDocument(deepLinkedId);
+    // Only react to the id changing, not to every reload of `selected`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkedId]);
 
   // Product picker options come from the existing products search endpoint.
   useEffect(() => {
@@ -888,6 +909,55 @@ export const InvoiceIntakePage: React.FC = () => {
                   )}
                 </div>
               )}
+
+              {/*
+                The arithmetic verdict, above the totals. The model is told to check
+                its own multiplication and frequently reports that it did; this is the
+                deterministic re-check of what it actually returned. It is shown
+                separately from the warning list because "the numbers on this paper do
+                not multiply out" is a stronger statement than a generic warning, and
+                it is the signal that a digit was misread.
+              */}
+              {(() => {
+                const selfCheck = (selected as any)?.extraction?.selfCheck as
+                  | { arithmeticHolds?: boolean; inconsistentLines?: number[]; totalDeltaCents?: number | null }
+                  | undefined;
+                if (!selfCheck) return null;
+                const holds = selfCheck.arithmeticHolds !== false;
+                const badLines = Array.isArray(selfCheck.inconsistentLines) ? selfCheck.inconsistentLines : [];
+                return (
+                  <div className="border-t border-border-default p-4">
+                    <div
+                      className={`flex items-start gap-2 rounded-md border px-3 py-2 text-sm ${
+                        holds
+                          ? 'border-success/40 bg-success-bg text-success-text'
+                          : 'border-warning/40 bg-warning-bg text-warning-text'
+                      }`}
+                      role={holds ? 'status' : 'alert'}
+                    >
+                      {holds ? (
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-semibold">
+                          {holds ? 'حساب الفاتورة متسق' : 'حساب الفاتورة غير متسق — راجع الأرقام'}
+                        </p>
+                        {!holds && (
+                          <p className="mt-0.5 text-xs leading-5">
+                            {badLines.length > 0
+                              ? `السطور ${badLines.join('، ')} لا يتحقق فيها الكمية × السعر = الإجمالي.`
+                              : 'مجموع السطور لا يساوي الإجمالي المطبوع.'}
+                            {' '}
+                            لم يُعدَّل أي رقم تلقائياً — صحّح ما قرأته أنت من الصورة.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* totals + actions */}
               <div className="flex flex-col gap-4 border-t border-border-default p-4">

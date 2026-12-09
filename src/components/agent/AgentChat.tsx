@@ -30,6 +30,7 @@ import {
   type ProposalItem,
 } from './client';
 import { AgentMessageContent } from './AgentMessageContent';
+import { InvoiceUploadCard } from './InvoiceUploadCard';
 import { ResultTable, hasDisplayableReadData } from './ResultTable';
 import { ApprovalCard } from './ApprovalCard';
 import { buildConversationHistory, summarizeToolResults } from './history';
@@ -496,6 +497,17 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
                   {t(chip.labelKey)}
                 </button>
               ))}
+            </div>
+
+            {/*
+              The hero lists "أضف منتج" and "اعرض الأصناف" but had no way to get a
+              purchase invoice IN. Invoice reading already exists (and is careful:
+              every line is reviewed before anything is posted), so this only puts
+              the entry point where the user already is, and hands off to that
+              review — it never posts stock from here.
+            */}
+            <div className="w-full">
+              <InvoiceUploadCard userId={currentUser?.id} />
             </div>
           </div>
         )}

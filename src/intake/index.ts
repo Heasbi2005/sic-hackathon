@@ -27,4 +27,24 @@ export {
   fixtureProvider,
   resolveOcrProvider,
 } from './extract/ocrProvider';
+export {
+  resolveVisionProvider,
+  createGeminiVisionProvider,
+  parseVisionResponse,
+  stripCodeFence,
+  INVOICE_VISION_PROMPT,
+} from './extract/visionProvider';
+export { prepareImageForVision, readImageSize, DEFAULT_MAX_EDGE, DEFAULT_QUALITY } from './extract/imagePrep';
+export { buildVisionExpectations, withExpectations } from './extract/visionExpectations';
+export { selfCheckExtraction, checkLineMath, findingsToWarnings } from './extract/visionSelfCheck';
+export type { VisionExpectations, ExpectationInput } from './extract/visionExpectations';
+export type { SelfCheckFinding, SelfCheckResult, SelfCheckCode } from './extract/visionSelfCheck';
 export type { OcrProvider, OcrRequest, OcrOutcome, OcrConfig } from './extract/ocrProvider';
+export type {
+  VisionProvider,
+  VisionRequest,
+  VisionOutcome,
+  VisionConfig,
+  GeminiVisionConfig,
+} from './extract/visionProvider';
+export type { PrepOptions, PrepResult } from './extract/imagePrep';
