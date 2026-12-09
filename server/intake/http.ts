@@ -657,6 +657,37 @@ export async function extractForUpload(
         recoveredChars: 0,
         enginesAttempted: 1,
       });
+      /**
+       * The issue code must match the CAUSE, not the outcome.
+       *
+       * This used to be hardcoded `SOURCE_UNREADABLE` while the message below it read
+       * «المشكلة في الخدمة، مش في صورتك». The reviewer then saw a red blocker labelled
+       * "the source could not be read" — blaming their photo — with a subtitle saying
+       * the opposite, and the code is what they quote to support.
+       *
+       * `NOT_CONFIGURED` and `PROVIDER_UNAVAILABLE`/`PROVIDER_TIMEOUT` are not the
+       * document's fault, so they get their own codes and their own copy.
+       */
+      const deploymentFault = /^(NOT_CONFIGURED|PROVIDER_UNAVAILABLE|PROVIDER_TIMEOUT|ENGINE_UNAVAILABLE)$/i.test(
+        outcome.code,
+      );
+      if (deploymentFault) {
+        issues.push({
+          code: outcome.code === 'NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'PROVIDER_UNAVAILABLE',
+          severity: 'blocker',
+          message: diagnosis.messageAr,
+          field: 'source',
+          details: {
+            failureCode: diagnosis.code,
+            visionCode: outcome.code,
+            actionAr: diagnosis.actionAr,
+            retryable: diagnosis.retryable,
+            // Says plainly that the upload itself was fine.
+            blamesDocument: false,
+          },
+        });
+        return { extraction: null, issues, status: 'failed' };
+      }
       issues.push({
         code: 'SOURCE_UNREADABLE',
         severity: 'blocker',
@@ -668,6 +699,7 @@ export async function extractForUpload(
           visionCode: outcome.code,
           actionAr: diagnosis.actionAr,
           retryable: diagnosis.retryable,
+          blamesDocument: true,
         },
       });
       return { extraction: null, issues, status: 'failed' };

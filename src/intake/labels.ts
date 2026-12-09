@@ -36,7 +36,25 @@ export const FIELD_LABELS: Record<LabelField, string[]> = {
   subtotal: ['الإجمالي قبل الضريبة', 'الاجمالي قبل الضريبه', 'المجموع', 'الإجمالي الفرعي', 'subtotal', 'sub total', 'net'],
   discount: ['الخصم', 'خصم', 'تخفيض', 'discount', 'disc'],
   tax: ['ضريبة القيمة المضافة', 'الضريبة', 'ضريبة', 'vat', 'tax'],
-  netTotal: ['الإجمالي المستحق', 'الاجمالي المستحق', 'الإجمالي', 'الاجمالي', 'المجموع الكلي', 'إجمالي الفاتورة', 'grand total', 'total', 'amount due', 'total due'],
+  netTotal: [
+    'الإجمالي المستحق',
+    'الاجمالي المستحق',
+    'الإجمالي',
+    'الاجمالي',
+    /**
+     * «المجموع الكلى» is what Egyptian receipts actually print — spelled with alef
+     * maqsura (ى) rather than the expected يa (ي). Arabic normalisation unifies those,
+     * but the label still has to be listed for the substring search to find it, and
+     * this receipt labels its net total exactly that way.
+     */
+    'المجموع الكلى',
+    'المجموع الكلي',
+    'إجمالي الفاتورة',
+    'grand total',
+    'total',
+    'amount due',
+    'total due',
+  ],
   paid: ['المدفوع', 'مدفوع', 'الدفعة', 'paid', 'cash', 'amount paid'],
   remaining: ['المتبقي', 'الباقي', 'المتبقى', 'remaining', 'balance', 'balance due', 'change'],
   phone: ['تليفون', 'هاتف', 'موبايل', 'جوال', 'tel', 'telephone', 'phone', 'mobile'],
@@ -71,4 +89,16 @@ export const NON_ITEM_WORDS = [
   'total', 'subtotal', 'tax', 'vat', 'discount', 'paid', 'change', 'balance', 'cash',
   'thank', 'thanks', 'welcome', 'cashier', 'invoice', 'date', 'time', 'receipt', 'amount',
   'qty', 'quantity', 'price', 'item', 'description',
+  /**
+   * Payment-block words printed on Egyptian supermarket receipts.
+   *
+   * «نقدى مدفوع» (cash paid) and «نقدى مستحق» (change due) are not products, and a row
+   * with only those words and one number was becoming a line item — «نقدى مستحق 6.80»
+   * appeared as an item with a total and no price.
+   *
+   * Only the WORDS are listed; the row still has to be almost entirely made of them for
+   * `readLine` to reject it, so a product that merely mentions cash is unaffected.
+   */
+  'نقدى', 'نقدي', 'مستحق', 'مدفوع', 'توفير', 'كسر', 'المبلغ', 'كسر المبلغ',
+  'الأصناف', 'الاصناف', 'عدد', 'كلى', 'الكلى', 'الكلي',
 ];

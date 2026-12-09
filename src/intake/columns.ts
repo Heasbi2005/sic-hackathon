@@ -38,6 +38,7 @@
  */
 
 import type { LayoutWord } from './layout';
+import { numericValue } from './fields';
 
 /** The concepts a table column can hold, in the vocabulary the rest of intake uses. */
 export type ColumnRole =
@@ -183,8 +184,21 @@ const HEADER_VOCABULARY: Array<{ role: ColumnRole; entries: Array<{ text: string
       { text: 'كمية', specificity: 2 },
       { text: 'qty', specificity: 2, exact: true },
       { text: 'quantity', specificity: 2 },
-      { text: 'العدد', specificity: 2 },
-      { text: 'عدد', specificity: 1, exact: true },
+      /**
+       * «عدد/الوزن» — how Egyptian supermarket receipts label the quantity column.
+       *
+       * A scale either counts items or weighs them, and the two share one column; the
+       * slash form is what is actually printed. Before this the whole column was
+       * unrecognised, so EVERY line on the receipt had no quantity, and the reader
+       * then fell back to treating the pack size («500 جم») as the price.
+       */
+      { text: 'عدد/الوزن', specificity: 4 },
+      { text: 'عدد / الوزن', specificity: 4 },
+      { text: 'عدد الوزن', specificity: 3 },
+      { text: 'العدد', specificity: 3 },
+      { text: 'عدد', specificity: 2 },
+      { text: 'الوزن', specificity: 2 },
+      { text: 'وزن', specificity: 1, exact: true },
     ],
   },
   {
@@ -254,7 +268,7 @@ const HEADER_VOCABULARY: Array<{ role: ColumnRole; entries: Array<{ text: string
   },
 ];
 
-function matchText(text: string): string {
+export function matchText(text: string): string {
   return String(text || '')
     .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[أإآ]/g, 'ا')
@@ -443,6 +457,25 @@ export function cellOf(reading: TableRowReading, role: ColumnRole): TableCell | 
  */
 const FOOTER_PATTERNS = /(شكر|لزيارت|نشكر|مرحبا|اهلا|أهلا|تسهيلات|استبدال|استرجاع|ضمان|بضاعه|بضاعة|تباع|لا ترد|ترد|العنوان|شارع|تليفون|هاتف|موبايل|فاكس|ايميل|بريد|thank|welcome|please|return|warranty|address|tel|phone|email)/i;
 
+/** Words that label a discount line on an Egyptian receipt. */
+const DISCOUNT_WORDING = /(خصم|تخفيض|discount)/;
+
+/**
+ * Is this row a DISCOUNT on the item above, rather than an item of its own?
+ *
+ * Requires the discount wording plus exactly one negative amount, which is what a
+ * parenthesised total parses to. Requiring the negative is what keeps a product whose
+ * name contains «خصم» from being absorbed.
+ */
+export function looksLikeDiscountRow(reading: TableRowReading): boolean {
+  if (!DISCOUNT_WORDING.test(matchText(reading.description || reading.fullText))) return false;
+  const negatives = reading.cells.filter(cell => {
+    const value = numericValue(cell.text);
+    return value !== null && value < 0;
+  });
+  return negatives.length === 1;
+}
+
 export function looksLikeFooter(text: string): boolean {
   const normalized = matchText(text);
   if (!normalized) return false;
@@ -462,13 +495,27 @@ export function looksLikeFooter(text: string): boolean {
  * counted so the reviewer can see it happened.
  */
 export function mergeContinuations(readings: TableRowReading[]): {
-  merged: Array<{ reading: TableRowReading; extraDescription: string }>;
+  merged: Array<{
+    reading: TableRowReading;
+    extraDescription: string;
+    /**
+     * Discount rows printed UNDER this item, as printed.
+     *
+     * A supermarket receipt prints the item, then a `خصم خاص · (3.00)` row beneath it.
+     * Those rows carry a NEGATIVE number in the total column and no description of their
+     * own, so treating them as a new item invented a product called «خصم خاص» — and
+     * treating them as a wrapped description silently dropped the 3.00 entirely, which
+     * then made every printed total look wrong. They belong to the item above, as a
+     * discount, which is what this collects.
+     */
+    discountRows: string[];
+  }>;
   /** Number of text-only rows attached to the item BELOW them (no item above). */
   forwardMerges: number;
   /** Text-only rows that are footers, reported as skipped rather than attached. */
   footers: string[];
 } {
-  const merged: Array<{ reading: TableRowReading; extraDescription: string }> = [];
+  const merged: Array<{ reading: TableRowReading; extraDescription: string; discountRows: string[] }> = [];
   const footers: string[] = [];
   let leading: string[] = [];
   let forwardMerges = 0;
@@ -486,6 +533,19 @@ export function mergeContinuations(readings: TableRowReading[]): {
       footers.push(reading.fullText || reading.description);
       continue;
     }
+    /**
+     * A discount row belongs to the item above it.
+     *
+     * Detected by the discount WORDING together with a single negative amount — a
+     * discount printed in parentheses. `looksLikeDiscountRow` is deliberately narrow:
+     * a row that merely mentions a discount as part of a product name («شيبسي عرض
+     * خاص») has a positive total and is an item.
+     */
+    if (merged.length && looksLikeDiscountRow(reading)) {
+      merged[merged.length - 1].discountRows.push(reading.fullText || reading.description);
+      continue;
+    }
+
     if (reading.continuation && reading.description) {
       if (merged.length) {
         // The tail of the item just emitted.
@@ -502,6 +562,7 @@ export function mergeContinuations(readings: TableRowReading[]): {
     merged.push({
       reading,
       extraDescription: leading.join(' ').trim(),
+      discountRows: [],
     });
     if (leading.length) forwardMerges += 1;
     leading = [];
@@ -532,6 +593,7 @@ export function mergeContinuations(readings: TableRowReading[]): {
           continuation: true,
         },
         extraDescription: '',
+        discountRows: [],
       });
     }
   }

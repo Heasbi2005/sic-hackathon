@@ -127,7 +127,16 @@ export function resolveLineBasis(input: {
   /** One cent, matching the validator's own tolerance. */
   toleranceCents?: number;
 }): BasisResult {
-  const tolerance = input.toleranceCents ?? 1;
+  /**
+   * One cent is the wrong tolerance for a WEIGHED line.
+   *
+   * A scale prints the weight rounded to four decimals («0.1800») and the line total
+   * rounded to two: 0.18 × 128.99 = 23.2182, printed 23.22. That is 0.18 cents of
+   * rounding, not an inconsistency, and a one-cent tolerance called the line
+   * inconsistent. Two cents covers scale rounding on both the weight and the amount
+   * without being loose enough to accept a genuine mis-multiplication.
+   */
+  const tolerance = input.toleranceCents ?? 2;
   const { grossCents, printedTotalCents } = input;
   if (grossCents === null || printedTotalCents === null) {
     return { status: 'unknown', basis: null, expectedCents: null, matches: [] };

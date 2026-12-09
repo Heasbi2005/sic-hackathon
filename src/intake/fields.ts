@@ -28,7 +28,7 @@
  */
 
 import { reconstructTable, type LayoutRow, type ReconstructedTable } from './layout';
-import { findTableHeader, mergeContinuations, readTableRow, type TableHeader } from './columns';
+import { findTableHeader, looksLikeDiscountRow, mergeContinuations, readTableRow, type TableHeader } from './columns';
 import type { TotalBasis } from './types';
 import { readTableLine } from './tableReading';
 import { FIELD_LABELS, LABEL_PRECEDENCE, NON_ITEM_WORDS, type LabelField } from './labels';
@@ -156,7 +156,14 @@ export interface ExtractedFields {
  * requires every separator to be followed by digits, which is what makes a trailing
  * or doubled separator fail.
  */
-const NUMBER_TOKEN = /^[-−]?(?:\d{1,3}(?:[.,٬]\d{3})+|\d+)(?:[.,٫]\d{1,3})?$/;
+/**
+ * A printed number.
+ *
+ * Decimal places are capped at FOUR, not two. A supermarket scale prints weights as
+ * «0.1800» — a real quantity on a real receipt — and a two-decimal cap rejected it as
+ * "not a number", which lost the quantity entirely on that line.
+ */
+const NUMBER_TOKEN = /^[-−]?(?:\d{1,3}(?:[.,٬]\d{3})+|\d+)(?:[.,٫]\d{1,4})?$/;
 
 export function looksNumeric(text: string): boolean {
   const cleaned = normalizeDigits(String(text)).replace(/\s+/g, '').replace(/[()]/g, '');
@@ -169,7 +176,19 @@ export function looksNumeric(text: string): boolean {
  * The printed text is what gets stored; this is never the value we persist.
  */
 export function numericValue(text: string): number | null {
-  const raw = normalizeDigits(String(text))
+  /**
+   * Accounting parentheses mean NEGATIVE.
+   *
+   * «(3.00)» is minus three, and this function returned POSITIVE three for it. On a
+   * receipt where every discount line is printed in parentheses, that did not merely
+   * lose a sign — it turned each discount into a surcharge, so the line arithmetic
+   * could never reconcile and the discounts were invisible to the totals.
+   *
+   * Checked on the ORIGINAL text, before anything is stripped.
+   */
+  const source = String(text).trim();
+  const parenthesised = /^\(\s*[^)]*\)$/.test(source);
+  const raw = normalizeDigits(source)
     .replace(/[٬٫]/g, m => (m === '٫' ? '.' : ''));
   // Strip currency words and everything that is not a digit or separator.
   const cleaned = raw.replace(/[^\d.,-]/g, '').trim();
@@ -189,7 +208,9 @@ export function numericValue(text: string): number | null {
     normalized = cleaned.replace(/\./g, '');
   }
   const value = Number(normalized);
-  return Number.isFinite(value) ? value : null;
+  if (!Number.isFinite(value)) return null;
+  // Parentheses were stripped during cleaning, so the sign is applied here.
+  return parenthesised && value > 0 ? -value : value;
 }
 
 /** Round to 2 decimals for comparison only — never for stored money. */
@@ -209,15 +230,79 @@ export function matchLabel(row: LayoutRow): { field: LabelField; value: string }
   for (const [field, labels] of Object.entries(FIELD_LABELS) as Array<[LabelField, string[]]>) {
     for (const label of labels) entries.push({ field, label, normalized: normalizeArabic(label) });
   }
-  entries.sort((a, b) => b.normalized.length - a.normalized.length);
+  /**
+   * Longest LABEL first, so «المجموع الكلي» beats the shorter «المجموع».
+   *
+   * Sorting by the NORMALISED length instead was a subtle tie-break bug: normalisation
+   * changes length («إجمالي» loses its hamza, «الكلى» gains a ي), so two labels that
+   * differ in printed length can compare equal after normalisation. «المجموع» and
+   * «المجموع الكلي» came out adjacent and the shorter one matched first, taking the net
+   * total as a subtotal with the value «الكلى».
+   *
+   * Falls back to the normalised length, then alphabetically, so the order is total.
+   */
+  entries.sort(
+    (a, b) =>
+      b.label.length - a.label.length ||
+      b.normalized.length - a.normalized.length ||
+      (a.normalized < b.normalized ? -1 : a.normalized > b.normalized ? 1 : 0),
+  );
 
+  /**
+   * Rank by WHERE the label starts, then by how long it is.
+   *
+   * A row can contain two labels — «المجموع قبل الضريبة 864.50» holds both «المجموع»
+   * and «الضريبة» — and the one printed FIRST is the one the row is about; the later
+   * word is part of its phrase. Sorting only by length matched «الضريبة» (8 letters)
+   * before «المجموع» (7) and recorded the subtotal as the tax.
+   */
+  const matches: Array<{ entry: (typeof entries)[number]; at: number }> = [];
   for (const entry of entries) {
     const at = normalizedRow.indexOf(entry.normalized);
-    if (at < 0) continue;
+    if (at >= 0) matches.push({ entry, at });
+  }
+  matches.sort(
+    (a, b) =>
+      a.at - b.at ||
+      b.entry.label.length - a.entry.label.length ||
+      (a.entry.normalized < b.entry.normalized ? -1 : a.entry.normalized > b.entry.normalized ? 1 : 0),
+  );
+
+  for (const { entry, at } of matches) {
     // Arabic text is RTL: the value follows the label in reading order, which in
     // the normalized string is still "after" the label's end index.
     const after = row.text.slice(Math.min(row.text.length, at + entry.normalized.length)).trim();
-    const value = after.replace(/^[:：\-.،]\s*/, '').trim();
+    /**
+     * The value can be on EITHER side of the label.
+     *
+     * On an Arabic receipt the amount is usually printed to the LEFT of its label, and
+     * the normalized string keeps the printed order — so for «93.19 المجموع الكلى» the
+     * text following the label is empty and the amount precedes it. Taking only what
+     * came after made this row look like a label with no value, and the search then fell
+     * through to the shorter «المجموع», recording a subtotal of «الكلى».
+     */
+    /**
+     * A value BEFORE the label is only accepted when the label is the LAST thing
+     * printed on the row.
+     *
+     * «93.19 المجموع الكلى» — the amount precedes the label and nothing follows it, so
+     * the number at the start of the row is that label's value. But for «المجموع قبل
+     * الضريبة 864.50» the label has words after it that belong to the SAME phrase; those
+     * are not a value, and reaching backwards would have stolen the subtotal and
+     * recorded it as the tax.
+     */
+    const afterValue = after.replace(/^[:：\-.،]\s*/, '').trim();
+    let value = afterValue;
+    if (!value) {
+      const trailingWords = after.split(/\s+/).filter(Boolean);
+      // Nothing after the label at all, and something before it.
+      if (trailingWords.length === 0) {
+        value = row.text
+          .slice(0, Math.max(0, at))
+          .replace(/[:：\-.،]\s*$/, '')
+          .trim();
+      }
+    }
     if (!value) continue;
     /**
      * Strip label words that belong to the SAME label phrase but were not part of the
@@ -240,7 +325,23 @@ export function matchLabel(row: LayoutRow): { field: LabelField; value: string }
         .split(/\s+/)
         .filter(Boolean)
         .every(word => matchLabelText(normalizeArabic(word)) || /^(قبل|بعد|غير|شامل|الصافي|صافي)$/.test(normalizeArabic(word)));
-      return headIsOnlyLabels ? tail.trim() : rest;
+      if (headIsOnlyLabels) return tail.trim();
+      /**
+       * Words that FOLLOW the amount are stripped too when every one of them is a known
+       * label word. «100.00 نقدى» is the paid amount followed by the rest of its own
+       * label phrase, printed after it; the amount is still the amount.
+       */
+      const digitsEnd = tail.length - tail.replace(/^[\d.,\s]+/, '').length;
+      const amount = tail.slice(0, digitsEnd).trim();
+      const trailing = tail.slice(digitsEnd).trim();
+      if (amount && trailing) {
+        const trailingIsLabels = trailing
+          .split(/\s+/)
+          .filter(Boolean)
+          .every(word => matchLabelText(normalizeArabic(word)));
+        if (trailingIsLabels) return amount;
+      }
+      return rest;
     })();
     if (!cleanedValue) continue;
     // A short generic label must be followed by something with a digit in it.
@@ -462,7 +563,37 @@ export function extractFields(lines: OcrLine[]): ExtractedFields {
   const hits: FieldHit[] = [];
   const consumed = new Set<number>();
 
+  /**
+   * Find the table header FIRST, because three later decisions depend on it:
+   * which row must never be read as a labelled value, which rows are per-item
+   * discounts, and which reader handles the body.
+   */
+  const header: TableHeader | null = findTableHeader(table.rows.map(row => row.words));
+
+  /**
+   * A COLUMN HEADER is not a labelled value.
+   *
+   * Feeding the header row to `matchLabel` made «الصنف عدد/الوزن السعر الإجمالي» match
+   * the «الإجمالي» label with the value «السعر عدد/الوزن الصنف» — the net total became a
+   * column heading, and the row was consumed so it could not be used as a header.
+   *
+   * A header names columns; it never asserts an amount. Matched as a field never.
+   */
+  const headerRowForLabels = header
+    ? header.rowIndex
+    : table.rows.find(row => isColumnHeader(row.text))?.index ?? -1;
+
   for (const row of table.rows) {
+    if (row.index === headerRowForLabels) continue;
+    /**
+     * A per-ITEM discount row is not the document's discount total.
+     *
+     * A supermarket receipt prints «خصم خاص (3.00)» under each item. Consuming those as
+     * `discountTotal` took the wrong value (the first row's 3.00) AND marked the row
+     * consumed, so the item above never received its discount and every discounted line
+     * looked wrong. They belong to the line reader.
+     */
+    if (header && looksLikeDiscountRow(readTableRow(row.words, header))) continue;
     const matched = matchLabel(row);
     if (!matched) continue;
     hits.push({
@@ -515,15 +646,6 @@ export function extractFields(lines: OcrLine[]): ExtractedFields {
    * Reading order matters: the header vocabulary is checked first, and only rows with
    * a header are affected, so this cannot change how a receipt is read.
    */
-  /**
-   * The header is searched BELOW the totals-free region only in the sense that the
-   * first matching row wins, so a totals block printed above the table cannot be
-   * mistaken for it — but a totals ROW printed after the table must still be excluded
-   * from the item region. Those rows were already consumed by `matchLabel` above when
-   * the label matched a totals concept; a row like «المجموع قبل الضريبة 864.50» has
-   * two words in the label so it is caught, and the leftovers are reported below.
-   */
-  const header: TableHeader | null = findTableHeader(table.rows.map(row => row.words));
 
   if (header) {
     const itemRows = table.rows.filter(row => row.index > header.rowIndex && !consumed.has(row.index));
@@ -535,7 +657,10 @@ export function extractFields(lines: OcrLine[]): ExtractedFields {
     let merges = forwardMerges;
     for (const entry of merged) {
       if (entry.extraDescription && !forwardMerges) merges += 1;
-      const line = readTableLine(entry.reading, { extraDescription: entry.extraDescription });
+      const line = readTableLine(entry.reading, {
+        extraDescription: entry.extraDescription,
+        discountRows: entry.discountRows,
+      });
       if (line) linesOut.push(line);
       // Report the WHOLE row when it yielded no item. A full-width greeting or address
       // spans every column band, so its description cell alone would be half a

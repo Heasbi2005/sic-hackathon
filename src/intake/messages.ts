@@ -85,6 +85,11 @@ export const ISSUE_MESSAGES: Record<IssueCode, MessageSpec> = {
     message:
       'الضريبة على هذا البند تنفع تُقرأ كنسبة أو كمبلغ، والقراءتين متسقتين مع الإجمالي المطبوع. ما اخترناش واحدة؛ راجع خانة الضريبة في الفاتورة قبل الحفظ.',
   },
+  PROVIDER_UNAVAILABLE: {
+    severity: 'blocker',
+    message:
+      'خدمة قراءة المستندات مش متاحة دلوقتي — المشكلة في الخدمة، مش في صورتك. جرّب ترفع الملف تاني بعد شوية، أو ألصق نص الفاتورة لإكمال المراجعة.',
+  },
   LINE_TAX_RATE_INVALID: {
     severity: 'warning',
     message:
