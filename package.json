@@ -34,7 +34,8 @@
     "db:status": "prisma migrate status --config prisma.migrate.config.ts",
     "db:pull": "prisma db pull",
     "db:generate": "prisma generate",
-    "test:prisma": "tsx --test tests/prisma-migrations.test.ts"
+    "test:prisma": "tsx --test tests/prisma-migrations.test.ts",
+    "check:bundle": "node scripts/check-bundle-budget.mjs"
   },
   "overrides": {
     "@prisma/config": {

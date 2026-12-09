@@ -43,6 +43,7 @@ import type {
 } from '../intelligence/types';
 import { explainEmptyPlan } from '../intelligence/planEmptyState';
 import { buildDecisionBrief } from '../intelligence/decisionBrief';
+import { summarizeWarnings } from '../intelligence/warningGuide';
 import {
   buildCalculationSteps,
   buildWhyExplanation,
@@ -508,6 +509,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const [archiveExpanded, setArchiveExpanded] = useState(false);
   const [showPlanInfo, setShowPlanInfo] = useState(false);
   /** What the last run reused from earlier reviews, and what it could not. */
+  const [warningsCollapsed, setWarningsCollapsed] = useState(false);
   const [carryInfo, setCarryInfo] = useState<{
     carried: Array<{ actionId: string; status: string; fromPlanId: string; reviewedBy?: string }>;
     notCarried: Array<{ actionId: string; previousStatus: string; reason: string }>;
@@ -785,6 +787,8 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   // The synthesis the screen never did: what to do first, how much of the money
   // is actually actionable, and what is blocking the rest.
   const brief = useMemo(() => buildDecisionBrief(plan, 4), [plan]);
+  // "7 تحذيرات" was 5 design notes and 2 fixable data gaps. Split them.
+  const warningSummary = useMemo(() => summarizeWarnings(plan?.dataQuality), [plan?.dataQuality]);
 
   const openExpectedRecoveryCents = useMemo(() => {
     if (!plan) return 0;
@@ -1277,6 +1281,82 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             </div>
           )}
 
+          {/*
+            The warnings, split by what the reader can do about them. Before this
+            the page listed raw codes flat, so five permanent design notes looked
+            like five faults in the tenant's own inventory and buried the two real
+            data gaps. Fixable items get a route to the screen that fixes them.
+          */}
+          {warningSummary.totalCount > 0 && !warningsCollapsed && (
+            <div className="rounded-lg border border-border-default bg-surface-card p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {warningSummary.actionableCount > 0 ? (
+                    <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
+                  )}
+                  <span className="text-sm font-medium text-text-heading">{warningSummary.headline}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWarningsCollapsed(true)}
+                  className="cursor-pointer text-xs text-text-muted underline-offset-2 hover:text-text-heading hover:underline"
+                >
+                  إخفاء
+                </button>
+              </div>
+
+              {warningSummary.dataGroups.length > 0 && (
+                <ul className="mt-2.5 space-y-1.5">
+                  {warningSummary.dataGroups.map(group => (
+                    <li
+                      key={group.code}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/30 bg-warning-bg px-2.5 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-warning-text">
+                          {group.title}
+                          {group.productIds.length > 0 && (
+                            <span className="ms-1.5 text-xs font-normal tabular-nums ltr-isolate">
+                              ({group.productIds.length})
+                            </span>
+                          )}
+                        </div>
+                        {group.fix && (
+                          <div className="mt-0.5 text-xs leading-5 text-warning-text/90">{group.fix}</div>
+                        )}
+                      </div>
+                      {group.route && (
+                        <Button variant="outline" size="md" onClick={() => navigate(group.route!.href)}>
+                          {group.route.label}
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {(warningSummary.design.length > 0 || warningSummary.info.length > 0) && (
+                <details className="mt-2.5">
+                  <summary className="cursor-pointer text-xs text-text-muted hover:text-text-heading">
+                    ملاحظات على قدرات النظام ({warningSummary.design.length + warningSummary.info.length}) — لا تحتاج
+                    أي إجراء منك
+                  </summary>
+                  <ul className="mt-1.5 space-y-1">
+                    {[...warningSummary.design, ...warningSummary.info].map(entry => (
+                      <li key={`${entry.code}-${entry.raw.slice(0, 12)}`} className="text-xs leading-5 text-text-muted">
+                        <span className="font-medium text-text-body">{entry.title}</span>
+                        {' — '}
+                        {entry.consequence}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )}
+
           {/* Filter Chips (single row) */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
@@ -1422,11 +1502,15 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                           إجراء بلا مسار تنفيذ آلي — يُنفَّذ يدوياً بعد موافقتك.
                         </div>
                       )}
-                      {brief.dataBlockers.length > 0 && (
+                      {warningSummary.dataGroups.length > 0 && (
                         <ul className="mt-1.5 space-y-1">
-                          {brief.dataBlockers.slice(0, 3).map(blocker => (
-                            <li key={blocker.code} className="flex gap-1.5 text-xs leading-5 text-warning-text">
-                              <span className="font-mono ltr-isolate opacity-80">{blocker.code}</span>
+                          {warningSummary.dataGroups.slice(0, 3).map(group => (
+                            <li key={group.code} className="text-xs leading-5 text-warning-text">
+                              <span className="font-semibold">
+                                {group.productIds.length > 0
+                                  ? `${group.productIds.length} × ${group.title}`
+                                  : group.title}
+                              </span>
                             </li>
                           ))}
                         </ul>

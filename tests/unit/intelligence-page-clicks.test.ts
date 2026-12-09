@@ -491,7 +491,8 @@ describe('plan screen: a new plan tells you what to do first', () => {
     id: 'plan-work',
     summary: { ...PLAN_EMPTY.summary, productsAnalyzed: 13, actionsProposed: 2, criticalIssues: 1, dataQualityWarnings: 7 },
     dataQuality: [
-      { code: 'NO_SALES_HISTORY', message: 'لا يوجد تاريخ بيع', severity: 'blocking', productId: 'PRD-1' },
+      { code: 'missing_price', message: 'Product dscsdc has no selling price.', severity: 'warning', productId: 'PRD-1' },
+      { code: 'no_warehouse_dimension', message: 'Stock is recorded per product.', severity: 'warning' },
     ],
     actions: [
       {
@@ -574,7 +575,9 @@ describe('plan screen: a new plan tells you what to do first', () => {
     assert.match(text, /259\.84/, 'actionable money missing');
     assert.match(text, /120\.00/, 'stuck money missing');
     assert.match(text, /بلا مسار تنفيذ آلي/, 'the blocked count is not explained');
-    assert.match(text, /NO_SALES_HISTORY/, 'the data blocker is not surfaced');
+    // The blocker is surfaced in words with a fix, not as a bare engine code —
+    // NO_SALES_HISTORY is a per-product marker, and bare codes were unreadable.
+    assert.match(text, /صنف بدون سعر بيع/, 'the data blocker is not surfaced in plain language');
     await page.cleanup();
   });
 
@@ -595,6 +598,104 @@ describe('plan screen: a new plan tells you what to do first', () => {
     assert.ok(row, 'the action row lost its stable id, so the brief cannot target it');
     const text = page.container.textContent || '';
     assert.match(text, /طريقة الحساب|لماذا هذه التوصية/, 'clicking did not open the decision detail');
+    await page.cleanup();
+  });
+});
+
+describe('plan screen: warnings say what to fix, not just what is wrong', () => {
+  const planWarned = {
+    ...PLAN_EMPTY,
+    id: 'plan-warned',
+    actions: [],
+    summary: { ...PLAN_EMPTY.summary, productsAnalyzed: 13, actionsProposed: 0, dataQualityWarnings: 5 },
+    dataQuality: [
+      { code: 'missing_price', severity: 'warning', productId: 'PRD-dsc', message: 'Product dscsdc has no selling price.' },
+      { code: 'missing_cost', severity: 'warning', productId: 'PRD-dsc', message: 'Product dscsdc has no purchase cost.' },
+      { code: 'no_price_elasticity', severity: 'info', message: 'No price-elasticity model exists.' },
+      { code: 'no_warehouse_dimension', severity: 'warning', message: 'Stock is recorded per product.' },
+      { code: 'no_reservations', severity: 'info', message: 'No reserved stock fields.' },
+    ],
+  };
+
+  test('the count is the fixable problems, and the design notes are folded away', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-warned', analysisDate: '2026-12-08', status: 'proposed' }] } };
+      }
+      if (url.includes('/api/intelligence/plans/')) {
+        return { status: 200, body: { success: true, plan: planWarned } };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle(4);
+    const text = page.container.textContent || '';
+
+    // Two fixable data problems, said in words instead of codes.
+    assert.match(text, /صنف بدون سعر بيع/, 'the missing-price warning is not translated');
+    assert.match(text, /صنف بدون تكلفة شراء/, 'the missing-cost warning is not translated');
+    assert.match(text, /مشكلات بيانات/, 'the headline does not separate data problems from design notes');
+
+    // The design notes exist but must be behind a disclosure, not in the main list.
+    assert.match(text, /ملاحظات على قدرات النظام/, 'design limitations are not present at all');
+    assert.match(text, /لا تحتاج/, 'the reader is not told design notes need no action');
+
+    // And the raw code alone must not be the only thing shown.
+    const rawOnly = /^missing_price$/.test(text.trim());
+    assert.ok(!rawOnly, 'the screen still shows bare codes');
+    await page.cleanup();
+  });
+
+  test('a fixable warning points at the screen that fixes it', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-warned', analysisDate: '2026-12-08', status: 'proposed' }] } };
+      }
+      if (url.includes('/api/intelligence/plans/')) {
+        return { status: 200, body: { success: true, plan: planWarned } };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle(4);
+    const links = buttonsWithText(page.container, 'الأصناف');
+    assert.ok(links.length >= 1, 'no route offered to fix the missing price/cost');
+    await page.cleanup();
+  });
+
+  test('when nothing is fixable, the panel says so instead of alarming', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-design', analysisDate: '2026-12-08', status: 'proposed' }] } };
+      }
+      if (url.includes('/api/intelligence/plans/')) {
+        return {
+          status: 200,
+          body: {
+            success: true,
+            plan: {
+              ...planWarned,
+              id: 'plan-design',
+              dataQuality: [
+                { code: 'no_price_elasticity', severity: 'info', message: 'x' },
+                { code: 'no_reservations', severity: 'info', message: 'y' },
+              ],
+            },
+          },
+        };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle(4);
+    const text = page.container.textContent || '';
+    assert.match(text, /لا شيء يحتاج تصحيحاً/, 'an all-design warning set is still presented as a problem');
     await page.cleanup();
   });
 });
