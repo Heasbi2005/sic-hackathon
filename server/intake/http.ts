@@ -851,6 +851,14 @@ async function createDocument(ctx: AuthedCtx, body: any): Promise<Response> {
           pages: extraction.pages,
           fields: extraction.fields,
           warnings: extraction.warnings,
+          /**
+           * How each page was read — which reader ran, and what it could not place.
+           *
+           * Stored rather than recomputed, like provenance: the geometry it comes from
+           * is deliberately not kept. Optional, so documents created before Phase 6
+           * still load.
+           */
+          readReport: readReportOf(extraction),
         }
       : null,
     candidate,
@@ -947,6 +955,19 @@ async function listDocuments(ctx: AuthedCtx): Promise<Response> {
       receipt: record.receipt ?? null,
     }));
   return json({ success: true, documents: rows });
+}
+
+/**
+ * The per-page read report, when the extractor produced one.
+ *
+ * Typed loosely on purpose: `extraction` here is the shared `ExtractionResult` union,
+ * and only the rules extractor carries `diagnostics`. Reading it defensively keeps this
+ * a reporting concern rather than a second source of truth.
+ */
+function readReportOf(extraction: unknown): IntakeDocument['extraction'] extends null ? never : never | NonNullable<IntakeDocument['extraction']>['readReport'] {
+  const diagnostics = (extraction as { diagnostics?: { pages?: NonNullable<IntakeDocument['extraction']>['readReport'] } })
+    ?.diagnostics;
+  return diagnostics?.pages ?? null;
 }
 
 /**
@@ -1632,6 +1653,14 @@ async function reprocessDocument(ctx: AuthedCtx, id: string, body: any): Promise
           pages: extraction.pages,
           fields: extraction.fields,
           warnings: extraction.warnings,
+          /**
+           * How each page was read — which reader ran, and what it could not place.
+           *
+           * Stored rather than recomputed, like provenance: the geometry it comes from
+           * is deliberately not kept. Optional, so documents created before Phase 6
+           * still load.
+           */
+          readReport: readReportOf(extraction),
         }
       : null,
     review: { ...document.review, blockers, warnings, corrections: document.review?.corrections || [] },
