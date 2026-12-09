@@ -116,7 +116,10 @@ function recordToTokens(record: Record<string, string> | undefined): Map<string,
   return new Map(Object.entries(record || {}));
 }
 
-export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onProposalChange }) => {
+export const AgentChat: React.FC<{ onProposalChange?: () => void; active?: boolean }> = ({
+  onProposalChange,
+  active = true,
+}) => {
   const { locale, t } = useLocale();
   const { navigate } = useRouter();
   const { currentUser } = useAuth();
@@ -139,13 +142,16 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
   );
   const [resumedRun, setResumedRun] = useState<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const threadRef = useRef<HTMLDivElement | null>(null);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const persistTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, sending]);
+    if (!active) return;
+    const thread = threadRef.current;
+    if (!thread) return;
+    thread.scrollTo({ top: thread.scrollHeight, behavior: 'auto' });
+  }, [messages, sending, activeId, active]);
 
   // Auto-grow the composer textarea (capped).
   useEffect(() => {
@@ -462,7 +468,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
         </div>
       )}
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
+      <div ref={threadRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
         {resumedRun && messages.length === 0 && (
           <div className="flex items-center justify-center gap-1.5 text-center text-xs text-text-muted" role="status">
             <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
@@ -638,7 +644,6 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
             </div>
           </div>
         )}
-        <div ref={bottomRef} />
       </div>
 
       <div className="shrink-0 border-t border-border-default bg-surface-card px-4 py-3 sm:px-6">

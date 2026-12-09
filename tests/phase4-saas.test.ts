@@ -11,8 +11,8 @@ import { PLANS } from '../src/config/plans';
 import { DEFAULT_LOCALE } from '../src/i18n/defaultLocale';
 import { resolveRouteRedirect } from '../src/utils/routeGuard';
 
-test('DEFAULT_LOCALE stays Arabic until product flips to English', () => {
-  assert.equal(DEFAULT_LOCALE, 'ar');
+test('DEFAULT_LOCALE opens in English', () => {
+  assert.equal(DEFAULT_LOCALE, 'en');
 });
 
 test('plans.ts keeps AI limits for the AI owner and no location enforcement surface', () => {

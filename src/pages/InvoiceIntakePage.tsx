@@ -39,6 +39,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLocale } from '../context/LocaleContext';
+import { intakeCopy, intakeIssueText } from '../i18n/invoiceIntakeCopy';
 import { apiFetch } from '../services/api';
 import {
   Badge,
@@ -131,18 +133,6 @@ type Summary = {
   receipt: { invoiceNumber: string } | null;
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  uploaded: 'تم الرفع',
-  queued: 'في الانتظار',
-  processing: 'جارٍ التحليل',
-  needs_review: 'تحتاج مراجعة',
-  reviewed: 'تمت المراجعة',
-  drafted: 'مسودة جاهزة',
-  posted: 'تم الاستلام',
-  rejected: 'ملغاة',
-  failed: 'تعذر القراءة',
-};
-
 const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'error' | 'neutral' | 'info'> = {
   needs_review: 'warning',
   reviewed: 'info',
@@ -163,6 +153,8 @@ const FilePicker: React.FC<{
   onPick: (file: File, text?: string) => void;
   busy: boolean;
 }> = ({ onPick, busy }) => {
+  const { locale } = useLocale();
+  const c = intakeCopy(locale);
   const cameraRef = useRef<HTMLInputElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [pasted, setPasted] = useState('');
@@ -177,7 +169,7 @@ const FilePicker: React.FC<{
           disabled={busy}
           onClick={() => cameraRef.current?.click()}
         >
-          تصوير فاتورة
+          {c.photograph}
         </Button>
         <Button
           variant="secondary"
@@ -185,10 +177,10 @@ const FilePicker: React.FC<{
           disabled={busy}
           onClick={() => fileRef.current?.click()}
         >
-          رفع ملف (Excel / صورة / PDF)
+          {c.uploadFile}
         </Button>
         <Button variant="ghost" icon={<FileText size={16} />} disabled={busy} onClick={() => setShowPaste(v => !v)}>
-          لصق نص الفاتورة
+          {c.pasteText}
         </Button>
       </div>
 
@@ -224,19 +216,16 @@ const FilePicker: React.FC<{
       {showPaste && (
         <Card variant="flat">
           <CardContent className="flex flex-col gap-2">
-            <p className="text-sm text-text-muted">
-              الصق نص الفاتورة كما هو (من قارئ PDF أو من رسالة). هذا هو المسار الذي يعمل فعلياً
-              بدون خدمة قراءة صور.
-            </p>
+            <p className="text-sm text-text-muted">{c.pasteHelp}</p>
             <textarea
               className="min-h-32 w-full rounded-md border border-border-input bg-surface-card p-3 text-sm"
               value={pasted}
               onChange={event => setPasted(event.target.value)}
-              placeholder={'المورد: شركة النور\nرقم الفاتورة: INV-7781\nالصنف  الكمية  السعر  الإجمالي\n...'}
+              placeholder={c.pastePlaceholder}
             />
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setShowPaste(false)}>
-                إلغاء
+                {c.cancel}
               </Button>
               <Button
                 variant="primary"
@@ -246,7 +235,7 @@ const FilePicker: React.FC<{
                   onPick(blob, pasted);
                 }}
               >
-                تحليل النص
+                {c.analyzeText}
               </Button>
             </div>
           </CardContent>
@@ -257,10 +246,12 @@ const FilePicker: React.FC<{
 };
 
 const IssueList: React.FC<{ issues: Issue[]; tone: 'blocker' | 'warning' }> = ({ issues, tone }) => {
+  const { locale } = useLocale();
+  const c = intakeCopy(locale);
   if (!issues.length) return null;
   const Icon = tone === 'blocker' ? ShieldAlert : AlertTriangle;
   return (
-    <ul className="flex flex-col gap-2" aria-label={tone === 'blocker' ? 'الموانع' : 'التحذيرات'}>
+    <ul className="flex flex-col gap-2" aria-label={tone === 'blocker' ? c.blockersLabel : c.warningsLabel}>
       {issues.map((issue, i) => (
         <li
           key={`${issue.code}-${issue.field || ''}-${issue.lineIndex ?? ''}-${i}`}
@@ -270,10 +261,10 @@ const IssueList: React.FC<{ issues: Issue[]; tone: 'blocker' | 'warning' }> = ({
         >
           <Icon size={16} className="mt-0.5 shrink-0" />
           <div className="flex flex-col gap-1">
-            <span>{issue.message}</span>
+            <span>{intakeIssueText(issue.code, issue.message, locale)}</span>
             <span className="font-mono text-xs opacity-70">
               {issue.code}
-              {issue.lineIndex !== undefined ? ` · بند ${issue.lineIndex}` : ''}
+              {issue.lineIndex !== undefined ? ` · ${c.lineRef(issue.lineIndex)}` : ''}
               {issue.field ? ` · ${issue.field}` : ''}
             </span>
           </div>
@@ -288,6 +279,8 @@ const IssueList: React.FC<{ issues: Issue[]; tone: 'blocker' | 'warning' }> = ({
 // ---------------------------------------------------------------------------
 
 export const InvoiceIntakePage: React.FC = () => {
+  const { locale } = useLocale();
+  const c = intakeCopy(locale);
   const { currentUser } = useAuth();
   const authFetch = useCallback(
     (input: RequestInfo | URL, init?: RequestInit) => apiFetch(input, init, currentUser?.id),
@@ -312,25 +305,25 @@ export const InvoiceIntakePage: React.FC = () => {
       const body = await response.json().catch(() => ({}));
       setDocuments(Array.isArray(body.documents) ? body.documents : []);
     } catch {
-      setNotice({ tone: 'error', text: 'تعذر تحميل قائمة المستندات.' });
+      setNotice({ tone: 'error', text: c.loadListFailed });
     } finally {
       setLoading(false);
     }
-  }, [authFetch]);
+  }, [authFetch, c.loadListFailed]);
 
   const loadDocument = useCallback(
     async (id: string) => {
       const response = await authFetch(`/api/intake/documents/${id}`, { cache: 'no-store' });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setNotice({ tone: 'error', text: body.error || 'تعذر تحميل المستند.' });
+        setNotice({ tone: 'error', text: body.error || c.loadDocFailed });
         return;
       }
       setSelected(body.document as IntakeDoc);
       setLineProduct({});
       setLineQuantity({});
     },
-    [authFetch],
+    [authFetch, c.loadDocFailed],
   );
 
   useEffect(() => {
@@ -394,7 +387,7 @@ export const InvoiceIntakePage: React.FC = () => {
     setNotice(null);
     try {
       if (file.size > 5 * 1024 * 1024) {
-        setNotice({ tone: 'error', text: 'الحد الأقصى للملف ٥ ميجابايت.' });
+        setNotice({ tone: 'error', text: c.fileTooLarge });
         return;
       }
       const fileData = await readAsBase64(file);
@@ -409,20 +402,17 @@ export const InvoiceIntakePage: React.FC = () => {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setNotice({ tone: 'error', text: body.error || 'تعذر إضافة الصفحة.' });
+        setNotice({ tone: 'error', text: body.error || c.addPageFailed });
         return;
       }
       setSelected(body.document as IntakeDoc);
       setNotice({
         tone: body.linesAdded > 0 ? 'info' : 'error',
-        text:
-          body.linesAdded > 0
-            ? `أُضيفت الصفحة ${body.pageIndex} وقرأت ${body.linesAdded} صنفاً. أُلغيت أي مسودة سابقة — راجع الموانع ثم احفظ مسودة جديدة.`
-            : `حُفظت الصفحة ${body.pageIndex} للأرشيف، لكن لم يُقرأ منها أي صنف أو بيانات. لم تتغير البيانات ولا المسودة.`,
+        text: body.linesAdded > 0 ? c.pageAdded(body.pageIndex, body.linesAdded) : c.pageArchived(body.pageIndex),
       });
       await loadList();
     } catch {
-      setNotice({ tone: 'error', text: 'خطأ في الاتصال أثناء إضافة الصفحة.' });
+      setNotice({ tone: 'error', text: c.addPageNetwork });
     } finally {
       setBusy(false);
     }
@@ -433,7 +423,7 @@ export const InvoiceIntakePage: React.FC = () => {
     setNotice(null);
     try {
       if (file.size > 5 * 1024 * 1024) {
-        setNotice({ tone: 'error', text: 'الحد الأقصى للملف ٥ ميجابايت.' });
+        setNotice({ tone: 'error', text: c.fileTooLarge });
         return;
       }
       const fileData = await readAsBase64(file);
@@ -449,22 +439,19 @@ export const InvoiceIntakePage: React.FC = () => {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setNotice({ tone: 'error', text: body.error || 'تعذر رفع الملف.' });
+        setNotice({ tone: 'error', text: body.error || c.uploadFailed });
         return;
       }
       const document = body.document as IntakeDoc;
       setSelected(document);
       if (document.status === 'failed') {
-        setNotice({
-          tone: 'error',
-          text: 'تم حفظ الملف لكن لم يتم قراءته. راجع الموانع بالأسفل — قراءة الصور غير مربوطة في هذا التشغيل.',
-        });
+        setNotice({ tone: 'error', text: c.savedUnread });
       } else {
-        setNotice({ tone: 'info', text: 'تم تحليل الملف. راجع البيانات والموانع قبل حفظ المسودة.' });
+        setNotice({ tone: 'info', text: c.analyzed });
       }
       await loadList();
     } catch {
-      setNotice({ tone: 'error', text: 'خطأ في الاتصال أثناء رفع الملف.' });
+      setNotice({ tone: 'error', text: c.uploadNetwork });
     } finally {
       setBusy(false);
     }
@@ -480,7 +467,7 @@ export const InvoiceIntakePage: React.FC = () => {
       if (quantity.trim()) corrections.push({ field: 'line.quantity', lineIndex: Number(index), value: Number(quantity) });
     }
     if (!corrections.length) {
-      setNotice({ tone: 'info', text: 'لا توجد تصحيحات لحفظها.' });
+      setNotice({ tone: 'info', text: c.noCorrections });
       return;
     }
     setBusy(true);
@@ -492,7 +479,7 @@ export const InvoiceIntakePage: React.FC = () => {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setNotice({ tone: 'error', text: body.error || 'تعذر حفظ التصحيحات.' });
+        setNotice({ tone: 'error', text: body.error || c.saveCorrectionsFailed });
         return;
       }
       setSelected(body.document as IntakeDoc);
@@ -504,8 +491,8 @@ export const InvoiceIntakePage: React.FC = () => {
       setNotice({
         tone: body.draftInvalidated ? 'info' : body.blockers ? 'info' : 'success',
         text: body.draftInvalidated
-          ? `تم حفظ ${body.applied} تصحيح. أُبطلت المسودة السابقة لأن الأرقام تغيّرت — احفظ مسودة جديدة قبل الاستلام.`
-          : `تم حفظ ${body.applied} تصحيح. الموانع المتبقية: ${body.blockers}.`,
+          ? c.correctionsSavedInvalidated(body.applied)
+          : c.correctionsSaved(body.applied, body.blockers),
       });
       await loadList();
     } finally {
@@ -524,12 +511,12 @@ export const InvoiceIntakePage: React.FC = () => {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setNotice({ tone: 'error', text: body.error || 'لم يتم إنشاء المسودة.' });
+        setNotice({ tone: 'error', text: body.error || c.draftFailed });
         if (body.document) setSelected(body.document as IntakeDoc);
         return;
       }
       setSelected(body.document as IntakeDoc);
-      setNotice({ tone: 'success', text: 'تم حفظ المسودة. لم تتغير الكميات في المخزن.' });
+      setNotice({ tone: 'success', text: c.draftSaved });
       await loadList();
     } finally {
       setBusy(false);
@@ -547,13 +534,13 @@ export const InvoiceIntakePage: React.FC = () => {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setNotice({ tone: 'error', text: body.error || 'لم يتم استلام الفاتورة.' });
+        setNotice({ tone: 'error', text: body.error || c.receiveFailed });
         return;
       }
       // Success is only claimed because the server answered 201 with an invoice.
       setNotice({
         tone: 'success',
-        text: `تم ترحيل الفاتورة ${body.invoice.invoiceNumber} وتحديث المخزون مرة واحدة.`,
+        text: c.received(body.invoice.invoiceNumber),
       });
       await loadDocument(selected.id);
       await loadList();
@@ -571,12 +558,12 @@ export const InvoiceIntakePage: React.FC = () => {
   return (
     <PageContainer>
       <PageHeader
-        title="استيراد الفواتير والمستندات"
-        subtitle="ارفع صورة أو ملف Excel، راجع ما قرأه النظام مقابل الأصل، ثم احفظ مسودة. لا يتغير المخزون إلا بعد الاستلام."
+        title={c.title}
+        subtitle={c.subtitle}
         secondaryActions={[
           {
             id: 'refresh',
-            label: 'تحديث',
+            label: c.refresh,
             icon: <RefreshCw size={16} />,
             onClick: () => void loadList(),
           },
@@ -595,7 +582,7 @@ export const InvoiceIntakePage: React.FC = () => {
           }`}
         >
           <span>{notice.text}</span>
-          <button type="button" aria-label="إغلاق" onClick={() => setNotice(null)}>
+          <button type="button" aria-label={c.close} onClick={() => setNotice(null)}>
             <X size={16} />
           </button>
         </div>
@@ -603,14 +590,13 @@ export const InvoiceIntakePage: React.FC = () => {
 
       <Card>
         <CardHeader>
-          <CardTitle>إضافة مستند</CardTitle>
+          <CardTitle>{c.addDocument}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <FilePicker onPick={(file, text) => void upload(file, text)} busy={busy} />
           <p className="flex items-center gap-2 text-xs text-text-muted">
             <FileSpreadsheet size={14} />
-            يعمل الآن: ملفات Excel/CSV ونص الفاتورة. قراءة الصور و PDF تحتاج خدمة قراءة مستندات
-            غير مربوطة في هذا التشغيل — سيتم حفظ الملف وإظهار ذلك بصراحة.
+            {c.capability}
           </p>
         </CardContent>
       </Card>
@@ -619,7 +605,7 @@ export const InvoiceIntakePage: React.FC = () => {
         {/* ---- list ---- */}
         <Card noPadding>
           <CardHeader className="p-4">
-            <CardTitle>المستندات</CardTitle>
+            <CardTitle>{c.documents}</CardTitle>
           </CardHeader>
           <div className="max-h-[70vh] overflow-auto">
             {loading ? (
@@ -627,7 +613,7 @@ export const InvoiceIntakePage: React.FC = () => {
                 <Spinner />
               </div>
             ) : documents.length === 0 ? (
-              <EmptyState title="لا توجد مستندات" description="ارفع أول فاتورة من الأعلى." icon={<FileText size={24} />} />
+              <EmptyState title={c.emptyTitle} description={c.emptyDescription} icon={<FileText size={24} />} />
             ) : (
               <ul className="divide-y divide-border-default">
                 {documents.map(document => (
@@ -644,15 +630,15 @@ export const InvoiceIntakePage: React.FC = () => {
                           {document.supplierName || document.source.fileName}
                         </span>
                         <Badge variant={STATUS_VARIANT[document.status] || 'neutral'}>
-                          {STATUS_LABEL[document.status] || document.status}
+                          {c.status(document.status)}
                         </Badge>
                       </div>
                       <div className="flex items-center justify-between gap-2 text-xs text-text-muted">
-                        <span className="truncate">{document.invoiceNumber || 'بدون رقم'}</span>
+                        <span className="truncate">{document.invoiceNumber || c.noNumber}</span>
                         <span>{document.netTotal === null ? '—' : document.netTotal.toLocaleString('en-US')}</span>
                       </div>
                       {document.blockerCount > 0 && (
-                        <span className="text-xs text-danger-text">{document.blockerCount} مانع</span>
+                        <span className="text-xs text-danger-text">{c.blockerCount(document.blockerCount)}</span>
                       )}
                     </button>
                   </li>
@@ -667,14 +653,10 @@ export const InvoiceIntakePage: React.FC = () => {
           {!selected ? (
             <div className="p-8">
               <EmptyState
-                title="اختر مستنداً للمراجعة"
-                description="اختر مستنداً من القائمة، أو ارفع فاتورة جديدة، وستظهر هنا صورة الأصل بجانب البيانات التي قرأها النظام."
+                title={c.pickTitle}
+                description={c.pickDescription}
                 icon={<ImageIcon size={24} />}
-                action={
-                  <span className="text-xs text-text-muted">
-                    المستندات المرفوعة تظهر في القائمة على اليمين.
-                  </span>
-                }
+                action={<span className="text-xs text-text-muted">{c.pickHint}</span>}
               />
             </div>
           ) : (
@@ -683,7 +665,7 @@ export const InvoiceIntakePage: React.FC = () => {
               <div className="grid gap-0 md:grid-cols-2 md:divide-x md:divide-border-default rtl:md:divide-x-reverse">
                 <div className="flex flex-col gap-2 border-b border-border-default p-4 md:border-b-0">
                   <div className="flex items-center justify-between gap-2">
-                    <CardTitle>الأصل</CardTitle>
+                    <CardTitle>{c.original}</CardTitle>
                     {selected.originalUrl && (
                       <a
                         href={selected.originalUrl}
@@ -691,28 +673,28 @@ export const InvoiceIntakePage: React.FC = () => {
                         rel="noreferrer noopener"
                         className="text-xs text-brand-600 underline"
                       >
-                        فتح في نافذة جديدة
+                        {c.openNew}
                       </a>
                     )}
                   </div>
                   {selected.source.mimeType.startsWith('image/') && selected.originalUrl ? (
                     <img
                       src={selected.originalUrl}
-                      alt="صورة الفاتورة الأصلية"
+                      alt={c.imageAlt}
                       className="max-h-[60vh] w-full rounded-md border border-border-default object-contain"
                     />
                   ) : selected.originalUrl ? (
                     <iframe
-                      title="ملف الفاتورة الأصلي"
+                      title={c.fileTitle}
                       src={selected.originalUrl}
                       className="h-[60vh] w-full rounded-md border border-border-default"
                     />
                   ) : (
-                    <p className="text-sm text-text-muted">لا تتوفر معاينة لهذا الملف.</p>
+                    <p className="text-sm text-text-muted">{c.noPreview}</p>
                   )}
                   <p className="text-xs text-text-muted">
-                    {selected.source.fileName} · {Math.round(selected.source.size / 1024)} كيلوبايت
-                    {selected.source.pages?.length ? ` · +${selected.source.pages.length} صفحة` : ''}
+                    {selected.source.fileName} · {Math.round(selected.source.size / 1024)} {c.kilobytes}
+                    {selected.source.pages?.length ? ` · ${c.extraPages(selected.source.pages.length)}` : ''}
                   </p>
 
                   {/*
@@ -728,7 +710,7 @@ export const InvoiceIntakePage: React.FC = () => {
                         }`}
                       >
                         <Plus size={14} />
-                        إضافة صفحة لنفس الفاتورة
+                        {c.addPage}
                         <input
                           type="file"
                           className="hidden"
@@ -745,7 +727,7 @@ export const InvoiceIntakePage: React.FC = () => {
                           {selected.pageUrls!.map(page => (
                             <li key={page.page} className="flex items-center justify-between gap-2">
                               <span className="truncate text-text-muted">
-                                صفحة {page.page} · {page.fileName}
+                                {c.pageLabel(page.page, page.fileName)}
                               </span>
                               {page.url && (
                                 <a
@@ -754,7 +736,7 @@ export const InvoiceIntakePage: React.FC = () => {
                                   rel="noreferrer noopener"
                                   className="text-brand-600 underline"
                                 >
-                                  فتح
+                                  {c.open}
                                 </a>
                               )}
                             </li>
@@ -766,22 +748,20 @@ export const InvoiceIntakePage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col gap-3 p-4">
-                  <CardTitle>ما قرأه النظام</CardTitle>
+                  <CardTitle>{c.extracted}</CardTitle>
                   {candidate ? (
-                    <dl className="grid grid-cols-[110px_1fr] gap-2 text-sm">
-                      <dt className="text-text-muted">المورد</dt>
-                      <dd>{candidate.supplierName || <span className="text-danger-text">غير مقروء</span>}</dd>
-                      <dt className="text-text-muted">رقم الفاتورة</dt>
-                      <dd className="font-mono">{candidate.invoiceNumber || <span className="text-warning-text">غير مقروء</span>}</dd>
-                      <dt className="text-text-muted">التاريخ</dt>
-                      <dd>{candidate.date || <span className="text-warning-text">غير مقروء</span>}</dd>
-                      <dt className="text-text-muted">مصدر القراءة</dt>
+                    <dl className="grid grid-cols-[minmax(7rem,10rem)_1fr] gap-2 text-sm">
+                      <dt className="text-text-muted">{c.supplier}</dt>
+                      <dd>{candidate.supplierName || <span className="text-danger-text">{c.unread}</span>}</dd>
+                      <dt className="text-text-muted">{c.invoiceNumber}</dt>
+                      <dd className="font-mono">{candidate.invoiceNumber || <span className="text-warning-text">{c.unread}</span>}</dd>
+                      <dt className="text-text-muted">{c.date}</dt>
+                      <dd>{candidate.date || <span className="text-warning-text">{c.unread}</span>}</dd>
+                      <dt className="text-text-muted">{c.provider}</dt>
                       <dd className="font-mono text-xs">{candidate.provider}</dd>
                     </dl>
                   ) : (
-                    <p className="text-sm text-danger-text">
-                      لم يتم استخراج بيانات من هذا الملف. ارفع ملف Excel أو الصق نص الفاتورة.
-                    </p>
+                    <p className="text-sm text-danger-text">{c.nothingExtracted}</p>
                   )}
                 </div>
               </div>
@@ -790,20 +770,20 @@ export const InvoiceIntakePage: React.FC = () => {
               {candidate && candidate.lines.length > 0 && (
                 <div className="border-t border-border-default p-4">
                   <div className="mb-2 flex items-center justify-between">
-                    <CardTitle>البنود ({candidate.lines.length})</CardTitle>
-                    <span className="text-xs text-text-muted">الكمية النهائية بالقطع هي ما سيُرحَّل</span>
+                    <CardTitle>{c.lines(candidate.lines.length)}</CardTitle>
+                    <span className="text-xs text-text-muted">{c.piecesPosted}</span>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[720px] text-sm">
                       <thead>
                         <tr className="border-b border-border-default text-start text-xs text-text-muted">
                           <th className="p-2 text-start">#</th>
-                          <th className="p-2 text-start">كما في الأصل</th>
-                          <th className="p-2 text-start">الصنف</th>
-                          <th className="p-2 text-start">الكمية (قطع)</th>
-                          <th className="p-2 text-start">سعر القطعة</th>
-                          <th className="p-2 text-start">إجمالي مطبوع</th>
-                          <th className="p-2 text-start">تصحيح</th>
+                          <th className="p-2 text-start">{c.asPrinted}</th>
+                          <th className="p-2 text-start">{c.item}</th>
+                          <th className="p-2 text-start">{c.quantityPieces}</th>
+                          <th className="p-2 text-start">{c.unitPrice}</th>
+                          <th className="p-2 text-start">{c.printedTotal}</th>
+                          <th className="p-2 text-start">{c.correction}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -815,7 +795,7 @@ export const InvoiceIntakePage: React.FC = () => {
                               className={`border-b border-border-default align-top ${ambiguous ? 'bg-warning-bg/40' : ''}`}
                             >
                               <td className="p-2 font-mono text-xs">{line.index}</td>
-                              <td className="p-2">{line.description || <span className="text-danger-text">بلا وصف</span>}</td>
+                              <td className="p-2">{line.description || <span className="text-danger-text">{c.noDescription}</span>}</td>
                               <td className="p-2">
                                 {line.productName ? (
                                   <span className="flex items-center gap-1">
@@ -824,14 +804,14 @@ export const InvoiceIntakePage: React.FC = () => {
                                   </span>
                                 ) : (
                                   <select
-                                    aria-label={`اختيار الصنف للبند ${line.index}`}
+                                    aria-label={c.chooseItemAria(line.index)}
                                     className="w-full rounded-md border border-border-input bg-surface-card p-1 text-sm"
                                     value={lineProduct[line.index] || ''}
                                     onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
                                       setLineProduct(prev => ({ ...prev, [line.index]: event.target.value }))
                                     }
                                   >
-                                    <option value="">— اختر الصنف —</option>
+                                    <option value="">{c.chooseItem}</option>
                                     {(line.match.alternatives.length ? line.match.alternatives : productChoices).map(option => (
                                       <option key={option.id} value={option.id}>
                                         {option.name}
@@ -842,7 +822,7 @@ export const InvoiceIntakePage: React.FC = () => {
                               </td>
                               <td className="p-2">
                                 {line.quantityPieces === null ? (
-                                  <span className="text-danger-text">غير مقروءة</span>
+                                  <span className="text-danger-text">{c.quantityUnread}</span>
                                 ) : (
                                   <span className="font-mono">
                                     {line.quantityPieces}
@@ -862,8 +842,8 @@ export const InvoiceIntakePage: React.FC = () => {
                                   min={1}
                                   step={1}
                                   inputMode="numeric"
-                                  aria-label={`تصحيح كمية البند ${line.index}`}
-                                  placeholder="قطعة"
+                                  aria-label={c.quantityAria(line.index)}
+                                  placeholder={c.piece}
                                   className="w-24"
                                   value={lineQuantity[line.index] || ''}
                                   onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
@@ -884,7 +864,7 @@ export const InvoiceIntakePage: React.FC = () => {
                       isLoading={busy}
                       onClick={() => void applyCorrections()}
                     >
-                      حفظ التصحيحات
+                      {c.saveCorrections}
                     </Button>
                   </div>
                 </div>
@@ -894,16 +874,16 @@ export const InvoiceIntakePage: React.FC = () => {
               {(blockers.length > 0 || warnings.length > 0) && (
                 <div className="flex flex-col gap-3 border-t border-border-default p-4">
                   <div>
-                    <CardTitle className="mb-2">الموانع ({blockers.length})</CardTitle>
+                    <CardTitle className="mb-2">{c.blockersTitle(blockers.length)}</CardTitle>
                     {blockers.length === 0 ? (
-                      <p className="text-sm text-success-text">لا توجد موانع.</p>
+                      <p className="text-sm text-success-text">{c.noBlockers}</p>
                     ) : (
                       <IssueList issues={blockers} tone="blocker" />
                     )}
                   </div>
                   {warnings.length > 0 && (
                     <div>
-                      <CardTitle className="mb-2">التحذيرات ({warnings.length})</CardTitle>
+                      <CardTitle className="mb-2">{c.warningsTitle(warnings.length)}</CardTitle>
                       <IssueList issues={warnings} tone="warning" />
                     </div>
                   )}
@@ -942,15 +922,14 @@ export const InvoiceIntakePage: React.FC = () => {
                       )}
                       <div className="min-w-0">
                         <p className="font-semibold">
-                          {holds ? 'حساب الفاتورة متسق' : 'حساب الفاتورة غير متسق — راجع الأرقام'}
+                          {holds ? c.arithmeticOk : c.arithmeticBad}
                         </p>
                         {!holds && (
                           <p className="mt-0.5 text-xs leading-5">
                             {badLines.length > 0
-                              ? `السطور ${badLines.join('، ')} لا يتحقق فيها الكمية × السعر = الإجمالي.`
-                              : 'مجموع السطور لا يساوي الإجمالي المطبوع.'}
-                            {' '}
-                            لم يُعدَّل أي رقم تلقائياً — صحّح ما قرأته أنت من الصورة.
+                              ? c.arithmeticLines(badLines.join(locale === 'en' ? ', ' : '، '))
+                              : c.arithmeticSum}{' '}
+                            {c.arithmeticNoAuto}
                           </p>
                         )}
                       </div>
@@ -962,21 +941,21 @@ export const InvoiceIntakePage: React.FC = () => {
               {/* totals + actions */}
               <div className="flex flex-col gap-4 border-t border-border-default p-4">
                 {selected.draft ? (
-                  <div className="grid gap-3 sm:grid-cols-3" aria-label="مقارنة الإجماليات">
+                  <div className="grid gap-3 sm:grid-cols-3" aria-label={c.totalsAria}>
                     <div className="rounded-md bg-surface-muted p-3">
-                      <p className="text-xs text-text-muted">إجمالي مطبوع على الورق</p>
+                      <p className="text-xs text-text-muted">{c.printedOnPaper}</p>
                       <p className="font-mono text-lg">
                         {money(selected.draft.comparison.printedNetTotalCents)}
                       </p>
                     </div>
                     <div className="rounded-md bg-surface-muted p-3">
-                      <p className="text-xs text-text-muted">المحسوب داخلياً (هو ما سيُرحَّل)</p>
+                      <p className="text-xs text-text-muted">{c.computed}</p>
                       <p className="font-mono text-lg text-text-heading">
                         {selected.draft.totals.netTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                       </p>
                     </div>
                     <div className="rounded-md bg-surface-muted p-3">
-                      <p className="text-xs text-text-muted">الفرق</p>
+                      <p className="text-xs text-text-muted">{c.difference}</p>
                       <p
                         className={`font-mono text-lg ${
                           selected.draft.comparison.netTotalDeltaCents
@@ -991,8 +970,8 @@ export const InvoiceIntakePage: React.FC = () => {
                 ) : (
                   <p className="text-sm text-text-muted">
                     {selected.status === 'reviewed' || selected.status === 'needs_review'
-                      ? 'لا توجد مسودة حالية. حفظ المسودة لا يغيّر المخزون.'
-                      : 'لا توجد مسودة بعد. حفظ المسودة لا يغيّر المخزون.'}
+                      ? c.noCurrentDraft
+                      : c.noDraftYet}
                   </p>
                 )}
 
@@ -1003,7 +982,7 @@ export const InvoiceIntakePage: React.FC = () => {
                     isLoading={busy}
                     onClick={() => void saveDraft()}
                   >
-                    حفظ مسودة (بدون تغيير المخزون)
+                    {c.saveDraft}
                   </Button>
                   <Button
                     variant="primary"
@@ -1011,17 +990,17 @@ export const InvoiceIntakePage: React.FC = () => {
                     isLoading={busy}
                     onClick={() => void receive()}
                   >
-                    {selected.status === 'posted' ? 'تم الاستلام' : 'استلام وترحيل الفاتورة'}
+                    {selected.status === 'posted' ? c.posted : c.receive}
                   </Button>
                 </div>
                 {!isAdmin && (
                   <p className="text-end text-xs text-text-muted">
-                    الاستلام متاح للمالك والمدير فقط. يمكنك المراجعة وحفظ المسودة.
+                    {c.adminOnly}
                   </p>
                 )}
                 {busy && (
                   <p className="flex items-center justify-end gap-2 text-xs text-text-muted">
-                    <Loader2 size={14} className="animate-spin" /> جارٍ التنفيذ…
+                    <Loader2 size={14} className="animate-spin" /> {c.working}
                   </p>
                 )}
               </div>

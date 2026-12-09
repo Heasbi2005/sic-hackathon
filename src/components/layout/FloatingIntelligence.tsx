@@ -25,6 +25,7 @@ export const FloatingIntelligence: React.FC = () => {
   const mention = useOptionalAiMention();
   const [panelTab, setPanelTab] = useState<IntelTab>('assistant');
   const [pendingApprovals, setPendingApprovals] = useState(0);
+  const [readyCount, setReadyCount] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const isOpen = Boolean(mention?.isAssistantOpen);
@@ -76,7 +77,7 @@ export const FloatingIntelligence: React.FC = () => {
     {
       id: 'approvals',
       label: t('intel.tabApprovals'),
-      count: pendingApprovals > 0 ? pendingApprovals : undefined,
+      count: pendingApprovals + readyCount > 0 ? pendingApprovals + readyCount : undefined,
     },
   ];
 
@@ -176,7 +177,12 @@ export const FloatingIntelligence: React.FC = () => {
               </div>
             }
           >
-            <IntelligencePage embedded panelTab={panelTab} onPanelTabChange={setPanelTab} />
+            <IntelligencePage
+              embedded
+              panelTab={panelTab}
+              onPanelTabChange={setPanelTab}
+              onReadyCount={setReadyCount}
+            />
           </Suspense>
         </div>
       </div>

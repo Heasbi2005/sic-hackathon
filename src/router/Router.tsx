@@ -7,6 +7,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback, Rea
 
 interface NavigateOptions {
   replace?: boolean;
+  /** When false, leave the window scroll where it is. Tab switches use this. */
+  scroll?: boolean;
 }
 
 interface RouterContextType {
@@ -106,7 +108,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
       setLoc({ path: nextPath, search: nextSearch, hash: nextHash });
       if (nextHash) {
         scrollToHashElement(nextHash);
-      } else {
+      } else if (options?.scroll !== false) {
         window.scrollTo(0, 0);
       }
     } else if (nextHash) {
