@@ -1,10 +1,21 @@
-const base = process.argv[2] || 'https://v-inventory-sys-v2.sayedtag01000.workers.dev';
+// Target the deployment explicitly:
+//   npm run verify:production -- https://<your-deployment-host>
+// There is no hardcoded default on purpose: this script used to point at a
+// retired workers.dev host, so a green run said nothing about the live app.
+const base = process.argv[2];
+if (!base) {
+  console.error('Usage: npm run verify:production -- https://<your-deployment-host>');
+  process.exitCode = 2;
+  process.exit();
+}
 const cases = [
   ['/api/health', 'GET', 200, 'application/json'],
   ['/api/auth/me', 'GET', 401, 'application/json'],
   ['/api/inventory/data', 'GET', 401, 'application/json'],
   ['/api/inventory/products', 'POST', 401, 'application/json'],
-  ['/products/direct-refresh-check/edit', 'GET', 200, 'text/html'],
+  // Deep-link a real route, not the retired /products path: this checks the SPA
+  // fallback still serves index.html for a direct refresh.
+  ['/inventory/items/direct-refresh-check/edit', 'GET', 200, 'text/html'],
 ];
 for (const [route, method, status, type] of cases) {
   const response = await fetch(base + route, {
