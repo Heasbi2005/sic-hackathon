@@ -443,7 +443,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             type="button"
             onClick={() => {
               if (path.startsWith('/intelligence')) {
-                navigate('/intelligence?tab=assistant');
+                navigate('/intelligence');
               } else {
                 openAssistant();
               }

@@ -30,14 +30,8 @@ import { parseBarcode, ParsedBarcodeResult } from '../../utils/barcodeParser';
 import { useInventory } from '../../context/InventoryContext';
 import { Product } from '../../types/inventory';
 import { useRouter } from '../../router/Router';
-
-function cameraLabel(label: string, index: number) {
-  if (/\b(back|rear|environment)\b|خلفية/i.test(label)) return `كاميرا خلفية — ${label}`;
-  if (/\b(front|user|selfie)\b|أمامية/i.test(label)) return `كاميرا أمامية — ${label}`;
-  if (/\b(external|usb)\b|خارجية/i.test(label)) return `كاميرا خارجية — ${label}`;
-  if (/\b(integrated|built[ -]?in|internal)\b|مدمجة/i.test(label)) return `كاميرا مدمجة — ${label}`;
-  return label || `كاميرا ${index + 1}`;
-}
+import { useLocale } from '../../context/LocaleContext';
+import { barcodeScannerCopy, cameraLabel } from '../../i18n/barcodeScannerCopy';
 
 export interface ScanPayload {
   barcode: string;
@@ -61,11 +55,15 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   onClose,
   onScanSuccess,
   onScanPayload,
-  title = 'قارئ الباركود والـ QR الذكي',
-  subtitle = 'يدعم كود المنتجات المصرية EAN-13، والـ GS1 QR، وتواريخ الصلاحية والتشغيلات',
+  title,
+  subtitle,
   defaultContinuous = false,
   unknownAction = 'create',
 }) => {
+  const { locale } = useLocale();
+  const bc = barcodeScannerCopy(locale);
+  const resolvedTitle = title ?? bc.defaultTitle;
+  const resolvedSubtitle = subtitle ?? bc.defaultSubtitle;
   const { lookupBarcode, products } = useInventory();
   const { navigate } = useRouter();
 
@@ -189,7 +187,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
         product: matched,
       };
 
-      if (lookupRes.error){setErrorMessage(lookupRes.message || 'تعذر البحث عن الباركود');return;}
+      if (lookupRes.error){setErrorMessage(lookupRes.message || bc.errLookup);return;}
       if (!matched && unknownAction==='create' && !['/products/new','/inventory/new'].includes(window.location.pathname)) {
         await stopScanner();onClose();beginNewScannedProduct(cleanText,navigate);return;
       }
@@ -213,7 +211,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
         });
       }
     },
-    [isContinuous, lookupBarcode, onScanPayload, onScanSuccess, playBeep, unknownAction, navigate, onClose]
+    [isContinuous, lookupBarcode, onScanPayload, onScanSuccess, playBeep, unknownAction, navigate, onClose, bc.errLookup]
   );
 
   const startScanner = async (cameraIdOverride?: string) => {
@@ -280,21 +278,17 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
       await refreshCameras();
 
       if (err?.name === 'NotAllowedError' || err?.message?.includes('Permission denied')) {
-        setErrorMessage(
-          'لم يتم السماح باستخدام الكاميرا. يرجى تفعيل إذن الكاميرا من إعدادات المتصفح أو إدخال كود الصنف يدوياً.'
-        );
+        setErrorMessage(bc.errPermission);
       } else if (
         location.protocol !== 'https:' &&
         location.hostname !== 'localhost' &&
         location.hostname !== '127.0.0.1'
       ) {
-        setErrorMessage(
-          'تشغيل الكاميرا يتطلب اتصالاً آمناً (HTTPS) في المتصفحات الحديثة. يمكنك استخدام لوحة الإدخال اليدوي للباركود أدناه.'
-        );
+        setErrorMessage(bc.errHttps);
       } else if (err?.name === 'NotFoundError' || err?.message?.includes('Requested device not found')) {
-        setErrorMessage('تعذر العثور على كاميرا متصلة بالجهاز. يرجى كتابة الباركود يدوياً.');
+        setErrorMessage(bc.errNoCamera);
       } else {
-        setErrorMessage('تعذر بدء تشغيل الكاميرا حالياً. يرجى استخدام الإدخال اليدوي بالأسفل.');
+        setErrorMessage(bc.errStart);
       }
     }
   };
@@ -362,12 +356,12 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900">{title}</h3>
+                <h3 className="text-sm sm:text-base font-bold text-slate-900">{resolvedTitle}</h3>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-bold">
-                  الجيل الذكي GS1
+                  {bc.gs1Badge}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{resolvedSubtitle}</p>
             </div>
           </div>
 
@@ -375,8 +369,8 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
             <button
               onClick={() => setIsMuted(prev => !prev)}
               className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
-              title={isMuted ? 'تفعيل الصوت' : 'كتم الصوت'}
-              aria-label="التحكم بالصوت"
+              title={isMuted ? bc.muteOn : bc.muteOff}
+              aria-label={bc.soundAria}
             >
               {isMuted ? <VolumeX className="w-4 h-4 text-rose-500" /> : <Volume2 className="w-4 h-4 text-emerald-600" />}
             </button>
@@ -387,7 +381,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                 onClose();
               }}
               className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
-              aria-label="إغلاق المسح"
+              aria-label={bc.closeScanAria}
             >
               <X className="w-5 h-5" />
             </button>
@@ -402,20 +396,20 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
             <select
               value={selectedCameraId}
               onChange={handleCameraChange}
-              aria-label="اختيار الكاميرا"
+              aria-label={bc.chooseCameraAria}
               disabled={cameras.length === 0 || (cameras.length === 1 && selectedCameraId === cameras[0].id)}
               className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-indigo-500"
             >
               {cameras.length === 0 ? (
-                <option value="">الكاميرا الافتراضية للمتصفح</option>
+                <option value="">{bc.defaultCamera}</option>
               ) : (
                 <>
                   {!cameras.some(cam => cam.id === selectedCameraId) && (
-                    <option value="" disabled>اختر كاميرا</option>
+                    <option value="" disabled>{bc.pickCamera}</option>
                   )}
                   {cameras.map((cam, index) => (
                     <option key={cam.id} value={cam.id}>
-                      {cameraLabel(cam.label, index)}
+                      {cameraLabel(locale, cam.label, index)}
                     </option>
                   ))}
                 </>
@@ -431,7 +425,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
               onChange={e => setIsContinuous(e.target.checked)}
               className="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5"
             />
-            <span className="font-semibold text-slate-700">مسح متتابع سريع</span>
+            <span className="font-semibold text-slate-700">{bc.continuous}</span>
           </label>
         </div>
 
@@ -454,7 +448,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
               </div>
 
               <div className="absolute bottom-3 text-center bg-black/60 backdrop-blur-xs text-white/90 text-[11px] font-medium px-3 py-1 rounded-full border border-white/10">
-                ضع الباركود أو الـ QR داخل الإطار الأخضر
+                {bc.aimHint}
               </div>
             </div>
           )}
@@ -471,7 +465,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                 className="mt-3.5 inline-flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-colors border border-slate-700"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>إعادة تشغيل الكاميرا</span>
+                <span>{bc.restartCamera}</span>
               </button>
             </div>
           )}
@@ -497,7 +491,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                     <h4 className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5">
                       {scannedResult.matchedProduct
                         ? scannedResult.matchedProduct.name
-                        : 'صنف غير مسجل في المخزن حالياً'}
+                        : bc.unknownProduct}
                     </h4>
                   </div>
                 </div>
@@ -511,19 +505,19 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
               {scannedResult.matchedProduct && (
                 <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                   <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <span className="text-slate-400 text-[10px] block">الماركة / الفئة</span>
+                    <span className="text-slate-400 text-[10px] block">{bc.brandCategory}</span>
                     <span className="font-bold text-slate-800">{scannedResult.matchedProduct.brand}</span>
                   </div>
                   <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <span className="text-slate-400 text-[10px] block">الرصيد المتاح</span>
+                    <span className="text-slate-400 text-[10px] block">{bc.availableStock}</span>
                     <span className="font-bold text-emerald-600">
                       {scannedResult.matchedProduct.quantity} {scannedResult.matchedProduct.unit}
                     </span>
                   </div>
                   <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <span className="text-slate-400 text-[10px] block">سعر البيع</span>
+                    <span className="text-slate-400 text-[10px] block">{bc.salePrice}</span>
                     <span className="font-bold text-indigo-600">
-                      {scannedResult.matchedProduct.salePrice} ج.م
+                      {scannedResult.matchedProduct.salePrice} {bc.currency}
                     </span>
                   </div>
                 </div>
@@ -535,19 +529,19 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                   {scannedResult.parsed.gs1Data.batchNumber && (
                     <div className="flex items-center gap-1.5 px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-md font-semibold border border-indigo-100">
                       <Layers className="w-3 h-3" />
-                      <span>رقم التشغيلة: {scannedResult.parsed.gs1Data.batchNumber}</span>
+                      <span>{bc.batchLabel}: {scannedResult.parsed.gs1Data.batchNumber}</span>
                     </div>
                   )}
                   {scannedResult.parsed.gs1Data.expirationDate && (
                     <div className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 text-amber-700 rounded-md font-semibold border border-amber-100">
                       <Calendar className="w-3 h-3" />
-                      <span>تاريخ الصلاحية: {scannedResult.parsed.gs1Data.expirationDate}</span>
+                      <span>{bc.expiryLabel}: {scannedResult.parsed.gs1Data.expirationDate}</span>
                     </div>
                   )}
                   {scannedResult.parsed.gs1Data.productionDate && (
                     <div className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-md font-semibold border border-emerald-100">
                       <Calendar className="w-3 h-3" />
-                      <span>تاريخ الإنتاج: {scannedResult.parsed.gs1Data.productionDate}</span>
+                      <span>{bc.productionLabel}: {scannedResult.parsed.gs1Data.productionDate}</span>
                     </div>
                   )}
                 </div>
@@ -560,7 +554,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                     onClick={handleConfirmResult}
                     className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 shadow-xs"
                   >
-                    <span>تأكيد واستخدام الصنف</span>
+                    <span>{bc.confirmUse}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 ) : (
@@ -570,13 +564,13 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 shadow-xs"
                     >
                       <PlusCircle className="w-3.5 h-3.5" />
-                      <span>إضافة كصنف جديد بالبيانات</span>
+                      <span>{bc.addNewWithData}</span>
                     </button>
                     <button
                       onClick={handleConfirmResult}
                       className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors"
                     >
-                      استخدام الكود فقط
+                      {bc.useCodeOnly}
                     </button>
                   </>
                 )}
@@ -590,16 +584,16 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
           <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
             <span className="flex items-center gap-1.5">
               <Keyboard className="w-3.5 h-3.5 text-slate-500" />
-              <span>إدخال الباركود يدوياً أو بقارئ ليزر خارجي (USB)</span>
+              <span>{bc.manualLabel}</span>
             </span>
-            <span className="text-[11px] text-slate-400 font-normal">اضغط Enter بعد الإدخال</span>
+            <span className="text-[11px] text-slate-400 font-normal">{bc.pressEnter}</span>
           </label>
           <div className="flex items-center gap-2">
             <input
               type="text"
               value={manualCode}
               onChange={e => setManualCode(e.target.value)}
-              placeholder="مثال: 6221001010111 أو الصق رمز GS1"
+              placeholder={bc.manualPlaceholder}
               className="flex-1 px-3.5 py-2 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               dir="ltr"
             />
@@ -607,14 +601,14 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
               type="submit"
               className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
             >
-              بحث
+              {bc.search}
             </button>
           </div>
         </form>
 
         {/* Footer */}
         <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
-          <span>يدعم قارئ الباركود اللاسلكي والـ USB المباشر</span>
+          <span>{bc.footerHint}</span>
           <button
             type="button"
             onClick={() => {
@@ -623,7 +617,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
             }}
             className="px-3.5 py-1.5 text-xs font-bold text-slate-600 bg-slate-200/80 hover:bg-slate-200 rounded-xl transition-colors"
           >
-            إغلاق
+            {bc.close}
           </button>
         </div>
       </div>

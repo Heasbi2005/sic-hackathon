@@ -561,54 +561,40 @@ describe('plan screen: a new plan tells you what to do first', () => {
     });
   }
 
-  test('the brief names the first decision and the money split', async () => {
+  test('recommendations are a list, without the money essay', async () => {
     stubWork();
     const page = await renderPage('admin');
     await settle(4);
 
     const text = page.container.textContent || '';
-    assert.match(text, /ابدأ بهذا/, 'no "start with this" panel');
-    // The critical action is the one to start with, not the richer price action.
-    assert.match(text, /شيبسي منتهي/, 'the critical action was not named as the first decision');
-    // Money is grouped by what it MEASURES. The plan no longer shows a single
-    // «المال على الطاولة» figure, because that figure added sales revenue
-    // (259.84 for the markdown) to the book value of the disposed stock
-    // (120.00) — two kinds of number that cannot be summed.
+    assert.match(text, /شيبسي منتهي/, 'the critical action is missing from the list');
+    assert.match(text, /هوهوز كيك/, 'the price action is missing from the list');
+    // A summed banner mixed sales revenue with book value. Each row keeps its
+    // own figure; the screen does not add them or explain the arithmetic.
     assert.ok(!/المال على الطاولة/.test(text), 'the mixed-total money panel is back');
     assert.ok(!/استرداد متوقع/.test(text), '«استرداد متوقع» is back on the plan screen');
-    assert.match(text, /الأرقام المالية، كل نوع على حدة/, 'no per-kind money panel');
-    // The markdown's figure is labelled as revenue, not as cash recovered.
-    assert.match(text, /259\.84/, 'the markdown revenue is missing');
-    assert.match(text, /الإيراد المتوقع من الكمية/, 'the markdown figure is not labelled as revenue');
-    // The disposal's figure is labelled as book value of the stock.
-    // The disposal's old figure was 120.00 — its `potentialRecoveryCents`, i.e.
-    // "the stock is worth 120 if sold", which is exactly what a disposal does
-    // NOT do. The dictionary reports the book value of the affected stock
-    // instead (500.00 at 500c/unit), and says so.
-    assert.match(text, /500\.00/, 'the disposal book value is missing');
-    assert.match(text, /تكلفة المخزون المتأثر/, 'the disposal figure is not labelled as book value');
-    assert.match(text, /بلا مسار تنفيذ آلي/, 'the blocked count is not explained');
-    // The blocker is surfaced in words with a fix, not as a bare engine code —
-    // NO_SALES_HISTORY is a per-product marker, and bare codes were unreadable.
+    assert.ok(!/الأرقام المالية، كل نوع على حدة/.test(text), 'the money essay is back on the plan screen');
+    assert.ok(!/ابدأ بهذا/.test(text), 'the start-here panel is back');
+    assert.match(text, /259\.84/, 'the markdown revenue is missing from its row');
+    assert.match(text, /إيراد متوقع/, 'the markdown row is not labelled as revenue');
+    assert.match(text, /500\.00/, 'the disposal book value is missing from its row');
+    assert.match(text, /قيمة دفترية/, 'the disposal row is not labelled as book value');
     assert.match(text, /صنف بدون سعر بيع/, 'the data blocker is not surfaced in plain language');
     await page.cleanup();
   });
 
-  test('"افتح القرار" expands that exact row', async () => {
+  test('clicking a recommendation opens that row', async () => {
     stubWork();
     const page = await renderPage('admin');
     await settle(4);
 
-    const open = buttonsWithText(page.container, 'افتح القرار');
-    assert.equal(open.length, 1, 'the open-decision button is missing');
+    const row = page.container.querySelector('#action-act-critical > div');
+    assert.ok(row, 'the action row lost its stable id');
     await act(async () => {
-      open[0].dispatchEvent(new (globalThis as any).window.MouseEvent('click', { bubbles: true }));
+      row.dispatchEvent(new (globalThis as any).window.MouseEvent('click', { bubbles: true }));
     });
     await settle(3);
 
-    // The row must exist with its stable id, and the detail panel must be open.
-    const row = page.container.querySelector('#action-act-critical');
-    assert.ok(row, 'the action row lost its stable id, so the brief cannot target it');
     const text = page.container.textContent || '';
     assert.match(text, /طريقة الحساب|لماذا هذه التوصية/, 'clicking did not open the decision detail');
     await page.cleanup();
@@ -899,7 +885,7 @@ describe('plan screen: a blocked field can be fixed without leaving the plan', (
   });
 });
 
-describe('plan screen: filtering and bulk fixes', () => {
+describe('plan screen: the decision list and bulk fixes', () => {
   const planMixed = {
     ...PLAN_EMPTY,
     id: 'plan-mixed',
@@ -959,44 +945,16 @@ describe('plan screen: filtering and bulk fixes', () => {
     });
   }
 
-  test('a condition chip narrows the list and says so', async () => {
+  test('waiting recommendations are one list, with no filter bar', async () => {
     stubMixed();
     const page = await renderPage('admin');
     await settle(4);
-
-    assert.match(page.container.textContent || '', /كل التوصيات \(3\)/, 'the unfiltered state is not stated');
-    assert.match(page.container.textContent || '', /اضغط على تصنيف للتصفية/, 'nothing tells the user the chips filter');
-
-    const overstock = buttonsWithText(page.container, 'مخزون أعلى من المستهدف');
-    assert.ok(overstock.length >= 1, 'no overstock chip');
-    await act(async () => { overstock[0].click(); });
-    await settle(2);
 
     const text = page.container.textContent || '';
-    assert.match(text, /معروض 2 من 3/, 'the filtered count is not shown');
-    assert.match(text, /إلغاء التصفية/, 'no way to clear the filter');
-    // Assert on the rendered action rows, not on the page text: the brief's
-    // "ثم بالترتيب" list deliberately still shows every product.
+    assert.ok(!/اضغط على تصنيف للتصفية/.test(text), 'the condition filter bar is back');
+    assert.ok(!/بانتظار القرار/.test(text), 'the decision queue tabs are back');
     const rows = Array.from(page.container.querySelectorAll('[id^="action-"]'));
-    assert.equal(rows.length, 2, `filtered list shows ${rows.length} rows, expected 2`);
-    assert.ok(!rows.some(row => /صنف ثالث/.test(row.textContent || '')), 'the other category is still in the list');
-    await page.cleanup();
-  });
-
-  test('the brief condition counts filter the list too', async () => {
-    stubMixed();
-    const page = await renderPage('admin');
-    await settle(4);
-
-    // The brief renders condition pills; they are buttons now.
-    const pills = Array.from(page.container.querySelectorAll('button[aria-pressed]')) as HTMLButtonElement[];
-    assert.ok(pills.length > 0, 'the brief counts are not clickable');
-    const expiring = pills.find(pill => (pill.textContent || '').includes('قرب انتهاء الصلاحية'));
-    assert.ok(expiring, 'no expiring-soon pill in the brief');
-    await act(async () => { expiring!.click(); });
-    await settle(2);
-
-    assert.match(page.container.textContent || '', /معروض 1 من 3/, 'clicking the brief count did not filter');
+    assert.equal(rows.length, 3, `list shows ${rows.length} rows, expected 3`);
     await page.cleanup();
   });
 

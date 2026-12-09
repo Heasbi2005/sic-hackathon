@@ -116,7 +116,10 @@ function recordToTokens(record: Record<string, string> | undefined): Map<string,
   return new Map(Object.entries(record || {}));
 }
 
-export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onProposalChange }) => {
+export const AgentChat: React.FC<{ onProposalChange?: () => void; active?: boolean }> = ({
+  onProposalChange,
+  active = true,
+}) => {
   const { locale, t } = useLocale();
   const { navigate } = useRouter();
   const { currentUser } = useAuth();
@@ -139,13 +142,16 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
   );
   const [resumedRun, setResumedRun] = useState<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const threadRef = useRef<HTMLDivElement | null>(null);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const persistTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, sending]);
+    if (!active) return;
+    const thread = threadRef.current;
+    if (!thread) return;
+    thread.scrollTo({ top: thread.scrollHeight, behavior: 'auto' });
+  }, [messages, sending, activeId, active]);
 
   // Auto-grow the composer textarea (capped).
   useEffect(() => {
@@ -462,7 +468,7 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
         </div>
       )}
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
+      <div ref={threadRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
         {resumedRun && messages.length === 0 && (
           <div className="flex items-center justify-center gap-1.5 text-center text-xs text-text-muted" role="status">
             <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
@@ -638,7 +644,6 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
             </div>
           </div>
         )}
-        <div ref={bottomRef} />
       </div>
 
       <div className="shrink-0 border-t border-border-default bg-surface-card px-4 py-3 sm:px-6">
@@ -663,8 +668,9 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
             e.preventDefault();
             void send();
           }}
+          className="flex flex-col gap-2"
         >
-          <div className="rounded-md border border-border-input bg-surface-card focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
+          <div className="flex items-end gap-2 rounded-lg border border-border-input bg-surface-card p-2 focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
             <textarea
               ref={taRef}
               value={input}
@@ -679,22 +685,33 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
               placeholder={t('agent.placeholder')}
               aria-label={t('agent.placeholder')}
               disabled={sending}
-              className="max-h-40 min-h-12 w-full resize-none bg-transparent px-3.5 py-3 text-[15px] leading-6 text-text-heading outline-none placeholder:text-text-muted disabled:opacity-60"
+              dir={input.trim() ? 'auto' : undefined}
+              className="max-h-40 min-h-11 w-full flex-1 resize-none bg-transparent px-2 py-2.5 text-start text-[15px] leading-6 text-text-heading outline-none placeholder:text-text-muted disabled:opacity-60"
             />
-            <div className="flex items-center justify-between gap-3 px-2.5 pb-2.5">
-              <span className="text-xs text-text-subtle">{t('agent.newLineHint')}</span>
-              <Button
-                type="submit"
-                variant="dark"
-                size="md"
-                icon={<Send className="size-4 rtl-flip" />}
-                disabled={sending || input.trim().length === 0}
-                aria-label={t('agent.sendAria')}
-              >
-                {t('agent.send')}
-              </Button>
-            </div>
+            <Button
+              type="submit"
+              variant="dark"
+              size="md"
+              icon={<Send className="size-4 rtl-flip" />}
+              disabled={sending || input.trim().length === 0}
+              aria-label={t('agent.sendAria')}
+              className="shrink-0"
+            >
+              {t('agent.send')}
+            </Button>
           </div>
+          <p className="px-1 text-start text-xs leading-5 text-text-subtle">
+            {locale === 'ar' ? (
+              <>
+                <span className="ltr-isolate">Enter</span>
+                {' للإرسال · '}
+                <span className="ltr-isolate">Shift+Enter</span>
+                {' لسطر جديد'}
+              </>
+            ) : (
+              t('agent.newLineHint')
+            )}
+          </p>
         </form>
       </div>
     </div>

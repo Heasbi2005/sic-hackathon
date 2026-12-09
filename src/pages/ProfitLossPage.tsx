@@ -8,6 +8,7 @@ import { computeProfitAndLossReport } from '../utils/profitLoss';
 import { exportToExcel } from '../utils/exportUtils';
 import { exportReportPdf, printCustomReportPdf, type ReportPdfConfig } from '../utils/pdfExport';
 import { Button, PageContainer, PageHeader, Select } from '../components/ui';
+import { financePagesCopy } from '../i18n/financePagesCopy';
 
 const fmt = (value: number) =>
   Number(value || 0).toLocaleString('en-US', {
@@ -32,7 +33,8 @@ export const ProfitLossPage: React.FC = () => {
     storeName,
     showToast,
   } = useInventory();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const copy = useMemo(() => financePagesCopy(locale), [locale]);
   const { navigate } = useRouter();
 
   const [preset, setPreset] = useState<DateRangePreset>('30d');
@@ -81,11 +83,11 @@ export const ProfitLossPage: React.FC = () => {
     title: t('pnl.title'),
     subtitle: `${report.range.from} — ${report.range.to}`,
     storeName,
-    badge: 'قائمة الدخل',
+    badge: copy.profitLoss.incomeStatementBadge,
     documentNumber: `PNL-${report.range.to}`,
     profile: 'A4',
     columns: [
-      { header: 'البند', key: 'item', align: 'right', width: '40%' },
+      { header: copy.profitLoss.colItem, key: 'item', align: 'right', width: '40%' },
       { header: `${t('pnl.currentPeriod')} (${currency})`, key: 'current', align: 'left', width: '20%' },
       { header: `${t('pnl.previousPeriod')} (${currency})`, key: 'previous', align: 'left', width: '20%' },
       { header: t('pnl.delta'), key: 'delta', align: 'left', width: '20%' },
@@ -143,12 +145,12 @@ export const ProfitLossPage: React.FC = () => {
     const config = buildPdfConfig();
     exportToExcel(
       (config.rows || []).map(r => ({
-        البند: r.item,
+        [copy.profitLoss.exportColItem]: r.item,
         [t('pnl.currentPeriod')]: r.current,
         [t('pnl.previousPeriod')]: r.previous,
         [t('pnl.delta')]: r.delta,
       })),
-      `قائمة_الأرباح_والخسائر_${report.range.from}_${report.range.to}`
+      copy.profitLoss.exportExcelName(report.range.from, report.range.to)
     );
   };
 
@@ -157,8 +159,8 @@ export const ProfitLossPage: React.FC = () => {
     setExporting(true);
     const config = buildPdfConfig();
     try {
-      await exportReportPdf(config, `الأرباح_والخسائر_${report.range.to}.pdf`);
-      showToast('تم تصدير قائمة الأرباح والخسائر بنجاح');
+      await exportReportPdf(config, copy.profitLoss.exportPdfName(report.range.to));
+      showToast(copy.profitLoss.exportOk);
     } catch {
       printCustomReportPdf(config);
     } finally {
@@ -251,7 +253,7 @@ export const ProfitLossPage: React.FC = () => {
           <table className="w-full text-start text-[15px]">
             <thead className="border-b border-border-default bg-surface-muted text-sm font-semibold text-text-muted">
               <tr>
-                <th className="px-4 py-3.5 text-start">البند · {currency}</th>
+                <th className="px-4 py-3.5 text-start">{copy.profitLoss.colItemCurrency(currency)}</th>
                 <th className="px-4 py-3.5 text-end">
                   {t('pnl.currentPeriod')} ({report.range.from} — {report.range.to})
                 </th>

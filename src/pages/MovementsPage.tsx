@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { useRouter } from '../router/Router';
 import {
@@ -26,6 +26,8 @@ import { StatusDot } from '../components/ui/StatusDot';
 import { PageContainer, PageHeader } from '../components/ui/PageHeader';
 import { RowActionsMenu } from '../components/ui/RowActionsMenu';
 import { getDocumentLabel } from '../domain/documentRegistry';
+import { useLocale } from '../context/LocaleContext';
+import { movementsPageCopy } from '../i18n/inventoryPagesCopy';
 
 // Unified Movement Record Representation
 interface UnifiedMovementRecord {
@@ -49,19 +51,22 @@ interface UnifiedMovementRecord {
  * Secondary "status" of a movement (distinct from its type):
  * payment state for invoices, stock disposition for returns, "reconciled" for adjustments.
  */
-function getRecordStatus(rec: UnifiedMovementRecord): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' } {
+function getRecordStatus(
+  rec: UnifiedMovementRecord,
+  m: ReturnType<typeof movementsPageCopy>
+): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' } {
   const raw = rec.rawInvoice as { paymentStatus?: string; disposition?: string } | undefined;
   if (rec.type === 'in' || rec.type === 'out') {
-    if (raw?.paymentStatus === 'credit') return { label: 'آجل', tone: 'warning' };
-    if (raw?.paymentStatus === 'partial') return { label: 'سداد جزئي', tone: 'warning' };
-    return { label: 'مسدد', tone: 'success' };
+    if (raw?.paymentStatus === 'credit') return { label: m.paymentCredit, tone: 'warning' };
+    if (raw?.paymentStatus === 'partial') return { label: m.paymentPartial, tone: 'warning' };
+    return { label: m.paymentPaid, tone: 'success' };
   }
   if (rec.type === 'return_customer' || rec.type === 'return_supplier') {
-    if (raw?.disposition === 'damaged') return { label: 'تالف', tone: 'danger' };
-    if (raw?.disposition === 'quarantine') return { label: 'تحت الفحص', tone: 'warning' };
-    return { label: 'صالح للبيع', tone: 'success' };
+    if (raw?.disposition === 'damaged') return { label: m.dispositionDamaged, tone: 'danger' };
+    if (raw?.disposition === 'quarantine') return { label: m.dispositionQuarantine, tone: 'warning' };
+    return { label: m.dispositionSellable, tone: 'success' };
   }
-  return { label: 'تمت التسوية', tone: 'neutral' };
+  return { label: m.adjustmentDone, tone: 'neutral' };
 }
 
 export const MovementsPage: React.FC = () => {
@@ -75,7 +80,21 @@ export const MovementsPage: React.FC = () => {
     storeName,
     showToast,
   } = useInventory();
+  const { locale } = useLocale();
+  const m = useMemo(() => movementsPageCopy(locale), [locale]);
   const { navigate } = useRouter();
+
+  const formatMovementDate = useCallback(
+    (dateStr: string) =>
+      locale === 'en'
+        ? new Date(`${dateStr}T12:00:00`).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : formatDateArabic(dateStr),
+    [locale]
+  );
 
   // Filters State
   const [searchTerm, setSearchTerm] = useState('');
@@ -102,13 +121,13 @@ export const MovementsPage: React.FC = () => {
   const productCompanyMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const p of products) {
-      const comp = p.brand || p.supplierName || 'عام';
+      const comp = p.brand || p.supplierName || m.generalBrand;
       map.set(p.id, comp);
       map.set(p.name.trim().toLowerCase(), comp);
       map.set(p.code.trim().toLowerCase(), comp);
     }
     return map;
-  }, [products]);
+  }, [products, m.generalBrand]);
 
   // Aggregate Unified Movement Records
   const allRecords = useMemo(() => {
@@ -117,7 +136,8 @@ export const MovementsPage: React.FC = () => {
     // 1. Purchase Invoices (استلام)
     for (const pi of purchaseInvoices) {
       const items = pi.items || [];
-      const itemsSummary = items.map(it => it.productName).filter(Boolean).join('، ') || 'أصناف متنوعة';
+      const itemsSummary =
+        items.map(it => it.productName).filter(Boolean).join(locale === 'en' ? ', ' : '، ') || m.mixedItems;
       const totalPieces = pi.totalPieces || items.reduce((sum, it) => sum + (it.pieces || it.quantity || 0), 0);
 
       records.push({
@@ -126,13 +146,13 @@ export const MovementsPage: React.FC = () => {
         type: 'in',
         date: pi.date || pi.createdAt?.slice(0, 10) || new Date().toISOString().slice(0, 10),
         timestamp: new Date(pi.createdAt || pi.date).getTime() || Date.now(),
-        companyName: pi.supplierName || 'شركة توريد',
-        partyName: pi.delegateName || pi.supplierName || 'المورد',
+        companyName: pi.supplierName || m.defaultSupplier,
+        partyName: pi.delegateName || pi.supplierName || m.defaultSupplierParty,
         itemsSummary,
         itemsCount: items.length,
         totalPieces,
         netTotal: pi.netTotal || 0,
-        statusLabel: 'استلام',
+        statusLabel: m.typeIn,
         statusVariant: 'success',
         rawInvoice: pi,
       });
@@ -141,19 +161,20 @@ export const MovementsPage: React.FC = () => {
     // 2. Stock Out Invoices (صرف)
     for (const so of stockOutInvoices) {
       const items = so.items || [];
-      const itemsSummary = items.map(it => it.productName).filter(Boolean).join('، ') || 'أصناف منصرفة';
+      const itemsSummary =
+        items.map(it => it.productName).filter(Boolean).join(locale === 'en' ? ', ' : '، ') || m.dispensedItems;
       const totalPieces = so.totalPieces || items.reduce((sum, it) => sum + (it.pieces || it.quantity || 0), 0);
 
       const detectedCompanies = new Set<string>();
       for (const it of items) {
         const comp = productCompanyMap.get(it.productId) || productCompanyMap.get(it.productName.trim().toLowerCase());
-        if (comp && comp !== 'عام') detectedCompanies.add(comp);
+        if (comp && comp !== m.generalBrand) detectedCompanies.add(comp);
       }
       const companyLabel = detectedCompanies.size === 1
         ? Array.from(detectedCompanies)[0]
         : detectedCompanies.size > 1
-        ? `متعدد (${detectedCompanies.size})`
-        : 'الشركة العامة';
+        ? m.multiCompany(detectedCompanies.size)
+        : m.generalCompany;
 
       records.push({
         id: `out-${so.id}`,
@@ -162,12 +183,12 @@ export const MovementsPage: React.FC = () => {
         date: so.date || so.createdAt?.slice(0, 10) || new Date().toISOString().slice(0, 10),
         timestamp: new Date(so.createdAt || so.date).getTime() || Date.now(),
         companyName: companyLabel,
-        partyName: so.customerName || 'عميل / سوبرماركت',
+        partyName: so.customerName || m.customerParty,
         itemsSummary,
         itemsCount: items.length,
         totalPieces,
         netTotal: so.finalTotal ?? so.netTotal ?? 0,
-        statusLabel: 'صرف',
+        statusLabel: m.typeOut,
         statusVariant: 'brand',
         rawInvoice: so,
       });
@@ -176,7 +197,7 @@ export const MovementsPage: React.FC = () => {
     // 3. Returns (مرتجعات)
     for (const ret of returns) {
       const isCust = ret.direction === 'customer';
-      const comp = productCompanyMap.get(ret.productId) || 'عام';
+      const comp = productCompanyMap.get(ret.productId) || m.generalBrand;
 
       records.push({
         id: `ret-${ret.id}`,
@@ -185,12 +206,12 @@ export const MovementsPage: React.FC = () => {
         date: ret.timestamp ? ret.timestamp.slice(0, 10) : new Date().toISOString().slice(0, 10),
         timestamp: new Date(ret.timestamp).getTime() || Date.now(),
         companyName: comp,
-        partyName: ret.party || (isCust ? 'عميل' : 'مورد'),
+        partyName: ret.party || (isCust ? m.customerShort : m.supplierShort),
         itemsSummary: ret.productName,
         itemsCount: 1,
         totalPieces: ret.quantity,
         netTotal: ret.totalRefundAmount || 0,
-        statusLabel: isCust ? 'مرتجع عميل' : 'مرتجع مورد',
+        statusLabel: isCust ? m.typeCustReturn : m.typeSupReturn,
         statusVariant: 'warning',
         rawInvoice: ret,
       });
@@ -199,7 +220,7 @@ export const MovementsPage: React.FC = () => {
     // 4. Inventory Adjustments (تسويات جرد)
     const adjustments = movements.filter(m => m.type === 'adjustment');
     for (const adj of adjustments) {
-      const comp = productCompanyMap.get(adj.productId) || 'عام';
+      const comp = productCompanyMap.get(adj.productId) || m.generalBrand;
       records.push({
         id: `adj-${adj.id}`,
         movementNumber: adj.reference || `IW-ADJ-${adj.id.slice(0, 8)}`,
@@ -207,19 +228,19 @@ export const MovementsPage: React.FC = () => {
         date: adj.timestamp ? adj.timestamp.slice(0, 10) : new Date().toISOString().slice(0, 10),
         timestamp: new Date(adj.timestamp).getTime() || Date.now(),
         companyName: comp,
-        partyName: adj.party || 'المخزن الرئيسي (تسوية)',
+        partyName: adj.party || m.warehouseAdjustment,
         itemsSummary: adj.productName,
         itemsCount: 1,
         totalPieces: Math.abs(adj.quantity),
         netTotal: Math.abs(adj.quantity) * (adj.unitCost || 0),
-        statusLabel: 'تسوية',
+        statusLabel: m.typeAdjustment,
         statusVariant: 'neutral',
       });
     }
 
     // Sort newest first
     return records.sort((a, b) => b.timestamp - a.timestamp);
-  }, [purchaseInvoices, stockOutInvoices, returns, movements, productCompanyMap]);
+  }, [purchaseInvoices, stockOutInvoices, returns, movements, productCompanyMap, locale, m]);
 
   // Filtered Records
   const filteredRecords = useMemo(() => {
@@ -304,17 +325,7 @@ export const MovementsPage: React.FC = () => {
 
   // Export to Excel / CSV
   const handleExportExcel = () => {
-    const headers = [
-      'رقم الحركة',
-      'النوع',
-      'الشركة / المورد',
-      'الجهة',
-      'الأصناف',
-      'الكمية',
-      'القيمة (ج.م)',
-      'التاريخ',
-      'الحالة',
-    ];
+    const headers = m.excelHeaders;
 
     const rows = filteredRecords.map(r => [
       `"${r.movementNumber}"`,
@@ -333,68 +344,86 @@ export const MovementsPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `سجل_حركة_المخزون_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', m.excelFilename(new Date().toISOString().slice(0, 10)));
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    showToast('تم تصدير ملف Excel بنجاح', 'success');
+    showToast(m.excelExported, 'success');
   };
 
   // Export to PDF
   const handleExportPDF = async () => {
     if (filteredRecords.length === 0) {
-      showToast('لا توجد حركات مطابقة للتصدير', 'error');
+      showToast(m.pdfNoRows, 'error');
       return;
     }
     setIsExportingPdf(true);
     const exportDate = new Date().toISOString().slice(0, 10);
+    const piecesLocale = locale === 'en' ? 'en-US' : 'ar-EG-u-nu-latn';
     const config: ReportPdfConfig = {
-      title: 'سجل حركة المخزون',
-      subtitle: 'متابعة جميع حركات المخزون من استلام وصرف ومرتجعات وغيرها',
-      badge: 'سجل رسمي معتمد',
+      title: m.pdfTitle,
+      subtitle: m.pdfSubtitle,
+      badge: m.pdfBadge,
       documentNumber: `MOV-${exportDate}`,
       profile: 'AUTO_WIDE',
       metadata: [
-        { label: 'تاريخ التقرير', value: new Date().toLocaleDateString('ar-EG-u-nu-latn', { dateStyle: 'full' }) },
-        { label: 'المدير المسؤول', value: 'المدير العام' },
-        { label: 'الشركة المحددة', value: selectedCompany === 'all' ? 'جميع الشركات' : selectedCompany },
-        { label: 'نوع الحركة', value: selectedType === 'all' ? 'الكل' : selectedType === 'in' ? 'استلام' : selectedType === 'out' ? 'صرف' : 'مرتجع' },
-        { label: 'عدد الفواتير', value: `${filteredRecords.length}` },
+        { label: m.pdfMetaReportDate, value: m.formatReportDate(new Date()) },
+        { label: m.pdfMetaManager, value: m.pdfMetaManagerValue },
+        {
+          label: m.pdfMetaCompany,
+          value: selectedCompany === 'all' ? m.allCompanies : selectedCompany,
+        },
+        {
+          label: m.pdfMetaType,
+          value:
+            selectedType === 'all'
+              ? m.pdfTypeAll
+              : selectedType === 'in'
+              ? m.pdfTypeIn
+              : selectedType === 'out'
+              ? m.pdfTypeOut
+              : m.pdfTypeReturn,
+        },
+        { label: m.pdfMetaInvoiceCount, value: `${filteredRecords.length}` },
       ],
       summaryCards: [
-        { label: 'الفواتير المعروضة', value: `${summaryStats.invoicesCount}`, hint: 'إجمالي العمليات' },
-        { label: 'إجمالي قيمة القطع', value: `${summaryStats.totalPieces.toLocaleString('ar-EG-u-nu-latn')} ق`, hint: 'الكمية' },
-        { label: 'إجمالي القيمة المالية', value: formatEGP(summaryStats.totalAmount), hint: 'القيمة الإجمالية' },
+        { label: m.pdfCardShown, value: `${summaryStats.invoicesCount}`, hint: m.pdfCardShownHint },
+        {
+          label: m.pdfCardPieces,
+          value: `${summaryStats.totalPieces.toLocaleString(piecesLocale)} ${locale === 'en' ? 'p' : 'ق'}`,
+          hint: m.pdfCardPiecesHint,
+        },
+        { label: m.pdfCardAmount, value: formatEGP(summaryStats.totalAmount), hint: m.pdfCardAmountHint },
       ],
       columns: [
-        { header: 'رقم الحركة', key: 'inv', align: 'center', width: '16%' },
-        { header: 'النوع', key: 'type', align: 'center', width: '10%' },
-        { header: 'الشركة / المورد', key: 'comp', align: 'right', width: '18%' },
-        { header: 'الأصناف', key: 'items', align: 'right', width: '22%' },
-        { header: 'الكمية', key: 'pieces', align: 'center', width: '10%' },
-        { header: 'القيمة', key: 'total', align: 'left', width: '12%' },
-        { header: 'التاريخ', key: 'date', align: 'center', width: '12%' },
+        { header: m.pdfColInv, key: 'inv', align: 'center', width: '16%' },
+        { header: m.pdfColType, key: 'type', align: 'center', width: '10%' },
+        { header: m.pdfColComp, key: 'comp', align: 'right', width: '18%' },
+        { header: m.pdfColItems, key: 'items', align: 'right', width: '22%' },
+        { header: m.pdfColPieces, key: 'pieces', align: 'center', width: '10%' },
+        { header: m.pdfColTotal, key: 'total', align: 'left', width: '12%' },
+        { header: m.pdfColDate, key: 'date', align: 'center', width: '12%' },
       ],
       rows: filteredRecords.map(r => ({
         inv: r.movementNumber,
         type: r.statusLabel,
         comp: r.companyName,
         items: r.itemsSummary,
-        pieces: `${r.totalPieces.toLocaleString('ar-EG-u-nu-latn')} قطعة`,
+        pieces: `${r.totalPieces.toLocaleString(piecesLocale)} ${m.pdfPiecesUnit}`,
         total: formatEGP(r.netTotal),
-        date: formatDateArabic(r.date),
+        date: formatMovementDate(r.date),
       })),
       signatures: [
-        { role: 'مسؤول الحركة والاستلام', name: 'أمين المستودع' },
-        { role: 'المراجع المالي', name: 'المراجع المالي' },
-        { role: 'المشرف العام', name: 'المدير العام' },
+        { role: m.pdfSigWarehouse, name: m.pdfSigWarehouseName },
+        { role: m.pdfSigFinance, name: m.pdfSigFinanceName },
+        { role: m.pdfSigSupervisor, name: m.pdfSigSupervisorName },
       ],
-      footerNote: 'تم إصدار التقرير من نظام Hesabi لإدارة المخازن · 2026',
+      footerNote: m.pdfFooter,
     };
 
     try {
-      await exportReportPdf(config, `سجل_حركة_المخزون_${exportDate}.pdf`);
-      showToast('تم تصدير ملف PDF بنجاح', 'success');
+      await exportReportPdf(config, m.pdfFilename(exportDate));
+      showToast(m.pdfExported, 'success');
     } catch {
       printCustomReportPdf(config);
     } finally {
@@ -406,7 +435,7 @@ export const MovementsPage: React.FC = () => {
     () => [
       {
         id: 'number',
-        header: 'رقم الحركة',
+        header: m.colNumber,
         width: 140,
         stickyStart: true,
         accessorFn: r => r.movementNumber,
@@ -414,19 +443,19 @@ export const MovementsPage: React.FC = () => {
       },
       {
         id: 'type',
-        header: 'النوع',
+        header: m.colType,
         width: 115,
         accessorFn: r => r.statusLabel,
       },
       {
         id: 'company',
-        header: 'الشركة / الطرف',
+        header: m.colCompany,
         width: 170,
         accessorFn: r => r.companyName,
       },
       {
         id: 'items',
-        header: 'الأصناف',
+        header: m.colItems,
         width: 220,
         defaultHidden: true,
         accessorFn: r => r.itemsSummary,
@@ -434,7 +463,7 @@ export const MovementsPage: React.FC = () => {
       },
       {
         id: 'pieces',
-        header: 'الكمية',
+        header: m.colQuantity,
         width: 100,
         numeric: true,
         defaultHidden: true,
@@ -443,7 +472,7 @@ export const MovementsPage: React.FC = () => {
       },
       {
         id: 'total',
-        header: 'القيمة · ج.م',
+        header: m.colValue,
         width: 125,
         numeric: true,
         accessorFn: r => r.netTotal,
@@ -452,29 +481,29 @@ export const MovementsPage: React.FC = () => {
       },
       {
         id: 'date',
-        header: 'التاريخ',
+        header: m.colDate,
         width: 115,
         accessorFn: r => r.date,
-        cell: r => <span className="text-text-muted">{formatDateArabic(r.date)}</span>,
+        cell: r => <span className="text-text-muted">{formatMovementDate(r.date)}</span>,
       },
       {
         id: 'status',
-        header: 'الحالة',
+        header: m.colStatus,
         width: 110,
-        accessorFn: r => getRecordStatus(r).label,
+        accessorFn: r => getRecordStatus(r, m).label,
         cell: r => {
-          const s = getRecordStatus(r);
+          const s = getRecordStatus(r, m);
           return <StatusDot tone={s.tone} label={s.label} />;
         },
       },
     ],
-    []
+    [m, formatMovementDate]
   );
 
   return (
     <PageContainer>
       <PageHeader
-        title={getDocumentLabel('stock_ledger')}
+        title={getDocumentLabel('stock_ledger', locale)}
         secondaryActions={[
           {
             id: 'excel',
@@ -500,7 +529,7 @@ export const MovementsPage: React.FC = () => {
               aria-expanded={isAddMenuOpen}
               icon={<Plus className="size-4" aria-hidden="true" />}
             >
-              إضافة حركة
+              {m.addMovement}
             </Button>
 
             {isAddMenuOpen && (
@@ -509,10 +538,10 @@ export const MovementsPage: React.FC = () => {
                 className="absolute end-0 z-50 mt-2 w-56 rounded-lg border border-border-default bg-surface-card p-1.5 text-start shadow-md"
               >
                 {[
-                  { to: '/purchases/new', label: 'استلام بضاعة (وارد)', icon: <ArrowDownLeft className="size-4 text-success-text" /> },
-                  { to: '/sales/new', label: 'بيع جديد (صادر)', icon: <Truck className="size-4 text-text-muted" /> },
-                  { to: '/sales/returns', label: 'مرتجعات المبيعات', icon: <RotateCcw className="size-4 text-warning-text" /> },
-                  { to: '/inventory/stocktake', label: 'الجرد والتسويات', icon: <ClipboardCheck className="size-4 text-text-muted" /> },
+                  { to: '/purchases/new', label: m.menuReceive, icon: <ArrowDownLeft className="size-4 text-success-text" /> },
+                  { to: '/sales/new', label: m.menuSale, icon: <Truck className="size-4 text-text-muted" /> },
+                  { to: '/sales/returns', label: m.menuSalesReturns, icon: <RotateCcw className="size-4 text-warning-text" /> },
+                  { to: '/inventory/stocktake', label: m.menuStocktake, icon: <ClipboardCheck className="size-4 text-text-muted" /> },
                 ].map(item => (
                   <button
                     key={item.to}
@@ -540,17 +569,21 @@ export const MovementsPage: React.FC = () => {
         getRowId={r => r.id}
         searchValue={searchTerm}
         onSearchChange={setSearchTerm}
-        searchPlaceholder="ابحث برقم الحركة، الصنف، أو المورد..."
+        searchPlaceholder={m.searchPlaceholder}
         onRowClick={rec => rec.rawInvoice && handleViewInvoice(rec)}
-        summaryText={`${filteredRecords.length.toLocaleString('en-US')} حركة · ${summaryStats.totalPieces.toLocaleString('en-US')} قطعة · ${summaryStats.totalAmount.toLocaleString('en-US', { maximumFractionDigits: 0 })} ج.م`}
+        summaryText={m.summary(
+          filteredRecords.length.toLocaleString('en-US'),
+          summaryStats.totalPieces.toLocaleString('en-US'),
+          summaryStats.totalAmount.toLocaleString('en-US', { maximumFractionDigits: 0 })
+        )}
         toolbarTabs={
           <>
             {(
               [
-                ['all', 'الكل', allRecords.length],
-                ['in', 'استلام', allRecords.filter(r => r.type === 'in').length],
-                ['out', 'صرف', allRecords.filter(r => r.type === 'out').length],
-                ['return', 'مرتجع', allRecords.filter(r => r.type.startsWith('return')).length],
+                ['all', m.tabAll, allRecords.length],
+                ['in', m.tabIn, allRecords.filter(r => r.type === 'in').length],
+                ['out', m.tabOut, allRecords.filter(r => r.type === 'out').length],
+                ['return', m.tabReturn, allRecords.filter(r => r.type.startsWith('return')).length],
               ] as const
             ).map(([val, label, count]) => (
               <button
@@ -574,10 +607,10 @@ export const MovementsPage: React.FC = () => {
             <select
               value={selectedCompany}
               onChange={e => setSelectedCompany(e.target.value)}
-              aria-label="الشركة / المورد"
+              aria-label={m.companyAria}
               className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading focus:border-brand-600 focus:outline-none"
             >
-              <option value="all">جميع الشركات</option>
+              <option value="all">{m.allCompanies}</option>
               {companies.map(c => (
                 <option key={c.id} value={c.name}>
                   {c.name}
@@ -586,14 +619,14 @@ export const MovementsPage: React.FC = () => {
             </select>
             <input
               type="date"
-              aria-label="من تاريخ"
+              aria-label={m.dateFromAria}
               value={dateRange.start}
               onChange={e => setDateRange(prev => ({ ...prev, start: e.target.value }))}
               className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading ltr-isolate"
             />
             <input
               type="date"
-              aria-label="إلى تاريخ"
+              aria-label={m.dateToAria}
               value={dateRange.end}
               onChange={e => setDateRange(prev => ({ ...prev, end: e.target.value }))}
               className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading ltr-isolate"
@@ -604,7 +637,7 @@ export const MovementsPage: React.FC = () => {
           <RowActionsMenu
             actions={[
               {
-                label: 'معاينة المستند',
+                label: m.viewDocument,
                 icon: <Eye />,
                 onSelect: () => handleViewInvoice(rec),
                 hidden: !rec.rawInvoice,

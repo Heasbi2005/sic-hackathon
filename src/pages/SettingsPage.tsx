@@ -15,6 +15,11 @@ import {
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import { useLocale } from '../context/LocaleContext';
+import {
+  DEFAULT_CATEGORIES_AR,
+  DEFAULT_UNITS_AR,
+  settingsCopy,
+} from '../i18n/settingsCopy';
 import { useRouter } from '../router/Router';
 import { TeamPanel } from '../components/team/TeamPanel';
 import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
@@ -29,12 +34,10 @@ import {
 
 type SettingsTab = 'business' | 'users' | 'catalog' | 'opening' | 'printing' | 'preferences';
 
-const DEFAULT_CATEGORIES = ['مقرمشات', 'مشروبات', 'ألبان', 'شوكولاتة وبسكويت', 'سلع غذائية'];
-const DEFAULT_UNITS = ['قطعة', 'باكت', 'كرتونة', 'عبوة', 'كيلو'];
-
 export const SettingsPage: React.FC = () => {
   const { currentUser } = useAuth();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const copy = settingsCopy(locale);
   const { search, navigate } = useRouter();
   const {
     storeName,
@@ -85,10 +88,10 @@ export const SettingsPage: React.FC = () => {
 
   // 3. Categories & Units
   const [categoriesDraft, setCategoriesDraft] = useState<string[]>(
-    productCategories.length ? productCategories : DEFAULT_CATEGORIES
+    productCategories.length ? productCategories : locale === 'en' ? copy.defaultCategories : DEFAULT_CATEGORIES_AR
   );
   const [unitsDraft, setUnitsDraft] = useState<string[]>(
-    productUnits.length ? productUnits : DEFAULT_UNITS
+    productUnits.length ? productUnits : locale === 'en' ? copy.defaultUnits : DEFAULT_UNITS_AR
   );
   const [newCatInput, setNewCatInput] = useState('');
   const [newUnitInput, setNewUnitInput] = useState('');
@@ -106,7 +109,7 @@ export const SettingsPage: React.FC = () => {
     'A4' | 'THERMAL_80' | 'THERMAL_58' | 'STANDARD_WIDE'
   >(appSettings.defaultPrintProfile || 'A4');
   const [footerNoteDraft, setFooterNoteDraft] = useState(
-    appSettings.invoiceFooterNote || 'البضاعة المباعة ترد وتستبدل طبقاً للشروط'
+    appSettings.invoiceFooterNote || copy.defaultFooterNote
   );
   const [showTaxRegDraft, setShowTaxRegDraft] = useState(
     appSettings.showTaxAndRegOnInvoice !== false
@@ -124,7 +127,7 @@ export const SettingsPage: React.FC = () => {
     setRegDraft(appSettings.commercialReg || '');
     setTaxDraft(appSettings.taxId || '');
     setPrintProfileDraft(appSettings.defaultPrintProfile || 'A4');
-    setFooterNoteDraft(appSettings.invoiceFooterNote || 'البضاعة المباعة ترد وتستبدل طبقاً للشروط');
+    setFooterNoteDraft(appSettings.invoiceFooterNote || copy.defaultFooterNote);
     setShowTaxRegDraft(appSettings.showTaxAndRegOnInvoice !== false);
     if (productCategories.length) setCategoriesDraft(productCategories);
     if (productUnits.length) setUnitsDraft(productUnits);
@@ -132,7 +135,7 @@ export const SettingsPage: React.FC = () => {
       setOpeningAmountDraft(String(openingBalance.amount));
       setOpeningDateDraft(openingBalance.asOfDate);
     }
-  }, [storeName, currency, expiryAlertDays, appSettings, productCategories, productUnits, openingBalance]);
+  }, [storeName, currency, expiryAlertDays, appSettings, productCategories, productUnits, openingBalance, copy.defaultFooterNote]);
 
   const selectTab = (tab: SettingsTab) => {
     setActiveTab(tab);
@@ -146,7 +149,7 @@ export const SettingsPage: React.FC = () => {
     try {
       const res = await updateTenantSettings({
         storeName: nameDraft.trim(),
-        currency: currencyDraft.trim() || 'ج.م',
+        currency: currencyDraft.trim() || copy.defaultCurrencySymbol,
         appSettings: {
           phone: phoneDraft.trim(),
           address: addressDraft.trim(),
@@ -154,7 +157,7 @@ export const SettingsPage: React.FC = () => {
           taxId: taxDraft.trim(),
         },
       });
-      if (res.success) showToast('تم حفظ بيانات المنشأة');
+      if (res.success) showToast(copy.toastBusinessSaved);
     } finally {
       setSaving(false);
     }
@@ -168,7 +171,7 @@ export const SettingsPage: React.FC = () => {
         productCategories: nextCats,
         productUnits: nextUnits,
       });
-      if (res.success) showToast('تم حفظ التصنيفات والوحدات');
+      if (res.success) showToast(copy.toastCatalogSaved);
     } finally {
       setSaving(false);
     }
@@ -179,7 +182,7 @@ export const SettingsPage: React.FC = () => {
     if (!isAdmin || saving) return;
     const amt = Number(openingAmountDraft);
     if (!Number.isFinite(amt) || amt < 0 || !openingDateDraft) {
-      showToast('أدخل مبلغاً غير سالب وتاريخاً صحيحاً', 'error');
+      showToast(copy.toastOpeningInvalid, 'error');
       return;
     }
     setSaving(true);
@@ -187,7 +190,7 @@ export const SettingsPage: React.FC = () => {
       const res = await updateTenantSettings({
         openingBalance: { amount: amt, asOfDate: openingDateDraft },
       });
-      if (res.success) showToast('تم تحديث الرصيد الافتتاحي للخزينة');
+      if (res.success) showToast(copy.toastOpeningSaved);
     } finally {
       setSaving(false);
     }
@@ -205,7 +208,7 @@ export const SettingsPage: React.FC = () => {
           showTaxAndRegOnInvoice: showTaxRegDraft,
         },
       });
-      if (res.success) showToast('تم حفظ إعدادات الطباعة والفواتير');
+      if (res.success) showToast(copy.toastPrintingSaved);
     } finally {
       setSaving(false);
     }
@@ -218,7 +221,7 @@ export const SettingsPage: React.FC = () => {
     setSaving(true);
     try {
       const res = await updateTenantSettings({ expiryAlertDays: days });
-      if (res.success) showToast('تم حفظ التفضيلات');
+      if (res.success) showToast(copy.toastPreferencesSaved);
     } finally {
       setSaving(false);
     }
@@ -232,7 +235,7 @@ export const SettingsPage: React.FC = () => {
     a.download = `hesabi-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('تم تنزيل النسخة الاحتياطية');
+    showToast(copy.toastBackupDownloaded);
   };
 
   const navTabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
@@ -282,12 +285,12 @@ export const SettingsPage: React.FC = () => {
             <form onSubmit={saveBusiness} className="max-w-xl space-y-6">
               <h2 className="text-lg font-bold text-text-heading">{t('settings.tabBusiness')}</h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input label="اسم المنشأة" required disabled={!isAdmin} value={nameDraft} onChange={e => setNameDraft(e.target.value)} />
-                <Input label="رمز العملة" required disabled={!isAdmin} value={currencyDraft} onChange={e => setCurrencyDraft(e.target.value)} />
-                <Input label="رقم الهاتف" disabled={!isAdmin} value={phoneDraft} onChange={e => setPhoneDraft(e.target.value)} />
-                <Input label="العنوان" disabled={!isAdmin} value={addressDraft} onChange={e => setAddressDraft(e.target.value)} />
-                <Input label="السجل التجاري" disabled={!isAdmin} value={regDraft} onChange={e => setRegDraft(e.target.value)} />
-                <Input label="البطاقة الضريبية" disabled={!isAdmin} value={taxDraft} onChange={e => setTaxDraft(e.target.value)} />
+                <Input label={copy.fieldStoreName} required disabled={!isAdmin} value={nameDraft} onChange={e => setNameDraft(e.target.value)} />
+                <Input label={copy.fieldCurrency} required disabled={!isAdmin} value={currencyDraft} onChange={e => setCurrencyDraft(e.target.value)} />
+                <Input label={copy.fieldPhone} disabled={!isAdmin} value={phoneDraft} onChange={e => setPhoneDraft(e.target.value)} />
+                <Input label={copy.fieldAddress} disabled={!isAdmin} value={addressDraft} onChange={e => setAddressDraft(e.target.value)} />
+                <Input label={copy.fieldCommercialReg} disabled={!isAdmin} value={regDraft} onChange={e => setRegDraft(e.target.value)} />
+                <Input label={copy.fieldTaxId} disabled={!isAdmin} value={taxDraft} onChange={e => setTaxDraft(e.target.value)} />
               </div>
               {isAdmin && (
                 <Button type="submit" size="md" isLoading={saving} icon={<Save className="size-4" />}>
@@ -303,7 +306,7 @@ export const SettingsPage: React.FC = () => {
               {isAdmin ? (
                 <TeamPanel />
               ) : (
-                <p className="text-base text-text-muted">إدارة المستخدمين متاحة لمدير النظام فقط.</p>
+                <p className="text-base text-text-muted">{copy.usersAdminOnly}</p>
               )}
             </div>
           )}
@@ -313,7 +316,7 @@ export const SettingsPage: React.FC = () => {
               <h2 className="text-lg font-bold text-text-heading">{t('settings.tabCategoriesUnits')}</h2>
 
               <div className="space-y-3">
-                <h3 className="text-base font-semibold text-text-heading">تصنيفات الأصناف</h3>
+                <h3 className="text-base font-semibold text-text-heading">{copy.categoriesHeading}</h3>
                 <div className="flex flex-wrap gap-2">
                   {categoriesDraft.map(cat => (
                     <span
@@ -324,7 +327,7 @@ export const SettingsPage: React.FC = () => {
                       {isAdmin && (
                         <button
                           type="button"
-                          aria-label={`حذف ${cat}`}
+                          aria-label={copy.deleteCategoryAria(cat)}
                           onClick={() => {
                             const next = categoriesDraft.filter(c => c !== cat);
                             setCategoriesDraft(next);
@@ -341,7 +344,7 @@ export const SettingsPage: React.FC = () => {
                 {isAdmin && (
                   <div className="flex items-center gap-2 pt-1">
                     <Input
-                      placeholder="تصنيف جديد..."
+                      placeholder={copy.newCategoryPlaceholder}
                       value={newCatInput}
                       onChange={e => setNewCatInput(e.target.value)}
                       className="max-w-xs"
@@ -360,14 +363,14 @@ export const SettingsPage: React.FC = () => {
                         void saveCatalog(next, unitsDraft);
                       }}
                     >
-                      إضافة
+                      {copy.add}
                     </Button>
                   </div>
                 )}
               </div>
 
               <div className="space-y-3 border-t border-border-default pt-6">
-                <h3 className="text-base font-semibold text-text-heading">وحدات القياس</h3>
+                <h3 className="text-base font-semibold text-text-heading">{copy.unitsHeading}</h3>
                 <div className="flex flex-wrap gap-2">
                   {unitsDraft.map(unit => (
                     <span
@@ -378,7 +381,7 @@ export const SettingsPage: React.FC = () => {
                       {isAdmin && (
                         <button
                           type="button"
-                          aria-label={`حذف ${unit}`}
+                          aria-label={copy.deleteUnitAria(unit)}
                           onClick={() => {
                             const next = unitsDraft.filter(u => u !== unit);
                             setUnitsDraft(next);
@@ -395,7 +398,7 @@ export const SettingsPage: React.FC = () => {
                 {isAdmin && (
                   <div className="flex items-center gap-2 pt-1">
                     <Input
-                      placeholder="وحدة جديدة..."
+                      placeholder={copy.newUnitPlaceholder}
                       value={newUnitInput}
                       onChange={e => setNewUnitInput(e.target.value)}
                       className="max-w-xs"
@@ -414,7 +417,7 @@ export const SettingsPage: React.FC = () => {
                         void saveCatalog(categoriesDraft, next);
                       }}
                     >
-                      إضافة
+                      {copy.add}
                     </Button>
                   </div>
                 )}
@@ -426,7 +429,7 @@ export const SettingsPage: React.FC = () => {
             <form onSubmit={saveOpening} className="max-w-md space-y-4">
               <h2 className="text-lg font-bold text-text-heading">{t('settings.tabOpeningBalance')}</h2>
               <Input
-                label={`قيمة الرصيد الافتتاحي (${currency})`}
+                label={copy.openingAmountLabel(currency)}
                 type="number"
                 min="0"
                 step="0.01"
@@ -436,7 +439,7 @@ export const SettingsPage: React.FC = () => {
                 onChange={e => setOpeningAmountDraft(e.target.value)}
               />
               <Input
-                label="بتاريخ"
+                label={copy.openingDateLabel}
                 type="date"
                 required
                 disabled={!isAdmin}
@@ -455,24 +458,24 @@ export const SettingsPage: React.FC = () => {
             <form onSubmit={savePrinting} className="max-w-lg space-y-4">
               <h2 className="text-lg font-bold text-text-heading">{t('settings.tabPrinting')}</h2>
               <Select
-                label="مقاس الطباعة الافتراضي"
+                label={copy.printProfileLabel}
                 disabled={!isAdmin}
                 value={printProfileDraft}
                 onChange={e => setPrintProfileDraft(e.target.value as typeof printProfileDraft)}
               >
-                <option value="A4">A4 (مستند قياسي)</option>
-                <option value="THERMAL_80">حراري 80mm (إيصال)</option>
-                <option value="THERMAL_58">حراري 58mm (إيصال)</option>
-                <option value="STANDARD_WIDE">عريض أفقي</option>
+                <option value="A4">{copy.printA4}</option>
+                <option value="THERMAL_80">{copy.printThermal80}</option>
+                <option value="THERMAL_58">{copy.printThermal58}</option>
+                <option value="STANDARD_WIDE">{copy.printWide}</option>
               </Select>
               <Input
-                label="نص تذييل الفاتورة"
+                label={copy.footerNoteLabel}
                 disabled={!isAdmin}
                 value={footerNoteDraft}
                 onChange={e => setFooterNoteDraft(e.target.value)}
               />
               <Checkbox
-                label="إظهار السجل التجاري والبطاقة الضريبية على الفاتورة"
+                label={copy.showTaxRegLabel}
                 disabled={!isAdmin}
                 checked={showTaxRegDraft}
                 onChange={e => setShowTaxRegDraft(e.target.checked)}
@@ -495,14 +498,14 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div className="flex items-center justify-between border-b border-border-default pb-4">
-                <span className="text-base font-medium text-text-heading">التنبيهات الصوتية للنواقص</span>
-                <Checkbox checked={isSoundEnabled} onChange={() => toggleSound()} label={isSoundEnabled ? 'مفعّل' : 'صامت'} />
+                <span className="text-base font-medium text-text-heading">{copy.soundAlertsHeading}</span>
+                <Checkbox checked={isSoundEnabled} onChange={() => toggleSound()} label={isSoundEnabled ? copy.soundOn : copy.soundOff} />
               </div>
 
               <form onSubmit={savePreferences} className="flex flex-wrap items-end gap-3 border-b border-border-default pb-4">
                 <div className="w-60">
                   <Input
-                    label="بدء تنبيه الصلاحية قبل (يوم)"
+                    label={copy.expiryAlertDaysLabel}
                     type="number"
                     min="60"
                     max="3650"
@@ -519,9 +522,9 @@ export const SettingsPage: React.FC = () => {
               </form>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-base font-medium text-text-heading">النسخ الاحتياطي</span>
+                <span className="text-base font-medium text-text-heading">{copy.backupHeading}</span>
                 <Button type="button" variant="ghost" size="md" icon={<Download className="size-4" />} onClick={handleDownloadBackup}>
-                  تنزيل JSON
+                  {copy.downloadJson}
                 </Button>
               </div>
             </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -16,7 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import { useInventory } from '../../context/InventoryContext';
+import { useLocale } from '../../context/LocaleContext';
 import { LinkedInvoiceType, PartyType, PaymentMethod } from '../../types/inventory';
+import { paymentsCopy, settlementMethodOptions } from '../../i18n/paymentsCopy';
 
 export interface SettlementModalConfig {
   isOpen: boolean;
@@ -39,19 +41,15 @@ interface PaymentSettlementModalProps {
   onSuccess?: () => void;
 }
 
-const paymentMethods: Array<{ value: PaymentMethod; label: string }> = [
-  { value: 'cash', label: 'نقدي (كاش بالدرج)' },
-  { value: 'wallet', label: 'محفظة إلكترونية / إنستاباي' },
-  { value: 'bank_transfer', label: 'تحويل بنكي' },
-  { value: 'cheque', label: 'شيك بنكي' },
-];
-
 export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
   config,
   onClose,
   onSuccess,
 }) => {
   const { createPaymentVoucher, companies, suppliers, delegates, stockOutInvoices, purchaseInvoices } = useInventory();
+  const { t, locale } = useLocale();
+  const copy = useMemo(() => paymentsCopy(locale), [locale]);
+  const paymentMethods = useMemo(() => settlementMethodOptions(locale), [locale]);
 
   const [direction, setDirection] = useState<'IN' | 'OUT'>(config.direction);
   const [partyType, setPartyType] = useState<PartyType>(config.partyType);
@@ -111,12 +109,12 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
 
     const parsedAmount = typeof amount === 'number' ? amount : parseFloat(String(amount));
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      setErrorMsg('يرجى إدخال مبلغ صحيح أكبر من الصفر');
+      setErrorMsg(copy.errAmount);
       return;
     }
 
     if (!partyName.trim()) {
-      setErrorMsg('يرجى تحديد أو إدخال اسم الطرف المعني (الشركة أو العميل)');
+      setErrorMsg(copy.errParty);
       return;
     }
 
@@ -140,10 +138,10 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
         onSuccess?.();
         onClose();
       } else {
-        setErrorMsg(res.error || 'تعذر إتمام تسجيل فاتورة السداد');
+        setErrorMsg(res.error || copy.errSaveFailed);
       }
     } catch {
-      setErrorMsg('حدث خطأ غير متوقع أثناء الحفظ');
+      setErrorMsg(copy.errUnexpected);
     } finally {
       setIsSubmitting(false);
     }
@@ -183,12 +181,12 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold leading-tight">
-                {direction === 'IN' ? 'إيصال تحصيل نقدية (وارد للخزينة +IN)' : 'إيصال صرف نقدية (سداد من الخزينة -OUT)'}
+                {direction === 'IN' ? copy.settlementTitleIn : copy.settlementTitleOut}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 {isInvoiceSettlement
-                  ? `تسوية مرتبطة بالفاتورة ${linkedInvoiceNumber || ''}`
-                  : 'تسوية حركة نقدية وإيصال مالي لحظي'}
+                  ? copy.settlementLinked(linkedInvoiceNumber || '')
+                  : copy.settlementInstant}
               </p>
             </div>
           </div>
@@ -197,7 +195,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
             onClick={onClose}
             disabled={isSubmitting}
             className="rounded-xl p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 transition-colors cursor-pointer"
-            aria-label="إغلاق"
+            aria-label={t('common.close')}
           >
             <X className="h-5 w-5" />
           </button>
@@ -218,17 +216,26 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
               <div className="flex items-center justify-between font-medium text-slate-600">
                 <span className="flex items-center gap-1.5">
                   <Receipt className="h-3.5 w-3.5 text-indigo-600" />
-                  رقم الفاتورة: <span className="font-mono font-bold text-slate-900">{linkedInvoiceNumber}</span>
+                  {copy.invoiceNumberLabel}{' '}
+                  <span className="font-mono font-bold text-slate-900">{linkedInvoiceNumber}</span>
                 </span>
                 <span className="text-slate-500">
-                  {linkedInvoiceType === 'purchase' ? 'فاتورة مشتريات (مورد)' : 'فاتورة مبيعات (عميل)'}
+                  {linkedInvoiceType === 'purchase'
+                    ? copy.purchaseInvoiceSupplier
+                    : copy.salesInvoiceCustomer}
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-slate-200/70 pt-2">
-                <span className="text-slate-500">الطرف: <strong className="text-slate-900">{partyName}</strong></span>
+                <span className="text-slate-500">
+                  {copy.partyLabel} <strong className="text-slate-900">{partyName}</strong>
+                </span>
                 {maxInvoiceRemaining !== undefined && (
                   <span className="font-mono font-bold text-rose-600">
-                    المتبقي: {maxInvoiceRemaining.toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 2 })} ج
+                    {copy.remainingLabel}{' '}
+                    {maxInvoiceRemaining.toLocaleString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
+                      minimumFractionDigits: 2,
+                    })}{' '}
+                    {copy.currencyShort}
                   </span>
                 )}
               </div>
@@ -239,7 +246,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
           {!isInvoiceSettlement && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">نوع الحركة</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">{copy.movementType}</label>
                 <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl h-12 items-center">
                   <button
                     type="button"
@@ -250,7 +257,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    + وارد IN
+                    {copy.directionIn}
                   </button>
                   <button
                     type="button"
@@ -261,23 +268,23 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    - صادر OUT
+                    {copy.directionOut}
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">تصنيف الطرف</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">{copy.partyCategory}</label>
                 <div className="relative">
                   <select
                     value={partyType}
                     onChange={e => setPartyType(e.target.value as PartyType)}
                     className="w-full h-12 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer"
                   >
-                    <option value="supplier">شركة / مورد</option>
-                    <option value="customer">عميل / تاجر</option>
-                    <option value="delegate">مندوب مبيعات</option>
-                    <option value="other">طرف آخر</option>
+                    <option value="supplier">{copy.partySupplier}</option>
+                    <option value="customer">{copy.partyCustomer}</option>
+                    <option value="delegate">{copy.partyDelegate}</option>
+                    <option value="other">{copy.partyOther}</option>
                   </select>
                 </div>
               </div>
@@ -287,7 +294,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
           {/* Party Name Field */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              اسم الطرف (الشركة / العميل) <span className="text-rose-500">*</span>
+              {copy.partyNameRequired} <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <input
@@ -296,7 +303,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
                 value={partyName}
                 onChange={e => setPartyName(e.target.value)}
                 disabled={isInvoiceSettlement}
-                placeholder="ابحث عن اسم الشركة أو العميل..."
+                placeholder={copy.searchPartyPlaceholder}
                 className={`w-full h-10 ps-10 pe-3 rounded-md border border-border-input text-xs font-semibold focus:outline-none focus:ring-3 focus:ring-brand-600/15 focus:border-brand-600 transition-colors ${
                   isInvoiceSettlement ? 'bg-surface-muted text-text-muted cursor-not-allowed' : 'bg-surface-card text-text-heading'
                 }`}
@@ -316,7 +323,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-bold text-slate-700">
-                المبلغ المسدد / المحصل <span className="text-rose-500">*</span>
+                {copy.amountSettled} <span className="text-rose-500">*</span>
               </label>
               {maxInvoiceRemaining !== undefined && maxInvoiceRemaining > 0 && (
                 <button
@@ -324,7 +331,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
                   onClick={handleSelectFullRemaining}
                   className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer"
                 >
-                  سداد المتبقي كاملاً ({maxInvoiceRemaining.toFixed(2)} ج)
+                  {copy.payFullRemaining(maxInvoiceRemaining.toFixed(2))}
                 </button>
               )}
             </div>
@@ -343,7 +350,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
                 <Banknote className="size-4" />
               </div>
               <div className="absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs font-bold text-text-muted">
-                ج.م
+                {copy.currencySuffix}
               </div>
             </div>
           </div>
@@ -351,7 +358,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
           {/* Payment Method & Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">طريقة الدفع</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">{copy.paymentMethod}</label>
               <div className="relative">
                 <select
                   value={paymentMethod}
@@ -371,7 +378,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-text-body mb-1.5">تاريخ الحركة</label>
+              <label className="block text-xs font-bold text-text-body mb-1.5">{copy.movementDate}</label>
               <div className="relative">
                 <input
                   type="date"
@@ -388,13 +395,13 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
 
           {/* Notes */}
           <div>
-            <label className="block text-xs font-bold text-text-body mb-1.5">ملاحظات أو بيان السداد</label>
+            <label className="block text-xs font-bold text-text-body mb-1.5">{copy.settlementNotes}</label>
             <div className="relative">
               <input
                 type="text"
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
-                placeholder="مثال: دفعة نقدية تحت الحساب / تحصيل شيك..."
+                placeholder={copy.settlementNotesPlaceholder}
                 className="w-full h-10 ps-10 pe-3 rounded-md border border-border-input bg-surface-card text-xs font-semibold text-text-heading focus:outline-none focus:ring-3 focus:ring-brand-600/15 focus:border-brand-600 transition-colors"
               />
               <div className="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">
@@ -411,7 +418,7 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
               disabled={isSubmitting}
               className="h-12 px-5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
             >
-              إلغاء
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -425,12 +432,12 @@ export const PaymentSettlementModal: React.FC<PaymentSettlementModalProps> = ({
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>جاري تسجيل الحركة...</span>
+                  <span>{copy.submitting}</span>
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="h-4 w-4" />
-                  <span>تأكيد وتسجيل الإيصال فوراً</span>
+                  <span>{copy.confirmReceipt}</span>
                 </>
               )}
             </button>

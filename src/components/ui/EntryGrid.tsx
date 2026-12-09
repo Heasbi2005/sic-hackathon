@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, ClipboardPaste, Plus, Trash2, X } from 'lucide-react';
 import { useLocale } from '../../context/LocaleContext';
+import { sharedComponentsCopy } from '../../i18n/assistantPagesCopy';
 import { Product } from '../../types/inventory';
 import { Button } from './Button';
 
@@ -68,7 +69,8 @@ export const EntryGridItemCombobox: React.FC<EntryGridItemComboboxProps> = ({
   onCreateUnknownBarcode,
   allowCustomName = false,
 }) => {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const gridCopy = sharedComponentsCopy(locale).entryGrid;
   const selectedProduct = useMemo(
     () => products.find(p => p.id === selectedProductId),
     [products, selectedProductId]
@@ -262,7 +264,9 @@ export const EntryGridItemCombobox: React.FC<EntryGridItemComboboxProps> = ({
                 )}
               </span>
               <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-text-muted ltr-isolate">
-                <span>{prod.quantity} ق</span>
+                <span>
+                  {prod.quantity} {gridCopy.qtyAbbr}
+                </span>
                 <span className="font-semibold text-text-heading">
                   {prod.salePrice.toLocaleString('en-US')}
                 </span>
@@ -304,7 +308,8 @@ export function EntryGrid<TRow>({
   onDiscardDraft,
   toolbarLabel,
 }: EntryGridProps<TRow>) {
-  const { isRtl, t } = useLocale();
+  const { isRtl, locale, t } = useLocale();
+  const gridCopy = sharedComponentsCopy(locale).entryGrid;
   const [pasteReport, setPasteReport] = useState<{
     matched: number;
     unmatched: number;
@@ -550,10 +555,11 @@ export function EntryGrid<TRow>({
           <span className="flex items-center gap-1.5">
             <ClipboardPaste className="size-3.5 shrink-0" />
             <span>
-              تم إدراج {pasteReport.matched} سطر
-              {pasteReport.unmatched > 0
-                ? ` · لم يتم مطابقة ${pasteReport.unmatched}: ${(pasteReport.unmatchedSamples || []).slice(0, 3).join('، ')}`
-                : ''}
+              {gridCopy.pasteInserted(
+                pasteReport.matched,
+                pasteReport.unmatched,
+                pasteReport.unmatchedSamples || []
+              )}
             </span>
           </span>
           <button
@@ -647,7 +653,7 @@ export function EntryGrid<TRow>({
                       type="button"
                       tabIndex={-1}
                       onClick={() => onRemoveRow(rowId)}
-                      aria-label="حذف السطر"
+                      aria-label={gridCopy.deleteRowAria}
                       className="inline-flex size-10 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-danger-bg hover:text-danger-text"
                     >
                       <Trash2 className="size-4" aria-hidden="true" />
@@ -674,7 +680,7 @@ export function EntryGrid<TRow>({
                   type="button"
                   onClick={() => onRemoveRow(rowId)}
                   className="flex size-8 items-center justify-center rounded text-text-muted hover:bg-danger-bg hover:text-danger-text"
-                  aria-label="حذف السطر"
+                  aria-label={gridCopy.deleteRowAria}
                 >
                   <Trash2 className="size-4" />
                 </button>

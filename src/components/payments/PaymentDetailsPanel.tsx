@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Banknote, CheckCircle2, Clock3, CreditCard, Landmark, WalletCards } from 'lucide-react';
 import { PaymentMethod } from '../../types/inventory';
 import { calculatePaymentStatus } from '../../utils/accounting';
 import { roundMoney } from '../../utils/financialEngine';
+import { useLocale } from '../../context/LocaleContext';
+import { panelMethodOptions, paymentsCopy } from '../../i18n/paymentsCopy';
 import { Button, Card, Input, Select } from '../ui';
 
 interface PaymentDetailsPanelProps {
@@ -14,14 +16,6 @@ interface PaymentDetailsPanelProps {
   counterpartyLabel: string;
 }
 
-const paymentMethodOptions: Array<{ value: PaymentMethod; label: string }> = [
-  { value: 'cash', label: 'نقدي (كاش)' },
-  { value: 'wallet', label: 'محفظة إلكترونية / إنستاباي' },
-  { value: 'bank_transfer', label: 'تحويل بنكي' },
-  { value: 'cheque', label: 'شيك' },
-  { value: 'credit', label: 'آجل' },
-];
-
 export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
   netTotal,
   paidAmount,
@@ -30,30 +24,34 @@ export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
   onPaymentMethodChange,
   counterpartyLabel,
 }) => {
+  const { locale } = useLocale();
+  const copy = useMemo(() => paymentsCopy(locale), [locale]);
+  const paymentMethodOptions = useMemo(() => panelMethodOptions(locale), [locale]);
+
   const paid = typeof paidAmount === 'number' ? Math.max(0, paidAmount) : 0;
   const remaining = roundMoney(netTotal - paid);
   const status = calculatePaymentStatus(netTotal, paid);
   const statusView =
     status === 'paid'
       ? {
-          label: 'خالص - تم السداد بالكامل',
+          label: copy.statusPaid,
           className: 'bg-success-bg text-success-text border-success/25',
           icon: CheckCircle2,
         }
       : status === 'partial'
         ? {
-            label: `خالص جزئي - متبقي ${remaining.toFixed(2)} ج`,
+            label: copy.statusPartial(remaining.toFixed(2)),
             className: 'bg-warning-bg text-warning-text border-warning/40',
             icon: Clock3,
           }
         : status === 'overpaid'
           ? {
-              label: `فلوس زيادة للطرف ${Math.abs(remaining).toFixed(2)} ج`,
+              label: copy.statusOverpaid(Math.abs(remaining).toFixed(2)),
               className: 'bg-info-bg text-info-text border-info/25',
               icon: WalletCards,
             }
           : {
-              label: `لم يسدد (آجل) - مستحق ${remaining.toFixed(2)} ج`,
+              label: copy.statusCredit(remaining.toFixed(2)),
               className: 'bg-danger-bg text-danger-text border-danger/25',
               icon: CreditCard,
             };
@@ -63,10 +61,8 @@ export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
     <Card className="space-y-4">
       <div className="flex flex-col gap-2 border-b border-border-default pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-start">
-          <h3 className="text-sm font-bold text-text-heading">تفاصيل السداد والموقف المالي</h3>
-          <p className="mt-0.5 text-xs text-text-muted">
-            يُحفظ المدفوع الفعلي والمتبقي ويظهران في كشف حساب {counterpartyLabel}
-          </p>
+          <h3 className="text-sm font-bold text-text-heading">{copy.panelTitle}</h3>
+          <p className="mt-0.5 text-xs text-text-muted">{copy.panelHint(counterpartyLabel)}</p>
         </div>
         <span
           className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-bold ${statusView.className}`}
@@ -78,17 +74,15 @@ export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-4 items-end">
         <div className="rounded-md border border-border-default bg-surface-muted p-3 text-start">
-          <span className="block text-[11px] font-semibold text-text-muted">
-            الصافي المطلوب سداده
-          </span>
+          <span className="block text-[11px] font-semibold text-text-muted">{copy.netDue}</span>
           <strong className="mt-1 block text-lg text-text-heading tabular-nums ltr-isolate">
-            {netTotal.toFixed(2)} ج
+            {netTotal.toFixed(2)} {copy.currencyShort}
           </strong>
         </div>
 
         <Input
-          label="المبلغ المدفوع الآن"
-          aria-label="المبلغ المدفوع الآن"
+          label={copy.paidNow}
+          aria-label={copy.paidNow}
           type="number"
           min="0"
           step="0.01"
@@ -104,8 +98,8 @@ export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
         />
 
         <Select
-          label="طريقة الدفع"
-          aria-label="طريقة الدفع"
+          label={copy.paymentMethod}
+          aria-label={copy.paymentMethod}
           icon={<Landmark className="size-4" />}
           value={paymentMethod}
           onChange={event => {
@@ -131,7 +125,7 @@ export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
           }`}
         >
           <span className="block text-[11px] font-semibold text-text-muted">
-            {remaining < 0 ? 'فلوس زيادة للطرف' : 'المبلغ المتبقي'}
+            {remaining < 0 ? copy.overpaymentToParty : copy.remainingAmount}
           </span>
           <strong
             className={`mt-1 block text-lg tabular-nums ltr-isolate ${
@@ -142,7 +136,7 @@ export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
                   : 'text-success-text'
             }`}
           >
-            {Math.abs(remaining).toFixed(2)} ج
+            {Math.abs(remaining).toFixed(2)} {copy.currencyShort}
           </strong>
         </div>
       </div>
@@ -158,7 +152,7 @@ export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
             onPaymentMethodChange('cash');
           }}
         >
-          سداد بالكامل
+          {copy.payInFull}
         </Button>
         <Button
           type="button"
@@ -169,7 +163,7 @@ export const PaymentDetailsPanel: React.FC<PaymentDetailsPanelProps> = ({
             onPaymentMethodChange('credit');
           }}
         >
-          آجل بالكامل
+          {copy.creditInFull}
         </Button>
       </div>
     </Card>

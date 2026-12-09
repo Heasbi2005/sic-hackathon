@@ -6,6 +6,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Search, X, Receipt, Check, AlertCircle } from 'lucide-react';
 import { InvoiceReturnStatus } from '../../types/inventory';
+import { useLocale } from '../../context/LocaleContext';
+import { searchableInvoiceSelectCopy } from '../../i18n/inventoryPagesCopy';
 
 export interface InvoiceOptionItem {
   id: string;
@@ -46,12 +48,16 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
   allInvoices,
   selectedInvoiceId,
   onSelectInvoice,
-  placeholder = 'ابحث برقم الفاتورة، اسم العميل / المورد، أو باركود الصنف...',
-  emptyLabel = '— إرجاع حر بدون تحديد فاتورة (تطبيق الخصم التاريخي الأخير) —',
+  placeholder: placeholderProp,
+  emptyLabel: emptyLabelProp,
   direction = 'customer',
   disabled = false,
   className = '',
 }) => {
+  const { locale } = useLocale();
+  const i = useMemo(() => searchableInvoiceSelectCopy(locale), [locale]);
+  const placeholder = placeholderProp ?? i.defaultPlaceholder;
+  const emptyLabel = emptyLabelProp ?? i.defaultEmptyLabel;
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -173,7 +179,7 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
             <div className="min-w-0 flex-1 truncate text-start">
               <div className="flex items-center gap-2 truncate">
                 <span className="font-semibold text-sm text-text-heading truncate">
-                  فاتورة رقم #{selectedInvoice.invoiceNumber}
+                  {i.invoiceNumber(selectedInvoice.invoiceNumber)}
                 </span>
                 <span className="text-text-muted">•</span>
                 <span className="text-sm text-text-body truncate font-medium">
@@ -185,15 +191,16 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
 
           <div className="flex items-center gap-2 shrink-0 ms-2">
             <span className="text-xs font-medium text-text-muted tabular-nums whitespace-nowrap">
-              {(selectedInvoice.finalTotal ?? selectedInvoice.netTotal ?? 0).toLocaleString('en-US')} ج.م
+              {(selectedInvoice.finalTotal ?? selectedInvoice.netTotal ?? 0).toLocaleString('en-US')}{' '}
+              {locale === 'en' ? 'EGP' : 'ج.م'}
             </span>
 
             <button
               type="button"
               onClick={handleClear}
               className="flex size-8 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
-              title="إلغاء ربط الفاتورة"
-              aria-label="إلغاء ربط الفاتورة"
+              title={i.unlinkTitle}
+              aria-label={i.unlinkAria}
             >
               <X className="size-4" />
             </button>
@@ -231,7 +238,7 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
                 type="button"
                 onClick={() => setSearchQuery('')}
                 className="absolute inset-y-0 end-3.5 flex items-center p-1 text-text-muted hover:text-text-heading rounded-md cursor-pointer"
-                aria-label="مسح نص البحث"
+                aria-label={i.clearSearchAria}
               >
                 <X className="size-3.5" />
               </button>
@@ -272,15 +279,13 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-extrabold text-amber-950">
-                        فاتورة رقم #{inv.invoiceNumber}
+                        {i.invoiceNumber(inv.invoiceNumber)}
                       </span>
                       <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-200/80 text-amber-900">
-                        تم الإرجاع بالكامل
+                        {i.fullyReturnedBadge}
                       </span>
                     </div>
-                    <p className="text-[11px] text-amber-800 mt-0.5 font-medium">
-                      هذه الفاتورة تم إرجاع جميع أصنافها بالكامل مسبقاً (غير قابلة للإرجاع مجدداً).
-                    </p>
+                    <p className="text-[11px] text-amber-800 mt-0.5 font-medium">{i.fullyReturnedBody}</p>
                   </div>
                 </div>
               ))}
@@ -288,7 +293,7 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
               {/* Invoices List */}
               {filteredInvoices.length === 0 ? (
                 <div className="p-4 text-center text-xs text-slate-400">
-                  {searchQuery ? 'لا توجد فواتير مؤهلة للإرجاع مطابقة لبحثك' : 'لا توجد فواتير مؤهلة للإرجاع حالياً'}
+                  {searchQuery ? i.noEligibleSearch : i.noEligible}
                 </div>
               ) : (
                 filteredInvoices.map((inv, idx) => {
@@ -316,26 +321,26 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
                       <div className="min-w-0 flex-1 truncate pe-3 text-start">
                         <div className="flex items-center gap-2 truncate">
                           <span className="font-extrabold text-xs text-slate-900 truncate">
-                            فاتورة رقم #{inv.invoiceNumber}
+                            {i.invoiceNumber(inv.invoiceNumber)}
                           </span>
                           {/* Status Badge */}
                           {isPartial ? (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              مرتجع جزئياً
+                              {i.partialReturn}
                             </span>
                           ) : (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              غير مرتجعة
+                              {i.notReturned}
                             </span>
                           )}
                         </div>
                         <div className="text-[11px] text-slate-500 truncate mt-0.5 font-medium flex items-center gap-1.5">
-                          <span>{inv.partyName || (direction === 'customer' ? 'عميل نقدي' : 'المورد الرئيسي')}</span>
+                          <span>{inv.partyName || (direction === 'customer' ? i.cashCustomer : i.mainSupplier)}</span>
                           {inv.remainingPieces !== undefined && (
                             <>
                               <span className="text-slate-300">•</span>
                               <span className="font-bold text-indigo-700">
-                                المتبقي للإرجاع: {inv.remainingPieces} قطعة
+                                {i.remainingReturnable(inv.remainingPieces)}
                               </span>
                             </>
                           )}
@@ -345,7 +350,7 @@ export const SearchableInvoiceSelect: React.FC<SearchableInvoiceSelectProps> = (
                       {/* Left side: Badge showing net amount and date */}
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap tabular-nums">
-                          صافي: {netAmount.toLocaleString('en-US')} ج
+                          {i.netLabel} {netAmount.toLocaleString('en-US')} {locale === 'en' ? 'EGP' : 'ج'}
                           {inv.date && (
                             <>
                               <span className="text-slate-300">•</span>

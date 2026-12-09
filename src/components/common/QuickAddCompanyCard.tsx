@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Building2, Plus, Check, X, ChevronUp } from 'lucide-react';
 import { useInventory } from '../../context/InventoryContext';
 import { useLocale } from '../../context/LocaleContext';
+import { companyComponentsCopy } from '../../i18n/companyComponentsCopy';
 import { Button, Input } from '../ui';
 
 export interface QuickAddCompanyCardProps {
@@ -20,10 +21,13 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
   onSuccess,
   initialName = '',
   className = '',
-  title = 'إضافة شركة / مورد جديد',
+  title,
   autoFocus = true,
 }) => {
   const { addCompany, createCompany, showToast } = useInventory();
+  const { locale, t } = useLocale();
+  const cc = companyComponentsCopy(locale);
+  const resolvedTitle = title ?? cc.quickAddDefaultTitle;
   const companyCreator = createCompany || addCompany;
 
   const [name, setName] = useState('');
@@ -89,7 +93,7 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
     e.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      showToast('يرجى كتابة اسم الشركة / المورد', 'error');
+      showToast(cc.errName, 'error');
       nameInputRef.current?.focus();
       return;
     }
@@ -116,7 +120,7 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
       }
     } catch (err: any) {
       console.error('Error saving company:', err);
-      showToast('حدث خطأ أثناء حفظ الشركة', 'error');
+      showToast(cc.errSave, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -133,15 +137,15 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
           <div className="size-7 rounded-md bg-brand-50 border border-brand-500/20 flex items-center justify-center text-brand-600 shrink-0">
             <Building2 className="size-4 stroke-[2]" />
           </div>
-          <h3 className="font-bold text-sm text-text-heading">{title}</h3>
+          <h3 className="font-bold text-sm text-text-heading">{resolvedTitle}</h3>
         </div>
         <button
           type="button"
           onClick={handleCancel}
           disabled={isSubmitting}
           className="size-7 rounded-md text-text-muted hover:text-text-heading hover:bg-surface-muted flex items-center justify-center transition-colors cursor-pointer"
-          title="إلغاء وإغلاق"
-          aria-label="إلغاء وإغلاق"
+          title={cc.cancelCloseTitle}
+          aria-label={cc.cancelCloseAria}
         >
           <X className="size-4" />
         </button>
@@ -154,7 +158,7 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
               htmlFor="quick-add-company-name"
               className="block text-xs font-bold text-text-body mb-1.5"
             >
-              اسم الشركة / المورد <span className="text-danger font-bold">*</span>
+              {cc.labelName} <span className="text-danger font-bold">*</span>
             </label>
             <Input
               id="quick-add-company-name"
@@ -163,7 +167,7 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
               required
               value={name}
               onChange={e => setName(e.target.value)}
-              placeholder="مثال: شركة عبور لاند أو إيديتا"
+              placeholder={cc.namePlaceholder}
             />
           </div>
 
@@ -176,7 +180,7 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
               isLoading={isSubmitting}
               icon={<Check className="size-4 stroke-[2.5]" />}
             >
-              {isSubmitting ? 'جاري الحفظ...' : 'حفظ الشركة'}
+              {isSubmitting ? cc.saving : cc.saveCompany}
             </Button>
             <Button
               type="button"
@@ -185,7 +189,7 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
               onClick={handleCancel}
               disabled={isSubmitting}
             >
-              إلغاء
+              {t('common.cancel')}
             </Button>
           </div>
         </div>
@@ -199,12 +203,12 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
             {showOptional ? (
               <>
                 <ChevronUp className="size-3.5" />
-                <span>إخفاء بيانات المندوب والهاتف</span>
+                <span>{cc.hideOptional}</span>
               </>
             ) : (
               <>
                 <Plus className="size-3.5" />
-                <span>إضافة بيانات المندوب والهاتف (اختياري)</span>
+                <span>{cc.showOptional}</span>
               </>
             )}
           </button>
@@ -213,15 +217,15 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 pt-3 border-t border-border-default animate-in fade-in duration-150">
               <Input
                 id="quick-add-company-contact"
-                label="اسم المندوب"
+                label={cc.labelContact}
                 type="text"
                 value={contactPerson}
                 onChange={e => setContactPerson(e.target.value)}
-                placeholder="اسم مسؤول التوزيع"
+                placeholder={cc.contactPlaceholder}
               />
               <Input
                 id="quick-add-company-phone"
-                label="رقم الهاتف"
+                label={cc.labelPhone}
                 type="tel"
                 dir="ltr"
                 value={phone}
@@ -231,11 +235,11 @@ export const QuickAddCompanyCard: React.FC<QuickAddCompanyCardProps> = ({
               />
               <Input
                 id="quick-add-company-notes"
-                label="ملاحظات سريعة"
+                label={cc.labelNotes}
                 type="text"
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
-                placeholder="أصناف الشركة، خط السير، مواعيد الزيارة..."
+                placeholder={cc.notesPlaceholder}
               />
             </div>
           )}

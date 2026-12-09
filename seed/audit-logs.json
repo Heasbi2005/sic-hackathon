@@ -5,7 +5,7 @@
     "entity": "product",
     "entityId": "PRD-001",
     "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
-    "timestamp": "2026-09-01T08:05:00.000Z",
+    "timestamp": "2026-08-15T08:05:00.000Z",
     "details": "إضافة الصنف هوهوز كيك شوكولاتة"
   },
   {
@@ -14,7 +14,7 @@
     "entity": "purchase_invoice",
     "entityId": "PI-2026-001",
     "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
-    "timestamp": "2026-11-02T09:35:00.000Z",
+    "timestamp": "2026-10-18T09:35:00.000Z",
     "details": "تسجيل فاتورة توريد من إيديتا"
   },
   {
@@ -23,7 +23,7 @@
     "entity": "stock_out_invoice",
     "entityId": "SI-2026-001",
     "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
-    "timestamp": "2026-11-15T10:05:00.000Z",
+    "timestamp": "2026-11-10T10:35:00.000Z",
     "details": "تسجيل فاتورة بيع لأولاد رجب"
   },
   {
@@ -41,7 +41,7 @@
     "entity": "return",
     "entityId": "RET-C-01",
     "performedBy": "الحاج مجدي سلامة - صاحب المنشأة",
-    "timestamp": "2026-11-19T10:35:00.000Z",
+    "timestamp": "2026-11-14T10:35:00.000Z",
     "details": "تسجيل مرتجع عميل صالح لإعادة البيع"
   },
   {

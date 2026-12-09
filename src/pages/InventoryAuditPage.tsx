@@ -49,6 +49,8 @@ import {
   InventoryAuditRecord,
   InventoryAuditItem,
 } from '../types/inventory';
+import { useLocale } from '../context/LocaleContext';
+import { stocktakeCopy } from '../i18n/stocktakeCopy';
 
 interface AuditItemDraft {
   productId: string;
@@ -71,6 +73,8 @@ interface AuditItemDraft {
 }
 
 export const InventoryAuditPage: React.FC = () => {
+  const { locale, t } = useLocale();
+  const c = stocktakeCopy(locale);
   const { currentUser } = useAuth();
   const {
     products,
@@ -216,10 +220,10 @@ export const InventoryAuditPage: React.FC = () => {
 
     if (target) {
       handleCountChange(target.productId, target.countedQuantity + 1);
-      setLastScannedFeedback(`تم مطابقة «${target.productName}» وزيادة العد الفعلي إلى ${target.countedQuantity + 1}`);
+      setLastScannedFeedback(c.scanMatched(target.productName, target.countedQuantity + 1));
       setTimeout(() => setLastScannedFeedback(null), 4000);
     } else {
-      setLastScannedFeedback(`الرمز «${scannedCode}» غير مطابق لأي صنف في المحضر الحالي`);
+      setLastScannedFeedback(c.scanUnknown(scannedCode));
       setTimeout(() => setLastScannedFeedback(null), 4000);
     }
   };
@@ -302,17 +306,7 @@ export const InventoryAuditPage: React.FC = () => {
   // Save draft audit (does NOT alter stock)
   const handleSaveDraft = async () => {
     setIsSubmitting(true);
-    const title =
-      auditTitle.trim() ||
-      `محضر جرد ${
-        periodType === 'daily'
-          ? 'يومي'
-          : periodType === 'weekly'
-          ? 'أسبوعي'
-          : periodType === 'monthly'
-          ? 'شهري'
-          : 'فترة مخصصة'
-      } — ${auditDate}`;
+    const title = auditTitle.trim() || c.draftTitle(periodType, auditDate);
 
     const res = await createInventoryAudit({
       periodType,
@@ -366,81 +360,150 @@ export const InventoryAuditPage: React.FC = () => {
   // Export audit record using the adaptive wide profile.
   const handleExportAuditPdf = async (aud: InventoryAuditRecord) => {
     setIsExportingAuditPdf(true);
-    const periodLabel =
-      aud.periodType === 'daily'
-        ? 'جرد يومي'
-        : aud.periodType === 'weekly'
-        ? 'جرد أسبوعي'
-        : aud.periodType === 'monthly'
-        ? 'جرد شهري'
-        : 'فترة مخصصة';
+    const periodLabel = c.periodLabel(aud.periodType);
+    const pdf = c.pdf;
 
     const config: ReportPdfConfig = {
-      title: aud.periodType === 'daily' ? 'تقرير الجرد والمطابقة اليومي' : 'محضر جرد ومطابقة أرصدة المستودع',
-      subtitle: `محضر رسمي برقم: ${aud.auditNumber} — ${aud.title || 'دورة المطابقة الدورية'}`,
-      badge: aud.status === 'confirmed' ? 'محضر معتمد ومطبق دفترياً' : 'مسودة جرد قيد المراجعة',
+      title: aud.periodType === 'daily' ? pdf.auditTitleDaily : pdf.auditTitleOther,
+      subtitle: pdf.subtitle(aud.auditNumber, aud.title || ''),
+      badge: aud.status === 'confirmed' ? pdf.badgeConfirmed : pdf.badgeDraft,
       documentNumber: aud.auditNumber,
       profile: 'AUTO_WIDE',
       metadata: [
-        { label: 'رقم المحضر', value: aud.auditNumber },
-        { label: 'تاريخ وساعة الجرد', value: formatDateArabic(aud.auditDate) },
-        { label: 'دورة الجرد', value: periodLabel },
-        { label: 'القائم بالجرد الفعلي', value: aud.conductedBy || 'فريق التدقيق الميداني' },
-        { label: 'حالة الاعتماد', value: aud.status === 'confirmed' ? 'معتمد رسمياً ومسجل' : 'مسودة قيد التدقيق' },
-        { label: 'معتمد المحضر', value: aud.confirmedBy ? `${aud.confirmedBy} (${formatDateArabic(aud.confirmedAt || '')})` : 'المدير العام' },
+        { label: pdf.metaNumber, value: aud.auditNumber },
+        { label: pdf.metaDate, value: formatDateArabic(aud.auditDate, locale) },
+        { label: pdf.metaCycle, value: periodLabel },
+        { label: pdf.metaConducted, value: aud.conductedBy || pdf.defaultConducted },
+        {
+          label: pdf.metaApproval,
+          value: aud.status === 'confirmed' ? pdf.approved : pdf.draftReview,
+        },
+        {
+          label: pdf.metaApprover,
+          value: aud.confirmedBy
+            ? `${aud.confirmedBy} (${formatDateArabic(aud.confirmedAt || '', locale)})`
+            : pdf.defaultApprover,
+        },
       ],
       summaryCards: [
-        { label: 'الأصناف المجرودة', value: `${aud.items?.length || 0} صنف`, hint: 'إجمالي بنود الجرد' },
-        { label: 'عجز المخزون (-)', value: `${aud.totalShortagePieces} قطعة`, hint: formatEGP(aud.totalShortageValuation) },
-        { label: 'فائض المخزون (+)', value: `+${aud.totalSurplusPieces} قطعة`, hint: formatEGP(aud.totalSurplusValuation) },
-        { label: 'صافي الفارق المالي', value: formatEGP(aud.netValuationDifference), hint: `صافي القطع: ${aud.netPiecesDifference}` },
-        { label: 'مبيعات يوم الجرد', value: formatEGP(stockOutInvoices.filter(invoice => invoice.date?.slice(0, 10) === aud.auditDate.slice(0, 10)).reduce((sum, invoice) => sum + invoice.finalTotal, 0)), hint: 'حركات اليوم المرفقة' },
-        { label: 'استلام يوم الجرد', value: formatEGP(purchaseInvoices.filter(invoice => invoice.date?.slice(0, 10) === aud.auditDate.slice(0, 10)).reduce((sum, invoice) => sum + invoice.netTotal, 0)), hint: 'إجمالي فواتير الوارد' },
-        { label: 'سداد IN / OUT اليوم', value: formatEGP(paymentVouchers.filter(voucher => voucher.date?.slice(0, 10) === aud.auditDate.slice(0, 10)).reduce((sum, voucher) => sum + voucher.amount, 0)), hint: `${paymentVouchers.filter(voucher => voucher.date?.slice(0, 10) === aud.auditDate.slice(0, 10)).length} حركة` },
-        { label: 'مرتجعات يوم الجرد', value: formatEGP(returns.filter(item => item.timestamp?.slice(0, 10) === aud.auditDate.slice(0, 10)).reduce((sum, item) => sum + (item.totalRefundAmount || 0), 0)), hint: 'سليمة وتالفة' },
+        {
+          label: pdf.cardItems,
+          value: `${aud.items?.length || 0} ${pdf.itemUnit}`,
+          hint: pdf.cardItemsHint,
+        },
+        {
+          label: pdf.cardShortage,
+          value: `${aud.totalShortagePieces} ${c.unitPiece}`,
+          hint: formatEGP(aud.totalShortageValuation),
+        },
+        {
+          label: pdf.cardSurplus,
+          value: `+${aud.totalSurplusPieces} ${c.unitPiece}`,
+          hint: formatEGP(aud.totalSurplusValuation),
+        },
+        {
+          label: pdf.cardNet,
+          value: formatEGP(aud.netValuationDifference),
+          hint: pdf.netPiecesHint(aud.netPiecesDifference),
+        },
+        {
+          label: pdf.cardSales,
+          value: formatEGP(
+            stockOutInvoices
+              .filter(invoice => invoice.date?.slice(0, 10) === aud.auditDate.slice(0, 10))
+              .reduce((sum, invoice) => sum + invoice.finalTotal, 0)
+          ),
+          hint: pdf.cardSalesHint,
+        },
+        {
+          label: pdf.cardPurchases,
+          value: formatEGP(
+            purchaseInvoices
+              .filter(invoice => invoice.date?.slice(0, 10) === aud.auditDate.slice(0, 10))
+              .reduce((sum, invoice) => sum + invoice.netTotal, 0)
+          ),
+          hint: pdf.cardPurchasesHint,
+        },
+        {
+          label: pdf.cardPayments,
+          value: formatEGP(
+            paymentVouchers
+              .filter(voucher => voucher.date?.slice(0, 10) === aud.auditDate.slice(0, 10))
+              .reduce((sum, voucher) => sum + voucher.amount, 0)
+          ),
+          hint: pdf.movementsHint(
+            paymentVouchers.filter(
+              voucher => voucher.date?.slice(0, 10) === aud.auditDate.slice(0, 10)
+            ).length
+          ),
+        },
+        {
+          label: pdf.cardReturns,
+          value: formatEGP(
+            returns
+              .filter(item => item.timestamp?.slice(0, 10) === aud.auditDate.slice(0, 10))
+              .reduce((sum, item) => sum + (item.totalRefundAmount || 0), 0)
+          ),
+          hint: pdf.cardReturnsHint,
+        },
       ],
       columns: [
-        { header: 'م', key: 'idx', align: 'center', width: '5%' },
-        { header: 'كود SKU والصنف', key: 'item', align: 'right', width: '22%' },
-        { header: 'الباركود', key: 'barcode', align: 'center', width: '12%' },
-        { header: 'عبوة الكرتونة', key: 'pack', align: 'center', width: '9%' },
-        { header: 'الرصيد الدفتري', key: 'expected', align: 'center', width: '14%' },
-        { header: 'الرصيد الفعلي', key: 'counted', align: 'center', width: '14%' },
-        { header: 'الفارق', key: 'diff', align: 'center', width: '8%' },
-        { header: 'قيمة الفرق', key: 'variance', align: 'center', width: '10%' },
-        { header: 'الحالة', key: 'status', align: 'center', width: '11%' },
+        { header: pdf.colIdx, key: 'idx', align: 'center', width: '5%' },
+        { header: pdf.colItem, key: 'item', align: 'right', width: '22%' },
+        { header: pdf.colBarcode, key: 'barcode', align: 'center', width: '12%' },
+        { header: pdf.colPack, key: 'pack', align: 'center', width: '9%' },
+        { header: pdf.colExpected, key: 'expected', align: 'center', width: '14%' },
+        { header: pdf.colCounted, key: 'counted', align: 'center', width: '14%' },
+        { header: pdf.colDiff, key: 'diff', align: 'center', width: '8%' },
+        { header: pdf.colValue, key: 'variance', align: 'center', width: '10%' },
+        { header: pdf.colStatus, key: 'status', align: 'center', width: '11%' },
       ],
-      rows: (aud.items || []).map((item, i) => ({
-        idx: String(i + 1),
-        item: `${item.productName} (${item.productCode})`,
-        barcode: item.barcode || '-',
-        pack: `${item.piecesPerCarton || 1} قطعة`,
-        expected: `${Math.floor(item.expectedQuantity / Math.max(1, item.piecesPerCarton || 1))} ك + ${item.expectedQuantity % Math.max(1, item.piecesPerCarton || 1)} ق (${item.expectedQuantity} قطعة)`,
-        counted: `${item.countedCartons ?? Math.floor(item.countedQuantity / Math.max(1, item.piecesPerCarton || 1))} ك + ${item.countedLoosePieces ?? item.countedQuantity % Math.max(1, item.piecesPerCarton || 1)} ق (${item.countedQuantity} قطعة)`,
-        diff: item.difference === 0 ? '0' : item.difference > 0 ? `+${item.difference}` : `${item.difference}`,
-        variance: formatEGP(item.valuationDifference),
-        status: item.status === 'matched' ? 'متطابق' : item.status === 'surplus' ? `فائض (+${formatEGP(item.valuationDifference)})` : `عجز (${formatEGP(item.valuationDifference)})`,
-        auditStatus: item.status,
-      })),
-      rowStyle: row => row.auditStatus === 'shortage'
-        ? 'background:var(--color-danger-bg);color:var(--color-danger-text);'
-        : row.auditStatus === 'surplus'
-          ? 'background:var(--color-info-bg);'
-          : '',
+      rows: (aud.items || []).map((item, i) => {
+        const pack = Math.max(1, item.piecesPerCarton || 1);
+        const expCartons = Math.floor(item.expectedQuantity / pack);
+        const expLoose = item.expectedQuantity % pack;
+        const cntCartons =
+          item.countedCartons ?? Math.floor(item.countedQuantity / pack);
+        const cntLoose =
+          item.countedLoosePieces ?? item.countedQuantity % pack;
+        return {
+          idx: String(i + 1),
+          item: `${item.productName} (${item.productCode})`,
+          barcode: item.barcode || '-',
+          pack: pdf.packPieces(item.piecesPerCarton || 1),
+          expected: pdf.balanceFmt(expCartons, expLoose, item.expectedQuantity),
+          counted: pdf.balanceFmt(cntCartons, cntLoose, item.countedQuantity),
+          diff: item.difference === 0 ? '0' : item.difference > 0 ? `+${item.difference}` : `${item.difference}`,
+          variance: formatEGP(item.valuationDifference),
+          status:
+            item.status === 'matched'
+              ? pdf.rowMatched
+              : item.status === 'surplus'
+                ? pdf.rowSurplus(formatEGP(item.valuationDifference))
+                : pdf.rowShortage(formatEGP(item.valuationDifference)),
+          auditStatus: item.status,
+        };
+      }),
+      rowStyle: row =>
+        row.auditStatus === 'shortage'
+          ? 'background:var(--color-danger-bg);color:var(--color-danger-text);'
+          : row.auditStatus === 'surplus'
+            ? 'background:var(--color-info-bg);'
+            : '',
       signatures: [
-        { role: 'أمين المخزن الفعلي', name: aud.conductedBy || 'أمين المستودع' },
-        { role: 'عضو لجنة التدقيق والجرد', name: 'المراجع الداخلي' },
-        { role: 'المشرف العام والمدير التنفيذي', name: 'المدير العام' },
+        { role: pdf.signStorekeeper, name: aud.conductedBy || pdf.signStorekeeperName },
+        { role: pdf.signAuditor, name: pdf.signAuditorName },
+        { role: pdf.signExec, name: pdf.signExecName },
       ],
-      footerNote: 'تم إصدار محضر الجرد آلياً عبر نظام Hesabi لإدارة المخازن والمبيعات · 2026',
+      footerNote: pdf.footer,
     };
 
     try {
-      await exportReportPdf(config, `محضر_جرد_${aud.auditNumber}.pdf`);
-      showToast('تم تصدير محضر الجرد كملف PDF بنجاح');
+      await exportReportPdf(config, `${pdf.filePrefix}_${aud.auditNumber}.pdf`);
+      showToast(c.toastPdfOk);
     } catch (err) {
       console.error('Audit PDF export failed:', err);
-      showToast('تعذر تصدير ملف PDF، جاري فتح الطباعة', 'info');
+      showToast(c.toastPdfFail, 'info');
       printCustomReportPdf(config);
     } finally {
       setIsExportingAuditPdf(false);
@@ -449,53 +512,79 @@ export const InventoryAuditPage: React.FC = () => {
 
   // Print Field Count Sheet (Blank/Draft for physical warehouse counting)
   const handlePrintFieldCountSheetPdf = () => {
+    const fp = c.pdf;
     printCustomReportPdf({
-      title: 'استمارة جرد مستودع ميداني (نموذج العد والحصر)',
-      subtitle: `كشف حصر أصناف المخزن الميداني — ${auditTitle || 'دورة جرد دورية'} (${formatDateArabic(auditDate)})`,
-      badge: 'استمارة عد وتدقيق ميداني',
+      title: fp.fieldTitle,
+      subtitle: fp.fieldSubtitle(auditTitle, formatDateArabic(auditDate, locale)),
+      badge: fp.fieldBadge,
       profile: 'AUTO_WIDE',
       metadata: [
-        { label: 'تاريخ الجرد الميداني', value: formatDateArabic(auditDate) },
-        { label: 'دورة الجرد', value: periodType === 'daily' ? 'يومي' : periodType === 'weekly' ? 'أسبوعي' : 'شهري' },
-        { label: 'المستودع', value: 'فرع الهرم الرئيسي — سلع استهلاكية وغذائية' },
-        { label: 'أمين المخزن', value: currentUser?.fullName || currentUser?.username || 'أمين المستودع' },
+        { label: fp.fieldDate, value: formatDateArabic(auditDate, locale) },
+        {
+          label: fp.fieldCycle,
+          value:
+            periodType === 'daily'
+              ? c.periodDaily
+              : periodType === 'weekly'
+                ? c.periodWeekly
+                : c.periodMonthly,
+        },
+        { label: fp.fieldWarehouse, value: fp.defaultWarehouse },
+        {
+          label: fp.fieldKeeper,
+          value: currentUser?.fullName || currentUser?.username || fp.defaultKeeper,
+        },
       ],
       summaryCards: [
-        { label: 'إجمالي الأصناف للحصر', value: `${draftItems.length} صنف`, hint: 'أصناف مسجلة بالدليل' },
-        { label: 'الرصيد الدفتري المسجل', value: `${draftMetrics.totalExpected.toLocaleString('ar-EG-u-nu-latn')} قطعة`, hint: 'الرصيد في قاعدة البيانات' },
+        {
+          label: fp.fieldTotalItems,
+          value: `${draftItems.length} ${fp.itemUnit}`,
+          hint: fp.fieldTotalHint,
+        },
+        {
+          label: fp.fieldBookTotal,
+          value: `${draftMetrics.totalExpected.toLocaleString('ar-EG-u-nu-latn')} ${c.unitPiece}`,
+          hint: fp.fieldBookHint,
+        },
       ],
       columns: [
-        { header: 'م', key: 'idx', align: 'center', width: '6%' },
-        { header: 'كود SKU واسم الصنف', key: 'name', align: 'right', width: '38%' },
-        { header: 'الباركود الدولي', key: 'barcode', align: 'center', width: '18%' },
-        { header: 'الرصيد الدفتري', key: 'expected', align: 'center', width: '12%' },
-        { header: 'العد الفعلي (ك/ق)', key: 'actual', align: 'center', width: '14%' },
-        { header: 'ملاحظات وتالف', key: 'notes', align: 'center', width: '12%' },
+        { header: fp.colIdx, key: 'idx', align: 'center', width: '6%' },
+        { header: fp.fieldColName, key: 'name', align: 'right', width: '38%' },
+        { header: fp.fieldColBarcode, key: 'barcode', align: 'center', width: '18%' },
+        { header: fp.fieldColBook, key: 'expected', align: 'center', width: '12%' },
+        { header: fp.fieldColActual, key: 'actual', align: 'center', width: '14%' },
+        { header: fp.fieldColNotes, key: 'notes', align: 'center', width: '12%' },
       ],
-      rows: draftItems.map((item, idx) => ({
-        idx: String(idx + 1),
-        name: `${item.productName} [${item.productCode}]`,
-        barcode: item.barcode || '-',
-        expected: `${Math.floor(item.expectedQuantity / Math.max(1, item.piecesPerCarton))} ك + ${item.expectedQuantity % Math.max(1, item.piecesPerCarton)} ق`,
-        actual: item.countedQuantity !== item.expectedQuantity ? `${item.countedCartons} ك + ${item.countedLoosePieces} ق` : 'ك: ____ / ق: ____',
-        notes: item.notes || '_______',
-      })),
+      rows: draftItems.map((item, idx) => {
+        const pack = Math.max(1, item.piecesPerCarton);
+        return {
+          idx: String(idx + 1),
+          name: `${item.productName} [${item.productCode}]`,
+          barcode: item.barcode || '-',
+          expected: `${Math.floor(item.expectedQuantity / pack)} ${c.cartonAbbr} + ${item.expectedQuantity % pack} ${c.pieceAbbr}`,
+          actual:
+            item.countedQuantity !== item.expectedQuantity
+              ? `${item.countedCartons} ${c.cartonAbbr} + ${item.countedLoosePieces} ${c.pieceAbbr}`
+              : fp.fieldBlank,
+          notes: item.notes || '_______',
+        };
+      }),
       signatures: [
-        { role: 'مسؤول الحصر والعد الفعلي', name: '__________________' },
-        { role: 'مراقب الجرد', name: '__________________' },
-        { role: 'اعتماد الإدارة', name: '__________________' },
+        { role: fp.fieldSignCount, name: '__________________' },
+        { role: fp.fieldSignObserver, name: '__________________' },
+        { role: fp.fieldSignMgmt, name: '__________________' },
       ],
-      footerNote: 'استمارة جرد رسمي معتمدة عبر نظام Hesabi · 2026',
+      footerNote: fp.fieldFooter,
     });
   };
 
   return (
     <PageContainer className="pb-28 md:pb-16">
       <PageHeader
-        title="الجرد الفعلي ومطابقة الأرصدة"
+        title={c.pageTitle}
         tabs={[
-          ...(currentUser?.role === 'admin' ? [{ id: 'new_audit', label: 'بدء جرد جديد' }] : []),
-          { id: 'history', label: 'سجل المحاضر', count: inventoryAudits.length },
+          ...(currentUser?.role === 'admin' ? [{ id: 'new_audit', label: c.tabNew }] : []),
+          { id: 'history', label: c.tabHistory, count: inventoryAudits.length },
         ]}
         activeTab={activeTab}
         onTabChange={next => {
@@ -505,7 +594,7 @@ export const InventoryAuditPage: React.FC = () => {
             setAuditDate(today);
             setStartDate(today);
             setEndDate(today);
-            setAuditTitle(`جرد يومي — ${today}`);
+            setAuditTitle(c.dailyTitlePreset(today));
             resetDraftFromProducts();
             setActiveTab('new_audit');
           } else {
@@ -524,7 +613,7 @@ export const InventoryAuditPage: React.FC = () => {
               onClick={handleSaveDraft}
               icon={<Save className="size-4" />}
             >
-              حفظ محضر الجرد
+              {c.saveDraft}
             </Button>
           ) : undefined
         }
@@ -533,24 +622,24 @@ export const InventoryAuditPage: React.FC = () => {
             ? [
                 {
                   id: 'barcode',
-                  label: 'مسح باركود',
+                  label: c.scanBarcode,
                   onClick: () => setIsScannerOpen(true),
                 },
                 {
                   id: 'pdf-sheet',
-                  label: 'كشف الحصر PDF',
+                  label: c.printSheet,
                   onClick: handlePrintFieldCountSheetPdf,
                 },
                 {
                   id: 'reset',
-                  label: 'إعادة تعيين الأرصدة',
+                  label: c.resetBalances,
                   onClick: resetDraftFromProducts,
                 },
               ]
             : [
                 {
                   id: 'refresh',
-                  label: 'تحديث',
+                  label: t('dash.refresh'),
                   onClick: () => fetchInventoryAudits(),
                 },
               ]
@@ -562,26 +651,26 @@ export const InventoryAuditPage: React.FC = () => {
           {/* Maximum 4 KPI Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
-              label="الأصناف المجرودة"
+              label={c.kpiProducts}
               value={draftMetrics.totalProducts.toLocaleString('en-US')}
-              hint={`${draftMetrics.totalCounted} قطعة معدودة`}
+              hint={c.kpiCountedPieces(draftMetrics.totalCounted)}
             />
             <StatCard
-              label="مطابق"
+              label={c.kpiMatched}
               value={draftMetrics.matchedCount.toLocaleString('en-US')}
               tone="success"
             />
             <StatCard
-              label="عجز"
+              label={c.kpiShortage}
               value={draftMetrics.shortageCount.toLocaleString('en-US')}
               tone={draftMetrics.shortageCount > 0 ? 'danger' : 'default'}
-              hint={`${draftMetrics.totalShortagePieces} قطعة`}
+              hint={c.kpiPieces(draftMetrics.totalShortagePieces)}
             />
             <StatCard
-              label="صافي الفارق المالي"
+              label={c.kpiNetValue}
               value={formatEGP(draftMetrics.netValuation)}
               tone={draftMetrics.netValuation < 0 ? 'danger' : 'default'}
-              hint={`فائض ${draftMetrics.surplusCount} صنف`}
+              hint={c.kpiSurplusItems(draftMetrics.surplusCount)}
             />
           </div>
 
@@ -589,14 +678,14 @@ export const InventoryAuditPage: React.FC = () => {
           <div className="rounded-lg border border-border-default bg-surface-card p-6 space-y-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
               <div className="md:col-span-2">
-                <label className="mb-1.5 block text-sm font-semibold text-text-body">نوع دورة الجرد</label>
+                <label className="mb-1.5 block text-sm font-semibold text-text-body">{c.labelPeriod}</label>
                 <div className="grid grid-cols-2 gap-1.5 rounded-md border border-border-default bg-surface-muted p-1 sm:grid-cols-4">
                   {(
                     [
-                      ['daily', 'يومي'],
-                      ['weekly', 'أسبوعي'],
-                      ['monthly', 'شهري'],
-                      ['custom', 'مخصص'],
+                      ['daily', c.periodDaily],
+                      ['weekly', c.periodWeekly],
+                      ['monthly', c.periodMonthly],
+                      ['custom', c.periodCustom],
                     ] as const
                   ).map(([val, label]) => (
                     <button
@@ -617,7 +706,7 @@ export const InventoryAuditPage: React.FC = () => {
 
               {periodType !== 'custom' ? (
                 <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-text-body">تاريخ الجرد</label>
+                  <label className="mb-1.5 block text-sm font-semibold text-text-body">{c.labelAuditDate}</label>
                   <input
                     type="date"
                     value={auditDate}
@@ -628,7 +717,7 @@ export const InventoryAuditPage: React.FC = () => {
               ) : (
                 <>
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-text-body">من تاريخ</label>
+                    <label className="mb-1.5 block text-sm font-semibold text-text-body">{c.labelFrom}</label>
                     <input
                       type="date"
                       value={startDate}
@@ -637,7 +726,7 @@ export const InventoryAuditPage: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-text-body">إلى تاريخ</label>
+                    <label className="mb-1.5 block text-sm font-semibold text-text-body">{c.labelTo}</label>
                     <input
                       type="date"
                       value={endDate}
@@ -649,24 +738,24 @@ export const InventoryAuditPage: React.FC = () => {
               )}
 
               <div>
-                <label className="mb-1.5 block text-sm font-semibold text-text-body">عنوان المحضر</label>
+                <label className="mb-1.5 block text-sm font-semibold text-text-body">{c.labelTitle}</label>
                 <input
                   type="text"
                   value={auditTitle}
                   onChange={e => setAuditTitle(e.target.value)}
-                  placeholder={`جرد — ${auditDate}`}
+                  placeholder={c.titlePlaceholder(auditDate)}
                   className="h-11 w-full rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-semibold text-text-body">ملاحظات الجرد</label>
+              <label className="mb-1.5 block text-sm font-semibold text-text-body">{c.labelNotes}</label>
               <input
                 type="text"
                 value={auditNotes}
                 onChange={e => setAuditNotes(e.target.value)}
-                placeholder="ملاحظات اختيارية..."
+                placeholder={c.notesPlaceholder}
                 className="h-11 w-full rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading"
               />
             </div>
@@ -680,7 +769,7 @@ export const InventoryAuditPage: React.FC = () => {
                 type="text"
                 value={searchFilter}
                 onChange={e => setSearchFilter(e.target.value)}
-                placeholder="ابحث باسم الصنف، الكود، أو الباركود..."
+                placeholder={c.searchPlaceholder}
                 className="h-11 w-full rounded-md border border-border-input bg-surface-card ps-10 pe-4 text-base text-text-heading focus:border-brand-600 focus:outline-none"
               />
             </div>
@@ -688,10 +777,10 @@ export const InventoryAuditPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  ['all', `الكل (${draftItems.length})`],
-                  ['discrepancies', `الفروقات (${draftMetrics.surplusCount + draftMetrics.shortageCount})`],
-                  ['shortage', `عجز (${draftMetrics.shortageCount})`],
-                  ['surplus', `فائض (${draftMetrics.surplusCount})`],
+                  ['all', c.filterAll(draftItems.length)],
+                  ['discrepancies', c.filterDiscrepancies(draftMetrics.surplusCount + draftMetrics.shortageCount)],
+                  ['shortage', c.filterShortage(draftMetrics.shortageCount)],
+                  ['surplus', c.filterSurplus(draftMetrics.surplusCount)],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -725,11 +814,11 @@ export const InventoryAuditPage: React.FC = () => {
               <table className="w-full text-start text-[15px]">
                 <thead className="border-b border-border-default bg-surface-muted text-sm font-semibold text-text-muted">
                   <tr>
-                    <th className="px-4 py-3.5 text-start">الصنف</th>
-                    <th className="px-4 py-3.5 text-end">الرصيد الدفتري</th>
-                    <th className="px-4 py-3.5 text-center">العد الفعلي (ك / ق)</th>
-                    <th className="px-4 py-3.5 text-end">الفارق</th>
-                    <th className="px-4 py-3.5 text-start">الحالة</th>
+                    <th className="px-4 py-3.5 text-start">{c.thProduct}</th>
+                    <th className="px-4 py-3.5 text-end">{c.thBook}</th>
+                    <th className="px-4 py-3.5 text-center">{c.thCount}</th>
+                    <th className="px-4 py-3.5 text-end">{c.thVariance}</th>
+                    <th className="px-4 py-3.5 text-start">{c.thStatus}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-default">
@@ -747,8 +836,8 @@ export const InventoryAuditPage: React.FC = () => {
                           <input
                             type="number"
                             min="0"
-                            aria-label="كراتين"
-                            placeholder="ك"
+                            aria-label={c.ariaCartons}
+                            placeholder={c.phCarton}
                             value={item.hasCount ? item.countedCartons : ''}
                             onChange={e => handleDualCountChange(item.productId, Number(e.target.value), item.countedLoosePieces)}
                             className="h-10 w-16 rounded-md border border-border-input bg-surface-card text-center text-base font-semibold tabular-nums focus:border-brand-600 focus:outline-none"
@@ -756,8 +845,8 @@ export const InventoryAuditPage: React.FC = () => {
                           <input
                             type="number"
                             min="0"
-                            aria-label="قطع"
-                            placeholder="ق"
+                            aria-label={c.ariaPieces}
+                            placeholder={c.phPiece}
                             value={item.hasCount ? item.countedLoosePieces : ''}
                             onChange={e => handleDualCountChange(item.productId, item.countedCartons, Number(e.target.value))}
                             className="h-10 w-16 rounded-md border border-border-input bg-surface-card text-center text-base font-semibold tabular-nums focus:border-brand-600 focus:outline-none"
@@ -775,13 +864,13 @@ export const InventoryAuditPage: React.FC = () => {
                       </td>
                       <td className="px-4 py-3">
                         {!item.hasCount ? (
-                          <StatusDot tone="neutral" label="لم يُعدّ" />
+                          <StatusDot tone="neutral" label={c.notCounted} />
                         ) : item.status === 'matched' ? (
-                          <StatusDot tone="success" label="مطابق" />
+                          <StatusDot tone="success" label={c.statusMatched} />
                         ) : item.status === 'surplus' ? (
-                          <StatusDot tone="warning" label={`فائض (+${item.difference})`} />
+                          <StatusDot tone="warning" label={c.statusSurplus(item.difference)} />
                         ) : (
-                          <StatusDot tone="danger" label={`عجز (${item.difference})`} />
+                          <StatusDot tone="danger" label={c.statusShortage(item.difference)} />
                         )}
                       </td>
                     </tr>
@@ -800,23 +889,23 @@ export const InventoryAuditPage: React.FC = () => {
                       <div className="text-xs text-text-muted ltr-isolate">{item.productCode}</div>
                     </div>
                     {!item.hasCount ? (
-                      <StatusDot tone="neutral" label="لم يُعدّ" />
+                      <StatusDot tone="neutral" label={c.notCounted} />
                     ) : item.status === 'matched' ? (
-                      <StatusDot tone="success" label="مطابق" />
+                      <StatusDot tone="success" label={c.statusMatched} />
                     ) : item.status === 'surplus' ? (
-                      <StatusDot tone="warning" label={`فائض (+${item.difference})`} />
+                      <StatusDot tone="warning" label={c.statusSurplus(item.difference)} />
                     ) : (
-                      <StatusDot tone="danger" label={`عجز (${item.difference})`} />
+                      <StatusDot tone="danger" label={c.statusShortage(item.difference)} />
                     )}
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
                     <div className="flex flex-col justify-center">
-                      <span className="text-xs text-text-muted">الدفتري</span>
+                      <span className="text-xs text-text-muted">{c.mobileBook}</span>
                       <span className="text-base font-bold tabular-nums text-text-heading">{item.expectedQuantity}</span>
                     </div>
                     <div>
-                      <span className="mb-1 block text-xs text-text-muted">كراتين</span>
+                      <span className="mb-1 block text-xs text-text-muted">{c.mobileCartons}</span>
                       <input
                         type="number"
                         min="0"
@@ -827,7 +916,7 @@ export const InventoryAuditPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <span className="mb-1 block text-xs text-text-muted">قطع</span>
+                      <span className="mb-1 block text-xs text-text-muted">{c.mobilePieces}</span>
                       <input
                         type="number"
                         min="0"
@@ -855,11 +944,11 @@ export const InventoryAuditPage: React.FC = () => {
             <>
               {(
                 [
-                  { id: 'all', label: 'الكل' },
-                  { id: 'daily', label: 'يومي' },
-                  { id: 'weekly', label: 'أسبوعي' },
-                  { id: 'monthly', label: 'شهري' },
-                  { id: 'custom', label: 'مخصص' },
+                  { id: 'all', label: c.historyAll },
+                  { id: 'daily', label: c.periodDaily },
+                  { id: 'weekly', label: c.periodWeekly },
+                  { id: 'monthly', label: c.periodMonthly },
+                  { id: 'custom', label: c.periodCustom },
                 ] as const
               ).map(tab => (
                 <button
@@ -880,7 +969,7 @@ export const InventoryAuditPage: React.FC = () => {
           columns={[
             {
               id: 'auditNumber',
-              header: 'رقم المحضر',
+              header: c.colNumber,
               width: 135,
               stickyStart: true,
               accessorFn: a => a.auditNumber,
@@ -888,20 +977,20 @@ export const InventoryAuditPage: React.FC = () => {
             },
             {
               id: 'title',
-              header: 'العنوان',
+              header: c.colTitle,
               width: 200,
               accessorFn: a => a.title,
             },
             {
               id: 'date',
-              header: 'التاريخ',
+              header: c.colDate,
               width: 115,
               accessorFn: a => a.auditDate,
-              cell: a => <span className="text-text-muted">{formatDateArabic(a.auditDate)}</span>,
+              cell: a => <span className="text-text-muted">{formatDateArabic(a.auditDate, locale)}</span>,
             },
             {
               id: 'items',
-              header: 'الأصناف',
+              header: c.colItems,
               width: 85,
               numeric: true,
               defaultHidden: true,
@@ -910,7 +999,7 @@ export const InventoryAuditPage: React.FC = () => {
             },
             {
               id: 'shortage',
-              header: 'العجز (قطعة)',
+              header: c.colShortage,
               width: 105,
               numeric: true,
               accessorFn: a => a.totalShortagePieces || 0,
@@ -924,7 +1013,7 @@ export const InventoryAuditPage: React.FC = () => {
             },
             {
               id: 'surplus',
-              header: 'الفائض (قطعة)',
+              header: c.colSurplus,
               width: 105,
               numeric: true,
               defaultHidden: true,
@@ -933,7 +1022,7 @@ export const InventoryAuditPage: React.FC = () => {
             },
             {
               id: 'valuation',
-              header: 'صافي الفارق · ج.م',
+              header: c.colNet,
               width: 135,
               numeric: true,
               accessorFn: a => a.netValuationDifference,
@@ -946,35 +1035,35 @@ export const InventoryAuditPage: React.FC = () => {
             },
             {
               id: 'status',
-              header: 'الحالة',
+              header: c.colStatus,
               width: 115,
-              accessorFn: a => (a.status === 'confirmed' ? 'معتمد' : 'مسودة'),
+              accessorFn: a => (a.status === 'confirmed' ? c.statusConfirmed : c.statusDraft),
               cell: a =>
                 a.status === 'confirmed' ? (
-                  <StatusDot tone="success" label="معتمد" />
+                  <StatusDot tone="success" label={c.statusConfirmed} />
                 ) : (
-                  <StatusDot tone="warning" label="مسودة" />
+                  <StatusDot tone="warning" label={c.statusDraft} />
                 ),
             },
           ] as Array<DataGridColumn<(typeof inventoryAudits)[number]>>}
           getRowId={a => a.id}
           onRowClick={a => setViewAudit(a)}
-          summaryText={`${inventoryAudits.length} محضر جرد`}
+          summaryText={c.summaryRecords(inventoryAudits.length)}
           rowActions={aud => (
             <RowActionsMenu
               actions={[
-                { label: 'عرض التفاصيل', icon: <Eye />, onSelect: () => setViewAudit(aud) },
-                { label: 'تصدير PDF', icon: <Download />, onSelect: () => handleExportAuditPdf(aud) },
-                { label: 'تصدير Excel', icon: <Download />, onSelect: () => exportAuditToExcel(aud) },
-                { label: 'اعتماد وتطبيق', icon: <CheckCircle2 />, onSelect: () => setConfirmAuditTarget(aud), hidden: !(aud.status !== 'confirmed' && currentUser?.role === 'admin') },
-                { label: 'حذف المسودة', icon: <Trash2 />, onSelect: () => setDeleteAuditId(aud.id), danger: true, hidden: !(aud.status !== 'confirmed' && currentUser?.role === 'admin') },
+                { label: c.actionView, icon: <Eye />, onSelect: () => setViewAudit(aud) },
+                { label: c.actionPdf, icon: <Download />, onSelect: () => handleExportAuditPdf(aud) },
+                { label: c.actionExcel, icon: <Download />, onSelect: () => exportAuditToExcel(aud) },
+                { label: c.actionConfirm, icon: <CheckCircle2 />, onSelect: () => setConfirmAuditTarget(aud), hidden: !(aud.status !== 'confirmed' && currentUser?.role === 'admin') },
+                { label: c.actionDelete, icon: <Trash2 />, onSelect: () => setDeleteAuditId(aud.id), danger: true, hidden: !(aud.status !== 'confirmed' && currentUser?.role === 'admin') },
               ]}
             />
           )}
           emptyAction={
             currentUser?.role === 'admin' ? (
               <Button variant="primary" size="md" onClick={() => setActiveTab('new_audit')}>
-                إنشاء أول محضر جرد
+                {c.emptyCreate}
               </Button>
             ) : undefined
           }
@@ -996,11 +1085,11 @@ export const InventoryAuditPage: React.FC = () => {
                   <h2 className="text-xl font-bold text-text-heading">{viewAudit.title}</h2>
                   <StatusDot
                     tone={viewAudit.status === 'confirmed' ? 'success' : 'warning'}
-                    label={viewAudit.status === 'confirmed' ? 'معتمد' : 'مسودة'}
+                    label={viewAudit.status === 'confirmed' ? c.statusConfirmed : c.statusDraft}
                   />
                 </div>
                 <p className="mt-1 text-sm text-text-muted">
-                  {viewAudit.auditNumber} · {formatDateArabic(viewAudit.auditDate)}
+                  {viewAudit.auditNumber} · {formatDateArabic(viewAudit.auditDate, locale)}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1024,11 +1113,11 @@ export const InventoryAuditPage: React.FC = () => {
               <table className="w-full text-start text-[15px]">
                 <thead className="border-b border-border-default bg-surface-muted text-sm font-semibold text-text-muted">
                   <tr>
-                    <th className="px-4 py-3 text-start">الصنف</th>
-                    <th className="px-4 py-3 text-end">الدفتري</th>
-                    <th className="px-4 py-3 text-end">الفعلي</th>
-                    <th className="px-4 py-3 text-end">الفارق</th>
-                    <th className="px-4 py-3 text-start">الحالة</th>
+                    <th className="px-4 py-3 text-start">{c.modalThProduct}</th>
+                    <th className="px-4 py-3 text-end">{c.modalThBook}</th>
+                    <th className="px-4 py-3 text-end">{c.modalThActual}</th>
+                    <th className="px-4 py-3 text-end">{c.modalThVariance}</th>
+                    <th className="px-4 py-3 text-start">{c.thStatus}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-default">
@@ -1043,7 +1132,13 @@ export const InventoryAuditPage: React.FC = () => {
                       <td className="px-4 py-3">
                         <StatusDot
                           tone={item.status === 'matched' ? 'success' : item.status === 'surplus' ? 'warning' : 'danger'}
-                          label={item.status === 'matched' ? 'مطابق' : item.status === 'surplus' ? 'فائض' : 'عجز'}
+                          label={
+                            item.status === 'matched'
+                              ? c.statusMatched
+                              : item.status === 'surplus'
+                                ? c.modalSurplus
+                                : c.modalShortage
+                          }
                         />
                       </td>
                     </tr>
@@ -1054,11 +1149,11 @@ export const InventoryAuditPage: React.FC = () => {
 
             <div className="flex items-center justify-end gap-2 border-t border-border-default p-4">
               <Button variant="ghost" size="md" onClick={() => setViewAudit(null)}>
-                إغلاق
+                {t('common.close')}
               </Button>
               {viewAudit.status === 'draft' && currentUser?.role === 'admin' && (
                 <Button variant="primary" size="md" onClick={() => setConfirmAuditTarget(viewAudit)}>
-                  اعتماد وتطبيق النتائج
+                  {c.modalConfirmApply}
                 </Button>
               )}
             </div>
@@ -1070,13 +1165,11 @@ export const InventoryAuditPage: React.FC = () => {
         isOpen={Boolean(confirmAuditTarget)}
         onClose={() => setConfirmAuditTarget(null)}
         onConfirm={handleConfirmAudit}
-        title="تأكيد اعتماد محضر الجرد"
+        title={c.confirmApplyTitle}
         description={
-          confirmAuditTarget
-            ? `سيتم اعتماد المحضر ${confirmAuditTarget.auditNumber} وتحديث أرصدة المخزون الفعلية.`
-            : ''
+          confirmAuditTarget ? c.confirmApplyDesc(confirmAuditTarget.auditNumber) : ''
         }
-        confirmText="اعتماد الآن"
+        confirmText={c.confirmApplyBtn}
         tone="brand"
         isLoading={isSubmitting}
       />
@@ -1085,9 +1178,9 @@ export const InventoryAuditPage: React.FC = () => {
         isOpen={Boolean(deleteAuditId)}
         onClose={() => setDeleteAuditId(null)}
         onConfirm={() => deleteAuditId ? handleDeleteAudit(deleteAuditId) : undefined}
-        title="حذف مسودة الجرد"
-        description="سيتم حذف مسودة محضر الجرد. لا يمكن التراجع عن هذا الإجراء."
-        confirmText="حذف المسودة"
+        title={c.deleteTitle}
+        description={c.deleteDesc}
+        confirmText={c.deleteBtn}
         isLoading={isDeletingAudit}
       />
     </PageContainer>

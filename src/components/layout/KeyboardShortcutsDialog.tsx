@@ -28,7 +28,7 @@ export const KeyboardShortcutsDialog: React.FC<KeyboardShortcutsDialogProps> = (
           { keys: 'G S', label: 'فتح شاشة فاتورة بيع جديدة' },
           { keys: 'G P', label: 'فتح شاشة استلام بضاعة' },
           { keys: 'G I', label: 'فتح قائمة الأصناف' },
-          { keys: 'G A', label: 'فتح المساعد وتخطيط المخزون' },
+          { keys: 'G A', label: 'فتح المساعد الذكي' },
         ]
       : [
           { keys: 'Ctrl + K', label: 'Quick search & command palette' },
@@ -42,7 +42,7 @@ export const KeyboardShortcutsDialog: React.FC<KeyboardShortcutsDialogProps> = (
           { keys: 'G S', label: 'Go to New Sales Invoice' },
           { keys: 'G P', label: 'Go to Receive Goods' },
           { keys: 'G I', label: 'Go to Items' },
-          { keys: 'G A', label: 'Go to Assistant & planning' },
+          { keys: 'G A', label: 'Open the assistant' },
         ];
 
   return (

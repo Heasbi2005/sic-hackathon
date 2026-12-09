@@ -9,23 +9,23 @@
 | الملف | المجموعة في `app_records` | العدد |
 | --- | --- | --- |
 | `workspace.json` | إعدادات المنشأة (اسم، عملة، مدة تنبيه الصلاحية) | 1 |
-| `suppliers.json` | `suppliers` | 5 |
-| `companies.json` | `companies` (مصنّعون + عملاء) | 10 |
-| `delegates.json` | `delegates` | 4 |
+| `suppliers.json` | `suppliers` | 8 |
+| `companies.json` | `companies` (مصنّعون + عملاء) | 13 |
+| `delegates.json` | `delegates` | 7 |
 | `products.json` | `products` | 12 |
-| `movements.json` | `movements` | 39 |
-| `purchase-invoices.json` | `purchaseInvoices` | 5 |
-| `stock-out-invoices.json` | `stockOutInvoices` | 4 |
-| `returns.json` | `returns` | 3 |
+| `movements.json` | `movements` | 301 |
+| `purchase-invoices.json` | `purchaseInvoices` | 8 |
+| `stock-out-invoices.json` | `stockOutInvoices` | 30 |
+| `returns.json` | `returns` | 2 |
 | `payment-vouchers.json` | `paymentVouchers` | 4 |
 | `inventory-audits.json` | `inventoryAudits` | 1 |
 | `financial-entries.json` | `financialEntries` | 6 |
 | `audit-logs.json` | `auditLogs` | 6 |
 | `hesabi-seed-backup.json` | نسخة كاملة بصيغة النسخ الاحتياطي | — |
 
-البيانات تغطي: دخول مخزون، بيع، مرتجع عميل (صالح لإعادة البيع وتالف)، مرتجع
-مورد، دفعات عملاء وموردين (نقدي، تحويل، شيك، آجل)، جرد شهري، مصروف، أرصدة
-افتتاحية، سجل تدقيق، صنف منخفض المخزون، وأصناف قاربت على انتهاء الصلاحية.
+البيانات مبنية لتاريخ تحليل 2026-12-09 حتى تخرج خطة المخزون اقتراحات
+واضحة: إعادة طلب، تكدس، ركود، صلاحية منتهية، صلاحية قريبة، وهامش أقل من الحد.
+وفيها أيضاً بيع يومي، مرتجع عميل، مرتجع مورد، ودفعات نقدي وتحويل وشيك وآجل.
 
 ## الطريقة 1: استيراد من الواجهة (مساحة عمل فارغة فقط)
 
@@ -48,6 +48,8 @@ npm run seed -- --tenant <tenant-uuid>
 - بدون `--tenant` يعمل فقط إذا كان هناك متجر واحد.
 - السكربت يرفض الكتابة إذا كان المتجر يحتوي أصنافاً بالفعل. للكتابة فوق
   السجلات ذات نفس المعرفات استخدم `--force`.
+- `--replace` يحذف السجلات القديمة التي لم تعد في البيانات، ويمسح خطط
+  المخزون المحفوظة. `--keep-name` يبقي اسم المتجر كما هو.
 - الكتابة تتم عبر `public.app_commit` نفسها التي يستخدمها التطبيق، مع تحديث
   إصدار المتجر، ثم تُحدَّث إعدادات المنشأة من `workspace.json`.
 - السكربت لا ينشئ مستخدمين أو دعوات؛ الحسابات تُنشأ عبر التسجيل/الدعوات.

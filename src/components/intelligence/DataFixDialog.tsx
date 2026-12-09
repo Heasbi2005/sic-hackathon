@@ -3,6 +3,8 @@ import { AlertTriangle, Check } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
+import { useLocale } from '../../context/LocaleContext';
+import { sharedComponentsCopy } from '../../i18n/assistantPagesCopy';
 import { apiFetch } from '../../services/api';
 import type { ProductFixGroup } from '../../intelligence/warningFix';
 import { centsToMoneyInput, parseMoneyInputToCents } from '../../intelligence/warningFix';
@@ -42,6 +44,8 @@ export interface DataFixDialogProps {
 }
 
 export const DataFixDialog: React.FC<DataFixDialogProps> = ({ group, onClose, onSaved, userId }) => {
+  const { locale } = useLocale();
+  const copy = sharedComponentsCopy(locale).dataFixDialog;
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -105,13 +109,13 @@ export const DataFixDialog: React.FC<DataFixDialogProps> = ({ group, onClose, on
       const body = await res.json().catch(() => ({}));
       if (!res.ok || body?.success === false) {
         // Show the server's wording: it knows which validation failed.
-        setFormError(typeof body?.error === 'string' ? body.error : 'تعذر حفظ البيانات.');
+        setFormError(typeof body?.error === 'string' ? body.error : copy.saveFailed);
         return;
       }
       await onSaved(group);
       onClose();
     } catch {
-      setFormError('تعذر الاتصال بالخادم — لم يتم الحفظ. حاول مرة أخرى.');
+      setFormError(copy.connectionFailed);
     } finally {
       setSaving(false);
     }
@@ -121,17 +125,17 @@ export const DataFixDialog: React.FC<DataFixDialogProps> = ({ group, onClose, on
     <Dialog
       isOpen={Boolean(group)}
       onClose={onClose}
-      title="استكمال بيانات الصنف"
+      title={copy.title}
       description={group.productName}
       size="sm"
       closeDisabled={saving}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="md" onClick={onClose} disabled={saving}>
-            إلغاء
+            {copy.cancel}
           </Button>
           <Button variant="primary" size="md" onClick={() => void save()} disabled={saving}>
-            {saving ? 'جارٍ الحفظ…' : 'حفظ'}
+            {saving ? copy.saving : copy.save}
           </Button>
         </div>
       }
@@ -164,7 +168,7 @@ export const DataFixDialog: React.FC<DataFixDialogProps> = ({ group, onClose, on
             placeholder={field.placeholder}
             value={values[field.field] ?? ''}
             onChange={event => setValue(field.field, event.target.value)}
-            endAdornment={<span className="text-xs text-text-muted">ج.م</span>}
+            endAdornment={<span className="text-xs text-text-muted">{copy.currencySuffix}</span>}
           />
         ))}
 
@@ -175,7 +179,7 @@ export const DataFixDialog: React.FC<DataFixDialogProps> = ({ group, onClose, on
         )}
 
         <p className="text-xs leading-5 text-text-muted">
-          الحفظ يحدّث بطاقة الصنف فقط. بعدها اضغط «إعادة حساب» لتظهر التوصيات التي كانت محجوبة.
+          {copy.footnote}
         </p>
       </div>
     </Dialog>

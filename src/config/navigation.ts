@@ -11,9 +11,7 @@ import {
   Receipt,
   RotateCcw,
   Settings,
-  ShieldCheck,
   ShoppingCart,
-  Sparkles,
   TrendingUp,
   Truck,
   Users,
@@ -208,28 +206,6 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     ],
   },
   {
-    id: 'intelligence',
-    titleKey: 'nav.groupIntelligence',
-    collapsible: true,
-    items: [
-      {
-        id: 'intelligence-plan',
-        labelKey: 'nav.smartInventory',
-        icon: Sparkles,
-        route: '/intelligence',
-        allowedRoles: ['admin', 'staff', 'viewer'],
-        shortcut: 'G A',
-      },
-      {
-        id: 'intelligence-approvals',
-        labelKey: 'nav.approvals',
-        icon: ShieldCheck,
-        route: '/intelligence/approvals',
-        allowedRoles: ['admin', 'staff', 'viewer'],
-      },
-    ],
-  },
-  {
     id: 'system',
     titleKey: 'nav.groupSystem',
     collapsible: false,
@@ -318,10 +294,8 @@ export interface BreadcrumbSegment {
 /**
  * Canonical destination for a nav item.
  *
- * Approvals lives on the Intelligence page as a tab, so its nav entry carries a
- * friendly `/intelligence/approvals` path that the router rewrites to
- * `?tab=approvals`. Every link (sidebar, bottom sheet, command palette) goes
- * through here so there is one definition of "where approvals are".
+ * Assistant approvals used to be a sidebar alias. The workspace now owns that
+ * tab, and the friendly path still rewrites to `?tab=approvals`.
  */
 export function navItemHref(item: NavItemConfig): string {
   return item.route === '/intelligence/approvals' ? resolveLegacyRedirect(item.route) || item.route : item.route;
@@ -329,20 +303,15 @@ export function navItemHref(item: NavItemConfig): string {
 
 /** Canonical href for any known route string (falls back to the input). */
 export function navItemHrefForRoute(route: string): string {
+  if (route === '/intelligence/approvals' || route === '/agent' || route === '/agent/approvals') {
+    return resolveLegacyRedirect(route) || route;
+  }
   const item = ALL_NAV_ITEMS.find(entry => entry.route === route);
   return item ? navItemHref(item) : route;
 }
 
 /** Whether a nav item should look selected for the current path. */
-export function isNavItemActiveForPath(currentPath: string, item: NavItemConfig, search: string = ''): boolean {
-  if (item.route === '/intelligence/approvals') {
-    return isNavPathActive(currentPath, '/intelligence') && new URLSearchParams(search).get('tab') === 'approvals';
-  }
-  if (item.route === '/intelligence') {
-    // The plan tab is the default: do not highlight "planning" while the
-    // approvals tab is the one on screen.
-    return isNavPathActive(currentPath, '/intelligence') && new URLSearchParams(search).get('tab') !== 'approvals';
-  }
+export function isNavItemActiveForPath(currentPath: string, item: NavItemConfig, _search: string = ''): boolean {
   return isNavPathActive(currentPath, item.route);
 }
 
@@ -355,14 +324,9 @@ export function getBreadcrumbsForPath(currentPath: string): BreadcrumbSegment[] 
     ];
   }
 
-  // /intelligence/approvals is a first-class destination but shares the
-  // Intelligence page; without this it fell through to a bare "Dashboard" crumb.
-  if (currentPath === '/intelligence/approvals') {
-    return [
-      { labelKey: 'nav.groupIntelligence' },
-      { labelKey: 'nav.smartInventory', route: '/intelligence' },
-      { labelKey: 'nav.approvals' },
-    ];
+  // Planning and approvals live inside the assistant workspace, not the sidebar.
+  if (currentPath === '/intelligence' || currentPath === '/intelligence/approvals') {
+    return [{ labelKey: 'nav.agent', route: '/intelligence' }];
   }
 
   const group = getNavGroupForRoute(currentPath);

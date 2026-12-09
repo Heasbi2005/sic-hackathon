@@ -21,6 +21,8 @@ import {
 import { useInventory } from '../../context/InventoryContext';
 import { Product } from '../../types/inventory';
 import { roundMoney } from '../../utils/financialEngine';
+import { useLocale } from '../../context/LocaleContext';
+import { quickProductCategories, quickProductModalCopy } from '../../i18n/quickProductModalCopy';
 
 export interface QuickProductModalProps {
   isOpen: boolean;
@@ -35,19 +37,6 @@ export interface QuickProductModalProps {
   invoiceType?: 'purchase' | 'sales';
 }
 
-const FMCG_CATEGORIES = [
-  'بسكويت وكيك',
-  'مقرمشات وشيبسي',
-  'شوكولاتة وحلويات',
-  'مشروبات وعصائر',
-  'ألبان وجبن',
-  'زيوت وسمن',
-  'شاي وبن ومشروبات ساخنة',
-  'بقوليات ومعلبات',
-  'منظفات وعناية منزلية',
-  'أخرى',
-];
-
 export const QuickProductModal: React.FC<QuickProductModalProps> = ({
   isOpen,
   onClose,
@@ -60,6 +49,9 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
   defaultPackSize = 1,
   invoiceType = 'purchase',
 }) => {
+  const { locale, t } = useLocale();
+  const q = quickProductModalCopy(locale);
+  const categories = quickProductCategories(locale);
   const { companies, addProduct, showToast } = useInventory();
   const formId = useId();
 
@@ -68,7 +60,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
   const [code, setCode] = useState('');
   const [barcode, setBarcode] = useState('');
   const [brand, setBrand] = useState(defaultBrand);
-  const [category, setCategory] = useState(FMCG_CATEGORIES[0]);
+  const [category, setCategory] = useState(categories[0]?.value ?? 'بسكويت وكيك');
   const [unit, setUnit] = useState('قطعة');
   const [piecesPerCarton, setPiecesPerCarton] = useState(Math.max(1, Math.floor(defaultPackSize || 1)));
   const [costPrice, setCostPrice] = useState(defaultPurchasePrice || 0);
@@ -97,7 +89,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
       setCode(generateNewSKU());
       setBarcode(initialBarcode || '');
       setBrand(defaultBrand || companies[0]?.name || 'عام');
-      setCategory(FMCG_CATEGORIES[0]);
+      setCategory(categories[0]?.value ?? 'بسكويت وكيك');
       setUnit('قطعة');
       const pack = defaultPackSize && defaultPackSize > 0 ? Math.max(1, Math.floor(defaultPackSize)) : 1;
       setPiecesPerCarton(pack);
@@ -111,7 +103,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
       setError('');
       setIsSubmitting(false);
     }
-  }, [isOpen, initialName, initialBarcode, defaultBrand, defaultPurchasePrice, defaultSalePrice, defaultPackSize, companies]);
+  }, [isOpen, initialName, initialBarcode, defaultBrand, defaultPurchasePrice, defaultSalePrice, defaultPackSize, companies, categories, q.generalBrand]);
 
   // Handle Piece Purchase Price change -> update Carton Purchase Price
   const handleCostPriceChange = (val: number) => {
@@ -172,28 +164,28 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
 
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError('اسم الصنف مطلوب');
+      setError(q.errName);
       return;
     }
 
     const trimmedCode = code.trim().toUpperCase();
     if (!trimmedCode) {
-      setError('كود الصنف (SKU) مطلوب');
+      setError(q.errSku);
       return;
     }
 
     if (costPrice < 0 || salePrice < 0) {
-      setError('الأسعار لا يمكن أن تكون سالبة');
+      setError(q.errNegative);
       return;
     }
 
     const packSize = Math.max(1, Math.floor(Number(piecesPerCarton) || 1));
     if (!Number.isSafeInteger(packSize) || packSize < 1) {
-      setError('عدد القطع داخل الكرتونة يجب أن يكون رقماً صحيحاً لا يقل عن 1');
+      setError(q.errPack);
       return;
     }
     if (invoiceType === 'sales' && salePrice <= 0) {
-      setError('أدخل سعر بيع المستهلك قبل إنشاء الصنف وبيعه');
+      setError(q.errSalePrice);
       return;
     }
 
@@ -224,16 +216,16 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
       const result = await addProduct(payload);
 
       if (!result.success || !result.product) {
-        setError(result.error || 'فشل تسجيل الصنف في قاعدة البيانات');
+        setError(result.error || q.errSave);
         setIsSubmitting(false);
         return;
       }
 
-      showToast(`تم إنشاء الصنف «${result.product.name}» واختياره بنجاح!`, 'success');
+      showToast(q.toastCreated(result.product.name), 'success');
       onProductCreated(result.product);
       onClose();
     } catch (err: any) {
-      setError(err?.message || 'حدث خطأ أثناء حفظ الصنف');
+      setError(err?.message || q.errGeneric);
       setIsSubmitting(false);
     }
   };
@@ -255,10 +247,10 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
             </div>
             <div className="text-start">
               <h2 id={`${formId}-title`} className="text-base font-bold text-text-on-dark">
-                إنشاء بطاقة صنف جديد في قاعدة البيانات
+                {q.title}
               </h2>
               <p className="text-xs text-text-on-dark-muted">
-                سيتم حفظ الصنف بشكل دائم وإدراجه فوراً في سطر الفاتورة النشط
+                {q.subtitle}
               </p>
             </div>
           </div>
@@ -266,7 +258,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
             type="button"
             onClick={onClose}
             className="p-1.5 text-text-on-dark-muted hover:text-text-on-dark hover:bg-surface-sidebar-hover rounded-md transition cursor-pointer"
-            aria-label="إغلاق النافذة"
+            aria-label={q.closeAria}
           >
             <X className="size-5" />
           </button>
@@ -284,7 +276,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
           {/* Row 1: Product Name */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              اسم الصنف التجاري <span className="text-rose-500">*</span>
+              {q.labelName} <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
@@ -292,7 +284,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
               autoFocus
               value={name}
               onChange={e => setName(e.target.value)}
-              placeholder="مثال: شيبسي كرانشي جبنة متبلة 75 جم"
+              placeholder={q.namePlaceholder}
               className="w-full h-11 px-3.5 text-xs font-bold text-slate-900 border border-slate-200 rounded-xl focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition"
             />
           </div>
@@ -302,7 +294,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-bold text-slate-700">
-                  كود الصنف (SKU) <span className="text-rose-500">*</span>
+                  {q.labelSku} <span className="text-rose-500">*</span>
                 </label>
                 <button
                   type="button"
@@ -310,7 +302,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
                   className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  <span>توليد كود تلقائي</span>
+                  <span>{q.genSku}</span>
                 </button>
               </div>
               <input
@@ -325,7 +317,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                الباركود الدولي (اختياري)
+                {q.labelBarcode}
               </label>
               <div className="relative">
                 <Barcode className="size-4 text-text-muted absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -333,7 +325,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
                   type="text"
                   value={barcode}
                   onChange={e => setBarcode(e.target.value)}
-                  placeholder="مثال: 6223001234567"
+                  placeholder={q.barcodePlaceholder}
                   className="w-full h-11 ps-10 pe-3.5 ltr-isolate text-start text-xs font-medium text-text-heading border border-border-input rounded-md focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-hidden transition"
                 />
               </div>
@@ -344,7 +336,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-text-body mb-1">
-                الشركة / العلامة التجارية
+                {q.labelBrand}
               </label>
               <div className="relative">
                 <Building2 className="size-4 text-text-muted absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -353,7 +345,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
                   list="companies-datalist"
                   value={brand}
                   onChange={e => setBrand(e.target.value)}
-                  placeholder="اختر أو اكتب اسم الشركة"
+                  placeholder={q.brandPlaceholder}
                   className="w-full h-11 ps-10 pe-3.5 text-xs font-bold text-text-heading border border-border-input rounded-md focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-hidden transition"
                 />
                 <datalist id="companies-datalist">
@@ -366,16 +358,16 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                التصنيف
+                {q.labelCategory}
               </label>
               <select
                 value={category}
                 onChange={e => setCategory(e.target.value)}
                 className="w-full h-11 px-3 text-xs font-bold text-slate-900 border border-slate-200 rounded-xl focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-hidden transition bg-white"
               >
-                {FMCG_CATEGORIES.map(cat => (
-                  <option key={cat} value={cat}>
-                    {cat}
+                {categories.map(cat => (
+                  <option key={cat.value} value={cat.value}>
+                    {cat.label}
                   </option>
                 ))}
               </select>
@@ -386,26 +378,26 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
           <div className="p-4 bg-indigo-50/60 rounded-2xl border border-indigo-100">
             <h3 className="text-xs font-extrabold text-indigo-950 mb-3 flex items-center gap-2">
               <Boxes className="w-4 h-4 text-indigo-600" />
-              <span>معامل التحويل ووحدات التعبئة (الكرتونة والقطعة)</span>
+              <span>{q.packSection}</span>
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  الوحدة الأساسية في المخزن
+                  {q.labelBaseUnit}
                 </label>
                 <input
                   type="text"
                   value={unit}
                   onChange={e => setUnit(e.target.value)}
-                  placeholder="قطعة"
+                  placeholder={q.unitPiece}
                   className="w-full h-10 px-3 text-xs font-bold text-slate-900 border border-slate-200 rounded-xl bg-white focus:border-indigo-500 focus:outline-hidden"
                 />
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  عدد القطع بالكرتونة (U_pack) <span className="text-rose-500">*</span>
+                  {q.labelPackSize} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="number"
@@ -420,7 +412,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  حد إعادة الطلب (قطعة)
+                  {q.labelReorder}
                 </label>
                 <input
                   type="number"
@@ -439,12 +431,12 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
             {/* Purchase Pricing Box */}
             <div className="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-100 space-y-3">
               <span className="text-xs font-extrabold text-emerald-950 block">
-                أسعار الشراء (التكلفة)
+                {q.purchaseSection}
               </span>
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  سعر شراء القطعة (ج.م)
+                  {q.piecePurchase}
                 </label>
                 <input
                   type="number"
@@ -459,7 +451,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  سعر شراء الكرتونة ({piecesPerCarton} قطعة)
+                  {q.cartonPurchase(piecesPerCarton)}
                 </label>
                 <input
                   type="number"
@@ -476,12 +468,12 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
             {/* Sale Pricing Box */}
             <div className="p-4 bg-indigo-50/50 rounded-2xl border border-indigo-100 space-y-3">
               <span className="text-xs font-extrabold text-indigo-950 block">
-                أسعار البيع المستهدفة
+                {q.saleSection}
               </span>
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  سعر بيع القطعة (ج.م)
+                  {q.pieceSale}
                 </label>
                 <input
                   type="number"
@@ -496,7 +488,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  سعر بيع الكرتونة ({piecesPerCarton} قطعة)
+                  {q.cartonSale(piecesPerCarton)}
                 </label>
                 <input
                   type="number"
@@ -519,7 +511,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
               disabled={isSubmitting}
               className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition cursor-pointer"
             >
-              إلغاء
+              {t('common.cancel')}
             </button>
 
             <button
@@ -530,12 +522,12 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({
               {isSubmitting ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>جاري الحفظ في قاعدة البيانات...</span>
+                  <span>{q.saving}</span>
                 </>
               ) : (
                 <>
                   <Check className="w-4 h-4" />
-                  <span>حفظ الصنف وإدراجه في الفاتورة</span>
+                  <span>{q.submit}</span>
                 </>
               )}
             </button>

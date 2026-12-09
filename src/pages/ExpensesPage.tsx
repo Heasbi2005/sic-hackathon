@@ -17,8 +17,7 @@ import {
   Select,
 } from '../components/ui';
 import { EntityDrawer } from '../components/patterns';
-
-const DEFAULT_EXPENSE_CATEGORIES = ['إيجار', 'رواتب', 'كهرباء ومياه', 'نقل وشحن', 'صيانة', 'مصروفات عامة'];
+import { defaultExpenseCategories, financePagesCopy } from '../i18n/financePagesCopy';
 
 const fmt = (value: number) =>
   Number(value || 0).toLocaleString('en-US', {
@@ -38,7 +37,9 @@ export const ExpensesPage: React.FC = () => {
     updateExpenseCategory,
     showToast,
   } = useInventory();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const copy = useMemo(() => financePagesCopy(locale), [locale]);
+  const defaultCategories = useMemo(() => defaultExpenseCategories(locale), [locale]);
 
   const canWrite = normalizeRole(currentUser?.role) !== 'viewer';
   const isAdmin = normalizeRole(currentUser?.role) === 'admin';
@@ -69,7 +70,7 @@ export const ExpensesPage: React.FC = () => {
   const activeCategoryNames = useMemo(() => {
     const customActive = expenseCategories.filter(c => c.isActive).map(c => c.name);
     const merged = [...customActive];
-    for (const def of DEFAULT_EXPENSE_CATEGORIES) {
+    for (const def of defaultCategories) {
       const disabled = expenseCategories.some(
         c => !c.isActive && c.name.trim().toLowerCase() === def.toLowerCase()
       );
@@ -78,7 +79,7 @@ export const ExpensesPage: React.FC = () => {
       }
     }
     return merged;
-  }, [expenseCategories]);
+  }, [expenseCategories, defaultCategories]);
 
   const filterCategoryOptions = useMemo(() => {
     const names = new Set<string>(activeCategoryNames);
@@ -109,10 +110,10 @@ export const ExpensesPage: React.FC = () => {
     if (!canWrite || adding) return;
     const amt = Number(quickAmount);
     if (!Number.isFinite(amt) || amt <= 0) {
-      showToast('أدخل مبلغاً أكبر من الصفر', 'error');
+      showToast(copy.expenses.errAmount, 'error');
       return;
     }
-    const chosenName = quickCategory || activeCategoryNames[0] || 'مصروفات عامة';
+    const chosenName = quickCategory || activeCategoryNames[0] || copy.expenses.generalCategory;
     const matchedCat = expenseCategories.find(
       c => c.name.trim().toLowerCase() === chosenName.trim().toLowerCase()
     );
@@ -182,19 +183,19 @@ export const ExpensesPage: React.FC = () => {
 
   const handleExport = () => {
     if (filteredExpenses.length === 0) {
-      showToast('لا توجد بيانات للتصدير', 'info');
+      showToast(copy.expenses.noExportData, 'info');
       return;
     }
     exportToExcel(
       filteredExpenses.map(e => ({
-        التاريخ: e.date,
-        التصنيف: e.categoryName,
-        المبلغ: e.amount,
-        المصدر: t('expenses.sourceTreasury'),
-        ملاحظة: e.note || '',
-        بواسطة: e.createdBy,
+        [copy.expenses.exportColDate]: e.date,
+        [copy.expenses.exportColCategory]: e.categoryName,
+        [copy.expenses.exportColAmount]: e.amount,
+        [copy.expenses.exportColSource]: t('expenses.sourceTreasury'),
+        [copy.expenses.exportColNote]: e.note || '',
+        [copy.expenses.exportColBy]: e.createdBy,
       })),
-      `المصروفات_${new Date().toISOString().slice(0, 10)}`
+      copy.expenses.exportFilename(new Date().toISOString().slice(0, 10))
     );
   };
 
@@ -308,7 +309,7 @@ export const ExpensesPage: React.FC = () => {
             <Input
               label={t('expenses.note')}
               type="text"
-              placeholder="بيان المصروف..."
+              placeholder={copy.expenses.notePlaceholder}
               value={quickNote}
               onChange={e => setQuickNote(e.target.value)}
             />
@@ -335,7 +336,7 @@ export const ExpensesPage: React.FC = () => {
         getRowId={r => r.id}
         searchValue={search}
         onSearchChange={setSearch}
-        searchPlaceholder="ابحث في المصروفات..."
+        searchPlaceholder={copy.expenses.searchPlaceholder}
         emptyMessage={t('expenses.empty')}
         toolbarExtra={
           <div className="flex flex-wrap items-center gap-2">
@@ -345,7 +346,7 @@ export const ExpensesPage: React.FC = () => {
               onChange={e => setCategoryFilter(e.target.value)}
               className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading"
             >
-              <option value="all">كل التصنيفات</option>
+              <option value="all">{copy.expenses.allCategories}</option>
               {filterCategoryOptions.map(name => (
                 <option key={name} value={name}>
                   {name}
@@ -354,14 +355,14 @@ export const ExpensesPage: React.FC = () => {
             </select>
             <input
               type="date"
-              aria-label="من تاريخ"
+              aria-label={copy.expenses.fromDateAria}
               value={fromDate}
               onChange={e => setFromDate(e.target.value)}
               className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
             />
             <input
               type="date"
-              aria-label="إلى تاريخ"
+              aria-label={copy.expenses.toDateAria}
               value={toDate}
               onChange={e => setToDate(e.target.value)}
               className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
@@ -374,8 +375,8 @@ export const ExpensesPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(row)}
-                  title="حذف المصروف"
-                  aria-label="حذف المصروف"
+                  title={copy.expenses.deleteExpense}
+                  aria-label={copy.expenses.deleteExpense}
                   className="inline-flex size-7 cursor-pointer items-center justify-center rounded text-text-muted transition-colors hover:bg-danger-bg hover:text-danger-text"
                 >
                   <Trash2 className="size-3.5" />
@@ -397,21 +398,21 @@ export const ExpensesPage: React.FC = () => {
           <form onSubmit={handleAddCategory} className="flex items-end gap-2">
             <div className="flex-1">
               <Input
-                label="تصنيف جديد"
-                placeholder="مثال: تغليف، تسويق..."
+                label={copy.expenses.newCategory}
+                placeholder={copy.expenses.categoryPlaceholder}
                 value={newCategoryName}
                 onChange={e => setNewCategoryName(e.target.value)}
               />
             </div>
             <Button type="submit" size="sm" isLoading={catBusy} disabled={!newCategoryName.trim()}>
-              إضافة
+              {copy.expenses.add}
             </Button>
           </form>
 
           <div className="divide-y divide-border-default rounded-lg border border-border-default">
             {expenseCategories.length === 0 ? (
               <p className="p-4 text-center text-xs text-text-muted">
-                تُستخدم التصنيفات الافتراضية حالياً؛ أضف تصنيفاً مخصصاً لتعديله أو تعطيله.
+                {copy.expenses.defaultCategoriesHint}
               </p>
             ) : (
               expenseCategories.map(cat => (
@@ -425,10 +426,10 @@ export const ExpensesPage: React.FC = () => {
                         className="h-7 flex-1 rounded border border-border-input px-2 text-xs"
                       />
                       <Button size="sm" variant="primary" onClick={() => void handleRenameCategory(cat)}>
-                        حفظ
+                        {t('common.save')}
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => setEditingCat(null)}>
-                        إلغاء
+                        {t('common.cancel')}
                       </Button>
                     </div>
                   ) : (
@@ -446,14 +447,14 @@ export const ExpensesPage: React.FC = () => {
                           variant="ghost"
                           onClick={() => setEditingCat({ id: cat.id, name: cat.name })}
                         >
-                          تعديل
+                          {copy.expenses.edit}
                         </Button>
                         <Button
                           size="sm"
                           variant="outline"
                           onClick={() => void handleToggleCategory(cat)}
                         >
-                          {cat.isActive ? 'تعطيل' : 'تفعيل'}
+                          {cat.isActive ? copy.expenses.disable : copy.expenses.enable}
                         </Button>
                       </div>
                     </>
@@ -467,13 +468,13 @@ export const ExpensesPage: React.FC = () => {
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
-        title="حذف المصروف"
+        title={copy.expenses.deleteTitle}
         description={
           deleteTarget
-            ? `سيتم حذف مصروف «${deleteTarget.categoryName}» بقيمة ${fmt(deleteTarget.amount)} ${currency} وإعادة المبلغ لرصيد الخزينة.`
+            ? copy.expenses.deleteDesc(deleteTarget.categoryName, fmt(deleteTarget.amount), currency)
             : ''
         }
-        confirmText="حذف"
+        confirmText={copy.expenses.deleteConfirm}
         tone="danger"
         isLoading={deleting}
         onConfirm={() => void handleConfirmDelete()}

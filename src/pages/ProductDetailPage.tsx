@@ -46,8 +46,12 @@ import { BarcodeScanner } from '../components/scanner/BarcodeScanner';
 import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal';
 import { formatEGP, formatDateArabic, getMovementLabel } from '../utils/inventory';
 import { exportReportPdf, printCustomReportPdf, ReportPdfConfig } from '../utils/pdfExport';
+import { useLocale } from '../context/LocaleContext';
+import { productPagesCopy } from '../i18n/productPagesCopy';
 
 export const ProductDetailPage: React.FC = () => {
+  const { locale, t } = useLocale();
+  const c = productPagesCopy(locale);
   const { currentUser } = useAuth();
   const {
     products,
@@ -63,7 +67,7 @@ export const ProductDetailPage: React.FC = () => {
 
   const [isAdjusting, setIsAdjusting] = useState(false);
   const [adjustedQty, setAdjustedQty] = useState('');
-  const [adjustReason, setAdjustReason] = useState('جرد دوري ومطابقة فعلية');
+  const [adjustReason, setAdjustReason] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isAddingBarcode, setIsAddingBarcode] = useState(false);
@@ -78,9 +82,9 @@ export const ProductDetailPage: React.FC = () => {
     return (
       <PageContainer className="max-w-2xl mx-auto my-12">
         <div className="rounded-lg border border-border-default bg-surface-card p-8 text-center space-y-4">
-          <h2 className="text-xl font-bold text-text-heading">الصنف غير موجود</h2>
+          <h2 className="text-xl font-bold text-text-heading">{c.detail.notFound}</h2>
           <Button variant="primary" size="md" onClick={() => navigate('/inventory/items')}>
-            الرجوع للمخزون
+            {c.detail.backToInventory}
           </Button>
         </div>
       </PageContainer>
@@ -103,16 +107,16 @@ export const ProductDetailPage: React.FC = () => {
     e.preventDefault();
     const qty = Number(adjustedQty);
     if (!Number.isFinite(qty) || qty < 0) {
-      showToast('من فضلك اكتب رصيد صحيح أكبر من أو يساوي الصفر', 'error');
+      showToast(c.detail.errQty, 'error');
       return;
     }
 
-    const res = await stockAdjustment(product.id, qty, adjustReason);
+    const res = await stockAdjustment(product.id, qty, adjustReason.trim() || c.defaultAdjustReason);
     if (res.success) {
-      showToast(`تم تعديل رصيد «${product.name}» إلى ${qty} ${product.unit}`);
+      showToast(c.detail.toastAdjusted(product.name, qty, product.unit));
       setIsAdjusting(false);
     } else {
-      showToast(res.error || 'فشل تعديل الرصيد', 'error');
+      showToast(res.error || c.detail.errAdjust, 'error');
     }
   };
 
@@ -130,58 +134,77 @@ export const ProductDetailPage: React.FC = () => {
     if (!product) return;
     setIsExportingPdf(true);
     const exportDate = new Date().toISOString().slice(0, 10);
+    const pdf = c.detail.pdf;
     const config: ReportPdfConfig = {
-      title: 'بطاقة صنف وبيان حركة المستودع',
-      subtitle: `${product.name} — كود SKU: ${product.code}`,
-      badge: 'بطاقة صنف رسمية معتمدة',
+      title: pdf.title,
+      subtitle: pdf.subtitle(product.name, product.code),
+      badge: pdf.badge,
       documentNumber: `ITEM-${product.code}`,
       profile: 'STANDARD_WIDE',
       metadata: [
-        { label: 'كود SKU', value: product.code },
-        { label: 'الباركود الدولي', value: product.barcode || '—' },
-        { label: 'التصنيف والماركة', value: `${product.category} · ${product.brand || 'عام'}` },
-        { label: 'الشركة الموردة', value: product.supplierName || 'شركة توريد عامة' },
-        { label: 'تاريخ الصلاحية', value: remainingExpiry ? formatDateArabic(remainingExpiry) : 'غير محدد' },
-        { label: 'موقع التخزين', value: product.location || 'المستودع الرئيسي' },
+        { label: pdf.metaSku, value: product.code },
+        { label: pdf.metaBarcode, value: product.barcode || '—' },
+        { label: pdf.metaCategory, value: `${product.category} · ${product.brand || c.generalBrand}` },
+        { label: pdf.metaSupplier, value: product.supplierName || c.defaultSupplier },
+        { label: pdf.metaExpiry, value: remainingExpiry ? formatDateArabic(remainingExpiry, locale) : c.unspecified },
+        { label: pdf.metaLocation, value: product.location || c.mainWarehouse },
       ],
       summaryCards: [
-        { label: 'الرصيد المتاح للبيع', value: `${product.quantity} قطعة`, hint: `يعادل ${cartonsAvailable} كرتونة` },
-        { label: 'المخزون التالف', value: `${product.damagedQuantity || 0} قطعة`, hint: 'معزول ومستبعد' },
-        { label: 'متوسط التكلفة', value: formatEGP(product.costPrice), hint: `قيمة المخزون: ${formatEGP(product.quantity * product.costPrice)}` },
-        { label: 'سعر الجملة المتوقع', value: formatEGP(product.wholesalePrice || product.salePrice), hint: `القيمة المتوقعة: ${formatEGP(product.quantity * (product.wholesalePrice || product.salePrice))}` },
+        {
+          label: pdf.cardAvailable,
+          value: `${product.quantity} ${c.unitPiece}`,
+          hint: pdf.cardAvailableHint(product.quantity, cartonsAvailable),
+        },
+        {
+          label: pdf.cardDamaged,
+          value: `${product.damagedQuantity || 0} ${c.unitPiece}`,
+          hint: pdf.cardDamagedHint,
+        },
+        {
+          label: pdf.cardAvgCost,
+          value: formatEGP(product.costPrice, locale),
+          hint: pdf.cardStockValue(formatEGP(product.quantity * product.costPrice, locale)),
+        },
+        {
+          label: pdf.cardWholesale,
+          value: formatEGP(product.wholesalePrice || product.salePrice, locale),
+          hint: pdf.cardExpectedValue(
+            formatEGP(product.quantity * (product.wholesalePrice || product.salePrice), locale)
+          ),
+        },
       ],
       columns: [
-        { header: 'التاريخ', key: 'date', align: 'center', width: '15%' },
-        { header: 'العملية', key: 'type', align: 'center', width: '15%' },
-        { header: 'الكمية', key: 'qty', align: 'center', width: '12%' },
-        { header: 'الرصيد بعدها', key: 'stock', align: 'center', width: '14%' },
-        { header: 'الطرف / الجهة', key: 'party', align: 'right', width: '24%' },
-        { header: 'المرجع والملاحظات', key: 'notes', align: 'right', width: '20%' },
+        { header: pdf.colDate, key: 'date', align: 'center', width: '15%' },
+        { header: pdf.colType, key: 'type', align: 'center', width: '15%' },
+        { header: pdf.colQty, key: 'qty', align: 'center', width: '12%' },
+        { header: pdf.colStock, key: 'stock', align: 'center', width: '14%' },
+        { header: pdf.colParty, key: 'party', align: 'right', width: '24%' },
+        { header: pdf.colNotes, key: 'notes', align: 'right', width: '20%' },
       ],
       rows: productMovements.slice(0, 30).map(m => {
-        const lbl = getMovementLabel(m.type);
+        const lbl = getMovementLabel(m.type, locale);
         return {
-          date: formatDateArabic(m.timestamp),
+          date: formatDateArabic(m.timestamp, locale),
           type: lbl.title,
-          qty: `${lbl.sign}${m.quantity} ق`,
-          stock: `${m.newStock} ق`,
+          qty: `${lbl.sign}${m.quantity} ${c.pieceAbbr}`,
+          stock: `${m.newStock} ${c.pieceAbbr}`,
           party: m.party || '—',
           notes: `${m.reference ? '#' + m.reference : ''} ${m.notes || ''}`.trim() || '—',
         };
       }),
       signatures: [
-        { role: 'أمين المخزن', name: 'أمين المستودع' },
-        { role: 'المشرف العام والمدير التنفيذي', name: 'المدير العام' },
+        { role: pdf.signStorekeeper, name: pdf.signStorekeeperName },
+        { role: pdf.signExec, name: pdf.signExecName },
       ],
-      footerNote: 'تم إصدار بطاقة الصنف آلياً عبر نظام Hesabi لإدارة المخازن والمبيعات · 2026',
+      footerNote: pdf.footer,
     };
 
     try {
-      await exportReportPdf(config, `بطاقة_صنف_${product.code}_${exportDate}.pdf`);
-      showToast('تم تصدير بطاقة الصنف كملف PDF بنجاح');
+      await exportReportPdf(config, `${pdf.filePrefix}_${product.code}_${exportDate}.pdf`);
+      showToast(c.detail.toastExported);
     } catch (err) {
       console.error('Product detail PDF export failed:', err);
-      showToast('تعذر تصدير ملف PDF، جاري فتح الطباعة', 'info');
+      showToast(c.detail.toastExportFallback, 'info');
       printCustomReportPdf(config);
     } finally {
       setIsExportingPdf(false);
@@ -197,7 +220,7 @@ export const ProductDetailPage: React.FC = () => {
           className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 font-medium text-text-muted transition-colors duration-150 hover:text-text-heading"
         >
           <ArrowRight className="size-4 rtl-flip" />
-          <span>قائمة المخزون</span>
+          <span>{c.detail.inventoryList}</span>
         </button>
       </div>
 
@@ -212,7 +235,7 @@ export const ProductDetailPage: React.FC = () => {
               onClick={() => navigate(productEditRoute(product.id))}
               icon={<Edit2 className="size-4" />}
             >
-              تعديل الصنف
+              {c.detail.editProduct}
             </Button>
           ) : undefined
         }
@@ -221,19 +244,20 @@ export const ProductDetailPage: React.FC = () => {
             ? [
                 {
                   id: 'receive',
-                  label: 'استلام بضاعة',
+                  label: c.detail.receiveStock,
                   onClick: () => navigate(`/purchases/new?productId=${product.id}`),
                 },
                 {
                   id: 'sell',
-                  label: 'صرف لماركت',
+                  label: c.detail.sellToMarket,
                   onClick: () => navigate(`/sales/new?productId=${product.id}`),
                 },
                 {
                   id: 'adjust',
-                  label: 'تسوية جرد',
+                  label: c.detail.adjustStock,
                   onClick: () => {
                     setAdjustedQty(product.quantity.toString());
+                    setAdjustReason(c.defaultAdjustReason);
                     setIsAdjusting(prev => !prev);
                   },
                 },
@@ -241,7 +265,7 @@ export const ProductDetailPage: React.FC = () => {
             : []),
           {
             id: 'pdf',
-            label: isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF',
+            label: isExportingPdf ? c.detail.exporting : c.detail.exportPdf,
             onClick: () => void handleExportProductPdf(),
             loading: isExportingPdf,
           },
@@ -249,7 +273,7 @@ export const ProductDetailPage: React.FC = () => {
             ? [
                 {
                   id: 'archive',
-                  label: product.isArchived ? 'إعادة تفعيل الصنف' : 'إيقاف الصنف',
+                  label: product.isArchived ? c.detail.restore : c.detail.archive,
                   onClick: () => setIsDeleteModalOpen(true),
                   disabled: isDeleting,
                 },
@@ -261,38 +285,38 @@ export const ProductDetailPage: React.FC = () => {
       {/* Maximum 4 KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="الرصيد المتاح"
+          label={c.detail.labelAvailable}
           value={product.quantity.toLocaleString('en-US')}
           unit={product.unit}
           tone={isOutOfStock ? 'danger' : isLowStock ? 'warning' : 'default'}
-          hint={`${cartonsAvailable} كرتونة (${piecesPerCarton} ق)`}
+          hint={c.detail.cartonsHint(cartonsAvailable, piecesPerCarton)}
         />
         <StatCard
-          label="المخزون التالف"
+          label={c.detail.labelDamaged}
           value={(product.damagedQuantity || 0).toLocaleString('en-US')}
           unit={product.unit}
           tone={(product.damagedQuantity || 0) > 0 ? 'warning' : 'default'}
         />
         <StatCard
-          label="سعر الجملة"
+          label={c.detail.labelWholesale}
           value={(product.wholesalePrice || product.salePrice).toLocaleString('en-US', {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}
-          unit="ج.م"
-          hint={`تكلفة ${formatEGP(product.costPrice)}`}
+          unit={c.currency}
+          hint={c.detail.costHint(formatEGP(product.costPrice, locale))}
         />
         <StatCard
-          label="حد إعادة الطلب"
+          label={c.detail.labelReorder}
           value={product.minStockLimit.toLocaleString('en-US')}
           unit={product.unit}
           hint={
             expiryStatus === 'expired' ? (
-              <StatusDot tone="danger" label="منتهي" />
+              <StatusDot tone="danger" label={c.detail.expired} />
             ) : expiryStatus === 'near' ? (
-              <StatusDot tone="warning" label={`متبقي ${daysToExpiry} يوم`} />
+              <StatusDot tone="warning" label={c.detail.daysLeft(daysToExpiry!)} />
             ) : expiryStatus === 'safe' ? (
-              <StatusDot tone="success" label="صالح" />
+              <StatusDot tone="success" label={c.detail.safe} />
             ) : undefined
           }
         />
@@ -304,10 +328,10 @@ export const ProductDetailPage: React.FC = () => {
           onSubmit={handleApplyAdjustment}
           className="rounded-lg border border-border-default bg-surface-card p-6 space-y-4"
         >
-          <h2 className="text-base font-bold text-text-heading">تسوية رصيد الصنف</h2>
+          <h2 className="text-base font-bold text-text-heading">{c.detail.adjustTitle}</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Input
-              label={`الرصيد الفعلي الجديد (${product.unit})`}
+              label={c.detail.newBalance(product.unit)}
               type="number"
               min="0"
               value={adjustedQty}
@@ -316,9 +340,9 @@ export const ProductDetailPage: React.FC = () => {
             />
             <div className="sm:col-span-2">
               <Input
-                label="سبب التسوية"
+                label={c.detail.adjustReason}
                 type="text"
-                value={adjustReason}
+                value={adjustReason || c.defaultAdjustReason}
                 onChange={e => setAdjustReason(e.target.value)}
                 required
               />
@@ -326,10 +350,10 @@ export const ProductDetailPage: React.FC = () => {
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button type="button" variant="ghost" size="md" onClick={() => setIsAdjusting(false)}>
-              إلغاء
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" size="md">
-              حفظ التسوية
+              {c.detail.saveAdjust}
             </Button>
           </div>
         </form>
@@ -338,36 +362,36 @@ export const ProductDetailPage: React.FC = () => {
       {/* Commercial Specifications & Progressive Disclosure */}
       <section className="rounded-lg border border-border-default bg-surface-card p-6 space-y-4">
         <div className="flex items-center justify-between gap-4 border-b border-border-default pb-4">
-          <h2 className="text-lg font-bold text-text-heading">البيانات الأساسية</h2>
+          <h2 className="text-lg font-bold text-text-heading">{c.detail.specsTitle}</h2>
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => setShowMoreSpecs(prev => !prev)}
           >
-            {showMoreSpecs ? 'أقل' : 'المزيد'}
+            {showMoreSpecs ? c.detail.less : c.detail.more}
           </Button>
         </div>
 
         <div className="grid grid-cols-1 gap-4 text-base sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <span className="block text-sm text-text-muted">الباركود الرئيسي</span>
+            <span className="block text-sm text-text-muted">{c.detail.mainBarcode}</span>
             <span className="mt-1 block font-semibold text-text-heading ltr-isolate">
               {product.barcode || '—'}
             </span>
           </div>
           <div>
-            <span className="block text-sm text-text-muted">التصنيف</span>
+            <span className="block text-sm text-text-muted">{c.detail.category}</span>
             <span className="mt-1 block font-semibold text-text-heading">{product.category || '—'}</span>
           </div>
           <div>
-            <span className="block text-sm text-text-muted">المورد</span>
+            <span className="block text-sm text-text-muted">{c.detail.supplier}</span>
             <span className="mt-1 block font-semibold text-text-heading">{product.supplierName || '—'}</span>
           </div>
           <div>
-            <span className="block text-sm text-text-muted">سعر المستهلك</span>
+            <span className="block text-sm text-text-muted">{c.detail.consumerPrice}</span>
             <span className="mt-1 block font-semibold text-text-heading tabular-nums">
-              {formatEGP(product.salePrice)}
+              {formatEGP(product.salePrice, locale)}
             </span>
           </div>
         </div>
@@ -376,30 +400,30 @@ export const ProductDetailPage: React.FC = () => {
           <div className="space-y-4 border-t border-border-default pt-4">
             <div className="grid grid-cols-1 gap-4 text-base sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <span className="block text-sm text-text-muted">الماركة</span>
+                <span className="block text-sm text-text-muted">{c.detail.brand}</span>
                 <span className="mt-1 block font-semibold text-text-heading">{product.brand || '—'}</span>
               </div>
               <div>
-                <span className="block text-sm text-text-muted">مكان التخزين</span>
+                <span className="block text-sm text-text-muted">{c.detail.storage}</span>
                 <span className="mt-1 block font-semibold text-text-heading">{product.location || '—'}</span>
               </div>
               <div>
-                <span className="block text-sm text-text-muted">رقم التشغيلة</span>
+                <span className="block text-sm text-text-muted">{c.detail.batch}</span>
                 <span className="mt-1 block font-semibold text-text-heading ltr-isolate">
                   {product.batchNumber || '—'}
                 </span>
               </div>
               <div>
-                <span className="block text-sm text-text-muted">تاريخ الصلاحية</span>
+                <span className="block text-sm text-text-muted">{c.detail.expiry}</span>
                 <span className="mt-1 block font-semibold text-text-heading">
-                  {remainingExpiry ? formatDateArabic(remainingExpiry) : '—'}
+                  {remainingExpiry ? formatDateArabic(remainingExpiry, locale) : '—'}
                 </span>
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm text-text-muted">أكواد باركود إضافية</span>
+                <span className="text-sm text-text-muted">{c.detail.extraBarcodes}</span>
                 {isAdmin && (
                   <Button
                     type="button"
@@ -407,7 +431,7 @@ export const ProductDetailPage: React.FC = () => {
                     size="sm"
                     onClick={() => setIsAddingBarcode(prev => !prev)}
                   >
-                    ربط كود إضافي
+                    {c.detail.linkBarcode}
                   </Button>
                 )}
               </div>
@@ -438,7 +462,7 @@ export const ProductDetailPage: React.FC = () => {
                     type="text"
                     value={newBarcodeVal}
                     onChange={e => setNewBarcodeVal(e.target.value)}
-                    placeholder="كود الكرتونة أو GTIN..."
+                    placeholder={c.detail.barcodePlaceholder}
                     dir="ltr"
                     autoFocus
                   />
@@ -448,10 +472,10 @@ export const ProductDetailPage: React.FC = () => {
                     size="md"
                     onClick={() => setIsScannerOpen(true)}
                     icon={<Camera className="size-4" />}
-                    aria-label="مسح بالكاميرا"
+                    aria-label={t('grid.scanCamera')}
                   />
                   <Button type="submit" variant="primary" size="md">
-                    ربط
+                    {c.detail.link}
                   </Button>
                 </form>
               )}
@@ -459,7 +483,7 @@ export const ProductDetailPage: React.FC = () => {
 
             {product.description && (
               <div>
-                <span className="block text-sm text-text-muted">ملاحظات</span>
+                <span className="block text-sm text-text-muted">{c.detail.notes}</span>
                 <p className="mt-1 text-base text-text-body">{product.description}</p>
               </div>
             )}
@@ -470,29 +494,30 @@ export const ProductDetailPage: React.FC = () => {
       {/* Product Batches Ledger (5 columns, 56px rows, 15px text) */}
       <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
         <div className="flex items-center justify-between border-b border-border-default px-6 py-4">
-          <h2 className="text-lg font-bold text-text-heading">التشغيلات والصلاحية</h2>
+          <h2 className="text-lg font-bold text-text-heading">{c.detail.batchesTitle}</h2>
           <span className="text-sm text-text-muted tabular-nums">
-            {product.batches && product.batches.length > 0
-              ? product.batches.length
-              : product.batchNumber
-                ? 1
-                : 0}{' '}
-            تشغيلة
+            {c.detail.batchCount(
+              product.batches && product.batches.length > 0
+                ? product.batches.length
+                : product.batchNumber
+                  ? 1
+                  : 0
+            )}
           </span>
         </div>
 
         {(!product.batches || product.batches.length === 0) && !product.batchNumber ? (
-          <p className="p-6 text-center text-base text-text-muted">لا توجد تشغيلات مسجلة</p>
+          <p className="p-6 text-center text-base text-text-muted">{c.detail.noBatches}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-start text-[15px]">
               <thead className="border-b border-border-default bg-surface-muted text-sm text-text-muted">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">رقم التشغيلة</th>
-                  <th className="px-4 py-3 font-semibold">الصلاحية</th>
-                  <th className="px-4 py-3 text-end font-semibold">المتبقي</th>
-                  <th className="px-4 py-3 text-end font-semibold">التكلفة</th>
-                  <th className="px-4 py-3 font-semibold">الحالة</th>
+                  <th className="px-4 py-3 font-semibold">{c.detail.thBatch}</th>
+                  <th className="px-4 py-3 font-semibold">{c.detail.thExpiry}</th>
+                  <th className="px-4 py-3 text-end font-semibold">{c.detail.thRemaining}</th>
+                  <th className="px-4 py-3 text-end font-semibold">{c.detail.thCost}</th>
+                  <th className="px-4 py-3 font-semibold">{c.detail.thStatus}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-default">
@@ -501,7 +526,7 @@ export const ProductDetailPage: React.FC = () => {
                   : [
                       {
                         id: 'fallback-batch',
-                        batchNumber: product.batchNumber || 'دفعة أول المدة',
+                        batchNumber: product.batchNumber || c.fallbackBatch,
                         expiryDate: remainingExpiry || '',
                         remainingQuantity: product.quantity,
                         unitCost: product.costPrice,
@@ -513,18 +538,18 @@ export const ProductDetailPage: React.FC = () => {
                       {batch.batchNumber}
                     </td>
                     <td className="px-4 py-3 text-text-body">
-                      {batch.expiryDate ? formatDateArabic(batch.expiryDate) : '—'}
+                      {batch.expiryDate ? formatDateArabic(batch.expiryDate, locale) : '—'}
                     </td>
                     <td className="px-4 py-3 text-end font-semibold tabular-nums">
                       {batch.remainingQuantity} {product.unit}
                     </td>
                     <td className="px-4 py-3 text-end tabular-nums">
-                      {formatEGP(batch.unitCost)}
+                      {formatEGP(batch.unitCost, locale)}
                     </td>
                     <td className="px-4 py-3">
                       <StatusDot
                         tone={batch.remainingQuantity > 0 ? 'success' : 'neutral'}
-                        label={batch.remainingQuantity > 0 ? 'نشطة' : 'مستنفذة'}
+                        label={batch.remainingQuantity > 0 ? c.detail.batchActive : c.detail.batchDepleted}
                       />
                     </td>
                   </tr>
@@ -538,27 +563,27 @@ export const ProductDetailPage: React.FC = () => {
       {/* Product Movements Ledger (5 columns, 56px rows, 15px text) */}
       <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
         <div className="flex items-center justify-between border-b border-border-default px-6 py-4">
-          <h2 className="text-lg font-bold text-text-heading">سجل حركات الصنف</h2>
-          <span className="text-sm text-text-muted tabular-nums">{productMovements.length} حركة</span>
+          <h2 className="text-lg font-bold text-text-heading">{c.detail.movementsTitle}</h2>
+          <span className="text-sm text-text-muted tabular-nums">{c.detail.movementCount(productMovements.length)}</span>
         </div>
 
         {productMovements.length === 0 ? (
-          <p className="p-8 text-center text-base text-text-muted">لا توجد حركات مسجلة بعد</p>
+          <p className="p-8 text-center text-base text-text-muted">{c.detail.noMovements}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-start text-[15px]">
               <thead className="border-b border-border-default bg-surface-muted text-sm text-text-muted">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">العملية</th>
-                  <th className="px-4 py-3 text-end font-semibold">الكمية</th>
-                  <th className="px-4 py-3 text-end font-semibold">الرصيد بعد</th>
-                  <th className="px-4 py-3 font-semibold">الجهة</th>
-                  <th className="px-4 py-3 font-semibold">التاريخ</th>
+                  <th className="px-4 py-3 font-semibold">{c.detail.thOperation}</th>
+                  <th className="px-4 py-3 text-end font-semibold">{c.detail.thQty}</th>
+                  <th className="px-4 py-3 text-end font-semibold">{c.detail.thAfter}</th>
+                  <th className="px-4 py-3 font-semibold">{c.detail.thParty}</th>
+                  <th className="px-4 py-3 font-semibold">{c.detail.thDate}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-default">
                 {productMovements.map(m => {
-                  const label = getMovementLabel(m.type);
+                  const label = getMovementLabel(m.type, locale);
                   const isPositive = m.quantity > 0;
                   return (
                     <tr key={m.id} className="h-14 transition-colors duration-150 hover:bg-surface-muted/60">
@@ -579,7 +604,7 @@ export const ProductDetailPage: React.FC = () => {
                         {m.newStock} {product.unit}
                       </td>
                       <td className="px-4 py-3 text-text-body">{m.party || '—'}</td>
-                      <td className="px-4 py-3 text-text-muted">{formatDateArabic(m.timestamp)}</td>
+                      <td className="px-4 py-3 text-text-muted">{formatDateArabic(m.timestamp, locale)}</td>
                     </tr>
                   );
                 })}
@@ -599,8 +624,8 @@ export const ProductDetailPage: React.FC = () => {
             setIsScannerOpen(false);
             await linkBarcodeToProduct(product.id, scannedCode);
           }}
-          title={`مسح باركود إضافي لربطه بـ «${product.name}»`}
-          subtitle="امسح باركود الكرتونة أو الـ Pack لربطه فورياً بهذا الصنف"
+          title={c.detail.scannerTitle(product.name)}
+          subtitle={c.detail.scannerSubtitle}
         />
       )}
 
@@ -609,17 +634,17 @@ export const ProductDetailPage: React.FC = () => {
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         onConfirm={handleConfirmDelete}
-        title={product.isArchived ? 'إعادة تفعيل الصنف' : 'تأكيد إيقاف الصنف'}
+        title={product.isArchived ? c.detail.confirmRestoreTitle : c.detail.confirmArchiveTitle}
         itemName={`${product.name} (${product.code})`}
-        itemTypeLabel="الصنف"
+        itemTypeLabel={c.detail.itemType}
         description={
           product.isArchived
-            ? `هل تريد إعادة تفعيل الصنف «${product.name}» ليظهر في العمليات الجديدة؟`
-            : `سيتم إيقاف الصنف «${product.name}» مع الاحتفاظ بالفواتير والحركات القديمة. يجب أن يكون رصيده صفراً.`
+            ? c.detail.confirmRestoreDesc(product.name)
+            : c.detail.confirmArchiveDesc(product.name)
         }
-        warningMessage={product.isArchived ? undefined : 'الإيقاف لا يحذف التاريخ ولا يغيّر رصيد الخزينة.'}
-        confirmText={product.isArchived ? 'إعادة التفعيل' : 'إيقاف الصنف'}
-        loadingText={product.isArchived ? 'جارٍ التفعيل...' : 'جارٍ الإيقاف...'}
+        warningMessage={product.isArchived ? undefined : c.detail.archiveWarning}
+        confirmText={product.isArchived ? c.detail.confirmRestore : c.detail.confirmArchive}
+        loadingText={product.isArchived ? c.detail.loadingRestore : c.detail.loadingArchive}
         isLoading={isDeleting}
       />
     </PageContainer>

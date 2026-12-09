@@ -1,4 +1,6 @@
 import React from 'react';
+import { useLocale } from '../../context/LocaleContext';
+import { sharedComponentsCopy } from '../../i18n/assistantPagesCopy';
 
 export type StatusPillTone = 'confirmed' | 'closed' | 'pending' | 'cancelled' | 'draft';
 
@@ -8,27 +10,12 @@ export interface StatusPillProps extends React.HTMLAttributes<HTMLSpanElement> {
   showDot?: boolean;
 }
 
-const statusConfig: Record<StatusPillTone, { defaultLabel: string; classes: string }> = {
-  confirmed: {
-    defaultLabel: 'مؤكد',
-    classes: 'bg-surface-muted text-text-body',
-  },
-  closed: {
-    defaultLabel: 'مغلق',
-    classes: 'bg-success-bg text-success-text',
-  },
-  pending: {
-    defaultLabel: 'قيد المراجعة',
-    classes: 'bg-warning-bg text-warning-text',
-  },
-  cancelled: {
-    defaultLabel: 'ملغي',
-    classes: 'bg-danger-bg text-danger-text',
-  },
-  draft: {
-    defaultLabel: 'مسودة',
-    classes: 'bg-surface-muted text-text-muted',
-  },
+const statusClasses: Record<StatusPillTone, string> = {
+  confirmed: 'bg-surface-muted text-text-body',
+  closed: 'bg-success-bg text-success-text',
+  pending: 'bg-warning-bg text-warning-text',
+  cancelled: 'bg-danger-bg text-danger-text',
+  draft: 'bg-surface-muted text-text-muted',
 };
 
 /**
@@ -41,13 +28,15 @@ export const StatusPill: React.FC<StatusPillProps> = ({
   children,
   ...props
 }) => {
-  const cfg = statusConfig[status];
+  const { locale } = useLocale();
+  const labels = sharedComponentsCopy(locale).statusPill;
+  const defaultLabel = labels[status];
   return (
     <span
-      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${cfg.classes} ${className}`}
+      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${statusClasses[status]} ${className}`}
       {...props}
     >
-      <span>{children ?? label ?? cfg.defaultLabel}</span>
+      <span>{children ?? label ?? defaultLabel}</span>
     </span>
   );
 };

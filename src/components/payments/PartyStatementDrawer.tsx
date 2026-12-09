@@ -6,6 +6,7 @@ import { buildPartyStatement } from '../../utils/accounting';
 import { exportReportPdf, printCustomReportPdf, type ReportPdfConfig } from '../../utils/pdfExport';
 import { Button } from '../ui';
 import { EntityDrawer } from '../patterns';
+import { paymentsCopy } from '../../i18n/paymentsCopy';
 
 export interface StatementTarget {
   partyKind: 'customer' | 'supplier';
@@ -32,8 +33,10 @@ export const PartyStatementDrawer: React.FC<{
     storeName,
     showToast,
   } = useInventory();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const copy = useMemo(() => paymentsCopy(locale), [locale]);
   const [exporting, setExporting] = useState(false);
+  const dateFmt = locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US';
 
   const statement = useMemo(() => {
     if (!target) return null;
@@ -51,28 +54,29 @@ export const PartyStatementDrawer: React.FC<{
   const buildPdfConfig = (): ReportPdfConfig | null => {
     if (!target || !statement) return null;
     return {
-      title: `كشف حساب ${target.partyKind === 'supplier' ? 'مورد' : 'عميل'}: ${target.partyName}`,
-      badge: 'كشف حساب',
+      title: copy.statementTitle(target.partyKind, target.partyName),
+      badge: copy.statementBadge,
       storeName,
       partyName: target.partyName,
-      partyLabel: target.partyKind === 'supplier' ? 'المورد' : 'العميل',
+      partyLabel:
+        target.partyKind === 'supplier' ? copy.partyLabelSupplier : copy.partyLabelCustomer,
       documentNumber: `STMT-${new Date().toISOString().slice(0, 10)}`,
       profile: 'A4',
       summaryCards: [
-        { label: `إجمالي مدين (${currency})`, value: fmt(statement.totalDebit) },
-        { label: `إجمالي دائن (${currency})`, value: fmt(statement.totalCredit) },
-        { label: `الرصيد الختامي (${currency})`, value: fmt(statement.closingBalance) },
+        { label: copy.totalDebit(currency), value: fmt(statement.totalDebit) },
+        { label: copy.totalCredit(currency), value: fmt(statement.totalCredit) },
+        { label: copy.closingBalance(currency), value: fmt(statement.closingBalance) },
       ],
       columns: [
-        { header: 'التاريخ', key: 'date', align: 'right', width: '16%' },
-        { header: 'المستند', key: 'docNumber', align: 'right', width: '18%' },
-        { header: 'البيان', key: 'description', align: 'right', width: '30%' },
-        { header: 'مدين', key: 'debit', align: 'left', width: '12%' },
-        { header: 'دائن', key: 'credit', align: 'left', width: '12%' },
-        { header: 'الرصيد', key: 'balance', align: 'left', width: '12%' },
+        { header: copy.colDate, key: 'date', align: 'right', width: '16%' },
+        { header: copy.colDoc, key: 'docNumber', align: 'right', width: '18%' },
+        { header: copy.colDescription, key: 'description', align: 'right', width: '30%' },
+        { header: copy.debit, key: 'debit', align: 'left', width: '12%' },
+        { header: copy.credit, key: 'credit', align: 'left', width: '12%' },
+        { header: copy.balance, key: 'balance', align: 'left', width: '12%' },
       ],
       rows: statement.lines.map(line => ({
-        date: new Date(line.date).toLocaleDateString('ar-EG-u-nu-latn'),
+        date: new Date(line.date).toLocaleDateString(dateFmt),
         docNumber: line.docNumber,
         description: line.description,
         debit: line.debit > 0 ? fmt(line.debit) : '—',
@@ -92,8 +96,8 @@ export const PartyStatementDrawer: React.FC<{
     if (!config || !target || exporting) return;
     setExporting(true);
     try {
-      await exportReportPdf(config, `كشف_حساب_${target.partyName}.pdf`);
-      showToast('تم تصدير كشف الحساب بنجاح');
+      await exportReportPdf(config, copy.statementPdfName(target.partyName));
+      showToast(copy.statementExported);
     } catch {
       printCustomReportPdf(config);
     } finally {
@@ -107,11 +111,13 @@ export const PartyStatementDrawer: React.FC<{
       onClose={onClose}
       size="lg"
       title={target ? `${t('treasury.statement')}: ${target.partyName}` : t('treasury.statement')}
-      subtitle={target?.partyKind === 'supplier' ? 'حساب مورد' : 'حساب عميل'}
+      subtitle={
+        target?.partyKind === 'supplier' ? copy.accountSupplier : copy.accountCustomer
+      }
       footer={
         <>
           <Button variant="secondary" size="sm" icon={<Printer className="size-4" />} onClick={handlePrint}>
-            طباعة
+            {copy.print}
           </Button>
           <Button
             variant="primary"
@@ -129,19 +135,25 @@ export const PartyStatementDrawer: React.FC<{
         <div className="space-y-4">
           <div className="grid grid-cols-3 divide-x rtl:divide-x-reverse divide-border-default rounded-lg border border-border-default bg-surface-muted/40">
             <div className="px-3 py-2">
-              <div className="text-[11px] text-text-muted">إجمالي مدين · {currency}</div>
+              <div className="text-[11px] text-text-muted">
+                {copy.totalDebitShort} · {currency}
+              </div>
               <div className="mt-0.5 text-sm font-semibold tabular-nums ltr-isolate">
                 {fmt(statement.totalDebit)}
               </div>
             </div>
             <div className="px-3 py-2">
-              <div className="text-[11px] text-text-muted">إجمالي دائن · {currency}</div>
+              <div className="text-[11px] text-text-muted">
+                {copy.totalCreditShort} · {currency}
+              </div>
               <div className="mt-0.5 text-sm font-semibold tabular-nums ltr-isolate">
                 {fmt(statement.totalCredit)}
               </div>
             </div>
             <div className="px-3 py-2">
-              <div className="text-[11px] text-text-muted">الرصيد الحالي · {currency}</div>
+              <div className="text-[11px] text-text-muted">
+                {copy.currentBalance} · {currency}
+              </div>
               <div
                 className={`mt-0.5 text-sm font-semibold tabular-nums ltr-isolate ${
                   statement.closingBalance > 0
@@ -158,26 +170,26 @@ export const PartyStatementDrawer: React.FC<{
 
           {statement.lines.length === 0 ? (
             <p className="py-10 text-center text-xs text-text-muted">
-              لا توجد حركات مسجلة لهذا الطرف بعد.
+              {copy.noStatementLines}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-border-default">
               <table className="w-full text-start text-xs">
                 <thead className="border-b border-border-default bg-surface-muted/70 text-[11px] text-text-muted">
                   <tr>
-                    <th className="px-2.5 py-2 text-start font-medium">التاريخ</th>
-                    <th className="px-2.5 py-2 text-start font-medium">المستند</th>
-                    <th className="px-2.5 py-2 text-start font-medium">البيان</th>
-                    <th className="px-2.5 py-2 text-end font-medium">مدين</th>
-                    <th className="px-2.5 py-2 text-end font-medium">دائن</th>
-                    <th className="px-2.5 py-2 text-end font-medium">الرصيد</th>
+                    <th className="px-2.5 py-2 text-start font-medium">{copy.colDate}</th>
+                    <th className="px-2.5 py-2 text-start font-medium">{copy.colDoc}</th>
+                    <th className="px-2.5 py-2 text-start font-medium">{copy.colDescription}</th>
+                    <th className="px-2.5 py-2 text-end font-medium">{copy.debit}</th>
+                    <th className="px-2.5 py-2 text-end font-medium">{copy.credit}</th>
+                    <th className="px-2.5 py-2 text-end font-medium">{copy.balance}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-default">
                   {statement.lines.map(line => (
                     <tr key={line.id} className="h-9">
                       <td className="px-2.5 py-1.5 text-text-muted whitespace-nowrap">
-                        {new Date(line.date).toLocaleDateString('ar-EG-u-nu-latn')}
+                        {new Date(line.date).toLocaleDateString(dateFmt)}
                       </td>
                       <td className="px-2.5 py-1.5 font-medium text-text-heading whitespace-nowrap ltr-isolate">
                         {line.docNumber}

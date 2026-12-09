@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useInventory } from '../../context/InventoryContext';
+import { useLocale } from '../../context/LocaleContext';
 import { getDocumentLabel, getPaymentDocumentType } from '../../domain/documentRegistry';
 import { buildPartyAccounts, getInvoicePaymentSnapshot } from '../../utils/accounting';
 import type { PartyType, PaymentMethod } from '../../types/inventory';
+import { paymentsCopy, voucherMethodLabels } from '../../i18n/paymentsCopy';
 import { Button, Input, Select, Textarea } from '../ui';
 import { EntityDrawer } from '../patterns';
 
@@ -14,13 +16,6 @@ export interface VoucherDrawerPreset {
   partyName?: string;
   initialAmount?: number;
 }
-
-const methodLabels: Record<Exclude<PaymentMethod, 'credit'>, string> = {
-  cash: 'نقدي (كاش)',
-  wallet: 'محفظة إلكترونية / إنستاباي',
-  bank_transfer: 'تحويل بنكي',
-  cheque: 'شيك',
-};
 
 export const VoucherDrawer: React.FC<{
   open: boolean;
@@ -38,6 +33,9 @@ export const VoucherDrawer: React.FC<{
     currency,
     createPaymentVoucher,
   } = useInventory();
+  const { t, locale } = useLocale();
+  const copy = useMemo(() => paymentsCopy(locale), [locale]);
+  const methodLabels = useMemo(() => voucherMethodLabels(locale), [locale]);
 
   const accounts = useMemo(
     () =>
@@ -151,18 +149,18 @@ export const VoucherDrawer: React.FC<{
     }
   };
 
-  const docTitle = getDocumentLabel(getPaymentDocumentType(direction));
+  const docTitle = getDocumentLabel(getPaymentDocumentType(direction), locale);
 
   return (
     <EntityDrawer
       open={open}
       onClose={onClose}
       title={docTitle}
-      subtitle={direction === 'IN' ? 'تحصيل نقدية إلى الخزينة' : 'صرف نقدية من الخزينة'}
+      subtitle={direction === 'IN' ? copy.voucherSubtitleIn : copy.voucherSubtitleOut}
       footer={
         <>
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            إلغاء
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
@@ -172,7 +170,7 @@ export const VoucherDrawer: React.FC<{
             isLoading={submitting}
             disabled={!selectedParty || !Number.isFinite(parsedAmount) || parsedAmount <= 0}
           >
-            إصدار {docTitle}
+            {copy.issueDoc(docTitle)}
           </Button>
         </>
       }
@@ -189,7 +187,7 @@ export const VoucherDrawer: React.FC<{
               direction === 'IN' ? 'bg-success text-text-on-brand' : 'text-text-muted'
             }`}
           >
-            سند قبض (وارد)
+            {copy.receiptIn}
           </button>
           <button
             type="button"
@@ -201,12 +199,12 @@ export const VoucherDrawer: React.FC<{
               direction === 'OUT' ? 'bg-danger text-text-on-brand' : 'text-text-muted'
             }`}
           >
-            سند صرف (صادر)
+            {copy.paymentOut}
           </button>
         </div>
 
         <Select
-          label="الطرف"
+          label={copy.party}
           required
           value={selectedPartyKey}
           onChange={e => {
@@ -214,7 +212,7 @@ export const VoucherDrawer: React.FC<{
             setLinkedInvoiceId('');
           }}
         >
-          <option value="">اختر الطرف...</option>
+          <option value="">{copy.chooseParty}</option>
           {accounts.map(acc => (
             <option key={acc.key} value={acc.key}>
               {acc.partyName} ({acc.netBalance.toFixed(2)} {currency})
@@ -223,21 +221,25 @@ export const VoucherDrawer: React.FC<{
         </Select>
 
         <Select
-          label="الفاتورة المرتبطة"
+          label={copy.linkedInvoice}
           value={linkedInvoiceId}
           onChange={e => setLinkedInvoiceId(e.target.value)}
         >
-          <option value="">سداد عام — توزيع FIFO</option>
+          <option value="">{copy.generalFifo}</option>
           {openInvoices.map(inv => (
             <option key={inv.id} value={inv.id}>
-              {inv.number} · متبقي {Math.abs(inv.remaining).toFixed(2)} {currency}
+              {copy.invoiceRemaining(
+                inv.number,
+                Math.abs(inv.remaining).toFixed(2),
+                currency
+              )}
             </option>
           ))}
         </Select>
 
         <div className="grid grid-cols-2 gap-3">
           <Input
-            label={`المبلغ (${currency})`}
+            label={copy.amount(currency)}
             type="number"
             min="0.01"
             step="0.01"
@@ -246,7 +248,7 @@ export const VoucherDrawer: React.FC<{
             onChange={e => setAmount(e.target.value)}
           />
           <Select
-            label="طريقة الدفع"
+            label={copy.paymentMethod}
             value={paymentMethod}
             onChange={e => setPaymentMethod(e.target.value as Exclude<PaymentMethod, 'credit'>)}
           >
@@ -259,24 +261,24 @@ export const VoucherDrawer: React.FC<{
         </div>
 
         <Select
-          label="معالجة المبلغ الزائد"
+          label={copy.overpaymentHandling}
           value={overpaymentHandling}
           onChange={e => setOverpaymentHandling(e.target.value as typeof overpaymentHandling)}
         >
-          <option value="fifo">ترحيل لأقدم فاتورة تالية FIFO</option>
-          <option value="credit">تسجيله رصيداً دائناً للطرف</option>
-          <option value="reject">رفض الزيادة والتنبيه</option>
+          <option value="fifo">{copy.overpayFifo}</option>
+          <option value="credit">{copy.overpayCredit}</option>
+          <option value="reject">{copy.overpayReject}</option>
         </Select>
 
         <div className="grid grid-cols-2 divide-x rtl:divide-x-reverse divide-border-default rounded-lg border border-border-default bg-surface-muted/40">
           <div className="px-3 py-2 text-xs">
-            <span className="text-text-muted">الرصيد قبل</span>
+            <span className="text-text-muted">{copy.balanceBefore}</span>
             <div className="mt-0.5 font-semibold tabular-nums ltr-isolate">
               {before.toFixed(2)} {currency}
             </div>
           </div>
           <div className="px-3 py-2 text-xs">
-            <span className="text-text-muted">الرصيد بعد</span>
+            <span className="text-text-muted">{copy.balanceAfter}</span>
             <div className="mt-0.5 font-semibold tabular-nums ltr-isolate">
               {after.toFixed(2)} {currency}
             </div>
@@ -284,7 +286,7 @@ export const VoucherDrawer: React.FC<{
         </div>
 
         <Textarea
-          label="ملاحظات"
+          label={copy.notes}
           rows={2}
           value={notes}
           onChange={e => setNotes(e.target.value)}

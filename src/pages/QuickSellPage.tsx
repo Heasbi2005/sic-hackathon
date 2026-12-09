@@ -8,6 +8,7 @@ import { Camera, ClipboardPaste, Plus, Search, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useInventory } from '../context/InventoryContext';
 import { useLocale } from '../context/LocaleContext';
+import { salesCopy } from '../i18n/salesPagesCopy';
 import { useRouter } from '../router/Router';
 import { normalizeRole } from '../config/navigation';
 import { Product } from '../types/inventory';
@@ -137,6 +138,8 @@ const RowItemInput: React.FC<RowItemInputProps> = ({
   onCreateNewItem,
   onCellKeyDown,
 }) => {
+  const { locale } = useLocale();
+  const c = useMemo(() => salesCopy(locale), [locale]);
   const selectedProduct = useMemo(
     () => products.find(p => p.id === selectedProductId),
     [products, selectedProductId]
@@ -271,7 +274,7 @@ const RowItemInput: React.FC<RowItemInputProps> = ({
           setIsOpen(true);
         }}
         onKeyDown={e => void handleKeyDown(e)}
-        placeholder="اختر صنفاً..."
+        placeholder={c.chooseProductPlaceholder}
         className="h-12 w-full min-w-0 rounded-md border border-border-input bg-surface-card px-3 text-base font-medium text-text-heading placeholder:text-text-subtle transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
       />
 
@@ -298,7 +301,7 @@ const RowItemInput: React.FC<RowItemInputProps> = ({
             >
               <span className="truncate font-medium">{prod.name}</span>
               <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-text-muted ltr-isolate">
-                <span>متاح {fmtInt(prod.quantity)}</span>
+                <span>{c.availableCount(fmtInt(prod.quantity))}</span>
                 <span className="font-semibold text-text-heading">
                   {prod.salePrice.toLocaleString('en-US')}
                 </span>
@@ -322,7 +325,7 @@ const RowItemInput: React.FC<RowItemInputProps> = ({
             }`}
           >
             <Plus className="size-4 text-text-muted" aria-hidden="true" />
-            <span>إضافة صنف جديد</span>
+            <span>{c.addNewProduct}</span>
           </button>
         </div>
       )}
@@ -340,14 +343,15 @@ export const QuickSellPage: React.FC = () => {
     showToast,
     storeName,
   } = useInventory();
-  const { isRtl } = useLocale();
+  const { locale, isRtl, t } = useLocale();
+  const c = useMemo(() => salesCopy(locale), [locale]);
   const { navigate, search } = useRouter();
 
   const isAdmin = normalizeRole(currentUser?.role) === 'admin';
   const draftKey = `hesabi_draft_${currentUser?.id || 'anon'}_sales_new`;
   const [draftRestored, setDraftRestored] = useState(false);
 
-  const [customerName, setCustomerName] = useState('عميل نقدي عام');
+  const [customerName, setCustomerName] = useState(() => salesCopy(locale).defaultCashCustomer);
   const [customerPhone, setCustomerPhone] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [invoiceNotes, setInvoiceNotes] = useState('');
@@ -397,7 +401,7 @@ export const QuickSellPage: React.FC = () => {
       if (!raw) return;
       const parsed = JSON.parse(raw) as SaleDraft;
       if (parsed && Array.isArray(parsed.rows) && parsed.rows.some(r => r.productId)) {
-        setCustomerName(parsed.customerName || 'عميل نقدي عام');
+        setCustomerName(parsed.customerName || c.defaultCashCustomer);
         setCustomerPhone(parsed.customerPhone || '');
         setInvoiceDate(parsed.invoiceDate || new Date().toISOString().split('T')[0]);
         setInvoiceNotes(parsed.invoiceNotes || '');
@@ -508,7 +512,7 @@ export const QuickSellPage: React.FC = () => {
     } catch {
       // ignore
     }
-    setCustomerName('عميل نقدي عام');
+    setCustomerName(c.defaultCashCustomer);
     setCustomerPhone('');
     setInvoiceDate(new Date().toISOString().split('T')[0]);
     setInvoiceNotes('');
@@ -561,7 +565,7 @@ export const QuickSellPage: React.FC = () => {
     if (!query) return 'ignore';
     const result = await lookupBarcode(query);
     if (result.error) {
-      showToast(result.message || 'تعذر البحث', 'error');
+      showToast(result.message || c.searchFailed, 'error');
       return 'ignore';
     }
     const matched = result.product;
@@ -570,12 +574,12 @@ export const QuickSellPage: React.FC = () => {
       return 'not_found';
     }
     if (matched.quantity <= 0) {
-      showToast(`الصنف «${matched.name}» رصيده صفر!`, 'info');
+      showToast(c.zeroStock(matched.name), 'info');
     }
     const existing = rows.find(r => r.productId === matched.id);
     if (existing) {
       updateRow(existing.id, { loosePiecesCount: existing.loosePiecesCount + 1 });
-      showToast(`تمت زيادة كمية «${matched.name}»`);
+      showToast(c.qtyIncreased(matched.name));
       return 'handled';
     }
     const targetId = rowId || rows.find(r => !r.productId)?.id;
@@ -694,7 +698,7 @@ export const QuickSellPage: React.FC = () => {
           r.productId && toTotalPieces(r.cartonsCount, r.loosePiecesCount, r.piecesPerCarton) <= 0
       );
       if (missingQty) {
-        showToast(`أدخل كمية للصنف «${missingQty.productName}» قبل الحفظ`, 'error');
+        showToast(c.enterQtyBeforeSave(missingQty.productName), 'error');
         return;
       }
 
@@ -702,17 +706,14 @@ export const QuickSellPage: React.FC = () => {
         r => r.productId && toTotalPieces(r.cartonsCount, r.loosePiecesCount, r.piecesPerCarton) > 0
       );
       if (validRows.length === 0) {
-        showToast('أضف صنفاً واحداً على الأقل محدد الكمية', 'error');
+        showToast(c.addOneLineMin, 'error');
         return;
       }
 
       for (const r of validRows) {
         const total = toTotalPieces(r.cartonsCount, r.loosePiecesCount, r.piecesPerCarton);
         if (total > r.availableStock) {
-          showToast(
-            `الكمية المطلوبة لـ «${r.productName}» (${total}) تتجاوز الرصيد المتاح (${r.availableStock})`,
-            'error'
-          );
+          showToast(c.qtyExceedsStock(r.productName, total, r.availableStock), 'error');
           return;
         }
       }
@@ -727,7 +728,7 @@ export const QuickSellPage: React.FC = () => {
       if (paymentStatus === 'partial') {
         const paid = typeof paidAmount === 'number' ? paidAmount : 0;
         if (paid <= 0 || paid >= invoiceSummary.finalNetTotal) {
-          showToast('أدخل مبلغ سداد جزئي صحيح أكبر من صفر وأقل من الصافي', 'error');
+          showToast(c.partialPayInvalid, 'error');
           return;
         }
       }
@@ -737,7 +738,7 @@ export const QuickSellPage: React.FC = () => {
       setIsSubmitting(true);
       try {
         const payload = {
-          customerName: customerName.trim() || 'عميل نقدي عام',
+          customerName: customerName.trim() || c.defaultCashCustomer,
           customerPhone: customerPhone.trim() || undefined,
           date: invoiceDate,
           notes: invoiceNotes.trim() || undefined,
@@ -761,20 +762,20 @@ export const QuickSellPage: React.FC = () => {
               discountType: 'fixed' as const,
               discountValue: r.lineDiscountValue,
               batchNumber: r.selectedBatchNumber,
-              notes: r.selectedBatchNumber ? `تشغيلة: ${r.selectedBatchNumber}` : undefined,
+              notes: r.selectedBatchNumber ? c.batchNote(r.selectedBatchNumber) : undefined,
             };
           }),
         };
 
         const res = await createStockOutInvoice(payload);
         if (res.success && res.invoice) {
-          showToast(`تم حفظ فاتورة البيع «${res.invoice.invoiceNumber}» بنجاح`, 'success');
+          showToast(c.saleSaved(res.invoice.invoiceNumber), 'success');
           window.localStorage.removeItem(draftKey);
           setDraftRestored(false);
           if (!resetAfterSave) {
             setPrintedInvoice(res.invoice);
           }
-          setCustomerName('عميل نقدي عام');
+          setCustomerName(c.defaultCashCustomer);
           setCustomerPhone('');
           setInvoiceNotes('');
           setShowExtras(false);
@@ -783,7 +784,7 @@ export const QuickSellPage: React.FC = () => {
           setInvoiceDiscountValue(0);
           setRows([makeEmptySaleRow('saved')]);
         } else {
-          showToast(res.error || 'تعذر حفظ الفاتورة', 'error');
+          showToast(res.error || c.saveFailed, 'error');
         }
       } finally {
         setIsSubmitting(false);
@@ -805,6 +806,7 @@ export const QuickSellPage: React.FC = () => {
       createStockOutInvoice,
       showToast,
       draftKey,
+      c,
     ]
   );
 
@@ -1070,13 +1072,13 @@ export const QuickSellPage: React.FC = () => {
     const status = calculateShelfLifeStatus(row.batchExpiryDate, expiryAlertDays);
     if (status.status === 'expired') {
       return status.daysRemaining < 0
-        ? `منتهية الصلاحية منذ ${fmtInt(Math.abs(status.daysRemaining))} يوم`
-        : 'منتهية الصلاحية';
+        ? c.expiredDaysAgo(fmtInt(Math.abs(status.daysRemaining)))
+        : c.expired;
     }
     if (status.status === 'critical') {
       return status.daysRemaining <= 0
-        ? 'تنتهي اليوم'
-        : `تنتهي خلال ${fmtInt(status.daysRemaining)} يوم`;
+        ? c.expiresToday
+        : c.expiresInDays(fmtInt(status.daysRemaining));
     }
     return null;
   };
@@ -1084,10 +1086,10 @@ export const QuickSellPage: React.FC = () => {
   return (
     <PageContainer className="min-h-[calc(100dvh-8.5rem)] gap-6 pb-8">
       <PageHeader
-        title="فاتورة بيع جديدة"
+        title={t('nav.newSale')}
         badge={
           <span className="inline-flex items-center rounded-md border border-border-default bg-surface-muted px-2.5 py-0.5 text-xs font-semibold text-text-muted">
-            مسودة
+            {c.draftBadge}
           </span>
         }
       />
@@ -1097,15 +1099,15 @@ export const QuickSellPage: React.FC = () => {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <input
             type="text"
-            aria-label="اسم العميل"
+            aria-label={c.customerNameAria}
             value={customerName}
             onChange={e => setCustomerName(e.target.value)}
-            placeholder="اسم العميل (عميل نقدي عام)..."
+            placeholder={c.customerNamePlaceholder}
             className="h-14 min-w-[240px] flex-1 rounded-md border border-border-input bg-surface-card px-4 text-base font-medium text-text-heading placeholder:text-text-subtle transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
           />
           <input
             type="date"
-            aria-label="تاريخ الفاتورة"
+            aria-label={c.invoiceDateAria}
             value={invoiceDate}
             onChange={e => setInvoiceDate(e.target.value)}
             className="h-14 w-full rounded-md border border-border-input bg-surface-card px-4 text-base text-text-heading ltr-isolate transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none sm:w-52"
@@ -1118,7 +1120,7 @@ export const QuickSellPage: React.FC = () => {
             onClick={() => setShowExtras(prev => !prev)}
             className="min-h-10 cursor-pointer text-sm font-medium text-text-muted transition-colors duration-150 hover:text-text-heading"
           >
-            {showExtras ? 'إخفاء رقم الهاتف والملاحظة' : 'إضافة رقم هاتف أو ملاحظة'}
+            {showExtras ? c.hidePhoneNote : c.addPhoneNote}
           </button>
         </div>
 
@@ -1126,18 +1128,18 @@ export const QuickSellPage: React.FC = () => {
           <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
             <input
               type="tel"
-              aria-label="رقم الهاتف"
+              aria-label={c.phoneAria}
               value={customerPhone}
               onChange={e => setCustomerPhone(e.target.value)}
-              placeholder="رقم الهاتف"
+              placeholder={c.phonePlaceholder}
               className="h-12 rounded-md border border-border-input bg-surface-card px-3.5 text-base text-text-heading ltr-isolate transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
             />
             <input
               type="text"
-              aria-label="ملاحظات الفاتورة"
+              aria-label={c.invoiceNotesAria}
               value={invoiceNotes}
               onChange={e => setInvoiceNotes(e.target.value)}
-              placeholder="ملاحظة على الفاتورة"
+              placeholder={c.invoiceNotePlaceholder}
               className="h-12 rounded-md border border-border-input bg-surface-card px-3.5 text-base text-text-heading transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
             />
           </div>
@@ -1151,17 +1153,17 @@ export const QuickSellPage: React.FC = () => {
       >
         <div className="space-y-4 border-b border-border-default p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-text-heading">الأصناف</h2>
+            <h2 className="text-base font-semibold text-text-heading">{c.lineItems}</h2>
 
             {draftRestored && (
               <div className="flex items-center gap-3 text-sm text-text-muted">
-                <span>تم استرجاع مسودة غير محفوظة</span>
+                <span>{t('grid.draftRestored')}</span>
                 <button
                   type="button"
                   onClick={discardDraft}
                   className="cursor-pointer font-semibold text-text-heading underline"
                 >
-                  تجاهل المسودة
+                  {t('grid.discardDraft')}
                 </button>
               </div>
             )}
@@ -1187,13 +1189,13 @@ export const QuickSellPage: React.FC = () => {
                   setIsTopSearchOpen(true);
                 }}
                 onKeyDown={e => void handleTopSearchKeyDown(e)}
-                placeholder="ابحث بالاسم أو امسح الباركود"
+                placeholder={c.searchPlaceholder}
                 className="h-12 w-full rounded-md border border-border-input bg-surface-card ps-11 pe-12 text-base text-text-heading placeholder:text-text-subtle transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setIsScannerOpen(true)}
-                aria-label="مسح بالكاميرا"
+                aria-label={t('grid.scanCamera')}
                 className="absolute end-1 flex size-10 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
               >
                 <Camera className="size-5" aria-hidden="true" />
@@ -1223,7 +1225,7 @@ export const QuickSellPage: React.FC = () => {
                   >
                     <span className="truncate font-medium">{prod.name}</span>
                     <span className="flex shrink-0 items-center gap-3 text-sm tabular-nums text-text-muted ltr-isolate">
-                      <span>المتاح: {fmtInt(prod.quantity)} قطعة</span>
+                      <span>{c.availablePieces(fmtInt(prod.quantity))}</span>
                       <span className="font-semibold text-text-heading">
                         {fmtMoney(prod.salePrice)}
                       </span>
@@ -1247,7 +1249,7 @@ export const QuickSellPage: React.FC = () => {
                   }`}
                 >
                   <Plus className="size-4 text-text-muted" aria-hidden="true" />
-                  <span>إضافة صنف جديد</span>
+                  <span>{c.addNewProduct}</span>
                 </button>
               </div>
             )}
@@ -1259,17 +1261,22 @@ export const QuickSellPage: React.FC = () => {
             <span className="flex items-center gap-2">
               <ClipboardPaste className="size-4 shrink-0 text-text-muted" />
               <span>
-                تم إدراج {pasteReport.matched} سطر
-                {pasteReport.unmatched > 0
-                  ? ` · لم يتم مطابقة ${pasteReport.unmatched}: ${(pasteReport.unmatchedSamples || []).slice(0, 3).join('، ')}`
-                  : ''}
+                {c.pasteInserted(
+                  pasteReport.matched,
+                  pasteReport.unmatched > 0
+                    ? c.pasteUnmatched(
+                        pasteReport.unmatched,
+                        (pasteReport.unmatchedSamples || []).slice(0, 3).join(locale === 'en' ? ', ' : '، ')
+                      )
+                    : ''
+                )}
               </span>
             </span>
             <button
               type="button"
               onClick={() => setPasteReport(null)}
               className="cursor-pointer rounded p-1 text-text-muted hover:text-text-heading"
-              aria-label="إغلاق"
+              aria-label={t('common.close')}
             >
               <X className="size-4" />
             </button>
@@ -1281,11 +1288,11 @@ export const QuickSellPage: React.FC = () => {
           <table role="grid" className="w-full border-collapse text-start">
             <thead className="border-b border-border-default bg-surface-muted/60 text-sm font-medium text-text-muted">
               <tr>
-                <th className="h-12 min-w-[260px] px-6 text-start font-medium">الصنف</th>
-                <th className="h-12 w-28 px-3 text-end font-medium">كرتونة</th>
-                <th className="h-12 w-28 px-3 text-end font-medium">قطعة</th>
-                <th className="h-12 w-36 px-3 text-end font-medium">سعر القطعة</th>
-                <th className="h-12 w-36 px-4 text-end font-medium">الإجمالي</th>
+                <th className="h-12 min-w-[260px] px-6 text-start font-medium">{c.colItem}</th>
+                <th className="h-12 w-28 px-3 text-end font-medium">{c.colCarton}</th>
+                <th className="h-12 w-28 px-3 text-end font-medium">{c.colPiece}</th>
+                <th className="h-12 w-36 px-3 text-end font-medium">{c.colUnitPrice}</th>
+                <th className="h-12 w-36 px-4 text-end font-medium">{c.colTotal}</th>
                 <th className="h-12 w-14 px-2 text-center" />
               </tr>
             </thead>
@@ -1340,8 +1347,10 @@ export const QuickSellPage: React.FC = () => {
                               isOverStock ? 'font-medium text-warning-text' : 'text-text-muted'
                             }`}
                           >
-                            المتاح: {fmtInt(row.availableStock)} قطعة
-                            {row.cartonsCount > 0 ? ` = ${fmtInt(totalPieces)} قطعة` : ''}
+                            {c.availableStockLine(
+                              fmtInt(row.availableStock),
+                              row.cartonsCount > 0 ? c.totalPiecesEq(fmtInt(totalPieces)) : ''
+                            )}
                           </div>
                           {expiryText && (
                             <div className="text-xs font-medium text-warning-text">
@@ -1350,7 +1359,7 @@ export const QuickSellPage: React.FC = () => {
                           )}
                           {isLoss && (
                             <div className="text-xs font-medium text-warning-text">
-                              سعر البيع أقل من التكلفة
+                              {c.sellBelowCost}
                             </div>
                           )}
                         </div>
@@ -1373,7 +1382,7 @@ export const QuickSellPage: React.FC = () => {
                           })
                         }
                         onKeyDown={e => handleCellKeyDown(rowIndex, 'cartons', e)}
-                        aria-label="كرتونة"
+                        aria-label={c.cartonAria}
                         className="h-12 w-full rounded-md border border-border-input bg-surface-card px-3 text-end text-[18px] text-text-heading tabular-nums transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-muted/40 disabled:text-text-subtle"
                       />
                     </td>
@@ -1394,7 +1403,7 @@ export const QuickSellPage: React.FC = () => {
                           })
                         }
                         onKeyDown={e => handleCellKeyDown(rowIndex, 'pieces', e)}
-                        aria-label="قطعة"
+                        aria-label={c.pieceAria}
                         className="h-12 w-full rounded-md border border-border-input bg-surface-card px-3 text-end text-[18px] text-text-heading tabular-nums transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-muted/40 disabled:text-text-subtle"
                       />
                     </td>
@@ -1416,7 +1425,7 @@ export const QuickSellPage: React.FC = () => {
                           })
                         }
                         onKeyDown={e => handleCellKeyDown(rowIndex, 'price', e)}
-                        aria-label="سعر القطعة"
+                        aria-label={c.unitPriceAria}
                         className="h-12 w-full rounded-md border border-border-input bg-surface-card px-3 text-end text-[18px] text-text-heading tabular-nums transition-colors duration-150 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-muted/40 disabled:text-text-subtle"
                       />
                     </td>
@@ -1429,12 +1438,12 @@ export const QuickSellPage: React.FC = () => {
                         </span>
                         {row.lineDiscountValue > 0 && (
                           <span className="text-xs text-text-muted tabular-nums">
-                            خصم {fmtMoney(row.lineDiscountValue)}
+                            {c.lineDiscount(fmtMoney(row.lineDiscountValue))}
                           </span>
                         )}
                         {isAdmin && row.productId && calc && calc.totalPieces > 0 && (
                           <span className="text-xs text-text-muted tabular-nums">
-                            الهامش {calc.profitMarginPercent.toFixed(1)}%
+                            {c.margin(calc.profitMarginPercent.toFixed(1))}
                           </span>
                         )}
                       </div>
@@ -1444,15 +1453,15 @@ export const QuickSellPage: React.FC = () => {
                     <td className="px-2 py-2 text-center align-top">
                       <div className="flex min-h-12 items-center justify-center">
                         <RowActionsMenu
-                          label="إجراءات السطر"
+                          label={c.rowActionsAria}
                           actions={[
                             {
-                              label: 'خصم على السطر',
+                              label: c.discountOnLine,
                               disabled: !row.productId,
                               onSelect: () => openLineDiscount(row),
                             },
                             {
-                              label: 'حذف',
+                              label: c.deleteRow,
                               danger: true,
                               disabled: rows.length <= 1 && !row.productId,
                               onSelect: () => removeRow(row.id),
@@ -1497,15 +1506,17 @@ export const QuickSellPage: React.FC = () => {
                     {row.productId && (
                       <div className="mt-1.5 space-y-0.5">
                         <div className="text-sm text-text-muted tabular-nums">
-                          المتاح: {fmtInt(row.availableStock)} قطعة
-                          {row.cartonsCount > 0 ? ` = ${fmtInt(totalPieces)} قطعة` : ''}
+                          {c.availableStockLine(
+                            fmtInt(row.availableStock),
+                            row.cartonsCount > 0 ? c.totalPiecesEq(fmtInt(totalPieces)) : ''
+                          )}
                         </div>
                         {expiryText && (
                           <div className="text-xs font-medium text-warning-text">{expiryText}</div>
                         )}
                         {isLoss && (
                           <div className="text-xs font-medium text-warning-text">
-                            سعر البيع أقل من التكلفة
+                            {c.sellBelowCost}
                           </div>
                         )}
                       </div>
@@ -1513,15 +1524,15 @@ export const QuickSellPage: React.FC = () => {
                   </div>
 
                   <RowActionsMenu
-                    label="إجراءات السطر"
+                    label={c.rowActionsAria}
                     actions={[
                       {
-                        label: 'خصم على السطر',
+                        label: c.discountOnLine,
                         disabled: !row.productId,
                         onSelect: () => openLineDiscount(row),
                       },
                       {
-                        label: 'حذف',
+                        label: c.deleteRow,
                         danger: true,
                         disabled: rows.length <= 1 && !row.productId,
                         onSelect: () => removeRow(row.id),
@@ -1532,7 +1543,7 @@ export const QuickSellPage: React.FC = () => {
 
                 <div className="grid grid-cols-3 gap-2">
                   <label className="space-y-1">
-                    <span className="block text-sm text-text-muted">كرتونة</span>
+                    <span className="block text-sm text-text-muted">{c.colCarton}</span>
                     <input
                       type="number"
                       min="0"
@@ -1548,7 +1559,7 @@ export const QuickSellPage: React.FC = () => {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="block text-sm text-text-muted">قطعة</span>
+                    <span className="block text-sm text-text-muted">{c.colPiece}</span>
                     <input
                       type="number"
                       min="0"
@@ -1564,7 +1575,7 @@ export const QuickSellPage: React.FC = () => {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="block text-sm text-text-muted">سعر القطعة</span>
+                    <span className="block text-sm text-text-muted">{c.colUnitPrice}</span>
                     <input
                       type="number"
                       min="0"
@@ -1582,19 +1593,19 @@ export const QuickSellPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-sm text-text-muted">الإجمالي</span>
+                  <span className="text-sm text-text-muted">{c.colTotal}</span>
                   <div className="text-end">
                     <span className="text-[18px] font-semibold text-text-heading tabular-nums ltr-isolate">
                       {fmtMoney(calc?.finalNetLineTotal || 0)}
                     </span>
                     {row.lineDiscountValue > 0 && (
                       <span className="block text-xs text-text-muted tabular-nums">
-                        خصم {fmtMoney(row.lineDiscountValue)}
+                        {c.lineDiscount(fmtMoney(row.lineDiscountValue))}
                       </span>
                     )}
                     {isAdmin && row.productId && calc && calc.totalPieces > 0 && (
                       <span className="block text-xs text-text-muted tabular-nums">
-                        الهامش {calc.profitMarginPercent.toFixed(1)}%
+                        {c.margin(calc.profitMarginPercent.toFixed(1))}
                       </span>
                     )}
                   </div>
@@ -1610,14 +1621,14 @@ export const QuickSellPage: React.FC = () => {
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <div
               role="radiogroup"
-              aria-label="طريقة الدفع"
+              aria-label={c.paymentMethodAria}
               className="inline-flex rounded-md border border-border-default bg-surface-muted p-0.5"
             >
               {(
                 [
-                  ['paid', 'نقدي'],
-                  ['credit', 'آجل'],
-                  ['partial', 'جزئي'],
+                  ['paid', c.payCash],
+                  ['credit', c.payCredit],
+                  ['partial', c.payPartial],
                 ] as const
               ).map(([mode, label]) => {
                 const active = paymentStatus === mode;
@@ -1643,7 +1654,7 @@ export const QuickSellPage: React.FC = () => {
             {paymentStatus === 'partial' && (
               <>
                 <label htmlFor="sell-partial-paid" className="text-sm text-text-muted">
-                  المدفوع
+                  {c.paidLabel}
                 </label>
                 <input
                   id="sell-partial-paid"
@@ -1658,7 +1669,7 @@ export const QuickSellPage: React.FC = () => {
                   className="h-9 w-24 rounded-md border border-border-input bg-surface-card px-2 text-end text-sm font-medium tabular-nums focus:border-brand-600 focus:outline-none"
                 />
                 <span className="text-sm text-text-muted">
-                  متبقي{' '}
+                  {c.remaining}{' '}
                   <span className="font-semibold text-text-heading tabular-nums ltr-isolate">
                     {fmtMoney(partialPaymentPreview.remainingAmount)}
                   </span>
@@ -1668,7 +1679,7 @@ export const QuickSellPage: React.FC = () => {
 
             <div className="flex h-9 items-center overflow-hidden rounded-md border border-border-input bg-surface-card">
               <label htmlFor="invoice-discount-val" className="ps-2.5 text-xs text-text-muted">
-                خصم
+                {c.discountLabel}
               </label>
               <input
                 id="invoice-discount-val"
@@ -1682,7 +1693,7 @@ export const QuickSellPage: React.FC = () => {
               <div className="flex h-full items-center border-s border-border-input bg-surface-muted p-0.5">
                 {(
                   [
-                    ['FIXED', 'ج.م'],
+                    ['FIXED', c.currencyShort],
                     ['PERCENT', '%'],
                   ] as const
                 ).map(([unitKey, unitLabel]) => {
@@ -1707,7 +1718,7 @@ export const QuickSellPage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-end gap-3">
             <div className="pe-1 text-end">
               <div className="flex items-baseline justify-end gap-1.5">
-                <span className="text-sm text-text-muted">المطلوب</span>
+                <span className="text-sm text-text-muted">{c.dueLabel}</span>
                 <span
                   className={`text-xl font-bold tabular-nums ltr-isolate ${
                     invoiceSummary.finalNetTotal < 0 ? 'text-danger' : 'text-text-heading'
@@ -1715,12 +1726,12 @@ export const QuickSellPage: React.FC = () => {
                 >
                   {fmtMoney(invoiceSummary.finalNetTotal)}
                 </span>
-                <span className="text-xs text-text-muted">ج.م</span>
+                <span className="text-xs text-text-muted">{c.currencyShort}</span>
               </div>
               <div className="text-[11px] text-text-muted tabular-nums">
-                قبل الخصم {fmtMoney(invoiceSummary.grossTotal)}
+                {c.beforeDiscount(fmtMoney(invoiceSummary.grossTotal))}
                 {isAdmin && invoiceSummary.grossTotal > 0
-                  ? ` · هامش ${invoiceSummary.overallMargin.toFixed(1)}%`
+                  ? c.overallMargin(invoiceSummary.overallMargin.toFixed(1))
                   : ''}
               </div>
             </div>
@@ -1731,7 +1742,7 @@ export const QuickSellPage: React.FC = () => {
               disabled={isSubmitting}
               onClick={() => void handleSaveSale(false, true)}
             >
-              حفظ وفاتورة جديدة
+              {c.saveAndNew}
             </Button>
             <Button
               type="button"
@@ -1741,7 +1752,7 @@ export const QuickSellPage: React.FC = () => {
               isLoading={isSubmitting}
               onClick={() => void handleSaveSale(false, false)}
             >
-              حفظ
+              {t('common.save')}
             </Button>
           </div>
         </div>
@@ -1750,13 +1761,17 @@ export const QuickSellPage: React.FC = () => {
       <Dialog
         isOpen={Boolean(discountDialogRow)}
         onClose={() => setDiscountDialogRowId(null)}
-        title={discountDialogRow ? `خصم على السطر — ${discountDialogRow.productName}` : 'خصم على السطر'}
+        title={
+          discountDialogRow
+            ? c.lineDiscountTitle(discountDialogRow.productName)
+            : c.lineDiscountTitleGeneric
+        }
         size="sm"
       >
         <div className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="row-discount-amount" className="block text-sm font-medium text-text-body">
-              قيمة الخصم (ج.م)
+              {c.discountValueLabel}
             </label>
             <input
               id="row-discount-amount"
@@ -1778,10 +1793,10 @@ export const QuickSellPage: React.FC = () => {
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button type="button" variant="ghost" size="md" onClick={() => setDiscountDialogRowId(null)}>
-              إلغاء
+              {t('common.cancel')}
             </Button>
             <Button type="button" variant="primary" size="md" onClick={applyLineDiscount}>
-              تطبيق
+              {c.apply}
             </Button>
           </div>
         </div>
@@ -1828,9 +1843,9 @@ export const QuickSellPage: React.FC = () => {
         isOpen={isLossConfirmOpen}
         onClose={() => setIsLossConfirmOpen(false)}
         onConfirm={() => void handleSaveSale(true, pendingSaveNew)}
-        title="تأكيد البيع بأقل من التكلفة"
-        description="تحتوي الفاتورة على صنف واحد على الأقل بسعر بيع أقل من التكلفة الفعلية. هل تريد الاستمرار؟"
-        confirmText="متابعة الحفظ"
+        title={c.lossConfirmTitle}
+        description={c.lossConfirmDesc}
+        confirmText={c.continueSave}
         tone="warning"
       />
 

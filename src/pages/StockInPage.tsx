@@ -29,6 +29,7 @@ import { QuickAddCompanyCard } from '../components/common/QuickAddCompanyCard';
 import { QuickProductModal } from '../components/common/QuickProductModal';
 import { BarcodeScanner } from '../components/scanner/BarcodeScanner';
 import { InvoiceViewModal } from '../components/invoices/InvoiceViewModal';
+import { stockInCopy } from '../i18n/inventoryPagesCopy';
 
 interface GoodsReceiptRow {
   id: string;
@@ -89,7 +90,8 @@ export const StockInPage: React.FC = () => {
     refreshData,
     storeName,
   } = useInventory();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const c = useMemo(() => stockInCopy(locale), [locale]);
   const { navigate, search } = useRouter();
 
   const companies = useMemo(
@@ -286,7 +288,7 @@ export const StockInPage: React.FC = () => {
     if (!query) return 'ignore';
     const lookup = await lookupBarcode(query);
     if (lookup.error) {
-      showToast(lookup.message || 'تعذر البحث', 'error');
+      showToast(lookup.message || c.searchFailed, 'error');
       return 'ignore';
     }
     const matched = lookup.product;
@@ -381,7 +383,7 @@ export const StockInPage: React.FC = () => {
     if (isSubmitting) return;
     const activeRows = rows.filter(r => r.productName.trim() || r.productId);
     if (activeRows.length === 0) {
-      showToast('أضف صنفاً واحداً على الأقل لاستلامه', 'error');
+      showToast(c.addAtLeastOneItem, 'error');
       return;
     }
 
@@ -390,11 +392,11 @@ export const StockInPage: React.FC = () => {
       if (!r.productName.trim() && !r.productId) continue;
       const purchase = invoiceCalc.purchases[i];
       if (purchase.totalUnits <= 0) {
-        showToast(`السطر (${i + 1}): أدخل كمية صحيحة أكبر من صفر`, 'error');
+        showToast(c.lineQtyError(i + 1), 'error');
         return;
       }
       if (purchase.unitCost <= 0) {
-        showToast(`السطر (${i + 1}): أدخل سعر الشراء`, 'error');
+        showToast(c.linePriceError(i + 1), 'error');
         return;
       }
     }
@@ -402,7 +404,7 @@ export const StockInPage: React.FC = () => {
     if (paymentStatus === 'partial') {
       const paid = typeof paidAmount === 'number' ? paidAmount : 0;
       if (paid <= 0 || paid >= invoiceCalc.distribution.finalNetTotal) {
-        showToast('أدخل مبلغ سداد جزئي صحيح أكبر من صفر وأقل من الصافي', 'error');
+        showToast(c.partialPaymentError, 'error');
         return;
       }
     }
@@ -469,7 +471,7 @@ export const StockInPage: React.FC = () => {
 
       const res = await createPurchaseInvoice(payload as any);
       if (res.success && res.invoice) {
-        showToast(`تم استلام البضاعة وتوثيق الفاتورة «${res.invoice.invoiceNumber}» بنجاح`);
+        showToast(c.receiveSuccess(res.invoice.invoiceNumber));
         window.localStorage.removeItem(draftKey);
         setDraftRestored(false);
         if (!resetAfterSave) {
@@ -483,7 +485,7 @@ export const StockInPage: React.FC = () => {
         setRows([createEmptyRow('1')]);
         await refreshData();
       } else {
-        showToast(res.error || 'تعذر حفظ الفاتورة', 'error');
+        showToast(res.error || c.saveInvoiceFailed, 'error');
       }
     } finally {
       setIsSubmitting(false);
@@ -494,11 +496,11 @@ export const StockInPage: React.FC = () => {
     () => [
       {
         id: 'item',
-        header: 'الصنف',
+        header: c.colItem,
         widthClass: 'min-w-[220px]',
         validation: row =>
           !row.productName.trim() && (row.cartonsCount > 0 || row.piecesCount > 0)
-            ? { level: 'error', message: 'أدخل اسم الصنف' }
+            ? { level: 'error', message: c.errEnterItemName }
             : null,
         renderCell: ({ row, focusNextEditable, registerInputRef, onKeyDown }) => (
           <div className="space-y-0.5">
@@ -507,7 +509,7 @@ export const StockInPage: React.FC = () => {
               selectedProductId={row.productId}
               customName={row.isCustomNew ? row.productName : undefined}
               allowCustomName={true}
-              placeholder="اسم الصنف / باركود..."
+              placeholder={c.itemPlaceholder}
               inputRef={registerInputRef}
               onSelectProduct={prod => {
                 selectProductForRow(row.id, prod);
@@ -530,7 +532,7 @@ export const StockInPage: React.FC = () => {
                 type="text"
                 value={row.rowNotes || ''}
                 onChange={e => updateRow(row.id, { rowNotes: e.target.value })}
-                placeholder="ملاحظة السطر..."
+                placeholder={c.lineNotePlaceholder}
                 className="h-6 w-full rounded border border-border-input bg-surface-page px-1.5 text-[11px] focus:border-brand-600 focus:outline-none"
               />
             )}
@@ -539,18 +541,14 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'mode',
-        header: 'استلام',
+        header: c.colReceipt,
         widthClass: 'w-24',
         align: 'center',
         renderCell: ({ row, registerInputRef, onKeyDown }) => (
           <button
             ref={registerInputRef}
             type="button"
-            title={
-              row.purchaseMode === 'cartons'
-                ? 'استلام بالكراتين: اكتب عدد الكراتين وسعة الكرتونة'
-                : 'استلام بالقطع: أدخل عدد القطع مباشرة بدون كراتين'
-            }
+            title={row.purchaseMode === 'cartons' ? c.cartonsHelp : c.piecesHelp}
             onClick={() =>
               updateRow(row.id, {
                 purchaseMode: row.purchaseMode === 'cartons' ? 'pieces' : 'cartons',
@@ -559,20 +557,20 @@ export const StockInPage: React.FC = () => {
             onKeyDown={onKeyDown}
             className="h-9 w-full cursor-pointer rounded border border-border-input bg-surface-muted px-1.5 text-xs font-semibold text-text-heading hover:bg-surface-card"
           >
-            {row.purchaseMode === 'cartons' ? 'بالكراتين' : 'بالقطع'}
+            {row.purchaseMode === 'cartons' ? c.modeCartons : c.modePieces}
           </button>
         ),
       },
       {
         id: 'cartons',
-        header: 'كراتين',
+        header: c.colCartons,
         widthClass: 'w-20',
         align: 'end',
         disabled: row => row.purchaseMode === 'pieces',
         validation: (row, idx) => {
           if (!row.productId && !row.productName.trim()) return null;
           if (row.purchaseMode === 'cartons' && invoiceCalc.purchases[idx]?.totalUnits <= 0) {
-            return { level: 'error', message: 'أدخل عدد الكراتين وسعة الكرتونة' };
+            return { level: 'error', message: c.errEnterCartons };
           }
           return null;
         },
@@ -593,7 +591,7 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'pack',
-        header: 'عبوات/ك',
+        header: c.colPackPerCarton,
         widthClass: 'w-20',
         align: 'end',
         disabled: row => row.purchaseMode === 'pieces',
@@ -616,7 +614,7 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'totalPieces',
-        header: 'القطع',
+        header: c.colPieces,
         widthClass: 'w-24',
         align: 'end',
         readOnly: false,
@@ -648,12 +646,12 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'buyPrice',
-        header: 'سعر الشراء · ج.م',
+        header: c.colBuyPrice,
         widthClass: 'w-28',
         align: 'end',
         validation: (row, idx) => {
           if ((row.productId || row.productName.trim()) && invoiceCalc.purchases[idx]?.totalUnits > 0 && invoiceCalc.purchases[idx]?.unitCost <= 0) {
-            return { level: 'error', message: 'أدخل سعر الشراء' };
+            return { level: 'error', message: c.errEnterPurchasePrice };
           }
           return null;
         },
@@ -679,7 +677,7 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'unitCost',
-        header: 'تكلفة القطعة · ج.م',
+        header: c.colUnitCost,
         widthClass: 'w-24',
         align: 'end',
         readOnly: true,
@@ -699,7 +697,7 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'salePrice',
-        header: 'سعر البيع · ج.م',
+        header: c.colSalePrice,
         widthClass: 'w-24',
         align: 'end',
         renderCell: ({ row, rowIndex, registerInputRef, onKeyDown }) => (
@@ -708,7 +706,7 @@ export const StockInPage: React.FC = () => {
             type="number"
             min="0"
             step="0.01"
-            placeholder="اختياري"
+            placeholder={c.optionalPlaceholder}
             value={row.catalogSalePrice ?? ''}
             onChange={e =>
               updateRow(row.id, {
@@ -719,7 +717,7 @@ export const StockInPage: React.FC = () => {
             title={
               typeof row.catalogSalePrice === 'number' &&
               row.catalogSalePrice < (invoiceCalc.purchases[rowIndex]?.unitCost || 0)
-                ? 'سعر البيع أقل من التكلفة'
+                ? c.saleBelowCostTitle
                 : undefined
             }
             className="h-10 w-full bg-transparent text-end text-[15px] tabular-nums placeholder:text-text-subtle focus:outline-none"
@@ -728,7 +726,7 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'expiry',
-        header: 'الصلاحية',
+        header: c.colExpiry,
         widthClass: 'w-32',
         renderCell: ({ row, registerInputRef, onKeyDown }) => (
           <input
@@ -743,7 +741,7 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'discount',
-        header: 'خصم · ج.م',
+        header: c.colDiscount,
         widthClass: 'w-20',
         align: 'end',
         renderCell: ({ row, registerInputRef, onKeyDown }) => (
@@ -763,7 +761,7 @@ export const StockInPage: React.FC = () => {
       },
       {
         id: 'lineTotal',
-        header: 'الإجمالي · ج.م',
+        header: c.colLineTotal,
         widthClass: 'w-28',
         align: 'end',
         readOnly: true,
@@ -792,7 +790,7 @@ export const StockInPage: React.FC = () => {
             type="button"
             tabIndex={-1}
             onClick={() => updateRow(row.id, { showNoteInput: !row.showNoteInput })}
-            title="ملاحظة السطر"
+            title={c.lineNoteTitle}
             className={`inline-flex size-6 cursor-pointer items-center justify-center rounded ${
               row.rowNotes ? 'text-brand-600' : 'text-text-muted hover:text-text-heading'
             }`}
@@ -802,17 +800,17 @@ export const StockInPage: React.FC = () => {
         ),
       },
     ],
-    [products, unknownBarcodeMap, invoiceCalc, selectProductForRow, updateRow]
+    [c, products, unknownBarcodeMap, invoiceCalc, selectProductForRow, updateRow]
   );
 
   return (
     <PageContainer className="pb-24">
       <PageHeader
-        title="استلام بضاعة"
+        title={t('nav.receiveGoods')}
         secondaryActions={[
           {
             id: 'invoices',
-            label: 'فواتير المشتريات',
+            label: t('nav.purchaseInvoices'),
             icon: <Receipt className="size-4" />,
             onClick: () => navigate('/purchases/invoices'),
           },
@@ -840,21 +838,21 @@ export const StockInPage: React.FC = () => {
               if (name) setNewCompanyName(name.trim());
               setIsNewCompanyOpen(true);
             }}
-            placeholder="الشركة الموردة..."
+            placeholder={c.supplierPlaceholder}
             required={true}
           />
         </div>
         <input
           type="text"
-          aria-label="رقم الفاتورة"
+          aria-label={c.invoiceNumberAria}
           value={invoiceNumber}
           onChange={e => setInvoiceNumber(e.target.value)}
-          placeholder="رقم الفاتورة..."
+          placeholder={c.invoiceNumberPlaceholder}
           className="h-11 w-44 rounded-md border border-border-input bg-surface-card px-3.5 text-base font-medium text-text-heading ltr-isolate focus:border-brand-600 focus:outline-none"
         />
         <input
           type="date"
-          aria-label="تاريخ الاستلام"
+          aria-label={c.receiptDateAria}
           value={invoiceDate}
           onChange={e => setInvoiceDate(e.target.value)}
           className="h-11 w-40 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading ltr-isolate focus:border-brand-600 focus:outline-none"
@@ -869,14 +867,14 @@ export const StockInPage: React.FC = () => {
           }`}
         >
           <FileText className="size-4" />
-          <span>{invoiceNotes ? 'ملاحظة' : '+ ملاحظة'}</span>
+          <span>{invoiceNotes ? c.noteLabel : c.addNoteLabel}</span>
         </button>
         {showNotes && (
           <input
             type="text"
             value={invoiceNotes}
             onChange={e => setInvoiceNotes(e.target.value)}
-            placeholder="ملاحظات فاتورة الاستلام..."
+            placeholder={c.invoiceNotesPlaceholder}
             className="h-11 w-full rounded-md border border-border-input bg-surface-card px-3.5 text-base text-text-heading focus:border-brand-600 focus:outline-none"
           />
         )}
@@ -898,24 +896,23 @@ export const StockInPage: React.FC = () => {
         onOpenScanner={() => setIsScannerOpen(true)}
         draftRestored={draftRestored}
         onDiscardDraft={discardDraft}
-        toolbarLabel="بنود فاتورة الاستلام"
+        toolbarLabel={c.toolbarLabel}
       />
-      <p className="text-sm text-text-muted">
-        استلام بالكراتين: عدد الكراتين × العبوة في الكرتونة. استلام بالقطع: بدّل عمود الاستلام إلى «بالقطع» ثم أدخل الكمية مباشرة.
-      </p>
+      <p className="text-sm text-text-muted">{c.helpLine}</p>
 
       {/* Sticky Bottom Totals Bar */}
       <div className="sticky bottom-16 z-20 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border-default bg-surface-card p-4 shadow-sm md:bottom-2">
         <div className="flex flex-wrap items-center gap-5 text-base">
           <div>
-            <span className="text-sm text-text-muted">قبل الخصم: </span>
+            <span className="text-sm text-text-muted">{c.beforeDiscount}</span>
             <strong className="tabular-nums text-text-heading ltr-isolate">
-              {invoiceCalc.distribution.grossTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م
+              {invoiceCalc.distribution.grossTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+              {c.currencyShort}
             </strong>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="text-sm text-text-muted">خصم:</span>
+            <span className="text-sm text-text-muted">{c.discount}</span>
             <input
               type="number"
               min="0"
@@ -933,14 +930,15 @@ export const StockInPage: React.FC = () => {
               }
               className="h-10 min-w-10 cursor-pointer rounded border border-border-input bg-surface-muted px-2.5 text-sm font-semibold text-text-heading"
             >
-              {generalInvoiceDiscountType === 'FIXED' ? 'ج.م' : '%'}
+              {generalInvoiceDiscountType === 'FIXED' ? c.currencyShort : '%'}
             </button>
           </div>
 
           <div>
-            <span className="text-sm text-text-muted">الصافي للمورد: </span>
+            <span className="text-sm text-text-muted">{c.netToSupplier}</span>
             <strong className="text-xl font-bold tabular-nums text-brand-700 ltr-isolate">
-              {invoiceCalc.distribution.finalNetTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م
+              {invoiceCalc.distribution.finalNetTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+              {c.currencyShort}
             </strong>
           </div>
         </div>
@@ -949,9 +947,9 @@ export const StockInPage: React.FC = () => {
           <div className="flex rounded-md border border-border-input bg-surface-muted p-1 text-sm">
             {(
               [
-                ['paid', 'نقدي'],
-                ['credit', 'آجل'],
-                ['partial', 'جزئي'],
+                ['paid', c.paymentPaid],
+                ['credit', c.paymentCredit],
+                ['partial', c.paymentPartial],
               ] as const
             ).map(([mode, label]) => (
               <button
@@ -978,8 +976,8 @@ export const StockInPage: React.FC = () => {
               onChange={e =>
                 setPaidAmount(e.target.value === '' ? '' : Math.max(0, Number(e.target.value)))
               }
-              placeholder="المدفوع..."
-              aria-label="المبلغ المدفوع"
+              placeholder={c.paidPlaceholder}
+              aria-label={c.paidAria}
               className="h-11 w-28 rounded-md border border-border-input bg-surface-card px-2.5 text-end text-base tabular-nums focus:border-brand-600 focus:outline-none"
             />
           )}

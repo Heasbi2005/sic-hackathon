@@ -8,6 +8,8 @@ import { createPortal } from 'react-dom';
 import { Search, X, Check, Package, Sparkles, Plus, Loader2, AlertCircle } from 'lucide-react';
 import { Product } from '../../types/inventory';
 import { useInventory } from '../../context/InventoryContext';
+import { useLocale } from '../../context/LocaleContext';
+import { searchableProductSelectCopy } from '../../i18n/inventoryPagesCopy';
 import { QuickProductModal } from './QuickProductModal';
 
 export interface SearchableProductSelectProps {
@@ -37,7 +39,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
   onSelectProduct,
   onCustomProductName,
   allowCustomName = true,
-  placeholder = 'ابحث بالاسم، الباركود، الكود، أو الشركة...',
+  placeholder: placeholderProp,
   disabled = false,
   className = '',
   autoFocus = false,
@@ -49,6 +51,9 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
   quickCreateOnEnter = false,
   quickCreateBrand,
 }) => {
+  const { locale } = useLocale();
+  const s = useMemo(() => searchableProductSelectCopy(locale), [locale]);
+  const placeholder = placeholderProp ?? s.defaultPlaceholder;
   const { products: contextProducts, searchProducts, addProduct } = useInventory();
   const allProducts: Product[] = Array.isArray(initialProducts)
     ? initialProducts
@@ -274,12 +279,12 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
       const result = await addProduct({
         name: productName,
         code: `PRD-${Math.floor(1000 + Math.random() * 9000)}`,
-        brand: quickCreateBrand?.trim() || filterCompany?.trim() || 'عام',
-        category: 'أخرى',
-        unit: 'قطعة',
-        inventoryBaseUnit: 'قطعة',
-        purchaseUnit: 'قطعة',
-        sellingUnit: 'قطعة',
+        brand: quickCreateBrand?.trim() || filterCompany?.trim() || s.brandGeneral,
+        category: s.categoryOther,
+        unit: s.unitPiece,
+        inventoryBaseUnit: s.unitPiece,
+        purchaseUnit: s.unitPiece,
+        sellingUnit: s.unitPiece,
         piecesPerCarton: 1,
         quantity: 0,
         damagedQuantity: 0,
@@ -289,7 +294,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
         batches: [],
       });
       if (!result.success || !result.product) {
-        setQuickCreateError(result.error || 'تعذر حفظ الصنف. حاول مرة أخرى.');
+        setQuickCreateError(result.error || s.saveItemFailed);
         return;
       }
       const safeProduct: Product = {
@@ -301,7 +306,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
       setIsOpen(false);
       focusNextInput();
     } catch {
-      setQuickCreateError('حدث خطأ أثناء حفظ الصنف.');
+      setQuickCreateError(s.saveItemError);
     } finally {
       setIsQuickCreating(false);
     }
@@ -406,20 +411,22 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                     )}
                     {showStockInfo && (
                       <span className="whitespace-nowrap">
-                        المتاح: {selectedProduct.quantity} ق
+                        {s.available(selectedProduct.quantity)}
                       </span>
                     )}
                     {showPriceInfo && (
                       <span className="font-medium whitespace-nowrap">
                         {invoiceType === 'purchase'
-                          ? `شراء: ${(selectedProduct.costPrice || 0).toFixed(2)} ج`
-                          : `بيع: ${(selectedProduct.salePrice || selectedProduct.wholesalePrice || 0).toFixed(2)} ج`}
+                          ? s.purchasePrice((selectedProduct.costPrice || 0).toFixed(2))
+                          : s.salePrice(
+                              (selectedProduct.salePrice || selectedProduct.wholesalePrice || 0).toFixed(2)
+                            )}
                       </span>
                     )}
                   </div>
                 ) : (
                   <span className="text-xs font-medium text-warning-text">
-                    صنف مخصص
+                    {s.customItem}
                   </span>
                 )}
               </div>
@@ -430,8 +437,8 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                 type="button"
                 onClick={handleClear}
                 className="flex size-8 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
-                title="تغيير / مسح الصنف"
-                aria-label="مسح الصنف"
+                title={s.clearItemTitle}
+                aria-label={s.clearItemAria}
               >
                 <X className="size-4" />
               </button>
@@ -475,7 +482,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                   type="button"
                   onClick={() => setSearchQuery('')}
                   className="absolute inset-y-0 end-3.5 flex items-center p-1 text-text-muted hover:text-text-heading rounded-md cursor-pointer"
-                  aria-label="مسح نص البحث"
+                  aria-label={s.clearSearchAria}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -504,10 +511,10 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                         {isSearching ? (
                           <span className="flex items-center gap-1 text-indigo-600">
                             <Loader2 className="w-3 h-3 animate-spin" />
-                            <span>جاري البحث...</span>
+                            <span>{s.searching}</span>
                           </span>
                         ) : (
-                          <span>نتائج البحث ({displayProducts.length})</span>
+                          <span>{s.resultsCount(displayProducts.length)}</span>
                         )}
                       </span>
                     </div>
@@ -562,13 +569,17 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                               <div className="flex min-w-0 max-w-full flex-1 items-center gap-2 font-mono text-slate-500 truncate">
                                 {p.code && (
                                   <span className="font-semibold text-slate-700">
-                                    كود: {p.code}
+                                    {s.codeLabel} {p.code}
                                   </span>
                                 )}
-                                {p.barcode && <span>• بار: {p.barcode}</span>}
+                                {p.barcode && (
+                                  <span>
+                                    • {s.barcodeLabel} {p.barcode}
+                                  </span>
+                                )}
                                 {p.piecesPerCarton && p.piecesPerCarton > 1 && (
                                   <span className="text-indigo-600 bg-indigo-50 px-1.5 py-0.2 rounded font-sans font-bold">
-                                    {p.piecesPerCarton} ق/كرتونة
+                                    {s.piecesPerCarton(p.piecesPerCarton)}
                                   </span>
                                 )}
                               </div>
@@ -584,9 +595,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                                         : 'bg-rose-100 text-rose-800'
                                     }`}
                                   >
-                                    {p.quantity > 0
-                                      ? `متاح: ${p.quantity} ق`
-                                      : 'نفد من المخزن (0)'}
+                                    {p.quantity > 0 ? s.inStock(p.quantity) : s.outOfStock}
                                   </span>
                                 )}
 
@@ -595,22 +604,22 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                                     {invoiceType === 'purchase' ? (
                                       <>
                                         <span className="text-emerald-700">
-                                          شراء: {unitPrice.toFixed(2)} ج
+                                          {s.purchasePrice(unitPrice.toFixed(2))}
                                         </span>
                                         {p.piecesPerCarton && p.piecesPerCarton > 1 && (
                                           <span className="text-slate-500 ms-1">
-                                            (ك: {cartonPrice.toFixed(2)})
+                                            {s.cartonAbbrev(cartonPrice.toFixed(2))}
                                           </span>
                                         )}
                                       </>
                                     ) : (
                                       <>
                                         <span className="text-indigo-700">
-                                          بيع: {unitPrice.toFixed(2)} ج
+                                          {s.salePrice(unitPrice.toFixed(2))}
                                         </span>
                                         {p.piecesPerCarton && p.piecesPerCarton > 1 && (
                                           <span className="text-slate-500 ms-1">
-                                            (ك: {cartonPrice.toFixed(2)})
+                                            {s.cartonAbbrev(cartonPrice.toFixed(2))}
                                           </span>
                                         )}
                                       </>
@@ -643,7 +652,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                                 <Plus className="w-4 h-4 shrink-0" />
                               )}
                               <span className="truncate">
-                                + إضافة «{searchQuery.trim()}» كصنف جديد وإدراجه فوراً
+                                {s.addNewItem(searchQuery.trim())}
                               </span>
                             </div>
                             <kbd className={`px-2 py-0.5 text-[10px] font-mono rounded-md shadow-2xs shrink-0 ${
@@ -672,9 +681,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                           <Plus className="w-4 h-4 shrink-0 text-indigo-600" />
                         )}
                         <span className="truncate">
-                          {isQuickCreating
-                            ? 'جاري حفظ وإدراج الصنف...'
-                            : `+ إضافة «${searchQuery.trim()}» كصنف جديد وإدراجه فوراً`}
+                          {isQuickCreating ? s.savingItem : s.addNewItem(searchQuery.trim())}
                         </span>
                       </div>
                       <kbd className="px-2 py-0.5 text-[10px] font-mono bg-white text-indigo-600 border border-indigo-200 rounded-md shadow-2xs shrink-0">
@@ -689,7 +696,7 @@ export const SearchableProductSelect: React.FC<SearchableProductSelectProps> = (
                   </div>
                 ) : (
                   <div className="p-4 text-center text-xs text-slate-400">
-                    لا توجد أصناف مطابقة
+                    {s.noMatches}
                   </div>
                 )}
               </div>,

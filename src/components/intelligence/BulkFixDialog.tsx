@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Copy } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { Button } from '../ui/Button';
+import { useLocale } from '../../context/LocaleContext';
+import { sharedComponentsCopy } from '../../i18n/assistantPagesCopy';
 import { apiFetch } from '../../services/api';
 import type { ProductFixGroup } from '../../intelligence/warningFix';
 import {
@@ -47,6 +49,8 @@ interface RowOutcome {
 }
 
 export const BulkFixDialog: React.FC<BulkFixDialogProps> = ({ isOpen, groups, onClose, onSaved, userId }) => {
+  const { locale } = useLocale();
+  const strings = sharedComponentsCopy(locale).bulkFixDialog;
   const rows = useMemo(() => buildBulkRows(groups), [groups]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -102,7 +106,7 @@ export const BulkFixDialog: React.FC<BulkFixDialogProps> = ({ isOpen, groups, on
           results.push({
             productId: rowResult.productId,
             ok: false,
-            error: typeof body?.error === 'string' ? body.error : 'تعذر الحفظ.',
+            error: typeof body?.error === 'string' ? body.error : strings.saveFailed,
           });
         } else {
           results.push({ productId: rowResult.productId, ok: true });
@@ -111,7 +115,7 @@ export const BulkFixDialog: React.FC<BulkFixDialogProps> = ({ isOpen, groups, on
         results.push({
           productId: rowResult.productId,
           ok: false,
-          error: 'تعذر الاتصال بالخادم.',
+          error: strings.connectionFailed,
         });
       }
     }
@@ -148,26 +152,21 @@ export const BulkFixDialog: React.FC<BulkFixDialogProps> = ({ isOpen, groups, on
     <Dialog
       isOpen={isOpen}
       onClose={onClose}
-      title="استكمال بيانات الأصناف"
-      description={
-        rows.length === 1 ? 'صنف واحد يحتاج بيانات' : `${rows.length} أصناف تحتاج بيانات — املأ ما تحتاجه فقط`
-      }
+      title={strings.title}
+      description={rows.length === 1 ? strings.descriptionOne : strings.descriptionMany(rows.length)}
       size="lg"
       closeDisabled={saving}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-text-muted">
-            {progress.done} من {progress.total} جاهز
-            {validation.invalidCount > 0 && (
-              <span className="ms-1 text-danger-text">· {validation.invalidCount} به خطأ</span>
-            )}
+            {strings.progress(progress.done, progress.total, validation.invalidCount)}
           </span>
           <div className="flex gap-2">
             <Button variant="ghost" size="md" onClick={onClose} disabled={saving}>
-              إلغاء
+              {strings.cancel}
             </Button>
             <Button variant="primary" size="md" onClick={() => void save()} disabled={saving || !validation.canSave}>
-              {saving ? 'جارٍ الحفظ…' : progress.done > 0 ? `حفظ ${progress.done} صنف` : 'حفظ'}
+              {saving ? strings.saving : progress.done > 0 ? strings.saveN(progress.done) : strings.save}
             </Button>
           </div>
         </div>
@@ -176,16 +175,16 @@ export const BulkFixDialog: React.FC<BulkFixDialogProps> = ({ isOpen, groups, on
       <div className="space-y-3">
         <div className="flex gap-2 rounded-md border border-info/30 bg-info-bg px-3 py-2 text-xs leading-5 text-info-text">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>كل صنف له سعره وتكلفته. لن ننسخ قيمة صنف إلى آخر تلقائياً — استخدم «نسخ» إن أردت ذلك بنفسك.</span>
+          <span>{strings.hint}</span>
         </div>
 
         <div className="max-h-[45vh] overflow-y-auto rounded-md border border-border-default">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-surface-muted/95 backdrop-blur">
               <tr className="text-start text-xs text-text-muted">
-                <th className="px-3 py-2 text-start font-medium">الصنف</th>
-                <th className="px-3 py-2 text-start font-medium">الناقص</th>
-                <th className="px-3 py-2 text-start font-medium">القيمة</th>
+                <th className="px-3 py-2 text-start font-medium">{strings.colProduct}</th>
+                <th className="px-3 py-2 text-start font-medium">{strings.colMissing}</th>
+                <th className="px-3 py-2 text-start font-medium">{strings.colValue}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-default">
@@ -205,7 +204,7 @@ export const BulkFixDialog: React.FC<BulkFixDialogProps> = ({ isOpen, groups, on
                             key={field}
                             className="rounded-full bg-warning-bg px-2 py-0.5 text-[11px] text-warning-text"
                           >
-                            {field === 'priceCents' ? 'سعر بيع' : 'تكلفة'}
+                            {field === 'priceCents' ? strings.salePrice : strings.cost}
                           </span>
                         ))}
                       </div>
@@ -222,8 +221,11 @@ export const BulkFixDialog: React.FC<BulkFixDialogProps> = ({ isOpen, groups, on
                                 autoComplete="off"
                                 value={values[bulkKey(row.productId, field)] ?? ''}
                                 onChange={(event) => setValue(row.productId, field, event.target.value)}
-                                placeholder={field === 'priceCents' ? 'سعر البيع' : 'تكلفة الشراء'}
-                                aria-label={`${row.productName} — ${field === 'priceCents' ? 'سعر البيع' : 'تكلفة الشراء'}`}
+                                placeholder={field === 'priceCents' ? strings.salePlaceholder : strings.costPlaceholder}
+                                aria-label={strings.fieldAria(
+                                  row.productName,
+                                  field === 'priceCents' ? strings.salePlaceholder : strings.costPlaceholder
+                                )}
                                 className={`w-full rounded border bg-surface-card px-2 py-1.5 font-mono text-sm text-text-heading ltr-isolate ${
                                   result.errors[field]
                                     ? 'border-danger'
@@ -242,7 +244,7 @@ export const BulkFixDialog: React.FC<BulkFixDialogProps> = ({ isOpen, groups, on
                             <button
                               type="button"
                               onClick={() => copyIntoEmpty(row, field)}
-                              title="نسخ هذه القيمة إلى الأصناف الفارغة التي تحتاج نفس الحقل"
+                              title={strings.copyTitle}
                               className="cursor-pointer rounded border border-border-default p-1.5 text-text-muted transition-colors hover:border-border-strong hover:text-text-heading"
                             >
                               <Copy className="size-3.5" aria-hidden="true" />
@@ -268,7 +270,7 @@ export const BulkFixDialog: React.FC<BulkFixDialogProps> = ({ isOpen, groups, on
         )}
 
         <p className="text-xs leading-5 text-text-muted">
-          الصفوف الفارغة لن تُحفظ — يُحفظ ما ملأته فقط. بعد الحفظ تُعاد الخطة ليعرض ما كان محجوباً.
+          {strings.footnote}
         </p>
       </div>
     </Dialog>

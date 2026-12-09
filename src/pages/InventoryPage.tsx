@@ -43,6 +43,7 @@ import {
   StatusDot,
 } from '../components/ui';
 import { RowActionsMenu } from '../components/ui/RowActionsMenu';
+import { inventoryPageCopy } from '../i18n/inventoryPagesCopy';
 
 type StockFilter =
   | 'all'
@@ -56,7 +57,8 @@ type StockFilter =
 
 export const InventoryPage: React.FC = () => {
   const { currentUser } = useAuth();
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
+  const c = useMemo(() => inventoryPageCopy(locale), [locale]);
   const { showToast: globalShowToast } = useToast();
   const {
     products,
@@ -231,17 +233,17 @@ export const InventoryPage: React.FC = () => {
     const res = await updateProduct(p.id, { salePrice: nextPrice });
     if (res.success) {
       globalShowToast(
-        `تم تحديث سعر «${p.name}» إلى ${nextPrice.toLocaleString('en-US')} ج.م`,
+        c.priceUpdated(p.name, nextPrice.toLocaleString('en-US')),
         'success',
         {
-          label: 'تراجع',
+          label: t('agent.undo'),
           onClick: () => {
             void updateProduct(p.id, { salePrice: prevPrice });
           },
         }
       );
     } else {
-      showToast(res.error || 'تعذر تحديث السعر', 'error');
+      showToast(res.error || c.priceUpdateFailed, 'error');
     }
   };
 
@@ -257,18 +259,7 @@ export const InventoryPage: React.FC = () => {
   };
 
   const handleExportCSV = () => {
-    const headers = [
-      'اسم الصنف',
-      'كود SKU',
-      'الباركود',
-      'الماركة',
-      'التصنيف',
-      'الرصيد (قطعة)',
-      'التفصيل',
-      'سعر التكلفة',
-      'سعر البيع',
-      'الهامش %',
-    ];
+    const headers = c.csvHeaders;
     const rows = filteredProducts.map(p => [
       `"${p.name.replace(/"/g, '""')}"`,
       p.code,
@@ -286,46 +277,46 @@ export const InventoryPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `جرد_المخزون_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = c.csvFilename(new Date().toISOString().slice(0, 10));
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    showToast('تم تصدير ملف Excel بنجاح');
+    showToast(c.csvExported);
   };
 
   const handleExportPdf = async () => {
     setIsExportingPdf(true);
     const exportDate = new Date().toISOString().slice(0, 10);
     const config: ReportPdfConfig = {
-      title: 'جرد الأصناف والمخزون',
-      subtitle: `${filteredProducts.length} صنف`,
+      title: c.pdfTitle,
+      subtitle: c.pdfItemCount(filteredProducts.length),
       documentNumber: `INV-${exportDate}`,
       profile: 'AUTO_WIDE',
       summaryStats: [
-        { label: 'عدد الأصناف', value: filteredProducts.length },
-        { label: 'منخفض', value: stats.lowStockCount },
-        { label: 'نفاد تام', value: stats.outOfStockCount },
+        { label: c.pdfStatItems, value: filteredProducts.length },
+        { label: c.pdfStatLow, value: stats.lowStockCount },
+        { label: c.pdfStatOut, value: stats.outOfStockCount },
       ],
       columns: [
-        { header: 'كود', key: 'sku' },
-        { header: 'الصنف', key: 'name' },
-        { header: 'التصنيف', key: 'cat' },
-        { header: 'الرصيد', key: 'stock', align: 'center' },
-        { header: 'التكلفة', key: 'cost', align: 'left' },
-        { header: 'البيع', key: 'sale', align: 'left' },
-        { header: 'القيمة', key: 'totalCost', align: 'left' },
+        { header: c.pdfColSku, key: 'sku' },
+        { header: c.pdfColName, key: 'name' },
+        { header: c.pdfColCat, key: 'cat' },
+        { header: c.pdfColStock, key: 'stock', align: 'center' },
+        { header: c.pdfColCost, key: 'cost', align: 'left' },
+        { header: c.pdfColSale, key: 'sale', align: 'left' },
+        { header: c.pdfColValue, key: 'totalCost', align: 'left' },
       ],
       data: filteredProducts.map(p => {
         const { cartons, loosePieces } = toCartonsAndPieces(p.quantity, p.piecesPerCarton);
         const cartonText =
           cartons > 0
-            ? `${cartons} ك` + (loosePieces > 0 ? ` + ${loosePieces} ق` : '')
-            : `${p.quantity} ق`;
+            ? `${cartons} ${c.pdfCartonSuffix}` + (loosePieces > 0 ? ` + ${loosePieces} ${c.pdfPieceSuffix}` : '')
+            : `${p.quantity} ${c.pdfPieceSuffix}`;
         return {
           sku: p.code,
           name: p.name,
-          cat: `${p.category} · ${p.brand || 'عام'}`,
+          cat: `${p.category} · ${p.brand || c.pdfGeneralBrand}`,
           stock: `${p.quantity} (${cartonText})`,
           cost: formatEGP(p.costPrice),
           sale: formatEGP(p.salePrice || p.wholesalePrice || 0),
@@ -334,8 +325,8 @@ export const InventoryPage: React.FC = () => {
       }),
     };
     try {
-      await exportReportPdf(config, `تقرير_المخزون_${exportDate}.pdf`);
-      showToast('تم تصدير PDF بنجاح');
+      await exportReportPdf(config, c.pdfFilename(exportDate));
+      showToast(c.pdfExported);
     } catch {
       printCustomReportPdf(config);
     } finally {
@@ -347,7 +338,7 @@ export const InventoryPage: React.FC = () => {
     () => [
       {
         id: 'name',
-        header: 'الصنف',
+        header: c.colItem,
         width: 240,
         stickyStart: true,
         accessorFn: p => p.name,
@@ -357,14 +348,14 @@ export const InventoryPage: React.FC = () => {
       },
       {
         id: 'category',
-        header: 'التصنيف',
+        header: c.colCategory,
         width: 130,
         defaultHidden: true,
         accessorFn: p => p.category || '—',
       },
       {
         id: 'stock',
-        header: 'المخزون (قطعة)',
+        header: c.colStock,
         width: 150,
         numeric: true,
         accessorFn: p => p.quantity,
@@ -377,7 +368,7 @@ export const InventoryPage: React.FC = () => {
       },
       {
         id: 'costPrice',
-        header: 'التكلفة · ج.م',
+        header: c.colCost,
         width: 120,
         numeric: true,
         accessorFn: p => p.costPrice || 0,
@@ -389,7 +380,7 @@ export const InventoryPage: React.FC = () => {
       },
       {
         id: 'salePrice',
-        header: 'سعر البيع · ج.م',
+        header: c.colSale,
         width: 130,
         numeric: true,
         accessorFn: p => p.salePrice || p.wholesalePrice || 0,
@@ -434,7 +425,7 @@ export const InventoryPage: React.FC = () => {
       },
       {
         id: 'margin',
-        header: 'الهامش %',
+        header: c.colMargin,
         width: 95,
         numeric: true,
         defaultHidden: true,
@@ -450,22 +441,23 @@ export const InventoryPage: React.FC = () => {
       },
       {
         id: 'status',
-        header: 'الحالة',
+        header: c.colStatus,
         width: 115,
-        accessorFn: p => (p.quantity <= 0 ? 'نفد' : p.quantity <= p.minStockLimit ? 'منخفض' : 'متوفر'),
+        accessorFn: p =>
+          p.quantity <= 0 ? c.statusOut : p.quantity <= p.minStockLimit ? c.statusLow : c.statusAvailable,
         cell: p => {
           const exp = stockExpiryFlags(p, undefined, expiryAlertDays);
-          if (p.isArchived) return <StatusDot tone="neutral" label="موقوف" />;
-          if (p.quantity <= 0) return <StatusDot tone="danger" label="نفد" />;
-          if (exp.past) return <StatusDot tone="danger" label="منتهي" />;
-          if (p.quantity <= p.minStockLimit) return <StatusDot tone="warning" label="منخفض" />;
-          if (exp.soon) return <StatusDot tone="warning" label="قريب الصلاحية" />;
-          return <StatusDot tone="success" label="متوفر" />;
+          if (p.isArchived) return <StatusDot tone="neutral" label={c.statusArchived} />;
+          if (p.quantity <= 0) return <StatusDot tone="danger" label={c.statusOut} />;
+          if (exp.past) return <StatusDot tone="danger" label={c.statusExpired} />;
+          if (p.quantity <= p.minStockLimit) return <StatusDot tone="warning" label={c.statusLow} />;
+          if (exp.soon) return <StatusDot tone="warning" label={c.statusExpiringSoon} />;
+          return <StatusDot tone="success" label={c.statusAvailable} />;
         },
       },
       {
         id: 'barcode',
-        header: 'الباركود',
+        header: c.colBarcode,
         width: 135,
         defaultHidden: true,
         accessorFn: p => p.barcode || '—',
@@ -480,17 +472,17 @@ export const InventoryPage: React.FC = () => {
         cell: p => <span className="ltr-isolate text-text-muted">{p.code || '—'}</span>,
       },
     ],
-    [locale, editingPriceId, editingPriceDraft, canEdit, expiryAlertDays]
+    [c, editingPriceId, editingPriceDraft, canEdit, expiryAlertDays]
   );
 
   const statusTabs: Array<{ id: StockFilter; label: string; count: number }> = [
-    { id: 'all', label: 'الكل', count: counts.all },
-    { id: 'available', label: 'متوفر', count: counts.available },
-    { id: 'low', label: 'منخفض', count: counts.low },
-    { id: 'out', label: 'نفد', count: counts.out },
-    { id: 'expiring', label: 'قريب الصلاحية', count: counts.expiring },
-    { id: 'damaged', label: 'تالف', count: counts.damaged },
-    { id: 'archived', label: 'موقوف', count: counts.archived },
+    { id: 'all', label: c.tabAll, count: counts.all },
+    { id: 'available', label: c.tabAvailable, count: counts.available },
+    { id: 'low', label: c.tabLow, count: counts.low },
+    { id: 'out', label: c.tabOut, count: counts.out },
+    { id: 'expiring', label: c.tabExpiring, count: counts.expiring },
+    { id: 'damaged', label: c.tabDamaged, count: counts.damaged },
+    { id: 'archived', label: c.tabArchived, count: counts.archived },
   ];
 
   const totalStockValue = useMemo(
@@ -505,7 +497,7 @@ export const InventoryPage: React.FC = () => {
   return (
     <PageContainer>
       <PageHeader
-        title="الأصناف"
+        title={t('nav.items')}
         primaryAction={
           canEdit ? (
             <Button
@@ -514,20 +506,20 @@ export const InventoryPage: React.FC = () => {
               onClick={() => navigate('/inventory/items/new')}
               icon={<Plus className="size-4" />}
             >
-              صنف جديد
+              {t('grid.newItem')}
             </Button>
           ) : undefined
         }
         secondaryActions={[
           {
             id: 'stocktake',
-            label: 'الجرد والتسويات',
+            label: t('nav.stocktake'),
             icon: <ClipboardCheck className="size-4" />,
             onClick: () => navigate('/inventory/stocktake'),
           },
           {
             id: 'movements',
-            label: 'حركة المخزون',
+            label: t('nav.inventoryMovements'),
             icon: <History className="size-4" />,
             onClick: () => navigate('/inventory/movements'),
           },
@@ -554,9 +546,12 @@ export const InventoryPage: React.FC = () => {
         getRowId={p => p.id}
         searchValue={searchTerm}
         onSearchChange={setSearchTerm}
-        searchPlaceholder="ابحث بالاسم، الباركود، SKU، أو الماركة..."
+        searchPlaceholder={c.searchPlaceholder}
         onRowClick={p => navigate(`/inventory/items/${encodeURIComponent(p.id)}`)}
-        summaryText={`${filteredProducts.length.toLocaleString('en-US')} صنف · قيمة التكلفة ${totalStockValue.toLocaleString('en-US', { maximumFractionDigits: 0 })} ج.م`}
+        summaryText={c.summary(
+          filteredProducts.length.toLocaleString('en-US'),
+          totalStockValue.toLocaleString('en-US', { maximumFractionDigits: 0 })
+        )}
         toolbarTabs={
           <>
             {statusTabs.map(tab => (
@@ -580,10 +575,10 @@ export const InventoryPage: React.FC = () => {
           <select
             value={selectedCategory}
             onChange={e => setSelectedCategory(e.target.value)}
-            aria-label="التصنيف"
+            aria-label={c.categoryAria}
             className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading focus:border-brand-600 focus:outline-none"
           >
-            <option value="all">كل التصنيفات</option>
+            <option value="all">{c.allCategories}</option>
             {categories.map(c => (
               <option key={c} value={c}>
                 {c}
@@ -595,36 +590,36 @@ export const InventoryPage: React.FC = () => {
           <RowActionsMenu
             actions={[
               {
-                label: 'عرض الصنف',
+                label: c.viewItem,
                 icon: <Eye />,
                 onSelect: () => navigate(`/inventory/items/${encodeURIComponent(p.id)}`),
               },
               {
-                label: 'تعديل البيانات',
+                label: c.editItem,
                 icon: <Edit2 />,
                 onSelect: () => navigate(`/inventory/items/${encodeURIComponent(p.id)}/edit`),
                 hidden: !canEdit,
               },
               {
-                label: 'تعديل السعر بالجدول',
+                label: c.editPriceInline,
                 icon: <Edit2 />,
                 onSelect: () => beginPriceEdit(p),
                 hidden: !canEdit,
               },
               {
-                label: 'استلام بضاعة',
+                label: c.receiveStock,
                 icon: <ArrowDownLeft />,
                 onSelect: () => navigate(`/purchases/new?productId=${encodeURIComponent(p.id)}`),
                 hidden: !canEdit,
               },
               {
-                label: 'بيع جديد',
+                label: c.newSale,
                 icon: <ArrowUpRight />,
                 onSelect: () => navigate(`/sales/new?productId=${encodeURIComponent(p.id)}`),
                 hidden: !canEdit,
               },
               {
-                label: p.isArchived ? 'إعادة تفعيل' : 'إيقاف الصنف',
+                label: p.isArchived ? c.reactivate : c.suspendItem,
                 icon: p.isArchived ? <RotateCcw /> : <Power />,
                 onSelect: () => setProductToChangeStatus(p),
                 danger: !p.isArchived,
@@ -641,7 +636,7 @@ export const InventoryPage: React.FC = () => {
               onClick={() => navigate('/inventory/items/new')}
               icon={<Plus className="size-3.5" />}
             >
-              إضافة صنف جديد
+              {c.addNewItem}
             </Button>
           ) : undefined
         }
@@ -652,16 +647,16 @@ export const InventoryPage: React.FC = () => {
           isOpen={Boolean(productToChangeStatus)}
           onClose={() => setProductToChangeStatus(null)}
           onConfirm={handleConfirmProductStatus}
-          title={productToChangeStatus.isArchived ? 'إعادة تفعيل الصنف' : 'تأكيد إيقاف الصنف'}
+          title={productToChangeStatus.isArchived ? c.reactivateTitle : c.suspendTitle}
           itemName={`${productToChangeStatus.name} (${productToChangeStatus.code})`}
-          itemTypeLabel="الصنف"
+          itemTypeLabel={c.itemTypeLabel}
           description={
             productToChangeStatus.isArchived
-              ? `هل تريد إعادة تفعيل الصنف «${productToChangeStatus.name}» ليظهر في العمليات؟`
-              : `سيتم إيقاف الصنف «${productToChangeStatus.name}» مع الاحتفاظ بسجلاته. يجب أن يكون رصيده صفراً.`
+              ? c.reactivateDescription(productToChangeStatus.name)
+              : c.suspendDescription(productToChangeStatus.name)
           }
-          confirmText={productToChangeStatus.isArchived ? 'إعادة التفعيل' : 'إيقاف الصنف'}
-          loadingText="جارٍ التنفيذ..."
+          confirmText={productToChangeStatus.isArchived ? c.confirmReactivate : c.confirmSuspend}
+          loadingText={t('common.executing')}
           isLoading={isChangingStatus}
         />
       )}

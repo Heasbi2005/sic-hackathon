@@ -135,14 +135,20 @@ describe('a markdown card', () => {
     assert.ok(!/^خفّض/.test(copy.problemAr), 'the problem sentence must not be the action again');
   });
 
-  test('revenue is labelled revenue, and the word "استرداد" is absent', () => {
+  test('sales and profit are separate lines, and the word "استرداد" is absent', () => {
     const all = `${copy.titleAr} ${copy.problemAr} ${copy.resultAr}`;
     assert.ok(!all.includes('استرداد'), 'the forbidden term "recovery" is used for sales value');
-    assert.match(String(copy.resultAr), /إيراد محتمل، وليس ربحاً/);
+    const sales = copy.impacts.find(item => item.kind === 'sales');
+    const profit = copy.impacts.find(item => item.kind === 'profit');
+    assert.equal(sales?.label, 'أثر على المبيعات');
+    assert.equal(profit?.label, 'أثر على الربح');
+    assert.match(sales?.value ?? '', /ج\.م/);
+    assert.ok(!/ربح/.test(`${sales?.value ?? ''} ${sales?.note ?? ''}`), 'sales were labelled as profit');
   });
 
   test('a missing unit cost is admitted instead of assumed', () => {
-    assert.match(String(copy.resultAr), /تكلفة الشراء غير مسجلة/);
+    const profit = copy.impacts.find(item => item.kind === 'profit');
+    assert.match(`${profit?.value} ${profit?.note}`, /التكلفة غير مسجلة/);
   });
 
   test('with a cost, the profit per unit is shown', () => {
@@ -150,8 +156,8 @@ describe('a markdown card', () => {
       ...action,
       financial: { ...action.financial, unitCostCents: 600 },
     });
-    assert.match(String(withCost.resultAr), /الربح الإجمالي للوحدة بعد الخصم/);
-    assert.match(String(withCost.resultAr), /3\.45 ج\.م/);
+    const profit = withCost.impacts.find(item => item.kind === 'profit');
+    assert.match(profit?.value ?? '', /3\.45 ج\.م للوحدة/);
   });
 
   test('a price below cost is a warning, and the next step says so', () => {
@@ -199,14 +205,14 @@ describe('a replenishment card', () => {
   });
 
   test('the cost is called a cost — money going out, not a recovery', () => {
-    assert.match(String(copy.resultAr), /تكلفة الشراء التقديرية/);
-    assert.match(String(copy.resultAr), /1,320\.00 ج\.م/);
-    assert.match(String(copy.resultAr), /خارج من الخزنة/);
+    const cost = copy.changes.find(item => item.label === 'تكلفة الشراء');
+    assert.equal(cost?.after, '1,320.00 ج.م');
+    assert.match(copy.caveatAr ?? '', /خارج من الخزنة/);
     assert.ok(!String(copy.resultAr).includes('استرداد'));
   });
 
   test('missing purchase-order data is disclosed rather than silently ignored', () => {
-    assert.match(String(copy.resultAr), /أوامر الشراء المعلّقة غير متاحة/);
+    assert.match(copy.caveatAr ?? '', /في الطريق/);
   });
 
   test('the raw English execution note never reaches the user', () => {
@@ -237,6 +243,32 @@ describe('an expiry review card', () => {
   test('the review is described as not moving stock', () => {
     assert.match(copy.executionAr, /لا يحرّك مخزوناً/);
     assert.equal(copy.manual, false);
+  });
+
+  test('what changes, and the sales and profit effects, are one line each', () => {
+    const reviewed = buildRecommendationCopy(
+      makeAction({
+        actionType: 'hold_review',
+        condition: 'expiry_risk',
+        productName: 'توينكيز كيك محشو بالكريمة الغنية',
+        category: 'كيك',
+        proposedQuantityMilli: 20000,
+        financial: {
+          ...makeAction({ actionType: 'hold_review' }).financial,
+          inventoryValueAtRiskCents: 1826,
+          unitCostCents: 761,
+          currentPriceCents: null,
+        },
+        evidence: [
+          { label: 'Expected demand before expiry', value: '17.600 قطعة', source: 'sales' },
+          { label: 'Remaining shelf life', value: '22 day(s)', source: 'expiry' },
+        ],
+      }),
+    );
+    assert.deepEqual(reviewed.changes, [{ label: 'السعر والكمية', before: null, after: 'بدون تغيير' }]);
+    assert.equal(reviewed.impacts.find(item => item.kind === 'sales')?.value, '17.600 قطعة');
+    assert.match(reviewed.impacts.find(item => item.kind === 'profit')?.value ?? '', /18\.26 ج\.م/);
+    assert.ok(!/يوم\(s\)|\(s\)/.test(reviewed.resultAr ?? ''));
   });
 });
 

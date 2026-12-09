@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Camera, Check, FileSpreadsheet, FileText, Loader2, Upload } from 'lucide-react';
 import { useRouter } from '../../router/Router';
+import { useLocale } from '../../context/LocaleContext';
+import { sharedComponentsCopy } from '../../i18n/assistantPagesCopy';
 import { apiFetch } from '../../services/api';
 
 /**
@@ -50,6 +52,8 @@ export interface InvoiceUploadCardProps {
 
 export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) => {
   const { navigate } = useRouter();
+  const { locale, t } = useLocale();
+  const copy = sharedComponentsCopy(locale).invoiceUploadCard;
   const fileRef = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
   const pasteRef = useRef<HTMLTextAreaElement | null>(null);
@@ -127,7 +131,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       setResult(null);
 
       if (file.size > MAX_BYTES) {
-        setError('الملف أكبر من ٥ ميجابايت. صغّر الملف أو ارفع نسخة أبسط.');
+        setError(copy.fileTooLarge);
         return;
       }
 
@@ -154,13 +158,13 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
         );
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
-          setError(typeof body?.error === 'string' ? body.error : 'تعذر رفع الملف.');
+          setError(typeof body?.error === 'string' ? body.error : copy.uploadFailed);
           return;
         }
 
         const document = body.document as { id?: string; status?: string } | undefined;
         if (!document?.id) {
-          setError('تم الرفع لكن لم يصل رقم المستند. حاول مرة أخرى.');
+          setError(copy.missingDocId);
           return;
         }
 
@@ -171,7 +175,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
             status: 'failed',
             tone: 'warn',
             message:
-              'تم حفظ الملف لكن لم تتم قراءته. افتح المراجعة لترى السبب، أو ارفع نسخة Excel وألصق النص.',
+              copy.savedNotRead,
           });
           return;
         }
@@ -180,10 +184,10 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
           documentId: document.id,
           status: String(document.status || ''),
           tone: 'ok',
-          message: 'تمت قراءة الفاتورة. راجع البنود قبل الاستلام — لن يُضاف أي مخزون قبل تأكيدك.',
+          message: copy.readSuccess,
         });
       } catch {
-        setError('تعذر الاتصال بالخادم — لم يُرفع الملف. حاول مرة أخرى.');
+        setError(copy.connectionFailed);
       } finally {
         setBusy(false);
       }
@@ -203,22 +207,16 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       // and then the message says which piece is missing instead of "unavailable".
       if (!visionReady && !ocrReady) {
         setResult(null);
-        setError(
-          [
-            'قراءة الصور وملفات PDF محتاجة محرك قراءة على الخادم أو مفتاح خدمة قراءة مستندات، ومفيش أي منهم مُعدّ في هذا التشغيل.',
-            readingHint,
-            'تقدر تكمّل الشغل برفع ملف Excel أو CSV، أو لصق نص الفاتورة بالأسفل.',
-          ]
-            .filter(Boolean)
-            .join(' '),
-        );
+        // The reason "neither reader exists" differs from "vision is not connected",
+        // so the message does too. Both are bilingual copy, not inline strings.
+        setError([copy.visionUnavailableBoth, readingHint].filter(Boolean).join(' '));
         return;
       }
       void upload(file);
       return;
     }
     if (!READABLE_EXTENSIONS.some(extension => lower.endsWith(extension))) {
-      setError('نوع الملف غير مدعوم. المسموح الآن: Excel أو CSV أو TXT — أو لصق النص.');
+      setError(copy.typeUnsupported);
       return;
     }
     void upload(file);
@@ -234,10 +232,8 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
     <div className="rounded-lg border border-border-default bg-surface-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-text-heading">رفع فاتورة لقراءتها وإضافتها</h3>
-          <p className="mt-0.5 text-xs leading-5 text-text-muted">
-            ارفع فاتورة شراء — يقرأ النظام البنود، وأنت تراجعها قبل أن تدخل المخزون.
-          </p>
+          <h3 className="text-sm font-semibold text-text-heading">{copy.heading}</h3>
+          <p className="mt-0.5 text-xs leading-5 text-text-muted">{copy.subheading}</p>
         </div>
         <FileText className="size-5 shrink-0 text-text-muted" aria-hidden="true" />
       </div>
@@ -261,28 +257,28 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
         {busy ? (
           <>
             <Loader2 className="size-5 animate-spin text-text-muted" aria-hidden="true" />
-            <p className="text-sm font-medium text-text-heading">جارٍ رفع الفاتورة وقراءتها…</p>
-            <p className="text-xs text-text-muted">لا تغلق الصفحة.</p>
+            <p className="text-sm font-medium text-text-heading">{copy.busyTitle}</p>
+            <p className="text-xs text-text-muted">{copy.busyHint}</p>
           </>
         ) : (
           <>
             <Upload className="size-5 text-text-muted" aria-hidden="true" />
-            <p className="text-sm font-medium text-text-heading">اسحب الفاتورة هنا</p>
-            <p className="text-xs text-text-muted">Excel أو CSV أو TXT — حتى ٥ ميجابايت</p>
+            <p className="text-sm font-medium text-text-heading">{copy.dropTitle}</p>
+            <p className="text-xs text-text-muted">{copy.dropHint}</p>
             <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 className="cursor-pointer rounded-md border border-brand-600 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
               >
-                اختيار ملف
+                {copy.chooseFile}
               </button>
               <button
                 type="button"
                 onClick={() => setShowPaste(value => !value)}
                 className="cursor-pointer rounded-md border border-border-default bg-surface-card px-3 py-1.5 text-xs font-medium text-text-body transition-colors hover:border-border-strong hover:text-text-heading"
               >
-                لصق نص الفاتورة
+                {copy.pasteText}
               </button>
             </div>
           </>
@@ -298,17 +294,17 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
         <span className="text-[11px] leading-4 text-text-muted">
           {visionReady || ocrReady
             ? visionReady && ocrReady
-              ? 'تصوير الفاتورة أو رفع PDF متاح بطريقتين — قراءة محلية بالقراءة الآلية، وقراءة بالنموذج لو الأولى ما كفتش. الصورة تُعدّل تلقائياً قبل القراءة.'
+              ? copy.visionReadyBoth
               : visionReady
-                ? 'تصوير الفاتورة أو رفع PDF متاح عبر خدمة قراءة المستندات — تُحسَّن الصورة تلقائياً قبل القراءة، وتُعلَّم السطور غير المؤكدة للمراجعة.'
-                : 'تصوير الفاتورة أو رفع PDF متاح عبر محرك قراءة محلي — الصورة تُعدّل تلقائياً (استقامة الميل وتسوية الإضاءة) قبل القراءة.'
-            : 'تصوير الفاتورة أو رفع PDF: غير متاح في هذا التشغيل (مفيش محرك قراءة ولا خدمة قراءة مستندات مربّطة).'}
+                ? copy.visionReadyVisionOnly
+                : copy.visionReadyOcrOnly
+            : copy.visionOffNoEngine}
         </span>
         <button
           type="button"
           disabled={(!visionReady && !ocrReady) || busy}
           onClick={() => cameraRef.current?.click()}
-          title={visionReady || ocrReady ? 'صوّر الفاتورة بالكاميرا' : 'مفيش محرك قراءة مُعدّ'}
+          title={visionReady || ocrReady ? copy.cameraTitleReady : copy.cameraTitleOff}
           className={
             visionReady
               ? 'inline-flex cursor-pointer items-center gap-1 rounded border border-brand-600 bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-100'
@@ -316,7 +312,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
           }
         >
           <Camera className="size-3" aria-hidden="true" />
-          صورة / PDF
+          {copy.imagePdf}
         </button>
       </div>
 
@@ -346,7 +342,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       {showPaste && (
         <div className="mt-3 rounded-md border border-border-default bg-surface-muted/30 p-3">
           <p className="mb-2 text-xs leading-5 text-text-muted">
-            الصق نص الفاتورة كما هو. يعمل مع نص منسوخ من قارئ PDF أو من رسالة واتساب.
+            {copy.pasteHelp}
           </p>
           <textarea
             ref={pasteRef}
@@ -354,7 +350,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
             onChange={event => setPasted(event.target.value)}
             rows={5}
             dir="auto"
-            placeholder={'المورد: شركة النور\nرقم الفاتورة: INV-7781\nالصنف  الكمية  السعر  الإجمالي\n...'}
+            placeholder={copy.pastePlaceholder}
             className="w-full rounded border border-border-input bg-surface-card px-2.5 py-2 text-sm text-text-heading outline-none focus:border-brand-600"
           />
           <div className="mt-2 flex justify-end gap-2">
@@ -366,7 +362,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
               }}
               className="cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium text-text-muted hover:text-text-heading"
             >
-              إلغاء
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -377,7 +373,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
               }}
               className="cursor-pointer rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-text-on-brand transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              تحليل النص
+              {copy.analyzeText}
             </button>
           </div>
         </div>
@@ -397,7 +393,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
                 onClick={() => lastFile && void upload(lastFile.file, lastFile.text, operationKey)}
                 className="mt-1 cursor-pointer font-semibold underline underline-offset-2"
               >
-                إعادة المحاولة
+                {copy.retry}
               </button>
             )}
           </div>
@@ -426,7 +422,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
                 onClick={() => openReview(result.documentId)}
                 className="mt-1 cursor-pointer font-semibold underline underline-offset-2"
               >
-                افتح المراجعة
+                {copy.openReview}
               </button>
             </div>
           </div>
