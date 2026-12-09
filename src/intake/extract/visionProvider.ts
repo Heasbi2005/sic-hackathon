@@ -41,6 +41,12 @@ export interface VisionRequest {
   fileName: string;
   tenantId: string;
   languages: string[];
+  /**
+   * What this tenant's invoices are expected to look like (product vocabulary,
+   * pack sizes, the arithmetic invariants). Built by visionExpectations.ts and
+   * appended to the prompt so the model can check itself while reading.
+   */
+  expectations?: { prompt: string; summary?: Record<string, unknown> };
 }
 
 export type VisionOutcome =
@@ -258,8 +264,12 @@ export function createGeminiVisionProvider(config: GeminiVisionConfig): VisionPr
         const { createGoogleGenerativeAI } = await import('@ai-sdk/google');
         const google = createGoogleGenerativeAI({ apiKey: config.apiKey });
 
+        const promptText = request.expectations?.prompt
+          ? `${INVOICE_VISION_PROMPT}\n\n${request.expectations.prompt}`
+          : INVOICE_VISION_PROMPT;
+
         const message = [
-          { type: 'text' as const, text: INVOICE_VISION_PROMPT },
+          { type: 'text' as const, text: promptText },
           {
             type: 'image' as const,
             image: request.bytes,
@@ -281,6 +291,9 @@ export function createGeminiVisionProvider(config: GeminiVisionConfig): VisionPr
 
         const raw = String((response as any)?.text ?? '');
         const parsed = parseVisionResponse(raw, { provider: `gemini-vision:${modelId}` });
+        if (parsed.result && request.expectations?.summary) {
+          (parsed.result as any).expectationsApplied = request.expectations.summary;
+        }
         if (!parsed.result) {
           return {
             ok: false,

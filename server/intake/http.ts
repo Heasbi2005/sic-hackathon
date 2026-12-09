@@ -34,6 +34,9 @@ import {
   extractText,
   resolveVisionProvider,
   prepareImageForVision,
+  buildVisionExpectations,
+  selfCheckExtraction,
+  findingsToWarnings,
   matchSupplier,
   parseDocumentDate,
   type Candidate,
@@ -292,7 +295,7 @@ interface UploadInput {
  * never a guess.
  */
 export async function extractForUpload(
-  input: UploadInput,
+  input: UploadInput & { catalog?: Catalog },
   /**
    * Injected for tests. Production resolves the provider from the environment;
    * `undefined` means "resolve normally" and `null` means "force unavailable", so
@@ -378,12 +381,24 @@ export async function extractForUpload(
       return { extraction: null, issues, status: 'failed' };
     }
 
+    /**
+     * Tell the model what this tenant's invoices look like before it reads, so it
+     * can check its own arithmetic against the invariants the pipeline enforces
+     * anyway — rather than us rejecting a plausible-looking wrong number after.
+     */
+    const expectations = buildVisionExpectations({
+      catalog: input.catalog,
+      currency: process.env.INTAKE_CURRENCY || 'EGP',
+      maxVocabulary: Number(process.env.INTAKE_VISION_VOCAB || '') || undefined,
+    });
+
     const outcome = await vision.extract({
       bytes: prepared.bytes,
       mimeType: prepared.mimeType,
       fileName: input.fileName,
       tenantId: input.tenantId || 'unknown',
       languages: ['ar', 'en'],
+      expectations: { prompt: expectations.prompt, summary: expectations.summary },
     });
 
     if (!outcome.ok) {
@@ -395,6 +410,26 @@ export async function extractForUpload(
         details: { visionCode: outcome.code },
       });
       return { extraction: null, issues, status: 'failed' };
+    }
+
+    /**
+     * The prompt asks the model to self-check; this ENFORCES it. A model that
+     * claims it verified its arithmetic is often wrong, so the invariants are
+     * re-run deterministically on what came back. Nothing is corrected — an
+     * inconsistent line is named so a human can settle which digit was misread.
+     * "Fixing" a number to make the sum work would be inventing stock.
+     */
+    const check = selfCheckExtraction(outcome.result, {
+      expectedCurrency: process.env.INTAKE_CURRENCY || 'EGP',
+    });
+    (outcome.result as any).selfCheck = {
+      arithmeticHolds: check.arithmeticHolds,
+      inconsistentLines: check.inconsistentLines,
+      totalDeltaCents: check.totalDeltaCents,
+      findings: check.findings.map(finding => ({ code: finding.code, line: finding.line, severity: finding.severity })),
+    };
+    for (const warning of findingsToWarnings(check)) {
+      (outcome.result.warnings ||= []).push(warning);
     }
 
     // What the pipeline did to the image is part of the record: a reviewer looking
@@ -471,6 +506,10 @@ async function createDocument(ctx: AuthedCtx, body: any): Promise<Response> {
     fileName,
     mimeType,
     bytes,
+    tenantId: ctx.tenant.id,
+    // The catalog is what makes the prompt specific to this shop instead of
+    // generic: its real product names, pack sizes and supplier list.
+    catalog,
     text: typeof body?.text === 'string' ? body.text.slice(0, 200_000) : undefined,
   });
 
@@ -1110,10 +1149,13 @@ async function addPages(ctx: AuthedCtx, id: string, body: any): Promise<Response
   const pageIndex = (document.source.pages || []).length + 2;
   const stored = await storeOriginal(ctx, fileName, mimeType, bytes, `${document.id}-p${pageIndex}`);
 
+  const { catalog: pageCatalog } = await loadCatalog(ctx);
   const extra = await extractForUpload({
     fileName,
     mimeType,
     bytes,
+    tenantId: ctx.tenant.id,
+    catalog: pageCatalog,
     text: typeof body?.text === 'string' ? body.text.slice(0, 200_000) : undefined,
   });
 
@@ -1270,14 +1312,15 @@ async function reprocessDocument(ctx: AuthedCtx, id: string, body: any): Promise
     const { data, error } = await ctx.db.storage.from('documents').download(document.source.storagePath);
     if (!error && data) bytes = new Uint8Array(await data.arrayBuffer());
   }
+  const { catalog, data } = await loadCatalog(ctx);
   const { extraction, issues: extractionIssues, status } = await extractForUpload({
     fileName: document.source?.fileName || 'document',
     mimeType: document.source?.mimeType || 'application/octet-stream',
     bytes: bytes || new Uint8Array(),
+    tenantId: ctx.tenant.id,
+    catalog,
     text: typeof body?.text === 'string' ? body.text.slice(0, 200_000) : undefined,
   });
-
-  const { catalog, data } = await loadCatalog(ctx);
   const asOf = todayIso(ctx);
   let candidate: Candidate | null = null;
   let issues = [...extractionIssues];

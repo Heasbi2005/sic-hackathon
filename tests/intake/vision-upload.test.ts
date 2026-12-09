@@ -152,3 +152,121 @@ describe('without a key the deployment still tells the truth', () => {
     assert.ok(pasted.extraction!.lines.length >= 1);
   });
 });
+
+describe('the engine is told what to expect, and its arithmetic is verified', () => {
+  /** A provider that records the prompt it was handed. */
+  function recordingProvider(returned: any) {
+    const seen: { expectations?: any } = {};
+    const provider: VisionProvider = {
+      name: 'recording',
+      available: true,
+      async extract(request) {
+        seen.expectations = request.expectations;
+        return { ok: true, result: returned };
+      },
+    };
+    return { provider, seen };
+  }
+
+  const catalog = {
+    products: [
+      { id: 'p1', name: 'كيك شوكولاتة', barcode: '6221031', piecesPerCarton: 24, costPrice: 6.25 },
+      { id: 'p2', name: 'شيبسي كبير', piecesPerCarton: 12 },
+    ],
+    suppliers: [{ id: 's1', name: 'شركة النور' }],
+  };
+
+  test('the tenant catalog reaches the prompt before the image is read', async () => {
+    const { provider, seen } = recordingProvider({
+      provider: 'recording',
+      confidence: 0.9,
+      pages: [{ page: 1 }],
+      fields: {},
+      lines: [{ description: 'كيك', quantity: '2', unitPrice: '10.00', lineTotal: '20.00', page: 1 }],
+      warnings: [],
+    });
+
+    await extractForUpload(
+      { fileName: 'a.png', mimeType: 'image/png', bytes: pngBytes(), tenantId: 't1', catalog } as any,
+      { visionProvider: provider },
+    );
+
+    assert.ok(seen.expectations, 'no expectations were sent to the provider');
+    const prompt = String(seen.expectations!.prompt);
+    assert.match(prompt, /كيك شوكولاتة/, 'the real product vocabulary was not used');
+    assert.match(prompt, /شركة النور/, 'the supplier list was not used');
+    assert.match(prompt, /تحقّق ذاتي/, 'the self-check instructions were not sent');
+    // The arithmetic rule the pipeline enforces must be stated up front.
+    assert.match(prompt, /لا تُعدّل أي رقم/);
+  });
+
+  test('a wrong multiplication is caught and surfaced, without changing the line', async () => {
+    const { provider } = recordingProvider({
+      provider: 'recording',
+      confidence: 0.9,
+      pages: [{ page: 1 }],
+      fields: { netTotal: '86.00' },
+      // 12 × 8.00 is 96.00, but the model reported 86.00 — a misread digit.
+      lines: [{ description: 'كيك', quantity: '12', unitPrice: '8.00', lineTotal: '86.00', page: 1 }],
+      warnings: [],
+    });
+
+    const outcome = await extractForUpload(
+      { fileName: 'a.png', mimeType: 'image/png', bytes: pngBytes(), tenantId: 't1', catalog } as any,
+      { visionProvider: provider },
+    );
+
+    assert.equal(outcome.status, 'needs_review');
+    const check = (outcome.extraction as any).selfCheck;
+    assert.ok(check, 'no self-check was recorded on the document');
+    assert.equal(check.arithmeticHolds, false);
+    assert.deepEqual(check.inconsistentLines, [1]);
+
+    // The model's numbers survive untouched — the reviewer decides.
+    assert.equal(outcome.extraction!.lines[0].lineTotal, '86.00');
+    assert.equal(outcome.extraction!.lines[0].quantity, '12');
+
+    const warnings = (outcome.extraction!.warnings || []).join(' ');
+    assert.match(warnings, /تعذّر التحقق من حساب الفاتورة/);
+    assert.match(warnings, /96\.00/);
+  });
+
+  test('a consistent document records that the arithmetic holds', async () => {
+    const { provider } = recordingProvider({
+      provider: 'recording',
+      confidence: 0.95,
+      pages: [{ page: 1 }],
+      fields: { netTotal: '20.00' },
+      lines: [{ description: 'كيك', quantity: '2', unitPrice: '10.00', lineTotal: '20.00', page: 1 }],
+      warnings: [],
+    });
+
+    const outcome = await extractForUpload(
+      { fileName: 'a.png', mimeType: 'image/png', bytes: pngBytes(), tenantId: 't1', catalog } as any,
+      { visionProvider: provider },
+    );
+    const check = (outcome.extraction as any).selfCheck;
+    assert.equal(check.arithmeticHolds, true);
+    assert.deepEqual(check.inconsistentLines, []);
+    assert.ok(!(outcome.extraction!.warnings || []).some(w => /تعذّر التحقق/.test(w)));
+  });
+
+  test('a document whose lines do not add up to the printed total is flagged', async () => {
+    const { provider } = recordingProvider({
+      provider: 'recording',
+      confidence: 0.9,
+      pages: [{ page: 1 }],
+      fields: { netTotal: '500.00' },
+      lines: [{ description: 'كيك', quantity: '2', unitPrice: '10.00', lineTotal: '20.00', page: 1 }],
+      warnings: [],
+    });
+
+    const outcome = await extractForUpload(
+      { fileName: 'a.png', mimeType: 'image/png', bytes: pngBytes(), tenantId: 't1', catalog } as any,
+      { visionProvider: provider },
+    );
+    const check = (outcome.extraction as any).selfCheck;
+    assert.equal(check.arithmeticHolds, false);
+    assert.equal(check.totalDeltaCents, -48000, 'a missing line was not detected from the total');
+  });
+});
