@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>V-Inventory — Inventory Intelligence Agent</title>
+<style>
+  /* ---------------------------------------------------------------
+     Design tokens. One accent, one alert colour, no gradients-by-default.
+     Print rules at the bottom make every slide its own landscape page.
+     --------------------------------------------------------------- */
+  :root {
+    --bg: #0b1220;
+    --panel: #121c2f;
+    --panel-2: #182741;
+    --line: #26374f;
+    --ink: #e8eef7;
+    --ink-2: #a9b7cc;
+    --ink-3: #7c8ca4;
+    --accent: #4aa8ff;
+    --accent-dim: rgba(74, 168, 255, 0.12);
+    --ok: #34d399;
+    --ok-dim: rgba(52, 211, 153, 0.12);
+    --warn: #fbbf24;
+    --warn-dim: rgba(251, 191, 36, 0.12);
+    --bad: #f87171;
+    --bad-dim: rgba(248, 113, 113, 0.12);
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------------- deck shell ---------------- */
+  .deck { position: relative; }
+
+  .slide {
+    display: none;
+    min-height: 100vh;
+    padding: 56px 64px 88px;
+    flex-direction: column;
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+  .slide.active { display: flex; }
+
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+  h1 {
+    font-size: 52px;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    margin: 0 0 18px;
+    font-weight: 750;
+  }
+  h2 {
+    font-size: 34px;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    margin: 0 0 10px;
+    font-weight: 700;
+  }
+  .lede {
+    font-size: 18px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    max-width: 78ch;
+    margin: 0 0 28px;
+  }
+  h3 { font-size: 15px; margin: 0 0 8px; font-weight: 700; }
+
+  p { line-height: 1.6; }
+  .small { font-size: 13.5px; color: var(--ink-3); line-height: 1.55; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------------- layout helpers ---------------- */
+  .grid { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .spread { margin-top: auto; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 22px;
+  }
+  .card.tight { padding: 16px 18px; }
+  .card h3 { color: var(--ink); }
+  .card p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .kpi .n { font-size: 30px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 12.5px; color: var(--ink-3); margin-top: 4px; line-height: 1.4; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 4px 11px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 650;
+    border: 1px solid transparent;
+  }
+  .pill.ok { background: var(--ok-dim); color: var(--ok); border-color: rgba(52,211,153,.3); }
+  .pill.warn { background: var(--warn-dim); color: var(--warn); border-color: rgba(251,191,36,.3); }
+  .pill.bad { background: var(--bad-dim); color: var(--bad); border-color: rgba(248,113,113,.3); }
+  .pill.info { background: var(--accent-dim); color: var(--accent); border-color: rgba(74,168,255,.3); }
+
+  ul.clean { list-style: none; padding: 0; margin: 0; }
+  ul.clean li {
+    position: relative; padding-left: 22px; margin-bottom: 11px;
+    font-size: 15px; line-height: 1.55; color: var(--ink-2);
+  }
+  ul.clean li::before {
+    content: ""; position: absolute; left: 4px; top: 8px;
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+  }
+  ul.clean li strong { color: var(--ink); font-weight: 650; }
+
+  ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+  ol.steps li {
+    counter-increment: s; position: relative;
+    padding: 0 0 18px 46px; border-left: 2px solid var(--line); margin-left: 14px;
+  }
+  ol.steps li:last-child { border-left-color: transparent; padding-bottom: 0; }
+  ol.steps li::before {
+    content: counter(s);
+    position: absolute; left: -15px; top: -2px;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--panel-2); border: 1px solid var(--line);
+    color: var(--accent); font-size: 13px; font-weight: 700;
+    display: grid; place-items: center;
+  }
+  ol.steps li b { display: block; color: var(--ink); font-size: 15.5px; margin-bottom: 3px; }
+  ol.steps li span { color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+
+  /* formulas */
+  .formula {
+    font-family: var(--mono); font-size: 15.5px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px; padding: 14px 16px; color: #dbe7f7;
+    overflow-x: auto; white-space: nowrap;
+  }
+  .formula .v { color: var(--warn); }
+  .formula .c { color: var(--ink-3); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink-3); font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
+  td { color: var(--ink-2); }
+  td strong { color: var(--ink); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* pipeline */
+  .pipe { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+  .pipe .stage {
+    flex: 1 1 0; min-width: 132px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px;
+  }
+  .pipe .stage .n {
+    font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+    letter-spacing: .06em; margin-bottom: 7px;
+  }
+  .pipe .stage b { display: block; font-size: 14px; margin-bottom: 5px; }
+  .pipe .stage span { font-size: 12.5px; color: var(--ink-3); line-height: 1.45; display: block; }
+  .arrow { align-self: center; color: var(--ink-3); font-size: 18px; }
+
+  /* trust ladder */
+  .ladder { display: flex; flex-direction: column; gap: 9px; }
+  .rung {
+    display: grid; grid-template-columns: 148px 1fr auto;
+    gap: 14px; align-items: center;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 9px; padding: 11px 15px;
+  }
+  .rung .name { font-size: 14px; font-weight: 700; }
+  .rung .desc { font-size: 13px; color: var(--ink-3); line-height: 1.45; }
+  .rung.r1 { border-left: 3px solid var(--bad); }
+  .rung.r2 { border-left: 3px solid var(--warn); }
+  .rung.r3 { border-left: 3px solid var(--ok); }
+  .rung.r4 { border-left: 3px solid var(--accent); }
+
+  /* callout */
+  .callout {
+    border-radius: 10px; padding: 16px 18px; font-size: 14.5px; line-height: 1.6;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--ink-2);
+  }
+  .callout.honest { border-color: rgba(251,191,36,.35); background: var(--warn-dim); color: #f6e2b8; }
+  .callout.good { border-color: rgba(52,211,153,.35); background: var(--ok-dim); color: #c3f0e0; }
+  .callout b { color: #fff; }
+
+  /* footer / nav */
+  .foot {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 24px; font-size: 12px; color: var(--ink-3);
+    background: linear-gradient(to top, var(--bg) 55%, transparent);
+  }
+  .foot .nav { display: flex; align-items: center; gap: 10px; }
+  .foot button {
+    font: inherit; font-size: 12px; font-weight: 600;
+    color: var(--ink-2); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 7px;
+    padding: 6px 13px; cursor: pointer;
+  }
+  .foot button:hover { color: var(--ink); border-color: var(--accent); }
+  .dots { display: flex; gap: 5px; }
+  .dots i {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--line); display: block; cursor: pointer;
+  }
+  .dots i.on { background: var(--accent); }
+
+  .hint { font-size: 12px; color: var(--ink-3); }
+
+  /* ---------------- print → PDF ---------------- */
+  @media print {
+    @page { size: A4 landscape; margin: 0; }
+    html, body { background: #fff; }
+    .foot { display: none !important; }
+    .slide {
+      display: flex !important;
+      page-break-after: always;
+      break-after: page;
+      min-height: auto;
+      height: 100vh;
+      padding: 34px 40px;
+      max-width: none;
+    }
+    .slide:last-child { page-break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <!-- ============================================================ 1 -->
+  <section class="slide active">
+    <div class="eyebrow">V-Inventory · Inventory Intelligence</div>
+    <h1>An agent that decides<br />what to do with your stock —<br />and shows its arithmetic.</h1>
+    <p class="lede">
+      Every recommendation is derived from your own sales, stock and expiry data by
+      deterministic Operations-Research models. No guesses, no black box, no
+      invented numbers — and the agent never changes stock without a human approval.
+    </p>
+
+    <div class="grid g4" style="margin-top:8px">
+      <div class="kpi"><div class="n">8</div><div class="l">decision rules evaluated on every product</div></div>
+      <div class="kpi"><div class="n">5</div><div class="l">maths models: demand, safety stock, EOQ, markdown, ranking</div></div>
+      <div class="kpi"><div class="n">0</div><div class="l">random numbers, clocks or hidden weights in a decision</div></div>
+      <div class="kpi"><div class="n">2</div><div class="l">hashing identities so an approval can be audited</div></div>
+    </div>
+
+    <div class="callout" style="margin-top:18px">
+      <b>The one-sentence version:</b> the agent reads the inventory once, applies published
+      formulas to it, and returns ranked actions — each carrying the evidence it used,
+      the formula it ran, and the money at stake.
+    </div>
+  </section>
+
+  <!-- ============================================================ 2 -->
+  <section class="slide">
+    <div class="eyebrow">The problem</div>
+    <h2>Inventory decisions are usually made from memory</h2>
+    <p class="lede">
+      Which products are dying, which will expire before they sell, what to reorder,
+      and where a discount will recover cash — today that judgement lives in someone's head,
+      and it is inconsistent between two people on two days.
+    </p>
+
+    <div class="grid g3">
+      <div class="card">
+        <h3 style="color:var(--bad)">Silent losses</h3>
+        <p>Expired and slow-moving stock is only noticed at the stocktake, when the money is already gone.</p>
+      </div>
+      <div class="card">
+        <h3 style="color:var(--warn)">Inconsistent answers</h3>
+        <p>Two managers look at the same item and give two different verdicts, with no way to compare them.</p>
+      </div>
+      <div class="card">
+        <h3 style="color:var(--accent)">No audit trail</h3>
+        <p>When a discount is given, nothing records which facts justified it or who approved it.</p>
+      </div>
+    </div>
+
+    <div class="callout honest" style="margin-top:18px">
+      <b>What we deliberately did not build:</b> an AI that "looks at the data and suggests something".
+      A recommendation you cannot recompute from the facts is a recommendation you cannot defend to
+      an auditor, a supplier, or your own accountant. So the agent is a calculator with a
+      conversation layer — not a fortune teller.
+    </div>
+  </section>
+
+  <!-- ============================================================ 3 -->
+  <section class="slide">
+    <div class="eyebrow">What the agent does</div>
+    <h2>From raw records to a ranked, costed action plan</h2>
+    <p class="lede">Nine stages, each one logged with what it saw and how long it took.</p>
+
+    <div class="pipe" style="margin-bottom:12px">
+      <div class="stage"><div class="n">01</div><b>Read</b><span>Products, batches, confirmed sales, movements</span></div>
+      <div class="arrow">→</div>
+      <div class="stage"><div class="n">02</div><b>Measure demand</b><span>Daily rate, spread, stockout-corrected</span></div>
+      <div class="arrow">→</div>
+      <div class="stage"><div class="n">03</div><b>Evaluate rules</b><span>8 conditions, each with evidence</span></div>
+      <div class="arrow">→</div>
+      <div class="stage"><div class="n">04</div><b>Allocate units</b><span>No unit counted twice</span></div>
+      <div class="arrow">→</div>
+      <div class="stage"><div class="n">05</div><b>Select &amp; rank</b><span>Lexicographic, auditable order</span></div>
+    </div>
+
+    <div class="grid g2" style="margin-top:4px">
+      <div class="card tight">
+        <h3>Each action carries three things</h3>
+        <ul class="clean" style="margin-top:8px">
+          <li><strong>Evidence</strong> — the actual figures, with their source field</li>
+          <li><strong>Calculation trace</strong> — the formula, its inputs, its result</li>
+          <li><strong>Money</strong> — value at risk, expected recovery, net benefit</li>
+        </ul>
+      </div>
+      <div class="card tight">
+        <h3>And three safety properties</h3>
+        <ul class="clean" style="margin-top:8px">
+          <li><strong>Deterministic</strong> — same data in, same plan out (same hash)</li>
+          <li><strong>Fail-closed</strong> — a missing fact becomes a warning, never a zero</li>
+          <li><strong>Human-approved</strong> — the agent proposes; a person executes</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 4 -->
+  <section class="slide">
+    <div class="eyebrow">Theory · the foundation</div>
+    <h2>Demand is a distribution, not a number</h2>
+    <p class="lede">
+      The first mistake in inventory planning is treating "we sell about 40 a week" as a fact.
+      The agent measures a <em>daily series</em> over a 30-day window and derives its spread —
+      because the spread is what decides how much buffer you need.
+    </p>
+
+    <div class="grid g2">
+      <div>
+        <div class="formula" style="margin-bottom:12px">
+          mean rate: <span class="v">μ = Σ units / selling days</span><br />
+          <span class="c">// stockout days are excluded — a day you could not sell is not a day you sold nothing</span>
+        </div>
+        <div class="formula" style="margin-bottom:12px">
+          spread: <span class="v">σ = sampleStdDev(daily series)</span><br />
+          variability: <span class="v">CV = σ / μ</span> &nbsp;→&nbsp; class X (&lt;0.5) · Y (&lt;1.0) · Z
+        </div>
+        <div class="callout" style="margin-top:4px">
+          A product that sells 10 every single day and one that sells 0 or 70 have the same average.
+          They do <b>not</b> need the same safety stock — and now the system can tell them apart.
+        </div>
+      </div>
+      <div class="card">
+        <h3>Why this matters to you</h3>
+        <p style="margin-bottom:12px">
+          Stable demand (class X) needs a thin buffer. Volatile demand (class Z) either needs a
+          bigger buffer or a decision to accept stockouts — but now it is a <em>choice</em>,
+          made with a number attached, instead of an accident.
+        </p>
+        <table>
+          <tr><th>Product type</th><th>CV</th><th>Buffer policy</th></tr>
+          <tr><td><strong>X · stable</strong></td><td class="mono">0.30</td><td>Thin</td></tr>
+          <tr><td><strong>Y · variable</strong></td><td class="mono">0.75</td><td>Statistical</td></tr>
+          <tr><td><strong>Z · erratic</strong></td><td class="mono">1.80</td><td>Buffer or accept risk</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 5 -->
+  <section class="slide">
+    <div class="eyebrow">Theory · replenishment</div>
+    <h2>How much safety stock, and when to order</h2>
+    <p class="lede">
+      The industry-standard newsvendor-derived buffer. You order when stock falls to a
+      <em>reorder point</em>; the buffer inside it covers demand during the lead time with a
+      stated service promise.
+    </p>
+
+    <div class="grid g2">
+      <div>
+        <div class="formula" style="margin-bottom:12px">
+          safety stock: <span class="v">SS = z(α) · σ<sub>d</sub> · √L</span><br />
+          reorder point: <span class="v">ROP = max(reorderLevel, μ<sub>d</sub>·L + SS)</span><br />
+          <span class="c">// α = target cycle service level; L = supplier lead time in days</span>
+        </div>
+        <div class="formula" style="margin-bottom:12px">
+          order quantity (economic): <span class="v">Q* = √(2·K·D / h)</span><br />
+          up to level: <span class="v">S = max(ROP, Q*)</span><br />
+          <span class="c">// K = cost of placing one order, h = annual holding cost per unit</span>
+        </div>
+        <div class="callout honest">
+          <b>Honest detail:</b> all of this is configurable per shop — lead time, service level,
+          holding cost. Where the data cannot support a number (no variance, no ordering cost),
+          the engine falls back to a stated policy constant and <b>labels it as a policy value</b>,
+          not as a statistical one.
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:12px">Defaults the agent ships with</h3>
+        <table>
+          <tr><th>Parameter</th><th class="num">Value</th></tr>
+          <tr><td>Observation window</td><td class="num">30 days</td></tr>
+          <tr><td>Lead time (L)</td><td class="num">7 days</td></tr>
+          <tr><td>Service level (α)</td><td class="num">95%</td></tr>
+          <tr><td>Target cover</td><td class="num">30 days</td></tr>
+          <tr><td>Expiry warning</td><td class="num">30 days</td></tr>
+          <tr><td>Expiry critical</td><td class="num">7 days</td></tr>
+          <tr><td>Holding cost</td><td class="num">20% / year</td></tr>
+          <tr><td>Minimum margin floor</td><td class="num">10%</td></tr>
+          <tr><td>Max policy discount</td><td class="num">25%</td></tr>
+        </table>
+        <p class="small" style="margin-top:12px">
+          Every plan records the exact configuration version it used, so a past decision can be
+          reproduced even after you change the settings.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 6 -->
+  <section class="slide">
+    <div class="eyebrow">Theory · pricing</div>
+    <h2>Markdowns respect a price floor — and admit what they don't know</h2>
+    <p class="lede">
+      A discount is only allowed down to the margin floor. Within that band the engine
+      searches candidate prices on a whole-cent grid and keeps the one with the best
+      expected contribution.
+    </p>
+
+    <div class="grid g2">
+      <div>
+        <div class="formula" style="margin-bottom:12px">
+          price floor: <span class="v">P<sub>min</sub> = ⌈ cost / (1 − margin) ⌉</span><br />
+          max discount: <span class="v">d<sub>max</sub> = (price − P<sub>min</sub>) / price</span><br />
+          <span class="c">// integer arithmetic — a float divide can land one cent below the floor</span>
+        </div>
+        <div class="formula">
+          objective: <span class="v">max E[contribution] = Σ<sub>d</sub> min(S, d·H) · P(d) · (P − c)</span><br />
+          <span class="c">// S = units on hand, H = horizon days, P(d) = observed daily-demand distribution, c = unit cost</span>
+        </div>
+      </div>
+      <div>
+        <div class="callout honest" style="margin-bottom:12px">
+          <b>The most important honesty in the system.</b> If a product has no credible price history,
+          the agent <b>cannot</b> know how much a discount lifts demand. It then assumes demand is
+          unchanged — the conservative case — and labels the recovery as
+          <span class="pill warn" style="font-size:11px">conditional</span> rather than promising it.
+        </div>
+        <div class="callout good">
+          <b>Where it does know:</b> with at least 8 weeks of real price variation, the agent fits
+          own-price elasticity (<span class="mono">ln Q = a + b·ln P</span>) and refuses any fit
+          below r² 0.30. A rejected fit is <em>reported</em>, never replaced by a guessed elasticity.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 7 -->
+  <section class="slide">
+    <div class="eyebrow">Theory · the 8 rules</div>
+    <h2>Eight conditions, each a single testable predicate</h2>
+    <p class="lede">
+      A rule does not decide what to do — it only classifies a condition and attaches evidence.
+      Choosing the action is a separate, also-deterministic step.
+    </p>
+
+    <table>
+      <thead>
+        <tr><th style="width:20%">Rule</th><th style="width:44%">Condition (all facts come from your data)</th><th style="width:12%">Urgency</th><th style="width:24%">Typical action</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>EXPIRED_STOCK</strong></td><td>Batch expiry date is in the past</td><td><span class="pill bad">critical</span></td><td>Quarantine / disposal</td></tr>
+        <tr><td><strong>EXPIRY_RISK</strong></td><td><span class="mono">batch qty − expected demand before expiry &gt; 0</span></td><td><span class="pill bad">critical</span> / <span class="pill warn">high</span></td><td>Discount or hold</td></tr>
+        <tr><td><strong>REPLENISHMENT</strong></td><td><span class="mono">inventory position &lt; reorder point</span></td><td><span class="pill warn">high / med</span></td><td>Reorder to cover</td></tr>
+        <tr><td><strong>OVERSTOCK</strong></td><td><span class="mono">available &gt; max stock for target cover</span></td><td><span class="pill warn">high / med</span></td><td>Markdown</td></tr>
+        <tr><td><strong>SLOW_MOVING</strong></td><td>velocity ≤ threshold <em>and</em> cover &gt; 60 days</td><td><span class="pill warn">medium</span></td><td>Markdown / review</td></tr>
+        <tr><td><strong>DEAD_STOCK</strong></td><td>no sales for 90+ days and stock on hand</td><td><span class="pill warn">medium</span></td><td>Clearance / review</td></tr>
+        <tr><td><strong>MARGIN_FLOOR</strong></td><td>selling below the minimum permitted margin</td><td><span class="pill warn">medium</span></td><td>Price review</td></tr>
+        <tr><td><strong>WAREHOUSE</strong></td><td>stock imbalance between locations</td><td><span class="pill info">n/a</span></td><td>Disabled — no warehouse dimension in the data</td></tr>
+      </tbody>
+    </table>
+
+    <p class="small" style="margin-top:14px">
+      The last row is deliberate: the agent reports a capability it does <em>not</em> have instead of
+      inventing a transfer it cannot verify.
+    </p>
+  </section>
+
+  <!-- ============================================================ 8 -->
+  <section class="slide">
+    <div class="eyebrow">Decision making · selection &amp; ranking</div>
+    <h2>Why one action gets chosen over another</h2>
+    <p class="lede">
+      Selection is a fixed, published order of precedence — not a weighted score.
+      Weights can always be argued with; a precedence list can be read aloud and audited.
+    </p>
+
+    <div class="grid g2">
+      <div>
+        <ol class="steps">
+          <li><b>Hard feasibility</b><span>Expired stock cannot be sold. Price floor cannot be breached. Bad data cannot justify a physical action.</span></li>
+          <li><b>Priority class</b><span>critical → high → medium → low</span></li>
+          <li><b>Evidence quality</b><span>validated → partial → insufficient → blocked</span></li>
+          <li><b>Action preference</b><span>return before markdown; hold last — recover value before discounting it</span></li>
+          <li><b>Economic value</b><span>net benefit, used only as a tie-break inside one class</span></li>
+          <li><b>Stable IDs</b><span>product, then batch, then action type — so two identical runs agree exactly</span></li>
+        </ol>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom:12px">
+          <h3>Units are reserved before choices are made</h3>
+          <p>
+            A batch can look expired (rule 1) and overstocked (rule 4) at the same time —
+            describing the <em>same physical boxes</em>. The engine first reserves disjoint
+            quantities in a canonical ledger, so
+            <span class="mono">Σ quantities ≤ available</span> always holds.
+            <b>No unit is ever recommended twice.</b>
+          </p>
+        </div>
+        <div class="callout honest">
+          <b>The score you see is display-only.</b> The four-factor weighted number
+          (0.4 expiry + 0.3 exposure + 0.2 shortage + 0.1 ops) summarises a situation for the
+          reader. It <b>does not</b> rank actions — otherwise a hand-picked set of weights would be
+          silently making decisions. Exactly the kind of parameter an auditor asks about.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 9 -->
+  <section class="slide">
+    <div class="eyebrow">Worked example · real record</div>
+    <h2>One recommendation, end to end</h2>
+    <p class="lede">
+      Taken from the live system. Every figure below is stored in the plan record and can be
+      re-derived by hand from the same inputs.
+    </p>
+
+    <div class="grid g3" style="margin-bottom:16px">
+      <div class="kpi"><div class="n">174</div><div class="l">units on hand</div></div>
+      <div class="kpi"><div class="n">1.4</div><div class="l">units sold per day (measured)</div></div>
+      <div class="kpi"><div class="n">124.3</div><div class="l">days of cover</div></div>
+    </div>
+
+    <div class="grid g2">
+      <div>
+        <div class="formula" style="margin-bottom:12px">
+          max stock <span class="c">= max(48, 1.4 × 30)</span> = <span class="v">48</span><br />
+          excess <span class="c">= 174 − 48</span> = <span class="v">126 units</span> &nbsp;→ OVERSTOCK<br /><br />
+          price floor <span class="c">= ⌈ 6.25 / (1 − 0.10) ⌉</span> = <span class="v">6.95</span><br />
+          max discount <span class="c">= (8.00 − 6.95) / 8.00</span> = <span class="v">13.12%</span>
+        </div>
+        <div class="callout">
+          <b>Recommendation:</b> reduce the price from <b>8.00</b> to <b>6.95</b> on the
+          126 excess units — a 13.12% markdown that stays above the 10% margin floor.
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:12px">The money, stated carefully</h3>
+        <table>
+          <tr><td>Inventory value at risk</td><td class="num">787.50</td></tr>
+          <tr><td>Expected recovery</td><td class="num">259.85</td></tr>
+          <tr><td>Net benefit</td><td class="num">26.17</td></tr>
+          <tr><td>Expected units sold</td><td class="num">37.4 / 126</td></tr>
+          <tr><td>Units needed to cover cost</td><td class="num">114</td></tr>
+        </table>
+        <div class="callout honest" style="margin-top:12px;font-size:13.5px">
+          <b>Why "unknown" appears:</b> this product has no usable price history, so the agent
+          <b>cannot</b> claim the discount will sell more units. The recovery figure assumes demand
+          is unchanged. It is labelled <span class="mono">conditional_unknown_demand</span> —
+          an estimate with its assumption attached, not a promise.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 10 -->
+  <section class="slide">
+    <div class="eyebrow">Trust · how we prove it wasn't guessed</div>
+    <h2>Four levels of evidence, and the plan is reproducible</h2>
+
+    <div class="ladder" style="margin-bottom:16px">
+      <div class="rung r1">
+        <div class="name">Blocked</div>
+        <div class="desc">A required fact is missing or contradictory. No physical action may be proposed from it.</div>
+        <div><span class="pill bad">stop</span></div>
+      </div>
+      <div class="rung r2">
+        <div class="name">Insufficient</div>
+        <div class="desc">Thin history. The agent will act only on measured numbers and says which assumption carries the result.</div>
+        <div><span class="pill warn">assume</span></div>
+      </div>
+      <div class="rung r3">
+        <div class="name">Validated</div>
+        <div class="desc">Enough clean history for the rule to be computed directly from your own records.</div>
+        <div><span class="pill ok">computed</span></div>
+      </div>
+      <div class="rung r4">
+        <div class="name">Reproducible</div>
+        <div class="desc">The plan carries a hash of its decision content. Re-run the same data and the hash matches — that is what makes an approval auditable.</div>
+        <div><span class="pill info">SHA-256</span></div>
+      </div>
+    </div>
+
+    <div class="grid g3">
+      <div class="card tight">
+        <h3>No clock, no randomness</h3>
+        <p>Same snapshot and config always produce the same selected actions and the same plan hash.</p>
+      </div>
+      <div class="card tight">
+        <h3>Integer money and quantity</h3>
+        <p>Money in cents, quantity in milli-units. No floating-point drift in a price or a total.</p>
+      </div>
+      <div class="card tight">
+        <h3>Stale plans refuse to execute</h3>
+        <p>If stock, price or a batch changed after the plan was made, execution is blocked and the action is marked stale.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 11 -->
+  <section class="slide">
+    <div class="eyebrow">Safety · the agent cannot post an invoice</div>
+    <h2>What the assistant is allowed to do</h2>
+    <p class="lede">
+      The conversational layer can <em>read</em> almost everything and <em>draft</em> work.
+      Writing to stock and money is a separate, human-gated path.
+    </p>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3 style="color:var(--ok);margin-bottom:10px">Reads freely</h3>
+        <ul class="clean">
+          <li>Products, batches, balances, movements</li>
+          <li>Customers, suppliers, invoices</li>
+          <li>Plans, blockers and data-quality warnings</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="color:var(--warn);margin-bottom:10px">Drafts, never posts</h3>
+        <ul class="clean">
+          <li>Proposes a document → lands in the approvals inbox</li>
+          <li>A human approves before anything moves</li>
+          <li>Every execution is idempotent: one key, one effect, no double-count</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="callout good" style="margin-top:16px">
+      <b>Invoice intake is where this matters most.</b> A photo or a spreadsheet is transcribed
+      into a <em>draft</em>. Ambiguous lines become blockers for a person to resolve — never a
+      guess. Unreadable input becomes <span class="mono">null</span> with a reason, never a
+      <span class="mono">0</span> that would corrupt your stock.
+    </div>
+  </section>
+
+  <!-- ============================================================ 12 -->
+  <section class="slide">
+    <div class="eyebrow">What this buys you</div>
+    <h2>Same data, better-defended decisions</h2>
+
+    <div class="grid g2">
+      <div>
+        <ul class="clean">
+          <li><strong>Losses surface early</strong> — expiry risk is computed from dates and demand, before the stocktake discovers it.</li>
+          <li><strong>One answer, not two</strong> — two people looking at the same item now see the same recommendation and the same arithmetic.</li>
+          <li><strong>Every shekel explained</strong> — each action states its value at risk, expected recovery and the assumption behind it.</li>
+          <li><strong>Auditable</strong> — a decision hash proves an approval matches a plan, and a stale plan cannot quietly execute.</li>
+          <li><strong>Improves as data accrues</strong> — with enough price history the markdowns switch from "assumed demand-neutral" to fitted elasticity.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom:12px">
+          <h3>What we can honestly claim today</h3>
+          <p style="margin-bottom:10px">
+            The engine is deterministic, the formulas are standard and published, and every
+            recommendation is traceable to the records that produced it.
+          </p>
+          <p>
+            What we <b>cannot</b> yet claim is a measured lift in profit — that needs history the
+            system has only just started collecting. That measurement is built in: the agent can
+            replay past plans against what actually happened.
+          </p>
+        </div>
+        <div class="callout">
+          <b>Next steps:</b> run the plan weekly · resolve blockers weekly ·
+          configure lead time and service level per supplier · enable economic ordering once
+          order costs are known.
+        </div>
+      </div>
+    </div>
+
+    <div class="spread">
+      <p class="small" style="border-top:1px solid var(--line);padding-top:16px;margin-top:20px">
+        Sources: every formula and threshold on these slides is taken from the shipped engine
+        (<span class="mono">engine-1.4.0</span>, ruleset <span class="mono">rules-2026-12-09.3</span>).
+        The worked example is a real stored action, not an illustration.
+      </p>
+    </div>
+  </section>
+
+</div>
+
+<div class="foot">
+  <div class="nav">
+    <button id="prev">← Prev</button>
+    <button id="next">Next →</button>
+    <div class="dots" id="dots"></div>
+  </div>
+  <div class="hint">← → to navigate · <b>F</b> fullscreen · <b>P</b> print / save as PDF</div>
+</div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const dots = document.getElementById('dots');
+  let i = 0;
+
+  slides.forEach((_, n) => {
+    const dot = document.createElement('i');
+    if (n === 0) dot.className = 'on';
+    dot.addEventListener('click', () => go(n));
+    dots.appendChild(dot);
+  });
+
+  function go(n) {
+    if (n < 0 || n >= slides.length) return;
+    slides[i].classList.remove('active');
+    dots.children[i].classList.remove('on');
+    i = n;
+    slides[i].classList.add('active');
+    dots.children[i].classList.add('on');
+    window.scrollTo(0, 0);
+  }
+
+  document.getElementById('next').addEventListener('click', () => go(i + 1));
+  document.getElementById('prev').addEventListener('click', () => go(i - 1));
+
+  window.addEventListener('keydown', (event) => {
+    if (['ArrowRight', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); go(i + 1); }
+    else if (['ArrowLeft', 'PageUp'].includes(event.key)) { event.preventDefault(); go(i - 1); }
+    else if (event.key === 'Home') go(0);
+    else if (event.key === 'End') go(slides.length - 1);
+    else if (event.key.toLowerCase() === 'f') {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen();
+    }
+    else if (event.key.toLowerCase() === 'p') { event.preventDefault(); window.print(); }
+  });
+</script>
+</body>
+</html>
