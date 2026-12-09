@@ -638,9 +638,18 @@ describe('plan screen: warnings say what to fix, not just what is wrong', () => 
     assert.match(text, /صنف بدون تكلفة شراء/, 'the missing-cost warning is not translated');
     assert.match(text, /مشكلات بيانات/, 'the headline does not separate data problems from design notes');
 
-    // The design notes exist but must be behind a disclosure, not in the main list.
-    assert.match(text, /ملاحظات على قدرات النظام/, 'design limitations are not present at all');
-    assert.match(text, /لا تحتاج/, 'the reader is not told design notes need no action');
+    // Design limitations are deliberately NOT on the screen: they are true of
+    // every tenant on every plan, and listing them under a warning icon trains the
+    // reader to skip the warning area. They live in the audit export instead
+    // (tests/intelligence/audit-bundle.test.ts).
+    assert.ok(
+      !/مرونة السعر غير محسوبة/.test(text),
+      'a permanent capability note is back on the plan screen, competing with the fixable problems',
+    );
+    assert.ok(
+      !/مرتجعات الموردين غير مفعّلة/.test(text),
+      'a permanent capability note is back on the plan screen',
+    );
 
     // And the raw code alone must not be the only thing shown.
     const rawOnly = /^missing_price$/.test(text.trim());
@@ -873,6 +882,184 @@ describe('plan screen: a blocked field can be fixed without leaving the plan', (
     const page = await renderPage('viewer');
     await settle(4);
     assert.equal(buttonsWithText(page.container, 'استكمل البيانات').length, 0, 'a viewer must not be offered an edit');
+    await page.cleanup();
+  });
+});
+
+describe('plan screen: filtering and bulk fixes', () => {
+  const planMixed = {
+    ...PLAN_EMPTY,
+    id: 'plan-mixed',
+    summary: { ...PLAN_EMPTY.summary, productsAnalyzed: 13, actionsProposed: 4, dataQualityWarnings: 6 },
+    dataQuality: [
+      { code: 'missing_price', severity: 'warning', productId: 'P1', message: 'a' },
+      { code: 'missing_cost', severity: 'warning', productId: 'P1', message: 'b' },
+      { code: 'missing_cost', severity: 'warning', productId: 'P2', message: 'c' },
+      { code: 'no_reservations', severity: 'info', message: 'd' },
+      { code: 'no_warehouse_dimension', severity: 'warning', message: 'e' },
+      { code: 'no_price_elasticity', severity: 'info', message: 'f' },
+    ],
+    actions: [
+      {
+        id: 'a1', planId: 'plan-mixed', productId: 'P1', productName: 'صنف أول', sku: 'S1', category: 'c',
+        batchId: null, batchNumber: null, condition: 'overstock', actionType: 'price_reduction',
+        priority: { class: 'high', score: 0.7, rule: 'OVERSTOCK', expiryRisk: 0.2, shortageImpact: 0, financialExposure: 0.7, operationalUrgency: 0.4 },
+        status: 'proposed', proposedQuantityMilli: null, proposedPriceCents: 700,
+        financial: { inventoryValueAtRiskCents: 50000, potentialRecoveryCents: 12000, netBenefitCents: 3000 },
+        evidence: [], calculationTrace: {}, assumptions: [], dataQuality: 'validated',
+        approvalRequired: false, executionSupported: true, executionNote: '',
+        sourceState: { productAvailableMilli: 1000, productPriceCents: 800, productCostCents: 500, batchRemainingMilli: null, batchExpiryDate: null },
+      },
+      {
+        id: 'a2', planId: 'plan-mixed', productId: 'P2', productName: 'صنف ثانٍ', sku: 'S2', category: 'c',
+        batchId: null, batchNumber: null, condition: 'overstock', actionType: 'price_reduction',
+        priority: { class: 'high', score: 0.6, rule: 'OVERSTOCK', expiryRisk: 0.2, shortageImpact: 0, financialExposure: 0.6, operationalUrgency: 0.4 },
+        status: 'proposed', proposedQuantityMilli: null, proposedPriceCents: 700,
+        financial: { inventoryValueAtRiskCents: 40000, potentialRecoveryCents: 9000, netBenefitCents: 2000 },
+        evidence: [], calculationTrace: {}, assumptions: [], dataQuality: 'validated',
+        approvalRequired: false, executionSupported: true, executionNote: '',
+        sourceState: { productAvailableMilli: 1000, productPriceCents: 800, productCostCents: 500, batchRemainingMilli: null, batchExpiryDate: null },
+      },
+      {
+        id: 'a3', planId: 'plan-mixed', productId: 'P3', productName: 'صنف ثالث', sku: 'S3', category: 'c',
+        batchId: null, batchNumber: null, condition: 'expiry_risk', actionType: 'expiry_discount',
+        priority: { class: 'critical', score: 0.9, rule: 'EXPIRING', expiryRisk: 1, shortageImpact: 0, financialExposure: 0.9, operationalUrgency: 1 },
+        status: 'proposed', proposedQuantityMilli: null, proposedPriceCents: 700,
+        financial: { inventoryValueAtRiskCents: 60000, potentialRecoveryCents: 20000, netBenefitCents: 5000 },
+        evidence: [], calculationTrace: {}, assumptions: [], dataQuality: 'validated',
+        approvalRequired: false, executionSupported: true, executionNote: '',
+        sourceState: { productAvailableMilli: 1000, productPriceCents: 800, productCostCents: 500, batchRemainingMilli: 500, batchExpiryDate: '2026-12-20' },
+      },
+    ],
+  };
+
+  function stubMixed(role: 'admin' | 'viewer' = 'admin', onPut?: () => void) {
+    return stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor(role) };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-mixed', analysisDate: '2026-12-08', status: 'proposed' }] } };
+      }
+      if (method === 'PUT' && url.includes('/api/inventory/products/')) return { status: 200, body: { success: true } };
+      if (method === 'POST' && url.includes('/recalculate')) return { status: 200, body: { success: true, plan: planMixed } };
+      if (url.includes('/api/intelligence/plans/')) return { status: 200, body: { success: true, plan: planMixed } };
+      return { status: 404, body: {} };
+    });
+  }
+
+  test('a condition chip narrows the list and says so', async () => {
+    stubMixed();
+    const page = await renderPage('admin');
+    await settle(4);
+
+    assert.match(page.container.textContent || '', /كل التوصيات \(3\)/, 'the unfiltered state is not stated');
+    assert.match(page.container.textContent || '', /اضغط على تصنيف للتصفية/, 'nothing tells the user the chips filter');
+
+    const overstock = buttonsWithText(page.container, 'تكدس مخزون');
+    assert.ok(overstock.length >= 1, 'no overstock chip');
+    await act(async () => { overstock[0].click(); });
+    await settle(2);
+
+    const text = page.container.textContent || '';
+    assert.match(text, /معروض 2 من 3/, 'the filtered count is not shown');
+    assert.match(text, /إلغاء التصفية/, 'no way to clear the filter');
+    // Assert on the rendered action rows, not on the page text: the brief's
+    // "ثم بالترتيب" list deliberately still shows every product.
+    const rows = Array.from(page.container.querySelectorAll('[id^="action-"]'));
+    assert.equal(rows.length, 2, `filtered list shows ${rows.length} rows, expected 2`);
+    assert.ok(!rows.some(row => /صنف ثالث/.test(row.textContent || '')), 'the other category is still in the list');
+    await page.cleanup();
+  });
+
+  test('the brief condition counts filter the list too', async () => {
+    stubMixed();
+    const page = await renderPage('admin');
+    await settle(4);
+
+    // The brief renders condition pills; they are buttons now.
+    const pills = Array.from(page.container.querySelectorAll('button[aria-pressed]')) as HTMLButtonElement[];
+    assert.ok(pills.length > 0, 'the brief counts are not clickable');
+    const expiring = pills.find(pill => (pill.textContent || '').includes('قرب انتهاء الصلاحية'));
+    assert.ok(expiring, 'no expiring-soon pill in the brief');
+    await act(async () => { expiring!.click(); });
+    await settle(2);
+
+    assert.match(page.container.textContent || '', /معروض 1 من 3/, 'clicking the brief count did not filter');
+    await page.cleanup();
+  });
+
+  test('design notes stay off the plan screen', async () => {
+    stubMixed();
+    const page = await renderPage('admin');
+    await settle(4);
+    const text = page.container.textContent || '';
+    for (const note of ['مرونة السعر غير محسوبة', 'لا يوجد حجز مخزون', 'المخزون غير مقسَّم على مخازن']) {
+      assert.ok(!text.includes(note), `permanent capability note shown on the plan screen: ${note}`);
+    }
+    await page.cleanup();
+  });
+
+  test('many blocked products offer one bulk screen, one product opens the focused dialog', async () => {
+    stubMixed();
+    const page = await renderPage('admin');
+    await settle(4);
+
+    // P1 (price+cost) and P2 (cost) => two products => bulk.
+    const bulk = buttonsWithText(page.container, 'استكمل 2 أصناف مرة واحدة');
+    assert.ok(bulk.length >= 1, 'no bulk entry point for multiple products');
+    await act(async () => { bulk[0].click(); });
+    await settle(2);
+
+    const text = page.container.textContent || '';
+    assert.match(text, /استكمال بيانات الأصناف/, 'the bulk dialog did not open');
+    assert.match(text, /2 أصناف تحتاج بيانات/, 'the bulk dialog does not say how many');
+    // Both products are on the one screen.
+    assert.match(text, /صنف أول/);
+    assert.match(text, /صنف ثانٍ/);
+    assert.match(text, /لن ننسخ قيمة صنف إلى آخر تلقائياً/, 'the no-auto-copy promise is not stated');
+    await page.cleanup();
+  });
+
+  test('the bulk screen saves each row with its own field only', async () => {
+    const calls = stubMixed();
+    const page = await renderPage('admin');
+    await settle(4);
+
+    await act(async () => { buttonsWithText(page.container, 'استكمل 2 أصناف مرة واحدة')[0].click(); });
+    await settle(2);
+
+    const inputs = Array.from(page.container.querySelectorAll('input[inputmode="decimal"]')) as HTMLInputElement[];
+    assert.equal(inputs.length, 3, `expected 3 fields (P1 price+cost, P2 cost), found ${inputs.length}`);
+
+    // Locate by accessible label, not by index: the field order inside a row
+    // follows warning-code order, which is an implementation detail.
+    const priceInput = inputs.find(input => (input.getAttribute('aria-label') || '').includes('صنف أول') && (input.getAttribute('aria-label') || '').includes('سعر البيع'));
+    assert.ok(priceInput, 'no price input for صنف أول');
+    const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(priceInput!, '11.25');
+      priceInput!.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await settle(1);
+
+    const saveButton = buttonsWithText(page.container, 'حفظ 1 صنف');
+    assert.ok(saveButton.length >= 1, 'the save button does not count the ready rows');
+    await act(async () => { saveButton[0].click(); });
+    await settle(4);
+
+    const puts = calls.filter(call => call.method === 'PUT' && call.url.includes('/api/inventory/products/'));
+    assert.equal(puts.length, 1, 'empty rows were saved too, or none were');
+    assert.match(puts[0].url, /P1/);
+    assert.deepEqual(JSON.parse(String(puts[0].body)), { salePrice: 11.25 });
+    await page.cleanup();
+  });
+
+  test('a viewer sees no fix controls at all', async () => {
+    stubMixed('viewer');
+    const page = await renderPage('viewer');
+    await settle(4);
+    const text = page.container.textContent || '';
+    assert.ok(!/استكمل 2 أصناف مرة واحدة/.test(text), 'a viewer was offered a bulk edit');
+    assert.ok(!/استكمل البيانات/.test(text), 'a viewer was offered an inline fix');
     await page.cleanup();
   });
 });

@@ -46,6 +46,8 @@ import { buildDecisionBrief } from '../intelligence/decisionBrief';
 import { summarizeWarnings } from '../intelligence/warningGuide';
 import { groupFixesByProduct, type ProductFixGroup } from '../intelligence/warningFix';
 import { DataFixDialog } from '../components/intelligence/DataFixDialog';
+import { BulkFixDialog } from '../components/intelligence/BulkFixDialog';
+import { buildAuditBundle, auditBundleFilename } from '../intelligence/auditBundle';
 import {
   buildCalculationSteps,
   buildWhyExplanation,
@@ -513,6 +515,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   /** What the last run reused from earlier reviews, and what it could not. */
   const [warningsCollapsed, setWarningsCollapsed] = useState(false);
   const [fixTarget, setFixTarget] = useState<ProductFixGroup | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [carryInfo, setCarryInfo] = useState<{
     carried: Array<{ actionId: string; status: string; fromPlanId: string; reviewedBy?: string }>;
     notCarried: Array<{ actionId: string; previousStatus: string; reason: string }>;
@@ -697,6 +700,33 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     }
   };
 
+  /**
+   * Re-run the plan after a data fix, without the manual button's busy state (the
+   * dialog is already closed). The data is saved either way, so a failed
+   * recalculation must not read as a failed save.
+   */
+  const recalculateQuietly = async () => {
+    if (!plan) return;
+    try {
+      const res = await apiFetch(
+        `/api/intelligence/plans/${encodeURIComponent(plan.id)}/recalculate`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) },
+        currentUser?.id,
+      );
+      const payload = await res.json().catch(() => ({}));
+      if (res.ok && payload?.plan) {
+        setPlan(payload.plan as InventoryPlan);
+        setSelectedIds(new Set());
+        await load();
+        showToast('تم حفظ البيانات وتحديث الخطة', 'success');
+      } else {
+        showToast('تم حفظ البيانات. تعذر تحديث الخطة — اضغط «إعادة حساب».', 'info');
+      }
+    } catch {
+      showToast('تم حفظ البيانات. تعذر تحديث الخطة — اضغط «إعادة حساب».', 'info');
+    }
+  };
+
   const recalculate = async () => {
     if (!plan) return;
     setBusyAction('recalculate');
@@ -727,15 +757,26 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     }
   };
 
+  /**
+   * The export is the audit record, so it carries more than the plan object: the
+   * versions needed to reproduce the numbers, and the capability notes that are
+   * deliberately kept OFF the screen. "No reservations" is true of every tenant on
+   * every plan; leaving it under a warning icon on every plan teaches the reader
+   * to skip the warning area, which is where the one fixable problem appears. It
+   * must not be deleted, though — an auditor reviewing a price recommendation
+   * needs to know the engine could not see reserved stock when it made it.
+   */
   const exportPlan = () => {
     if (!plan) return;
-    const blob = new Blob([JSON.stringify(plan, null, 2)], { type: 'application/json' });
+    const bundle = buildAuditBundle(plan, new Date().toISOString());
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `inventory-plan-${plan.analysisDate}-${plan.planHash.slice(0, 8)}.json`;
+    anchor.download = auditBundleFilename(plan);
     anchor.click();
     URL.revokeObjectURL(url);
+    showToast('تم تصدير الخطة للسجلات', 'success');
   };
 
   const filterChips = useMemo(() => {
@@ -1316,13 +1357,26 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                   )}
                   <span className="text-sm font-medium text-text-heading">{warningSummary.headline}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setWarningsCollapsed(true)}
-                  className="cursor-pointer text-xs text-text-muted underline-offset-2 hover:text-text-heading hover:underline"
-                >
-                  إخفاء
-                </button>
+                <div className="flex items-center gap-3">
+                  {fixGroups.length > 0 && isAdmin && !isViewer && (
+                    <button
+                      type="button"
+                      // One product is not a batch: open the focused dialog rather
+                      // than a one-row table dressed up as bulk editing.
+                      onClick={() => (fixGroups.length === 1 ? setFixTarget(fixGroups[0]) : setBulkOpen(true))}
+                      className="cursor-pointer rounded-md border border-brand-600 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
+                    >
+                      {fixGroups.length === 1 ? 'استكمل البيانات' : `استكمل ${fixGroups.length} أصناف مرة واحدة`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setWarningsCollapsed(true)}
+                    className="cursor-pointer text-xs text-text-muted underline-offset-2 hover:text-text-heading hover:underline"
+                  >
+                    إخفاء
+                  </button>
+                </div>
               </div>
 
               {warningSummary.dataGroups.length > 0 && (
@@ -1370,28 +1424,48 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 </ul>
               )}
 
-              {(warningSummary.design.length > 0 || warningSummary.info.length > 0) && (
-                <details className="mt-2.5">
-                  <summary className="cursor-pointer text-xs text-text-muted hover:text-text-heading">
-                    ملاحظات على قدرات النظام ({warningSummary.design.length + warningSummary.info.length}) — لا تحتاج
-                    أي إجراء منك
-                  </summary>
-                  <ul className="mt-1.5 space-y-1">
-                    {[...warningSummary.design, ...warningSummary.info].map(entry => (
-                      <li key={`${entry.code}-${entry.raw.slice(0, 12)}`} className="text-xs leading-5 text-text-muted">
-                        <span className="font-medium text-text-body">{entry.title}</span>
-                        {' — '}
-                        {entry.consequence}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
+              {/*
+                Capability notes are NOT listed here. "No reservations", "no
+                warehouse dimension", "no price elasticity" are true of every
+                tenant on every plan, so showing them under a warning icon every
+                single time teaches the reader to skip the warning area — which is
+                exactly where the one fixable problem appears. They still reach the
+                audit trail through «تصدير».
+              */}
+              {warningSummary.design.length + warningSummary.info.length > 0 && warningSummary.data.length === 0 && (
+                <p className="mt-2 text-xs leading-5 text-text-muted">
+                  {warningSummary.design.length + warningSummary.info.length} ملاحظات على قدرات النظام مسجّلة في ملف
+                  التصدير — لا شيء يحتاج إجراءً منك.
+                </p>
               )}
             </div>
           )}
 
-          {/* Filter Chips (single row) */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {/*
+            Filter Chips (single row).
+            They look like tabs and act like filters, but nothing said so: a click
+            narrowed the list with no announcement. Now the state is written out
+            above them, and picking a category with no matches says "filtered"
+            rather than showing the empty-plan screen.
+          */}
+          <div id="plan-actions" className="scroll-mt-24">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-text-muted">
+                {filter === 'all'
+                  ? `كل التوصيات (${plan.actions.length}) — اضغط على تصنيف للتصفية`
+                  : `معروض ${sortedVisibleActions.length} من ${plan.actions.length} — ${CONDITION_LABELS[filter] || filter}`}
+              </span>
+              {filter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setFilter('all')}
+                  className="cursor-pointer text-xs font-medium text-brand-600 underline-offset-2 hover:underline"
+                >
+                  إلغاء التصفية
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => setFilter('all')}
@@ -1435,6 +1509,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 </button>
               );
             })}
+            </div>
           </div>
 
           {/*
@@ -1449,15 +1524,35 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-base font-semibold text-text-heading">{brief.headline}</h2>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {brief.byCondition.slice(0, 5).map(entry => (
-                    <span
-                      key={entry.condition}
-                      className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-xs text-text-body"
-                    >
-                      {CONDITION_LABELS[entry.condition as ConditionType] || entry.condition}
-                      <span className="font-semibold tabular-nums ltr-isolate">{entry.count}</span>
-                    </span>
-                  ))}
+                  {/*
+                    People try to click these counts. They now filter the list and
+                    scroll to it, so the number and the rows it describes are never
+                    out of sight of each other.
+                  */}
+                  {brief.byCondition.slice(0, 5).map(entry => {
+                    const isActive = filter === entry.condition;
+                    const label = CONDITION_LABELS[entry.condition as ConditionType] || entry.condition;
+                    return (
+                      <button
+                        key={entry.condition}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          setFilter(isActive ? 'all' : (entry.condition as ConditionType));
+                          document.getElementById('plan-actions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        title={isActive ? 'إلغاء التصفية' : `اعرض ${entry.count} ${label} فقط`}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors duration-150 ${
+                          isActive
+                            ? 'border-surface-dark bg-surface-dark font-semibold text-text-on-dark'
+                            : 'border-transparent bg-surface-muted text-text-body hover:border-border-strong hover:text-text-heading'
+                        }`}
+                      >
+                        {label}
+                        <span className="font-semibold tabular-nums ltr-isolate">{entry.count}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1779,26 +1874,23 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         the whole point of filling the field is that the recommendations it blocked
         should now appear — leaving the plan stale would look like nothing happened.
       */}
+      <BulkFixDialog
+        isOpen={bulkOpen}
+        groups={fixGroups}
+        onClose={() => setBulkOpen(false)}
+        userId={currentUser?.id}
+        onSaved={async () => {
+          setBulkOpen(false);
+          await recalculateQuietly();
+        }}
+      />
+
       <DataFixDialog
         group={fixTarget}
         onClose={() => setFixTarget(null)}
         userId={currentUser?.id}
         onSaved={async () => {
-          const res = await apiFetch(
-            `/api/intelligence/plans/${encodeURIComponent(plan?.id ?? '')}/recalculate`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) },
-            currentUser?.id,
-          );
-          const payload = await res.json().catch(() => ({}));
-          if (res.ok && payload?.plan) {
-            setPlan(payload.plan as InventoryPlan);
-            setSelectedIds(new Set());
-            await load();
-            showToast('تم حفظ البيانات وتحديث الخطة', 'success');
-          } else {
-            // The data is saved even if the recalculation is not; say exactly that.
-            showToast('تم حفظ البيانات. تعذر تحديث الخطة — اضغط «إعادة حساب».', 'info');
-          }
+          await recalculateQuietly();
         }}
       />
     </PageContainer>

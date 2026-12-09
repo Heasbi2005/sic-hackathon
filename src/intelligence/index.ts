@@ -17,6 +17,8 @@ export * from './supersede';
 export * from './decisionBrief';
 export * from './warningGuide';
 export * from './warningFix';
+export * from './auditBundle';
+export * from './bulkFix';
 export * from './scenario';
 export * from './backtest';
 export * from './robust';
