@@ -22,16 +22,25 @@
  * class and then the money at stake, so the brief can never disagree with the
  * action list below it. It only *summarises* facts that are already in the plan.
  *
- * Money is also deliberately double-counted on purpose, and both figures are
- * named: `openRecoveryCents` is everything on the table, while
- * `actionableRecoveryCents` excludes actions the engine cannot execute and
- * blocked actions. Presenting a single "recoverable" total that includes
- * undecidable items is how a plan oversells itself.
+ * ## Money, after the metric-dictionary fix
+ *
+ * An earlier version of this file summed `financial.potentialRecoveryCents`
+ * across every action into `openRecoveryCents` / `actionableRecoveryCents` /
+ * `stuckRecoveryCents`. That field carries a different meaning per action type
+ * (sales revenue, supplier refund, gross profit, book value), so those three
+ * totals added profit to revenue to a supplier credit — see the header of
+ * metricDictionary.ts. The totals are gone; `money` is now one tally per metric
+ * kind, and each entry carries the label of the metric it belongs to, so a
+ * number on screen always says what it measures.
  *
  * Pure: no I/O, no clock, no formatting beyond counting.
  */
 
 import type { InventoryPlan, InventoryPlanAction, PlanActionStatus } from './types';
+import { PRIMARY_METRIC_FOR_ACTION, metricForAction } from './metricDictionary';
+import { summarizeMoney } from './metricDictionary';
+import { executionSentence } from './recommendationCopy';
+import type { MoneySummary } from './metricDictionary';
 
 /** Statuses where a person still has to make a call. */
 const NEEDS_DECISION: ReadonlySet<PlanActionStatus> = new Set<PlanActionStatus>([
@@ -61,7 +70,15 @@ export interface DecisionBriefEntry {
   actionType: string;
   condition: string;
   priorityClass: string;
-  recoveredCents: number;
+  /**
+   * The primary money figure for this action, in cents, with the metric it
+   * measures. `null` means it could not be computed — it is never 0.
+   */
+  amountCents: number | null;
+  /** Arabic name of what `amountCents` measures, e.g. «إيراد مبيعات متوقع». */
+  amountLabelAr: string;
+  /** Metric kind, so callers can group without re-deriving it. */
+  amountKind: string;
   atRiskCents: number;
   /** Engine says this can actually be executed through a workflow. */
   executable: boolean;
@@ -76,12 +93,15 @@ export interface DecisionBrief {
   needsDecisionCount: number;
   /** Which conditions are waiting, largest first. */
   byCondition: Array<{ condition: string; count: number }>;
-  /** Money on the table across open actions. */
-  openRecoveryCents: number;
-  /** Money on the table that we can actually act on today. */
-  actionableRecoveryCents: number;
-  /** Money tied to actions that cannot be executed or are blocked. */
-  stuckRecoveryCents: number;
+  /**
+   * Money across the open actions, one tally per metric. There is deliberately
+   * no grand total: revenue and profit and purchase cost cannot be added.
+   */
+  money: MoneySummary;
+  /** Same, restricted to actions we could act on today. */
+  actionableMoney: MoneySummary;
+  /** Same, restricted to blocked / manual-only actions. */
+  stuckMoney: MoneySummary;
   /** The single thing to do first, or null when nothing needs a decision. */
   topAction: DecisionBriefEntry | null;
   /** Up to `limit` further decisions, in the order the list shows them. */
@@ -96,18 +116,23 @@ export interface DecisionBrief {
   headline: string;
 }
 
-const toEntry = (action: InventoryPlanAction, blockedReason: string | null): DecisionBriefEntry => ({
+const toEntry = (action: InventoryPlanAction, blockedReason: string | null): DecisionBriefEntry => {
+  const primaryMetric = metricForAction(action, PRIMARY_METRIC_FOR_ACTION[action.actionType]);
+  return ({
   actionId: action.id,
   productName: action.productName,
   sku: action.sku,
   actionType: action.actionType,
   condition: action.condition,
   priorityClass: action.priority?.class ?? 'low',
-  recoveredCents: action.financial?.potentialRecoveryCents ?? 0,
+  amountCents: primaryMetric.cents,
+  amountLabelAr: primaryMetric.labelAr,
+  amountKind: primaryMetric.kind,
   atRiskCents: action.financial?.inventoryValueAtRiskCents ?? 0,
   executable: action.executionSupported === true,
   blockedReason,
 });
+};
 
 /**
  * Why we cannot act on this action even though it needs a decision.
@@ -131,14 +156,19 @@ function blockReasonOf(action: InventoryPlanAction, plan: InventoryPlan): string
       : 'بيانات الصنف غير كافية لتنفيذ الإجراء';
   }
   if (!action.executionSupported) {
-    return action.executionNote || 'لا يوجد مسار تنفيذ آلي لهذا الإجراء — يُنفَّذ يدوياً';
+    // The engine's `executionNote` is English developer text ("No purchase-order
+    // draft workflow exists in this backend"). It used to be returned verbatim
+    // and rendered under the row, so the note leaked into the primary UI. The
+    // translator turns every known note into an Arabic sentence about what the
+    // person has to do instead.
+    return executionSentence(action).textAr;
   }
   return null;
 }
 
 const byPriorityThenMoney = (a: DecisionBriefEntry, b: DecisionBriefEntry): number =>
   (PRIORITY_WEIGHT[a.priorityClass] ?? 4) - (PRIORITY_WEIGHT[b.priorityClass] ?? 4) ||
-  b.recoveredCents - a.recoveredCents ||
+  (b.amountCents ?? -1) - (a.amountCents ?? -1) ||
   a.actionId.localeCompare(b.actionId);
 
 /**
@@ -159,18 +189,15 @@ export function buildDecisionBrief(plan: InventoryPlan | null, limit = 4): Decis
     .map(([condition, count]) => ({ condition, count }))
     .sort((a, b) => b.count - a.count || a.condition.localeCompare(b.condition));
 
-  const openRecoveryCents = open.reduce(
-    (sum, action) => sum + (action.financial?.potentialRecoveryCents ?? 0),
-    0,
-  );
   // Actionable = open, executable, and not computed from blocked data.
-  const actionableRecoveryCents = open
-    .filter(action => action.executionSupported === true && action.dataQuality !== 'blocked')
-    .reduce((sum, action) => sum + (action.financial?.potentialRecoveryCents ?? 0), 0);
+  const isActionable = (action: InventoryPlanAction) =>
+    action.executionSupported === true && action.dataQuality !== 'blocked';
+  const openActionable = open.filter(isActionable);
+  const openStuck = open.filter(action => !isActionable(action));
 
   const ordered = [...entries].sort(byPriorityThenMoney);
   const quickWins = ordered
-    .filter(entry => entry.executable && !entry.blockedReason && entry.recoveredCents > 0)
+    .filter(entry => entry.executable && !entry.blockedReason && (entry.amountCents ?? 0) > 0)
     .slice(0, 3);
   const blocked = ordered.filter(entry => entry.blockedReason !== null);
 
@@ -198,9 +225,9 @@ export function buildDecisionBrief(plan: InventoryPlan | null, limit = 4): Decis
     totalActions,
     needsDecisionCount: waiting.length,
     byCondition,
-    openRecoveryCents,
-    actionableRecoveryCents,
-    stuckRecoveryCents: Math.max(0, openRecoveryCents - actionableRecoveryCents),
+    money: summarizeMoney(open),
+    actionableMoney: summarizeMoney(openActionable),
+    stuckMoney: summarizeMoney(openStuck),
     topAction: ordered[0] ?? null,
     nextActions: ordered.slice(1, 1 + Math.max(0, limit)),
     quickWins,

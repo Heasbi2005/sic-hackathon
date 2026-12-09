@@ -1276,7 +1276,8 @@ export function createAppDataBridge(
               deltas: {
                 actions_proposed: scenario.deltas.actionsProposed,
                 inventory_value_at_risk: scenario.deltas.inventoryValueAtRiskCents / 100,
-                potential_recovery: scenario.deltas.potentialRecoveryCents / 100,
+                // Money deltas are per metric kind; there is no mixed total.
+                priced_actions: scenario.deltas.pricedActions,
                 net_benefit: scenario.deltas.netBenefitCents / 100,
               },
               scenario_summary: scenario.scenarioPlan.summary,
@@ -1299,7 +1300,7 @@ export function createAppDataBridge(
                 plan_hash: report.scenarios[regime].planHash,
                 actions: report.scenarios[regime].actionsProposed,
                 inventory_value_at_risk: report.scenarios[regime].inventoryValueAtRiskCents / 100,
-                potential_recovery: report.scenarios[regime].potentialRecoveryCents / 100,
+                money: report.scenarios[regime].money,
                 scenario_value: report.scenarios[regime].scenarioValueCents / 100,
               })),
               // Regret is per product and never summed: the values are not

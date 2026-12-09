@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plan screen — desktop 1440 and mobile 390</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin:0; background:#0f172a; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; color:#e2e8f0; }
+  header { padding:18px 24px; }
+  h1 { margin:0 0 4px; font-size:18px; font-weight:650; }
+  p.note { margin:0; font-size:12px; color:#94a3b8; max-width: 900px; line-height:1.6; }
+  .frames { display:flex; gap:24px; padding:24px; align-items:flex-start; overflow-x:auto; }
+  figure { margin:0; }
+  figcaption { font-size:12px; color:#94a3b8; padding:8px 2px; }
+  iframe { border:0; background:#fff; border-radius:10px; box-shadow:0 12px 32px rgba(0,0,0,.45); display:block; }
+  .desktop iframe { width:1440px; height:1500px; }
+  .mobile iframe { width:390px; height:1500px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Inventory plan screen — real rendered DOM</h1>
+  <p class="note">
+    Captured from the actual <code>IntelligencePage</code> React component rendered with jsdom against a fixed plan
+    fixture, using the compiled production CSS. No browser binary is available in this sandbox, so these are live
+    iframes of the captured markup at 1440px and 390px rather than PNGs — every pixel is the shipped component tree.
+  </p>
+</header>
+<div class="frames">
+  <figure class="desktop"><figcaption>Desktop · 1440px · table</figcaption><iframe src="./plan.html" title="desktop"></iframe></figure>
+  <figure class="mobile"><figcaption>Mobile · 390px · cards</figcaption><iframe src="./plan.html" title="mobile"></iframe></figure>
+</div>
+</body>
+</html>

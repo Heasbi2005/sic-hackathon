@@ -11,6 +11,8 @@
  * Nothing in the decision layer uses floating-point money arithmetic.
  */
 
+import type { MoneySummary } from './metricDictionary';
+
 export type DataQualityStatus =
   | 'validated'
   | 'partially_validated'
@@ -79,7 +81,18 @@ export interface CalculationTrace {
 export interface FinancialImpact {
   /** Book value of the quantity the action touches. Never presented as cash. */
   inventoryValueAtRiskCents: number;
-  /** Recovery if the exact proposed quantity sells at the proposed price. */
+  /**
+   * ⚠️ MEANING DEPENDS ON THE ACTION TYPE — never aggregate it.
+   *
+   * price_reduction / promotion  → expectedSoldUnits × proposedPrice  (revenue)
+   * supplier_return              → the supplier refund                   (cash)
+   * replenish                    → unitMargin × shortfall               (profit)
+   * transfer / disposal          → qty × selling price                  (book value)
+   *
+   * This is the raw engine output and it is kept for the trace. Anything
+   * user-facing must go through `metricForAction` / `summarizeMoney` in
+   * metricDictionary.ts, which name the kind before showing a number.
+   */
   potentialRecoveryCents: number;
   /** Net benefit used for ranking. Basis explains what it assumes. */
   netBenefitCents: number;
@@ -167,7 +180,13 @@ export interface PlanSummary {
   actionsProposed: number;
   actionsByCondition: Record<string, number>;
   totalInventoryValueAtRiskCents: number;
-  totalPotentialRecoveryCents: number;
+  /**
+   * Money grouped by what it measures. Replaces the old
+   * `totalPotentialRecoveryCents`, which added sales revenue to gross profit to
+   * a supplier refund to book value — one number with four meanings. There is no
+   * single plan total any more, by design; see metricDictionary.ts.
+   */
+  money: MoneySummary;
   totalNetBenefitCents: number;
   dataQualityWarnings: number;
   expiredBatchCount: number;
@@ -353,7 +372,8 @@ export interface ScenarioResult {
   deltas: {
     actionsProposed: number;
     inventoryValueAtRiskCents: number;
-    potentialRecoveryCents: number;
+    /** Change in the count of actions that could be priced, not a money mix. */
+    pricedActions: number;
     netBenefitCents: number;
   };
   assumptions: string[];
