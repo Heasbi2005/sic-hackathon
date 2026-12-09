@@ -23,6 +23,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from '../router/Router';
 import {
   AlertTriangle,
   Camera,
@@ -335,6 +336,26 @@ export const InvoiceIntakePage: React.FC = () => {
   useEffect(() => {
     void loadList();
   }, [loadList]);
+
+  /**
+   * Deep link support: the assistant's upload card hands off with
+   * /purchases/intake?document=<id>. Without this the owner would land on the
+   * document list and have to find the invoice they just uploaded — which is the
+   * same "now go hunt for it" friction the upload card exists to remove.
+   */
+  const { search } = useRouter();
+  const deepLinkedId = (() => {
+    const params = new URLSearchParams(search || '');
+    return params.get('document') || params.get('id') || '';
+  })();
+
+  useEffect(() => {
+    if (!deepLinkedId) return;
+    if (selected?.id === deepLinkedId) return;
+    void loadDocument(deepLinkedId);
+    // Only react to the id changing, not to every reload of `selected`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkedId]);
 
   // Product picker options come from the existing products search endpoint.
   useEffect(() => {
