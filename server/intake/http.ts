@@ -18,6 +18,7 @@
 
 import { createInventoryRepository } from '../inventoryRepository';
 import { resolveOcrEngines } from './ocrEngine';
+import { enhanceImage, toStoredQuality } from './imageEnhance';
 import type { AuthedCtx } from '../supabase/auth';
 import { canManage, canWrite, json, readBody } from '../supabase/auth';
 import { FILES, commitStore, diffStore, fingerprintOf, getRecord, listRecords, loadStore, putRecord } from '../supabase/store';
@@ -300,6 +301,34 @@ interface UploadInput {
  */
 
 /**
+ * Turn an enhancement failure into review copy rather than a silent no-op.
+ *
+ * A photo whose corrections could not be produced is still readable by a person, so
+ * this is a warning, not a blocker — and it names the reason in the record so
+ * support can tell a missing codec from a corrupt upload.
+ */
+function enhancementIssues(
+  outcome: Awaited<ReturnType<typeof enhanceImage>>,
+): ValidationIssue[] {
+  if (!outcome.degraded) return [];
+  const reasonAr =
+    outcome.degradedReason === 'no_image_codec'
+      ? 'مكتبة معالجة الصور غير مثبّتة على الخادم، فما قدرناش نعدّل الصورة (استقامة الميل / تسوية الإضاءة). القراءة تمت على الصورة الأصلية.'
+      : outcome.degradedReason === 'variant_encode_failed'
+        ? 'تعذر تجهيز النسخة المعدّلة من الصورة. القراءة تمت على الصورة الأصلية.'
+        : 'تعذر تحليل الصورة على الخادم. القراءة تمت على الصورة الأصلية.';
+  return [
+    {
+      code: 'SOURCE_UNREADABLE',
+      severity: 'warning',
+      message: reasonAr,
+      field: 'source',
+      details: { failureCode: 'PREPROCESSING_ERASED_TEXT', enhancement: outcome.degradedReason },
+    } as ValidationIssue,
+  ];
+}
+
+/**
  * The deterministic reader, used when the model is unavailable or unhelpful.
  *
  * This is the "second reader" the spec requires: OCR engines produce geometry, the
@@ -314,6 +343,12 @@ async function extractByOcrRules(
   input: UploadInput,
   prepared: { bytes: Uint8Array; mimeType: string; width: number | null; height: number | null },
   issues: ValidationIssue[],
+  /**
+   * Every image variant worth trying, original first. The cascade stops as soon as
+   * one variant gives a good read, so the extra variants only cost anything when the
+   * first one failed — which is exactly when they are worth paying for.
+   */
+  variants?: Array<{ variant: 'original' | 'enhanced' | 'binarized'; bytes: Uint8Array; mimeType: string }>,
 ): Promise<ExtractionResult | null> {
   const engines = resolveOcrEngines(process.env);
   if (!engines.length) {
@@ -330,7 +365,9 @@ async function extractByOcrRules(
   }
 
   const outcome = await runOcrCascade(engines, {
-    variants: [{ variant: 'original', bytes: prepared.bytes, mimeType: prepared.mimeType }],
+    variants: variants?.length
+      ? variants
+      : [{ variant: 'original', bytes: prepared.bytes, mimeType: prepared.mimeType }],
   });
 
   const pages = outcome.winner ? outcome.pages : [];
@@ -377,6 +414,22 @@ async function extractByOcrRules(
   }
 
   extraction.warnings = [...(extraction.warnings || []), 'قُرئت الفاتورة بمحرك قراءة بديل (بدون نموذج لغوي). راجع الأرقام قبل الاعتماد.'];
+
+  /**
+   * Record WHICH image produced the winning read. If the corrected copy was the one
+   * that worked, that is the single most useful fact for the next photo: it says the
+   * problem was capture conditions, not the reader.
+   */
+  const winner = outcome.winner;
+  if (winner && winner.variant !== 'original') {
+    extraction.warnings.push('النسخة المعدّلة من الصورة هي التي قُرئت بنجاح بعد فشل النسخة الأصلية — ده معناه إن المشكلة كانت في التصوير (ميل/إضاءة)، مش في الفاتورة.');
+  }
+  (extraction as unknown as Record<string, unknown>).ocr = {
+    engine: winner?.engine ?? null,
+    variant: winner?.variant ?? null,
+    attempts: outcome.attempts.length,
+    chars: pages.reduce((sum: number, page) => sum + page.charCount, 0),
+  };
   return extraction;
 }
 export async function extractForUpload(
@@ -485,6 +538,25 @@ export async function extractForUpload(
       maxVocabulary: Number(process.env.INTAKE_VISION_VOCAB || '') || undefined,
     });
 
+    /**
+     * Measure the photo once, before reading it.
+     *
+     * Assessment is cheap (a downscaled plane and four statistics); building the
+     * corrected copies is not, and the vision provider reads its own copy anyway. So
+     * the default here is `assessOnly`, and the failure path below re-runs with
+     * variants enabled only when a corrected copy might actually save the document.
+     *
+     * The measurements are not decoration: they distinguish "the photo is soft"
+     * (re-shoot) from "the service is down" (retry), which are the two failures the
+     * old single message could not tell apart.
+     */
+    const assessment = isImage
+      ? await enhanceImage(input.bytes, input.mimeType, {
+          maxEdge: Number(process.env.INTAKE_VISION_MAX_EDGE || '') || undefined,
+          assessOnly: true,
+        })
+      : null;
+
     const outcome = await vision.extract({
       bytes: prepared.bytes,
       mimeType: prepared.mimeType,
@@ -501,7 +573,18 @@ export async function extractForUpload(
        * instead. Partial success beats a hard failure, and when there are no
        * engines either, the diagnosis says which of the two problems it was.
        */
-      const fallback = await extractByOcrRules(input, prepared, issues);
+      const enhanced = isImage
+        ? await enhanceImage(input.bytes, input.mimeType, {
+            maxEdge: Number(process.env.INTAKE_VISION_MAX_EDGE || '') || undefined,
+          })
+        : null;
+      if (enhanced) issues.push(...enhancementIssues(enhanced));
+      const fallback = await extractByOcrRules(
+        input,
+        prepared,
+        issues,
+        enhanced ? enhanced.variants : undefined,
+      );
       if (fallback) return { extraction: fallback, issues, status: 'needs_review' };
 
       const impossible = /^(TIMEOUT|RATE_LIMITED|PROVIDER_ERROR|ENGINE_UNAVAILABLE|NOT_CONFIGURED)$/i.test(outcome.code);
@@ -550,10 +633,16 @@ export async function extractForUpload(
     }
 
     // What the pipeline did to the image is part of the record: a reviewer looking
-    // at a poor scan should know it was enhanced, and that a low-resolution source
-    // was flagged.
+    // at a poor scan should know it was enhanced, that a low-resolution source was
+    // flagged, and what the measurements said.
     for (const note of prepared.notes) {
       (outcome.result.warnings ||= []).push(note);
+    }
+    if (assessment) {
+      for (const warning of assessment.warningsAr) {
+        if (!prepared.notes.includes(warning)) (outcome.result.warnings ||= []).push(warning);
+      }
+      (outcome.result as unknown as Record<string, unknown>).imageQuality = toStoredQuality(assessment);
     }
     if (prepared.width && prepared.height) {
       (outcome.result.fields as any).sourcePixels = `${prepared.width}x${prepared.height}`;
@@ -681,6 +770,12 @@ async function createDocument(ctx: AuthedCtx, body: any): Promise<Response> {
       fileId: stored.id,
     },
     sourceHash,
+    /**
+     * The measurements behind the review screen's advice: how sharp, how contrasty,
+     * how tilted, whether a shadow was corrected and which variants were read.
+     * Numbers only — the image itself stays in storage under its own key.
+     */
+    imageQuality: (extraction as unknown as { imageQuality?: unknown })?.imageQuality ?? null,
     supplierHint: duplicate ? { duplicateOf: duplicate.id } : null,
     extraction: extraction
       ? {

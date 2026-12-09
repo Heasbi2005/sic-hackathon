@@ -50,10 +50,11 @@ upload of record in storage, and the cascade can send either variant.
   A4 case where 2000 px was already sufficient, and still destroys the one case that
   matters (a narrow receipt inside a big frame). Legibility, not size, is the correct
   control variable.
-- **Ship `sharp` as a hard dependency now.** It installs in this environment, but a
-  native binary is a deployment decision (build toolchain, platform wheels, cold-start
-  memory). The code path is written against it and reports `passthrough` honestly when
-  it is absent, so enabling it is a one-line dependency change, not a refactor.
+- **Ship `sharp` as a hard dependency now.** (Phase 1 decision; **superseded in
+  Phase 2**.) It was deferred while the pipeline only needed to stop destroying
+  evidence. Phase 2 needs real pixels for skew, illumination and thresholding, so
+  `sharp` is now a declared dependency — still optional at runtime, with `passthrough`
+  reported honestly when it is absent. See `PHASE-2-IMAGE.md` §2.
 
 ## 3. Decision — readers are engines, meaning is rules
 

@@ -102,6 +102,25 @@ type IntakeDoc = {
     provider: string;
   } | null;
   review: { blockers: Issue[]; warnings: Issue[]; corrections: Array<Record<string, unknown>> };
+  /**
+   * What the camera and the enhancer said about the upload. Numbers only, recorded
+   * by the server so a reviewer asking "why did it read ٠ as ٥" can see that the
+   * photo was soft and the print faint.
+   */
+  imageQuality?: {
+    width: number;
+    height: number;
+    sharpness: number | null;
+    contrast: number | null;
+    unevenLight: boolean;
+    illuminationDelta: number | null;
+    skewDeg: number | null;
+    noise: number | null;
+    faintInk: boolean;
+    variants: string[];
+    degraded: boolean;
+    degradedReason: string | null;
+  } | null;
   draft: {
     items: Array<{ productId: string; pieces: number; unitCost: number }>;
     totals: { netTotal: number; totalPieces: number };
@@ -130,6 +149,100 @@ type Summary = {
   warningCount: number;
   receipt: { invoiceNumber: string } | null;
 };
+
+/**
+ * What the camera did — the measurements behind the review advice.
+ *
+ * Why this is on the screen at all: the old failure was a single sentence about an
+ * unreadable document, which told the shop owner nothing they could act on. These
+ * are the same facts a photographer would check (is it sharp? is it lit evenly? is
+ * it straight?) in the shop owner's own words, next to the numbers they are
+ * reviewing.
+ *
+ * Rules for this panel:
+ *  - only measurements that were actually taken are shown, never a default value;
+ *  - a healthy photo says so in one line, without a wall of numbers;
+ *  - technical names ("Laplacian", "CLAHE") never appear — the reader is a shop
+ *    owner, not an engineer.
+ */
+function ImageQualityPanel({ quality }: { quality: NonNullable<IntakeDoc['imageQuality']> }) {
+  const rows: Array<{ label: string; verdict: string; ok: boolean }> = [];
+
+  if (quality.sharpness !== null) {
+    const soft = quality.sharpness < 90;
+    rows.push({
+      label: 'وضوح التركيز',
+      verdict: soft ? 'الصورة مهزوزة — التفاصيل الصغيرة ضاعت في التصوير' : 'واضحة',
+      ok: !soft,
+    });
+  }
+  if (quality.contrast !== null) {
+    const low = quality.contrast < 60;
+    rows.push({
+      label: 'تباين الطباعة',
+      verdict: low ? 'ضعيف — الأرقام قريبة جداً من لون الورق' : 'كافٍ',
+      ok: !low,
+    });
+  }
+  if (quality.skewDeg !== null) {
+    rows.push({
+      label: 'الميل',
+      verdict: `الفاتورة مايلة ${Math.abs(quality.skewDeg)}°${Math.abs(quality.skewDeg) > 0.6 ? ' — اتعدّل تلقائياً' : ''}`,
+      ok: Math.abs(quality.skewDeg) <= 2,
+    });
+  }
+  rows.push({
+    label: 'الإضاءة',
+    verdict: quality.unevenLight ? 'غير متساوية — فيه ظل على جزء من الورقة، واتسوّى' : 'متساوية',
+    ok: !quality.unevenLight,
+  });
+  if (quality.faintInk) {
+    rows.push({ label: 'قوة الحبر', verdict: 'باهت في أجزاء — راجع أسماء الأصناف', ok: false });
+  }
+
+  const bad = rows.filter(row => !row.ok).length;
+  const readVariants = quality.variants.filter(name => name !== 'original');
+  const variantNote = readVariants.length
+    ? `قُرئت نسخة معدّلة من الصورة (${readVariants.map(name => (name === 'enhanced' ? 'مستقيمة ومتساوية الإضاءة' : 'أبيض وأسود عالي التباين')).join(' + ')}) بالإضافة للأصلية للمقارنة.`
+    : null;
+
+  return (
+    <div className="border-t border-border-default p-4">
+      <div className="mb-2 flex items-center gap-2">
+        {bad === 0 ? (
+          <CheckCircle2 className="size-4 text-success-text" aria-hidden="true" />
+        ) : (
+          <AlertTriangle className="size-4 text-warning-text" aria-hidden="true" />
+        )}
+        <CardTitle className="m-0">جودة الصورة ({quality.width}×{quality.height})</CardTitle>
+      </div>
+      {bad === 0 ? (
+        <p className="text-sm text-success-text">
+          الصورة واضحة ومضاءة كويس ومش مايلة — الأرقام اللي تحت مقروءة بثقة.
+        </p>
+      ) : (
+        <p className="mb-2 text-sm text-warning-text">
+          فيه {bad === 1 ? 'ملاحظة واحدة' : `${bad} ملاحظات`} على الصورة. الأرقام اللي تحت محتاجة مراجعة أدق،
+          ولو الصورة تكرر معاك كده صوّرها تاني في نور أقوى وثبّت إيدك.
+        </p>
+      )}
+      <ul className="flex flex-col gap-1 text-xs">
+        {rows.map(row => (
+          <li key={row.label} className="flex items-start justify-between gap-3">
+            <span className="text-text-muted">{row.label}</span>
+            <span className={row.ok ? 'text-text-body' : 'text-warning-text'}>{row.verdict}</span>
+          </li>
+        ))}
+      </ul>
+      {variantNote && <p className="mt-2 text-xs text-text-muted">{variantNote}</p>}
+      {quality.degraded && (
+        <p className="mt-2 text-xs text-text-muted">
+          ما قدرناش نعدّل الصورة على الخادم، فاتقرأت زي ما هي. ده مش معناه إن الفاتورة غلط.
+        </p>
+      )}
+    </div>
+  );
+}
 
 const STATUS_LABEL: Record<string, string> = {
   uploaded: 'تم الرفع',
@@ -958,6 +1071,9 @@ export const InvoiceIntakePage: React.FC = () => {
                   </div>
                 );
               })()}
+
+              {/* what the camera did — measurements, not decoration */}
+              {selected.imageQuality && <ImageQualityPanel quality={selected.imageQuality} />}
 
               {/* totals + actions */}
               <div className="flex flex-col gap-4 border-t border-border-default p-4">
