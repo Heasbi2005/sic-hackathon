@@ -699,3 +699,180 @@ describe('plan screen: warnings say what to fix, not just what is wrong', () => 
     await page.cleanup();
   });
 });
+
+describe('plan screen: a blocked field can be fixed without leaving the plan', () => {
+  /**
+   * The warnings panel used to say "أدخل سعر البيع للصنف" and link to the
+   * inventory screen. That still asks the owner to find one product among
+   * hundreds, guess which of many price fields the engine means, save, come back
+   * and re-run the plan — which is why the field stayed empty. These tests press
+   * the real button and check that the value actually reaches the repository
+   * contract (`salePrice` in EGP, not cents).
+   */
+  const planBlocked = {
+    ...PLAN_EMPTY,
+    id: 'plan-blocked',
+    actions: [
+      {
+        id: 'act-blocked',
+        planId: 'plan-blocked',
+        productId: 'PRD-dsc',
+        productName: 'dscsdc',
+        sku: 'PRD-DSC',
+        category: 'كيك',
+        batchId: null,
+        batchNumber: null,
+        condition: 'dead_stock',
+        actionType: 'price_reduction',
+        priority: { class: 'medium', score: 0.4, rule: 'DEAD_STOCK', expiryRisk: 0.2, shortageImpact: 0, financialExposure: 0.4, operationalUrgency: 0.2 },
+        status: 'proposed',
+        proposedQuantityMilli: null,
+        proposedPriceCents: null,
+        // Blocked on missing price/cost — the shape the engine really emits.
+        financial: { inventoryValueAtRiskCents: 0, potentialRecoveryCents: 0, netBenefitCents: 0 },
+        evidence: [],
+        calculationTrace: {},
+        assumptions: [],
+        dataQuality: 'blocked',
+        approvalRequired: false,
+        executionSupported: false,
+        executionNote: 'بيانات ناقصة',
+        sourceState: { productAvailableMilli: 1000, productPriceCents: null, productCostCents: null, batchRemainingMilli: null, batchExpiryDate: null },
+      },
+    ],
+    dataQuality: [
+      { code: 'missing_price', severity: 'warning', productId: 'PRD-dsc', message: 'Product dscsdc has no selling price.' },
+    ],
+  };
+
+  // The role must be threaded through: an earlier version hardcoded 'admin'
+  // here, so the viewer test was authenticated as an admin and passed nothing.
+  function stubBlocked(role: 'admin' | 'viewer' = 'admin') {
+    return stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor(role) };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-blocked', analysisDate: '2026-12-08', status: 'proposed' }] } };
+      }
+      if (method === 'PUT' && url.includes('/api/inventory/products/')) return { status: 200, body: { success: true } };
+      if (method === 'POST' && url.includes('/recalculate')) return { status: 200, body: { success: true, plan: planBlocked } };
+      if (url.includes('/api/intelligence/plans/')) return { status: 200, body: { success: true, plan: planBlocked } };
+      return { status: 404, body: {} };
+    });
+  }
+
+  test('the fix button opens a form for the product the warning named', async () => {
+    stubBlocked();
+    const page = await renderPage('admin');
+    await settle(4);
+
+    const buttons = buttonsWithText(page.container, 'استكمل البيانات');
+    assert.ok(buttons.length >= 1, 'no inline fix offered — the owner is sent hunting again');
+    await act(async () => { buttons[0].click(); });
+    await settle(2);
+
+    const text = page.container.textContent || '';
+    assert.match(text, /استكمال بيانات الصنف/, 'the fix dialog did not open');
+    assert.match(text, /dscsdc/, 'the dialog does not name the product being edited');
+    assert.match(text, /سعر البيع للوحدة/, 'the price field is missing');
+    // For a missing price, the engine unblocks pricing decisions — say that, not
+    // the margin text that belongs to a missing cost.
+    assert.match(text, /مرشحاً لقرارات التسعير/, 'the dialog does not explain what the fix unblocks');
+    await page.cleanup();
+  });
+
+  test('saved value reaches the repository contract in EGP, then the plan recalculates', async () => {
+    const calls = stubBlocked();
+    const page = await renderPage('admin');
+    await settle(4);
+
+    await act(async () => { buttonsWithText(page.container, 'استكمل البيانات')[0].click(); });
+    await settle(2);
+
+    const input = page.container.querySelector('input[inputmode="decimal"], input[inputmode="numeric"]') as HTMLInputElement | null;
+    assert.ok(input, 'no decimal input in the fix dialog');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, '8.50');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await settle(1);
+
+    await act(async () => { buttonsWithText(page.container, 'حفظ')[0].click(); });
+    await settle(4);
+
+    const put = calls.find(call => call.method === 'PUT' && call.url.includes('/api/inventory/products/'));
+    assert.ok(put, 'no PUT was issued — the fix never reached the server');
+    assert.match(put!.url, /PRD-dsc/);
+    const body = JSON.parse(String(put!.body));
+    // EGP with decimals. Sending 850 here would set the price to 850 EGP.
+    assert.deepEqual(body, { salePrice: 8.5 }, `wrong payload shape: ${String(put!.body)}`);
+
+    const recalc = calls.find(call => call.method === 'POST' && call.url.includes('/recalculate'));
+    assert.ok(recalc, 'the plan was not recalculated, so the fix looks like it did nothing');
+    await page.cleanup();
+  });
+
+  test('an invalid amount is refused before anything is saved', async () => {
+    const calls = stubBlocked();
+    const page = await renderPage('admin');
+    await settle(4);
+
+    await act(async () => { buttonsWithText(page.container, 'استكمل البيانات')[0].click(); });
+    await settle(2);
+
+    const input = page.container.querySelector('input[inputmode="decimal"], input[inputmode="numeric"]') as HTMLInputElement | null;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input!, '0');
+      input!.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await settle(1);
+    await act(async () => { buttonsWithText(page.container, 'حفظ')[0].click(); });
+    await settle(3);
+
+    const put = calls.find(call => call.method === 'PUT');
+    assert.ok(!put, 'a zero price was sent to the server — the warning would come straight back');
+    assert.match(page.container.textContent || '', /أكبر من صفر/);
+    await page.cleanup();
+  });
+
+  test('a server refusal is shown and the dialog stays open', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-blocked', analysisDate: '2026-12-08', status: 'proposed' }] } };
+      }
+      if (method === 'PUT') return { status: 400, body: { success: false, error: 'الباركود مسجل بالفعل لصنف آخر' } };
+      if (url.includes('/api/intelligence/plans/')) return { status: 200, body: { success: true, plan: planBlocked } };
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle(4);
+    await act(async () => { buttonsWithText(page.container, 'استكمل البيانات')[0].click(); });
+    await settle(2);
+
+    const input = page.container.querySelector('input[inputmode="decimal"], input[inputmode="numeric"]') as HTMLInputElement | null;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input!, '8.50');
+      input!.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await settle(1);
+    await act(async () => { buttonsWithText(page.container, 'حفظ')[0].click(); });
+    await settle(4);
+
+    const text = page.container.textContent || '';
+    assert.match(text, /الباركود مسجل بالفعل/, "the server's own error was swallowed");
+    assert.match(text, /استكمال بيانات الصنف/, 'the dialog closed as if the save had worked');
+    await page.cleanup();
+  });
+
+  test('a viewer is not offered the fix, and gets the route instead', async () => {
+    stubBlocked('viewer');
+    const page = await renderPage('viewer');
+    await settle(4);
+    assert.equal(buttonsWithText(page.container, 'استكمل البيانات').length, 0, 'a viewer must not be offered an edit');
+    await page.cleanup();
+  });
+});

@@ -16,6 +16,7 @@ export * from './lifecycle';
 export * from './supersede';
 export * from './decisionBrief';
 export * from './warningGuide';
+export * from './warningFix';
 export * from './scenario';
 export * from './backtest';
 export * from './robust';

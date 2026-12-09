@@ -44,6 +44,8 @@ import type {
 import { explainEmptyPlan } from '../intelligence/planEmptyState';
 import { buildDecisionBrief } from '../intelligence/decisionBrief';
 import { summarizeWarnings } from '../intelligence/warningGuide';
+import { groupFixesByProduct, type ProductFixGroup } from '../intelligence/warningFix';
+import { DataFixDialog } from '../components/intelligence/DataFixDialog';
 import {
   buildCalculationSteps,
   buildWhyExplanation,
@@ -510,6 +512,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const [showPlanInfo, setShowPlanInfo] = useState(false);
   /** What the last run reused from earlier reviews, and what it could not. */
   const [warningsCollapsed, setWarningsCollapsed] = useState(false);
+  const [fixTarget, setFixTarget] = useState<ProductFixGroup | null>(null);
   const [carryInfo, setCarryInfo] = useState<{
     carried: Array<{ actionId: string; status: string; fromPlanId: string; reviewedBy?: string }>;
     notCarried: Array<{ actionId: string; previousStatus: string; reason: string }>;
@@ -789,6 +792,21 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const brief = useMemo(() => buildDecisionBrief(plan, 4), [plan]);
   // "7 تحذيرات" was 5 design notes and 2 fixable data gaps. Split them.
   const warningSummary = useMemo(() => summarizeWarnings(plan?.dataQuality), [plan?.dataQuality]);
+
+  /**
+   * The products whose missing price/cost is blocking pricing decisions.
+   *
+   * Names come from the plan's own actions, so the dialog says "كيك شوكولاتة"
+   * rather than a product id — the plan already knows the name it used when it
+   * decided to block.
+   */
+  const fixGroups = useMemo(() => {
+    const names: Record<string, string> = {};
+    for (const action of plan?.actions ?? []) {
+      if (action.productId && action.productName) names[action.productId] = action.productName;
+    }
+    return groupFixesByProduct(warningSummary.data, names);
+  }, [warningSummary.data, plan?.actions]);
 
   const openExpectedRecoveryCents = useMemo(() => {
     if (!plan) return 0;
@@ -1327,11 +1345,26 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                           <div className="mt-0.5 text-xs leading-5 text-warning-text/90">{group.fix}</div>
                         )}
                       </div>
-                      {group.route && (
-                        <Button variant="outline" size="md" onClick={() => navigate(group.route!.href)}>
-                          {group.route.label}
-                        </Button>
-                      )}
+                      {(() => {
+                        // Fix it here when we know how, rather than sending the
+                        // owner hunting for one product in the inventory screen.
+                        const target = fixGroups.find(
+                          candidate => candidate.codes.includes(group.code) && candidate.productId === group.productIds[0],
+                        ) ?? fixGroups.find(candidate => candidate.codes.includes(group.code));
+                        if (target && isAdmin && !isViewer) {
+                          return (
+                            <Button variant="outline" size="md" onClick={() => setFixTarget(target)}>
+                              استكمل البيانات
+                            </Button>
+                          );
+                        }
+                        if (!group.route) return null;
+                        return (
+                          <Button variant="outline" size="md" onClick={() => navigate(group.route!.href)}>
+                            {group.route.label}
+                          </Button>
+                        );
+                      })()}
                     </li>
                   ))}
                 </ul>
@@ -1740,6 +1773,34 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
           </div>
         )}
       </Dialog>
+
+      {/*
+        Inline fix for a blocked product field. On save we re-run the plan, because
+        the whole point of filling the field is that the recommendations it blocked
+        should now appear — leaving the plan stale would look like nothing happened.
+      */}
+      <DataFixDialog
+        group={fixTarget}
+        onClose={() => setFixTarget(null)}
+        userId={currentUser?.id}
+        onSaved={async () => {
+          const res = await apiFetch(
+            `/api/intelligence/plans/${encodeURIComponent(plan?.id ?? '')}/recalculate`,
+            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) },
+            currentUser?.id,
+          );
+          const payload = await res.json().catch(() => ({}));
+          if (res.ok && payload?.plan) {
+            setPlan(payload.plan as InventoryPlan);
+            setSelectedIds(new Set());
+            await load();
+            showToast('تم حفظ البيانات وتحديث الخطة', 'success');
+          } else {
+            // The data is saved even if the recalculation is not; say exactly that.
+            showToast('تم حفظ البيانات. تعذر تحديث الخطة — اضغط «إعادة حساب».', 'info');
+          }
+        }}
+      />
     </PageContainer>
   );
 };
