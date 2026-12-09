@@ -17,6 +17,7 @@
  */
 
 import { createInventoryRepository } from '../inventoryRepository';
+import { resolveOcrEngines } from './ocrEngine';
 import type { AuthedCtx } from '../supabase/auth';
 import { canManage, canWrite, json, readBody } from '../supabase/auth';
 import { FILES, commitStore, diffStore, fingerprintOf, getRecord, listRecords, loadStore, putRecord } from '../supabase/store';
@@ -32,6 +33,9 @@ import {
   validateCandidate,
   extractSpreadsheet,
   extractText,
+  extractFromOcr,
+  diagnoseFailure,
+  runOcrCascade,
   resolveVisionProvider,
   prepareImageForVision,
   buildVisionExpectations,
@@ -294,6 +298,87 @@ interface UploadInput {
  * With no key configured the behaviour is unchanged and honest: `NOT_CONFIGURED`,
  * never a guess.
  */
+
+/**
+ * The deterministic reader, used when the model is unavailable or unhelpful.
+ *
+ * This is the "second reader" the spec requires: OCR engines produce geometry, the
+ * pure rules in `src/intake/receipt.ts` turn that geometry into lines and header
+ * fields, and the SAME `ExtractionResult` contract comes out — so validation,
+ * drafting, review and posting downstream cannot tell the two readers apart.
+ *
+ * Returns null when no engine produced usable text, and leaves a diagnosis-shaped
+ * issue behind so the caller can explain what actually went wrong.
+ */
+async function extractByOcrRules(
+  input: UploadInput,
+  prepared: { bytes: Uint8Array; mimeType: string; width: number | null; height: number | null },
+  issues: ValidationIssue[],
+): Promise<ExtractionResult | null> {
+  const engines = resolveOcrEngines(process.env);
+  if (!engines.length) {
+    // Not a document problem: nothing on this deployment can read pixels yet.
+    issues.push({
+      code: 'NOT_CONFIGURED',
+      severity: 'warning',
+      message:
+        'خدمة القراءة الآلية للصور مش مُعدّة في هذا التشغيل. تقدر تكمّل المراجعة بإدخال البنود يدوياً أو رفع ملف Excel أو لصق نص الفاتورة.',
+      field: 'source',
+      details: { failureCode: 'PROCESSING_FAILED', reason: 'no_ocr_engine_configured' },
+    } as ValidationIssue);
+    return null;
+  }
+
+  const outcome = await runOcrCascade(engines, {
+    variants: [{ variant: 'original', bytes: prepared.bytes, mimeType: prepared.mimeType }],
+  });
+
+  const pages = outcome.winner ? outcome.pages : [];
+  if (!outcome.winner || !pages.length) {
+    const codes = outcome.attempts.map(attempt => attempt.code).filter(Boolean) as string[];
+    const diagnosis = diagnoseFailure({
+      mimeType: input.mimeType,
+      pixels: prepared.width && prepared.height ? { width: prepared.width, height: prepared.height } : null,
+      providerCodes: codes,
+      providerUnavailable: codes.some(code => /TIMEOUT|RATE_LIMITED|PROVIDER_ERROR|ENGINE_UNAVAILABLE/.test(code)),
+      recoveredChars: 0,
+      enginesAttempted: engines.length,
+    });
+    issues.push({
+      code: 'SOURCE_UNREADABLE',
+      severity: 'blocker',
+      message: diagnosis.messageAr,
+      field: 'source',
+      details: { failureCode: diagnosis.code, engineCodes: codes.join(','), actionAr: diagnosis.actionAr },
+    });
+    return null;
+  }
+
+  const extraction = extractFromOcr(pages);
+  const readable = extraction.lines.length > 0 || extraction.fields.invoiceNumber || extraction.fields.netTotal;
+
+  // A read that recovered nothing usable is reported, not passed on as an empty
+  // document — that would look like an invoice with no items.
+  if (!readable) {
+    const diagnosis = diagnoseFailure({
+      mimeType: input.mimeType,
+      pixels: prepared.width && prepared.height ? { width: prepared.width, height: prepared.height } : null,
+      recoveredChars: pages.reduce((sum: number, page) => sum + page.charCount, 0),
+      enginesAttempted: engines.length,
+    });
+    issues.push({
+      code: 'SOURCE_UNREADABLE',
+      severity: 'blocker',
+      message: diagnosis.messageAr,
+      field: 'source',
+      details: { failureCode: diagnosis.code, actionAr: diagnosis.actionAr },
+    });
+    return null;
+  }
+
+  extraction.warnings = [...(extraction.warnings || []), 'قُرئت الفاتورة بمحرك قراءة بديل (بدون نموذج لغوي). راجع الأرقام قبل الاعتماد.'];
+  return extraction;
+}
 export async function extractForUpload(
   input: UploadInput & { catalog?: Catalog },
   /**
@@ -315,11 +400,19 @@ export async function extractForUpload(
       const extraction = extractSpreadsheet(input.bytes);
       return { extraction, issues, status: 'needs_review' };
     } catch (error: any) {
+      // A spreadsheet we cannot parse is a corrupt/unsupported product, and the
+      // user's next action is different from a blurred photo's.
+      const diagnosis = diagnoseFailure({ mimeType: input.mimeType, undecodable: true });
       issues.push({
         code: 'SOURCE_UNREADABLE',
         severity: 'blocker',
-        message: 'تعذر قراءة ملف Excel. تأكد أنه ملف .xlsx أو .csv صالح.',
-        details: { reason: String(error?.message || 'parse_error').slice(0, 200) },
+        message: diagnosis.messageAr,
+        field: 'source',
+        details: {
+          reason: String(error?.message || 'parse_error').slice(0, 200),
+          failureCode: diagnosis.code,
+          actionAr: diagnosis.actionAr,
+        },
       });
       return { extraction: null, issues, status: 'failed' };
     }
@@ -402,12 +495,36 @@ export async function extractForUpload(
     });
 
     if (!outcome.ok) {
+      /**
+       * The model could not read it — but it is NOT the only reader. Run whatever
+       * OCR engines this deployment has and extract with the deterministic rules
+       * instead. Partial success beats a hard failure, and when there are no
+       * engines either, the diagnosis says which of the two problems it was.
+       */
+      const fallback = await extractByOcrRules(input, prepared, issues);
+      if (fallback) return { extraction: fallback, issues, status: 'needs_review' };
+
+      const impossible = /^(TIMEOUT|RATE_LIMITED|PROVIDER_ERROR|ENGINE_UNAVAILABLE|NOT_CONFIGURED)$/i.test(outcome.code);
+      const diagnosis = diagnoseFailure({
+        mimeType: input.mimeType,
+        pixels: prepared.width && prepared.height ? { width: prepared.width, height: prepared.height } : null,
+        providerCodes: [outcome.code],
+        providerUnavailable: impossible,
+        recoveredChars: 0,
+        enginesAttempted: 1,
+      });
       issues.push({
         code: 'SOURCE_UNREADABLE',
         severity: 'blocker',
-        message: outcome.message,
+        message: diagnosis.messageAr,
         field: 'source',
-        details: { visionCode: outcome.code },
+        details: {
+          // The raw provider code is for support, never the headline.
+          failureCode: diagnosis.code,
+          visionCode: outcome.code,
+          actionAr: diagnosis.actionAr,
+          retryable: diagnosis.retryable,
+        },
       });
       return { extraction: null, issues, status: 'failed' };
     }
@@ -449,11 +566,13 @@ export async function extractForUpload(
     return { extraction: extractText(new TextDecoder().decode(input.bytes)), issues, status: 'needs_review' };
   }
 
+  const diagnosis = diagnoseFailure({ mimeType: input.mimeType, sizeBytes: input.bytes.length });
   issues.push({
     code: 'SOURCE_UNREADABLE',
     severity: 'blocker',
-    message: 'نوع الملف غير مدعوم. المسموح: صور، PDF بمساعدة، Excel، CSV أو نص.',
+    message: diagnosis.messageAr,
     field: 'source',
+    details: { failureCode: diagnosis.code, actionAr: diagnosis.actionAr },
   });
   return { extraction: null, issues, status: 'failed' };
 }

@@ -90,7 +90,14 @@ describe('uploading a photo reaches the vision provider', () => {
     );
     assert.equal(outcome.status, 'failed');
     assert.equal(outcome.extraction, null);
-    assert.ok(outcome.issues.some(issue => /أوضح/.test(issue.message)));
+    const blocker = outcome.issues.find(issue => issue.severity === 'blocker')!;
+    // The headline is a DIAGNOSIS in the user's words, not the provider's raw code
+    // or its own sentence: it says the photo was looked at and nothing was legible,
+    // and tells the user to re-shoot closer and flatter.
+    assert.match(blocker.message, /مفيش أي حروف|مقروءة|غير واضحة/);
+    assert.match(String((blocker.details as any)?.actionAr), /صوّر|أقرب|الإضاءة|أوضح/);
+    assert.doesNotMatch(blocker.message, /UNREADABLE/);
+    assert.equal((blocker.details as any)?.failureCode, 'NO_TEXT_DETECTED');
   });
 
   test('a PDF is accepted when a provider is configured', async () => {

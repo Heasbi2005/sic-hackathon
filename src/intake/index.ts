@@ -48,3 +48,22 @@ export type {
   GeminiVisionConfig,
 } from './extract/visionProvider';
 export type { PrepOptions, PrepResult } from './extract/imagePrep';
+
+// ---------------------------------------------------------------------------
+// Invoice intelligence engine (staged pipeline)
+// ---------------------------------------------------------------------------
+// Pure stages. The transport and the optional native image/OCR adapters live
+// under `server/intake/`; nothing below this line touches the network, the disk
+// or the clock.
+export * from './degradation';
+export * from './diagnostics';
+export * from './layout';
+export * from './labels';
+export * from './fields';
+export * from './consensus';
+export * from './receipt';
+export * from './reconcile';
+export * from './pipeline';
+export * from './ocr/types';
+export { runOcrCascade, isGoodEnough } from './ocr/orchestrator';
+export type { OrchestratorOptions, OrchestratorResult, AttemptRecord } from './ocr/orchestrator';

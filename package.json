@@ -15,6 +15,7 @@
     "clean": "rm -rf dist server.js",
     "test": "node scripts/test-isolated.mjs && npm run test:supabase && npm run test:agent && npm run test:intelligence && npm run test:intake",
     "test:agent": "tsx --test tests/agent/*.test.ts",
+    "ocr:service": "node scripts/ocr-service.example.mjs",
     "test:intelligence": "tsx --test tests/intelligence/*.test.ts",
     "test:intake": "tsx --test tests/intake/*.test.ts",
     "seed": "node scripts/seed-supabase.mjs",
