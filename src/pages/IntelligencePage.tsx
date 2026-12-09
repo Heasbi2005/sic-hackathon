@@ -6,6 +6,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
   AlertTriangle,
   AtSign,
   ChevronDown,
@@ -39,6 +40,7 @@ import type {
   PlanListEntry,
   PriorityClass,
 } from '../intelligence/types';
+import { explainEmptyPlan } from '../intelligence/planEmptyState';
 import {
   buildCalculationSteps,
   buildWhyExplanation,
@@ -556,14 +558,22 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
           body: JSON.stringify({}),
         },
         currentUser?.id
-      );
+      ).catch(() => {
+        throw new Error('تعذر الوصول إلى الخادم. تحقّق من الاتصال ثم أعد المحاولة.');
+      });
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.error || 'تعذر إنشاء الخطة');
+      if (!res.ok) throw new Error(payload?.error || `تعذر إنشاء الخطة (${res.status})`);
       setPlan(payload.plan as InventoryPlan);
       setSelectedIds(new Set());
+      setShowPlanInfo(false);
       showToast('تم إنشاء خطة العمل من بيانات المخزون الحالية', 'success');
     } catch (err: any) {
-      setError(err?.message || 'تعذر إنشاء الخطة');
+      // Set BOTH the inline error and a toast: the empty state is centred, so an
+      // error rendered above the fold was easy to miss and looked like a dead
+      // button. A refusal must never be silent.
+      const message = err?.message || 'تعذر إنشاء الخطة';
+      setError(message);
+      showToast(message, 'error');
     } finally {
       setStarting(false);
     }
@@ -1229,11 +1239,98 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             })}
           </div>
 
+          {/*
+            What the analysis actually covered. The plan already carried these
+            numbers in `summary` and the page never showed them, so "the result
+            is not what we did" was a fair complaint: the only evidence on screen
+            was a one-line subtitle.
+          */}
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: 'أصناف تم تحليلها', value: plan.summary?.productsAnalyzed },
+              { label: 'تحتاج إجراء', value: plan.summary?.actionsProposed },
+              { label: 'حرجة', value: plan.summary?.criticalIssues },
+              { label: 'تحذيرات بيانات', value: plan.summary?.dataQualityWarnings },
+            ].map(stat => (
+              <div
+                key={stat.label}
+                className="rounded-md border border-border-default bg-surface-card px-3 py-2"
+              >
+                <dt className="text-xs text-text-muted">{stat.label}</dt>
+                <dd className="mt-0.5 text-lg font-bold tabular-nums text-text-heading ltr-isolate">
+                  {typeof stat.value === 'number' ? stat.value.toLocaleString('en-US') : '—'}
+                </dd>
+              </div>
+            ))}
+          </dl>
+
           {sortedVisibleActions.length === 0 ? (
-            <EmptyState
-              title="لا توجد توصيات في هذا التصنيف"
-              description="تظهر التوصيات فقط عند تحقق شروط القواعد الحتمية."
-            />
+            /*
+              An empty plan is the most common first-run experience, and it used
+              to say "no recommendations in this category" — a filter message —
+              even when nothing had been filtered and the real answer was "we
+              looked at your stock and every rule stayed quiet". The plan
+              already carries what it analysed; show it.
+            */
+            (() => {
+              const verdict = explainEmptyPlan(plan, plan.actions.length, sortedVisibleActions.length);
+              return (
+                <div className="rounded-lg border border-border-default bg-surface-card p-6">
+                  <div className="flex flex-col items-center gap-2 text-center">
+                    {verdict.kind === 'noInventory' ? (
+                      <AlertTriangle className="size-8 text-warning" aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 className="size-8 text-success" aria-hidden="true" />
+                    )}
+                    <h3 className="text-lg font-semibold text-text-heading">{verdict.headline}</h3>
+                    <p className="max-w-xl text-sm leading-6 text-text-muted">{verdict.detail}</p>
+                  </div>
+
+                  <dl className="mx-auto mt-5 grid max-w-lg grid-cols-3 gap-2">
+                    {verdict.facts.map(fact => (
+                      <div
+                        key={fact.label}
+                        className="rounded-md border border-border-default bg-surface-muted/40 px-3 py-2 text-center"
+                      >
+                        <dt className="text-[11px] text-text-muted">{fact.label}</dt>
+                        <dd className="mt-0.5 text-base font-semibold tabular-nums text-text-heading ltr-isolate">
+                          {fact.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+
+                  {verdict.blockers.length > 0 && (
+                    <div className="mx-auto mt-4 max-w-lg rounded-md border border-warning/40 bg-warning-bg p-3 text-sm text-warning-text">
+                      <div className="mb-1 font-semibold">بيانات ناقصة تمنع التوصية</div>
+                      <ul className="space-y-1">
+                        {verdict.blockers.slice(0, 5).map(blocker => (
+                          <li key={blocker.code} className="flex gap-2">
+                            <span className="font-mono text-xs opacity-70 ltr-isolate">{blocker.code}</span>
+                            <span>{blocker.message}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {verdict.kind === 'noInventory' && (
+                    <p className="mx-auto mt-3 max-w-lg text-center text-xs text-text-muted">
+                      ابدأ بإضافة صنف من <span className="font-medium text-text-body">المخزون ← الأصناف</span>،
+                      أو استلم بضاعة من <span className="font-medium text-text-body">المشتريات ← استلام بضاعة</span>.
+                    </p>
+                  )}
+
+                  {verdict.kind === 'filterHidesRows' && (
+                    <div className="mt-4 text-center">
+                      <Button variant="outline" size="md" onClick={() => setFilter('all')}>
+                        عرض كل التوصيات
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           ) : (
             <div className="space-y-6">
               {renderSection('تحتاج قرارك', groupedSections.needsDecision, {
