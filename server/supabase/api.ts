@@ -40,6 +40,7 @@ import {
 import { acceptInvitation, handleSaaS } from '../team/http';
 import { handleIntelligence } from './intelligence';
 import { handleIntake } from '../intake/http';
+import { handleRecipes } from '../recipes/http';
 
 export type { ApiEnv };
 
@@ -582,6 +583,10 @@ async function route(ctx: Ctx): Promise<Response> {
   if (path.startsWith('/api/intake')) {
     const intake = await handleIntake(authed, body);
     if (intake) return intake;
+  }
+  if (path.startsWith('/api/recipes')) {
+    const recipes = await handleRecipes(authed, body);
+    if (recipes) return recipes;
   }
   if (path.startsWith('/api/inventory/')) return handleInventory(authed, body);
   const saas = await handleSaaS(authed, body);

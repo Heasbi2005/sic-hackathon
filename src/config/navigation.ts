@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   Boxes,
+  BookOpen,
   ClipboardCheck,
   FileScan,
   FileSpreadsheet,
@@ -138,6 +139,13 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         labelKey: 'nav.inventoryMovements',
         icon: ArrowLeftRight,
         route: '/inventory/movements',
+        allowedRoles: ['admin', 'staff', 'viewer'],
+      },
+      {
+        id: 'recipes',
+        labelKey: 'nav.recipes',
+        icon: BookOpen,
+        route: '/recipes',
         allowedRoles: ['admin', 'staff', 'viewer'],
       },
       {

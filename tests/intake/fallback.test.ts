@@ -57,6 +57,8 @@ afterEach(() => {
 });
 
 function useEngine(response: unknown = OCR_RESPONSE, status = 200): void {
+  // Exercise the configured HTTP adapter without invoking the real local model.
+  process.env.INTAKE_OCR_ENGINE = 'http';
   process.env.INTAKE_OCR_URL = 'https://ocr.test/run';
   globalThis.fetch = (async () =>
     new Response(JSON.stringify(response), { status, headers: { 'content-type': 'application/json' } })) as typeof fetch;
@@ -121,6 +123,7 @@ describe('the engine is down too', () => {
 
 describe('nothing is configured at all', () => {
   test('the reviewer is told what is missing and how to keep working', async () => {
+    process.env.INTAKE_OCR_ENGINE = 'http';
     delete process.env.INTAKE_OCR_URL;
     const outcome = await extractForUpload(
       { fileName: 'invoice.jpg', mimeType: 'image/jpeg', bytes: pngBytes(), tenantId: 't1' },
