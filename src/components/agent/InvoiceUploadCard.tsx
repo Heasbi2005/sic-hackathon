@@ -63,11 +63,33 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
   const [result, setResult] = useState<UploadResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastFile, setLastFile] = useState<{ file: File; text?: string } | null>(null);
+  /**
+   * Whether the deployment can actually read a photo. Read from the server rather
+   * than assumed: this used to be hardcoded off, which would now hide a working
+   * capability, and hardcoding it on would offer a broken one.
+   */
+  const [visionReady, setVisionReady] = useState(false);
 
   useEffect(() => {
     if (!showPaste) return;
     pasteRef.current?.focus();
   }, [showPaste]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiFetch('/api/intake/config', undefined, userId);
+        const body = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok) setVisionReady(Boolean(body?.visionConfigured));
+      } catch {
+        // Keep the honest default: no vision.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
 
   const readAsBase64 = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
@@ -157,10 +179,14 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       file.type === 'application/pdf' ||
       file.type.startsWith('image/');
     if (isVisionOnly) {
-      setResult(null);
-      setError(
-        'قراءة الصور وملفات PDF تحتاج خدمة قراءة مستندات غير مربّطة بهذا التشغيل. ارفع ملف Excel أو CSV، أو ألصق نص الفاتورة بالأسفل.',
-      );
+      if (!visionReady) {
+        setResult(null);
+        setError(
+          'قراءة الصور وملفات PDF تحتاج خدمة قراءة مستندات غير مربّطة بهذا التشغيل. ارفع ملف Excel أو CSV، أو ألصق نص الفاتورة بالأسفل.',
+        );
+        return;
+      }
+      void upload(file);
       return;
     }
     if (!READABLE_EXTENSIONS.some(extension => lower.endsWith(extension))) {
@@ -242,13 +268,20 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       */}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-default bg-surface-muted/40 px-2.5 py-1.5">
         <span className="text-[11px] leading-4 text-text-muted">
-          تصوير الفاتورة أو رفع PDF: غير متاح في هذا التشغيل (خدمة قراءة المستندات غير مربّطة).
+          {visionReady
+            ? 'تصوير الفاتورة أو رفع PDF متاح — تُحسَّن الصورة تلقائياً قبل القراءة، وتُعلَّم السطور غير المؤكدة للمراجعة.'
+            : 'تصوير الفاتورة أو رفع PDF: غير متاح في هذا التشغيل (خدمة قراءة المستندات غير مربّطة).'}
         </span>
         <button
           type="button"
-          disabled
-          title="خدمة قراءة الصور غير مربّطة"
-          className="inline-flex cursor-not-allowed items-center gap-1 rounded border border-border-default px-2 py-0.5 text-[11px] text-text-subtle opacity-60"
+          disabled={!visionReady || busy}
+          onClick={() => cameraRef.current?.click()}
+          title={visionReady ? 'صوّر الفاتورة بالكاميرا' : 'خدمة قراءة الصور غير مربّطة'}
+          className={
+            visionReady
+              ? 'inline-flex cursor-pointer items-center gap-1 rounded border border-brand-600 bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-100'
+              : 'inline-flex cursor-not-allowed items-center gap-1 rounded border border-border-default px-2 py-0.5 text-[11px] text-text-subtle opacity-60'
+          }
         >
           <Camera className="size-3" aria-hidden="true" />
           صورة / PDF
@@ -258,7 +291,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       <input
         ref={fileRef}
         type="file"
-        accept=".xlsx,.xls,.csv,.txt"
+        accept={visionReady ? '.xlsx,.xls,.csv,.txt,.pdf,image/*' : '.xlsx,.xls,.csv,.txt'}
         className="hidden"
         onChange={event => {
           onPicked(event.target.files?.[0]);
@@ -266,7 +299,17 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
         }}
       />
       {/* Kept reachable but inert while vision is unconfigured. */}
-      <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" disabled />
+      <input
+        ref={cameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={event => {
+          onPicked(event.target.files?.[0]);
+          event.target.value = '';
+        }}
+      />
 
       {showPaste && (
         <div className="mt-3 rounded-md border border-border-default bg-surface-muted/30 p-3">

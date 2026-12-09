@@ -27,4 +27,20 @@ export {
   fixtureProvider,
   resolveOcrProvider,
 } from './extract/ocrProvider';
+export {
+  resolveVisionProvider,
+  createGeminiVisionProvider,
+  parseVisionResponse,
+  stripCodeFence,
+  INVOICE_VISION_PROMPT,
+} from './extract/visionProvider';
+export { prepareImageForVision, readImageSize, DEFAULT_MAX_EDGE, DEFAULT_QUALITY } from './extract/imagePrep';
 export type { OcrProvider, OcrRequest, OcrOutcome, OcrConfig } from './extract/ocrProvider';
+export type {
+  VisionProvider,
+  VisionRequest,
+  VisionOutcome,
+  VisionConfig,
+  GeminiVisionConfig,
+} from './extract/visionProvider';
+export type { PrepOptions, PrepResult } from './extract/imagePrep';

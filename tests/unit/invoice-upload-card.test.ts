@@ -306,3 +306,71 @@ describe('the upload card is on the assistant screen and reads invoices', () => 
     await page.cleanup();
   });
 });
+
+describe('the card follows what the server can actually do', () => {
+  test('when vision is configured, a photo is uploaded instead of refused', async () => {
+    const calls = stubIntake(url => {
+      if (url.includes('/api/intake/config')) {
+        return { status: 200, body: { success: true, visionConfigured: true, readingModes: ['spreadsheet', 'text', 'vision'] } };
+      }
+      if (url.includes('/api/intake/documents')) {
+        return { status: 201, body: { success: true, document: { id: 'doc-v', status: 'needs_review' } } };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await mount();
+    await settle(2);
+
+    const camera = buttonWithText(page.container, 'صورة / PDF');
+    assert.ok(camera, 'no camera control');
+    assert.equal(camera!.disabled, false, 'the camera stays disabled even though the server can read photos');
+    assert.match(page.container.textContent || '', /تُحسَّن الصورة تلقائياً/, 'the enhancement is not mentioned');
+
+    await pickFile(page.container, new File([new Uint8Array([0x89, 0x50])], 'invoice.png', { type: 'image/png' }));
+    await settle();
+
+    const post = calls.find(call => call.method === 'POST' && call.url.includes('/api/intake/documents'));
+    assert.ok(post, 'a photo was refused although the server reports vision configured');
+    assert.equal(post!.body.mimeType, 'image/png');
+    await page.cleanup();
+  });
+
+  test('when vision is not configured, the same photo is still refused client-side', async () => {
+    const calls = stubIntake(url => {
+      if (url.includes('/api/intake/config')) {
+        return { status: 200, body: { success: true, visionConfigured: false, readingModes: ['spreadsheet', 'text'] } };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await mount();
+    await settle(2);
+    assert.equal(buttonWithText(page.container, 'صورة / PDF')!.disabled, true);
+
+    await pickFile(page.container, new File([new Uint8Array([0x89])], 'invoice.png', { type: 'image/png' }));
+    await settle();
+    assert.equal(calls.filter(call => call.method === 'POST').length, 0, 'a doomed upload was sent anyway');
+    await page.cleanup();
+  });
+
+  test('a low-confidence read is reported as needing careful review, not as success alone', async () => {
+    stubIntake(url => {
+      if (url.includes('/api/intake/config')) return { status: 200, body: { visionConfigured: true } };
+      if (url.includes('/api/intake/documents')) {
+        return { status: 201, body: { success: true, document: { id: 'doc-low', status: 'needs_review' } } };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await mount();
+    await settle(2);
+    await pickFile(page.container, new File([new Uint8Array([0xff, 0xd8])], 'blurry.jpg', { type: 'image/jpeg' }));
+    await settle();
+
+    const text = page.container.textContent || '';
+    assert.match(text, /راجع البنود قبل الاستلام/, 'the confirmation step is not stated for a photo');
+    assert.match(text, /افتح المراجعة/);
+    await page.cleanup();
+  });
+});

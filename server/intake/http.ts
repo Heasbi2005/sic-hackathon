@@ -32,6 +32,8 @@ import {
   validateCandidate,
   extractSpreadsheet,
   extractText,
+  resolveVisionProvider,
+  prepareImageForVision,
   matchSupplier,
   parseDocumentDate,
   type Candidate,
@@ -265,6 +267,8 @@ interface UploadInput {
   fileName: string;
   mimeType: string;
   bytes: Uint8Array;
+  /** Tenant id, so a vision provider can apply per-tenant quotas. Never from the body. */
+  tenantId?: string;
   /** Optional already-extracted text (PDF viewer, external OCR, manual paste). */
   text?: string;
   /** Optional supplier/customer header override from the reviewer. */
@@ -274,11 +278,28 @@ interface UploadInput {
 /**
  * Run the extraction that is actually available.
  *
- * Real: spreadsheet, text. NOT real: vision. When only an image is supplied and
- * no provider is configured, the document becomes `failed` with
- * `NOT_CONFIGURED` — it does not pretend to have read the photo.
+ * Real: spreadsheet, text, and — when GEMINI_API_KEY is configured — an invoice
+ * photo or PDF through the vision provider.
+ *
+ * The image path is deliberately careful, because a photo is the least reliable
+ * input and the most likely to be believed:
+ *   1. `prepareImageForVision` downscales, applies EXIF rotation, and pushes
+ *      contrast, so a shadowed phone photo is legible before the model sees it;
+ *   2. the model returns strings exactly as printed, never computed totals;
+ *   3. its confidence and per-line uncertainty become review warnings.
+ *
+ * With no key configured the behaviour is unchanged and honest: `NOT_CONFIGURED`,
+ * never a guess.
  */
-export async function extractForUpload(input: UploadInput): Promise<{
+export async function extractForUpload(
+  input: UploadInput,
+  /**
+   * Injected for tests. Production resolves the provider from the environment;
+   * `undefined` means "resolve normally" and `null` means "force unavailable", so
+   * a test can prove the NOT_CONFIGURED path without unsetting an env key.
+   */
+  deps: { visionProvider?: import('../../src/intake/extract/visionProvider').VisionProvider | null } = {},
+): Promise<{
   extraction: ExtractionResult | null;
   issues: ValidationIssue[];
   status: IntakeStatus;
@@ -306,14 +327,87 @@ export async function extractForUpload(input: UploadInput): Promise<{
   }
 
   if (input.mimeType === 'application/pdf' || input.mimeType.startsWith('image/')) {
-    // No OCR provider is wired in this deployment — say so, do not guess.
-    issues.push({
-      code: 'NOT_CONFIGURED',
-      severity: 'blocker',
-      message: 'قراءة الصور وملفات PDF تحتاج خدمة قراءة مستندات غير مربوطة بهذا التشغيل. ارفع ملف Excel أو ألصق نص الفاتورة.',
-      field: 'source',
+    const isImage = input.mimeType.startsWith('image/');
+
+    // Prepare the bytes first: downscale + EXIF rotation + contrast. This is what
+    // makes a shadowed phone photo readable, and it is independent of the model.
+    let prepared = {
+      bytes: input.bytes,
+      mimeType: input.mimeType,
+      enhanced: false,
+      notes: [] as string[],
+      width: null as number | null,
+      height: null as number | null,
+    };
+    if (isImage) {
+      const maxEdge = Number(process.env.INTAKE_VISION_MAX_EDGE || '') || undefined;
+      const prep = await prepareImageForVision(input.bytes, input.mimeType, {
+        keepColor: false,
+        ...(maxEdge ? { maxEdge } : {}),
+      });
+      prepared = {
+        bytes: prep.bytes,
+        mimeType: prep.mimeType,
+        enhanced: prep.enhanced,
+        notes: prep.notes,
+        width: prep.width,
+        height: prep.height,
+      };
+    }
+
+    const vision = deps.visionProvider !== undefined ? deps.visionProvider : resolveVisionProvider({
+      provider: process.env.INTAKE_VISION_PROVIDER,
+      apiKey:
+        process.env.GEMINI_API_KEY ||
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+        process.env.INTAKE_VISION_API_KEY ||
+        '',
+      modelId: process.env.INTAKE_VISION_MODEL_ID,
     });
-    return { extraction: null, issues, status: 'failed' };
+
+    if (!vision) {
+      // Still unavailable, but now say what it takes to turn it on rather than
+      // leaving the operator guessing whether it is broken or unborn.
+      issues.push({
+        code: 'NOT_CONFIGURED',
+        severity: 'blocker',
+        message:
+          'قراءة الصور وملفات PDF تحتاج مفتاح قراءة مستندات (GEMINI_API_KEY) غير مُعدّ في هذا التشغيل. ارفع ملف Excel أو ألصق نص الفاتورة، أو أضف المفتاح لتشغيل قراءة الصور.',
+        field: 'source',
+      });
+      return { extraction: null, issues, status: 'failed' };
+    }
+
+    const outcome = await vision.extract({
+      bytes: prepared.bytes,
+      mimeType: prepared.mimeType,
+      fileName: input.fileName,
+      tenantId: input.tenantId || 'unknown',
+      languages: ['ar', 'en'],
+    });
+
+    if (!outcome.ok) {
+      issues.push({
+        code: 'SOURCE_UNREADABLE',
+        severity: 'blocker',
+        message: outcome.message,
+        field: 'source',
+        details: { visionCode: outcome.code },
+      });
+      return { extraction: null, issues, status: 'failed' };
+    }
+
+    // What the pipeline did to the image is part of the record: a reviewer looking
+    // at a poor scan should know it was enhanced, and that a low-resolution source
+    // was flagged.
+    for (const note of prepared.notes) {
+      (outcome.result.warnings ||= []).push(note);
+    }
+    if (prepared.width && prepared.height) {
+      (outcome.result.fields as any).sourcePixels = `${prepared.width}x${prepared.height}`;
+    }
+
+    return { extraction: outcome.result, issues, status: 'needs_review' };
   }
 
   if (input.mimeType === 'text/plain') {
@@ -1245,10 +1339,23 @@ export async function handleIntake(ctx: AuthedCtx, body: any): Promise<Response 
   }
 
   if (segments[0] === 'config' && method === 'GET') {
+    // Report the truth: the client uses this to decide whether to offer a camera
+    // button at all, so a hardcoded false would hide a working capability and a
+    // hardcoded true would offer a broken one.
+    const vision = resolveVisionProvider({
+      provider: process.env.INTAKE_VISION_PROVIDER,
+      apiKey:
+        process.env.GEMINI_API_KEY ||
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+        process.env.INTAKE_VISION_API_KEY ||
+        '',
+      modelId: process.env.INTAKE_VISION_MODEL_ID,
+    });
     return json({
       success: true,
-      visionConfigured: false,
-      readingModes: ['spreadsheet', 'text'],
+      visionConfigured: Boolean(vision),
+      visionProvider: vision?.name || null,
+      readingModes: vision ? ['spreadsheet', 'text', 'vision'] : ['spreadsheet', 'text'],
       maxBytes: MAX_BYTES,
       allowedTypes: [...ALLOWED_TYPES],
     });
