@@ -1,0 +1,384 @@
+/**
+ * tests/unit/intelligence-page-clicks.test.ts
+ *
+ * The plan screen's buttons were reported as "not working", and the empty state
+ * hides *why*: it shows a create button and nothing else. Reading the code
+ * cannot prove what happens on a click, so this test renders the real page in a
+ * DOM with a fake backend and presses the buttons.
+ *
+ * What it pins:
+ *  - the button is disabled only when it should be, and says so;
+ *  - a click really issues POST /api/intelligence/plans;
+ *  - a server refusal is shown to the user, not swallowed;
+ *  - "no plan yet" and "plan with zero recommendations" are different screens —
+ *    with zero actions the page used to show an inviting "create a plan" button
+ *    while a plan (with no actions) was already there.
+ */
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import { JSDOM } from 'jsdom';
+
+(globalThis as any).React = React;
+
+type FetchCall = { url: string; method: string; body: unknown };
+
+function installDom() {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: 'http://localhost/intelligence',
+    pretendToBeVisual: true,
+  });
+  const g = globalThis as any;
+  g.window = dom.window;
+  g.document = dom.window.document;
+  // Node 20+ defines globalThis.navigator as a getter-only property.
+  Object.defineProperty(g, 'navigator', { value: dom.window.navigator, configurable: true, writable: true });
+  g.HTMLElement = dom.window.HTMLElement;
+  g.Element = dom.window.Element;
+  g.Node = dom.window.Node;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+  g.requestAnimationFrame = (cb: (t: number) => void) => setTimeout(() => cb(Date.now()), 0);
+  g.cancelAnimationFrame = (id: number) => clearTimeout(id);
+  g.sessionStorage = dom.window.sessionStorage;
+  g.localStorage = dom.window.localStorage;
+  if (!g.crypto) g.crypto = dom.window.crypto;
+  // jsdom implements neither; the page's auto-scroll is display-only.
+  dom.window.Element.prototype.scrollIntoView = function scrollIntoView() {};
+  dom.window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+  if (!(dom.window as any).ResizeObserver) {
+    (dom.window as any).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    g.ResizeObserver = (dom.window as any).ResizeObserver;
+  }
+  return dom;
+}
+
+/** Replaces fetch and records every call; `plan` decides each response. */
+function stubBackend(handler: (url: string, method: string) => { status: number; body: unknown }) {
+  const calls: FetchCall[] = [];
+  (globalThis as any).fetch = async (input: any, init?: any) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const method = (init?.method || 'GET').toUpperCase();
+    calls.push({ url, method, body: init?.body });
+    const { status, body } = handler(url, method);
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    } as unknown as Response;
+  };
+  return calls;
+}
+
+const PLAN_EMPTY = {
+  id: 'plan-empty',
+  summary: {
+    productsAnalyzed: 42,
+    productsRequiringAttention: 0,
+    criticalIssues: 0,
+    actionsProposed: 0,
+    actionsByCondition: {},
+    totalInventoryValueAtRiskCents: 0,
+    totalPotentialRecoveryCents: 0,
+    totalNetBenefitCents: 0,
+    dataQualityWarnings: 1,
+    expiredBatchCount: 0,
+    batchesAnalyzed: 17,
+  },
+  dataQuality: [
+    { code: 'NO_SALES_HISTORY', message: 'الصنف «شيبسي» بلا حركة بيع في فترة الرصد', severity: 'blocking' },
+  ],
+  stages: [],
+  tenantId: 't1',
+  analysisDate: '2026-12-08',
+  status: 'active',
+  planHash: 'a'.repeat(64),
+  snapshotHash: 'b'.repeat(64),
+  rulesetVersion: 'rules-2026-12-05.1',
+  algorithmVersion: 'engine-1.0.0',
+  configurationVersion: 'cfg-1',
+  actions: [],
+  config: {},
+};
+
+let dom: JSDOM;
+let render: typeof import('react-dom/client').createRoot;
+let act: typeof import('react').act;
+
+before(async () => {
+  // Must run before react-dom is imported: it captures document/window at load.
+  dom = installDom();
+  const ReactDom = await import('react-dom/client');
+  render = ReactDom.createRoot as any;
+  act = React.act as any;
+});
+
+after(() => {
+  delete (globalThis as any).fetch;
+});
+
+/**
+ * Renders the page inside the REAL provider stack. The session comes from the
+ * fake backend's /api/auth/me, exactly as it does in the browser — no module
+ * patching, so what is tested is the code that ships.
+ */
+async function renderPage(role: string) {
+  const { LocaleProvider } = await import('../../src/context/LocaleContext');
+  const { ToastProvider } = await import('../../src/context/ToastContext');
+  const { RouterProvider } = await import('../../src/router/Router');
+  const { AuthProvider } = await import('../../src/context/AuthContext');
+  const { IntelligencePage } = await import('../../src/pages/IntelligencePage');
+
+  const container = document.getElementById('root')!;
+  container.innerHTML = '';
+  const root = (render as any)(container);
+  const tree = React.createElement(
+    LocaleProvider as any,
+    null,
+    React.createElement(
+      ToastProvider as any,
+      null,
+      React.createElement(
+        RouterProvider as any,
+        null,
+        React.createElement(
+          AuthProvider as any,
+          null,
+          React.createElement(IntelligencePage as any),
+        ),
+      ),
+    ),
+  );
+  await act(async () => {
+    root.render(tree);
+  });
+  return {
+    container,
+    cleanup: async () => {
+      await act(async () => root.unmount());
+    },
+  };
+}
+
+/** Awaits pending microtasks/timers so state updates land. */
+async function settle(rounds = 6) {
+  for (let i = 0; i < rounds; i += 1) {
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    });
+  }
+}
+
+function buttonsWithText(container: HTMLElement, text: string): HTMLButtonElement[] {
+  return Array.from(container.querySelectorAll('button')).filter(button =>
+    (button.textContent || '').replace(/\s+/g, ' ').includes(text),
+  ) as HTMLButtonElement[];
+}
+
+/** What /api/auth/me returns for a signed-in user of the given role. */
+const sessionFor = (role: string) => ({
+  authenticated: true,
+  needsOnboarding: false,
+  user: {
+    id: 'u1',
+    email: 'owner@store.test',
+    fullName: 'مدير المتجر',
+    tenantId: 't1',
+    tenantRole: role,
+    role,
+  },
+});
+
+describe('plan screen: no plan yet', () => {
+  test('shows a working create button that calls the API, and reports a refusal to the user', async () => {
+    const calls = stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [] } };
+      }
+      if (url.endsWith('/api/intelligence/plans') && method === 'POST') {
+        return { status: 403, body: { success: false, error: 'غير مصرح بإنشاء خطة.' } };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle();
+
+    // Empty state is on screen, with the reason it is empty.
+    assert.match(page.container.textContent || '', /لا توجد خطة بعد/);
+
+    const [create] = buttonsWithText(page.container, 'إنشاء خطة جديدة');
+    assert.ok(create, 'the create-plan button is missing from the empty state');
+    assert.equal(create.disabled, false, 'an admin must be able to create a plan');
+    assert.equal(create.getAttribute('aria-disabled'), null);
+
+    await act(async () => {
+      create.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    });
+    await settle();
+
+    const posts = calls.filter(call => call.method === 'POST' && call.url.endsWith('/api/intelligence/plans'));
+    assert.equal(posts.length, 1, 'clicking the button did not issue exactly one POST');
+
+    // The refusal must be visible, not silent. This is the reported symptom:
+    // "the button does not work" is what a swallowed error looks like.
+    const text = page.container.textContent || '';
+    assert.match(text, /غير مصرح بإنشاء خطة/, `the server refusal was not shown: "${text.slice(0, 300)}"`);
+
+    await page.cleanup();
+  });
+
+  test('a viewer sees the button disabled, so the click cannot be mistaken for a bug', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('viewer') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [] } };
+      }
+      return { status: 403, body: { success: false, error: 'forbidden' } };
+    });
+
+    const page = await renderPage('viewer');
+    await settle();
+
+    const [create] = buttonsWithText(page.container, 'إنشاء خطة جديدة');
+    assert.ok(create, 'the button should still be visible for a viewer');
+    assert.equal(create.disabled, true, 'a viewer must not be able to click a write action');
+    await page.cleanup();
+  });
+});
+
+describe('plan screen: a plan that produced no recommendations', () => {
+  test('does not invite the user to create another plan', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-empty', analysisDate: '2026-12-08', status: 'active' }] } };
+      }
+      if (url.includes('/api/intelligence/plans/')) {
+        return { status: 200, body: { success: true, plan: PLAN_EMPTY } };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle();
+
+    const text = page.container.textContent || '';
+    // A plan exists, so the page must not claim there is none.
+    assert.ok(!/لا توجد خطة بعد/.test(text), 'a plan exists but the empty-plan screen was shown');
+    // It must NOT report a filter problem when nothing is filtered.
+    assert.ok(
+      !/لا توجد توصيات في هذا التصنيف/.test(text),
+      'zero actions was reported as a filter miss, which sends the user looking for a filter',
+    );
+    // It must say what was analysed and why nothing fired.
+    assert.match(text, /تم تحليل المخزون ولم يخرج بتوصية/, `missing the explanation: "${text.slice(0, 400)}"`);
+    assert.match(text, /42/, 'the number of products analysed is not shown');
+    assert.match(text, /17/, 'the number of batches analysed is not shown');
+    // And name the blocking data problem rather than hiding it.
+    assert.match(text, /NO_SALES_HISTORY/, 'the blocking data-quality reason was not shown');
+    await page.cleanup();
+  });
+});
+
+describe('plan screen: a refusal is never silent', () => {
+  test('a 403 on create shows the server message and keeps the button usable', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [] } };
+      }
+      if (url.endsWith('/api/intelligence/plans') && method === 'POST') {
+        return { status: 403, body: { success: false, error: 'غير مصرح بإنشاء خطة.' } };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle();
+    const [create] = buttonsWithText(page.container, 'إنشاء خطة جديدة');
+
+    await act(async () => {
+      create.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    });
+    await settle();
+
+    assert.match(page.container.textContent || '', /غير مصرح بإنشاء خطة/);
+    // The second click must work too: the button must not latch into "starting".
+    const [again] = buttonsWithText(page.container, 'إنشاء خطة جديدة');
+    assert.ok(again, 'the button disappeared after a failure');
+    assert.equal(again.disabled, false, 'the button stayed disabled after a failed attempt, so it looks dead');
+    await page.cleanup();
+  });
+
+  test('a network failure is reported in words a user can act on', async () => {
+    let postAttempts = 0;
+    (globalThis as any).fetch = async (input: any, init?: any) => {
+      const url = typeof input === 'string' ? input : input.url;
+      const method = (init?.method || 'GET').toUpperCase();
+      if (url.includes('/api/auth/me')) {
+        return { ok: true, status: 200, headers: new Headers(), json: async () => sessionFor('admin') } as unknown as Response;
+      }
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { ok: true, status: 200, headers: new Headers(), json: async () => ({ success: true, plans: [] }) } as unknown as Response;
+      }
+      postAttempts += 1;
+      throw new TypeError('Failed to fetch');
+    };
+
+    const page = await renderPage('admin');
+    await settle();
+    const [create] = buttonsWithText(page.container, 'إنشاء خطة جديدة');
+    await act(async () => {
+      create.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    });
+    await settle();
+
+    assert.ok(postAttempts > 0, 'no request was attempted');
+    assert.match(
+      page.container.textContent || '',
+      /تعذر الوصول إلى الخادم|تعذر إنشاء الخطة/,
+      'a network failure produced no visible message',
+    );
+    await page.cleanup();
+  });
+});
+
+describe('plan screen: nothing to analyse is not good news', () => {
+  test('an empty catalogue gets a different message than a quiet rule set', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-empty', analysisDate: '2026-12-08', status: 'active' }] } };
+      }
+      if (url.includes('/api/intelligence/plans/')) {
+        return {
+          status: 200,
+          body: {
+            success: true,
+            plan: {
+              ...PLAN_EMPTY,
+              summary: { ...PLAN_EMPTY.summary, productsAnalyzed: 0, batchesAnalyzed: 0, dataQualityWarnings: 0 },
+              dataQuality: [],
+            },
+          },
+        };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle();
+    const text = page.container.textContent || '';
+    assert.match(text, /لا يوجد ما يمكن تحليله/);
+    // It must point at the next action, not just state the fact.
+    assert.match(text, /استلام بضاعة/, 'no pointer to how to add stock');
+    await page.cleanup();
+  });
+});
