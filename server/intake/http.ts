@@ -17,7 +17,7 @@
  */
 
 import { createInventoryRepository } from '../inventoryRepository';
-import { resolveOcrEngines } from './ocrEngine';
+import { describeOcrEngines, resolveOcrEngines } from './ocrEngine';
 import { enhanceImage, toStoredQuality } from './imageEnhance';
 import type { AuthedCtx } from '../supabase/auth';
 import { canManage, canWrite, json, readBody } from '../supabase/auth';
@@ -37,6 +37,9 @@ import {
   extractFromOcr,
   diagnoseFailure,
   runOcrCascade,
+  buildProvenance,
+  type ProvenanceRecord,
+  type OcrLine as ExtractionLine,
   resolveVisionProvider,
   prepareImageForVision,
   buildVisionExpectations,
@@ -350,7 +353,25 @@ async function extractByOcrRules(
    */
   variants?: Array<{ variant: 'original' | 'enhanced' | 'binarized'; bytes: Uint8Array; mimeType: string }>,
 ): Promise<ExtractionResult | null> {
-  const engines = resolveOcrEngines(process.env);
+  const configured = resolveOcrEngines(process.env);
+  /**
+   * Drop engines that are not installed for THIS run before treating their absence as
+   * a document failure. The local engine is listed unconditionally by `auto` so the
+   * cascade can diagnose a missing module — but if nothing usable remains, the honest
+   * answer is "this deployment cannot read pixels", which is `NOT_CONFIGURED`, not a
+   * verdict about the photo.
+   */
+  const availability = await Promise.all(
+    configured.map(async engine => {
+      try {
+        return { engine, available: await engine.isAvailable() };
+      } catch {
+        return { engine, available: false };
+      }
+    }),
+  );
+  const engines = availability.filter(entry => entry.available).map(entry => entry.engine);
+  const unavailable = availability.filter(entry => !entry.available).map(entry => entry.engine.name);
   if (!engines.length) {
     // Not a document problem: nothing on this deployment can read pixels yet.
     issues.push({
@@ -359,7 +380,12 @@ async function extractByOcrRules(
       message:
         'خدمة القراءة الآلية للصور مش مُعدّة في هذا التشغيل. تقدر تكمّل المراجعة بإدخال البنود يدوياً أو رفع ملف Excel أو لصق نص الفاتورة.',
       field: 'source',
-      details: { failureCode: 'PROCESSING_FAILED', reason: 'no_ocr_engine_configured' },
+      details: {
+        failureCode: 'PROCESSING_FAILED',
+        reason: 'no_ocr_engine_configured',
+        // Named so support can see WHICH engine is missing, not just that none worked.
+        triedEngines: unavailable.join(',') || 'none',
+      },
     } as ValidationIssue);
     return null;
   }
@@ -424,6 +450,41 @@ async function extractByOcrRules(
   if (winner && winner.variant !== 'original') {
     extraction.warnings.push('النسخة المعدّلة من الصورة هي التي قُرئت بنجاح بعد فشل النسخة الأصلية — ده معناه إن المشكلة كانت في التصوير (ميل/إضاءة)، مش في الفاتورة.');
   }
+  /**
+   * Provenance, built from what the cascade actually did — not from what it was asked
+   * to do. The winning engine and variant are recorded per field, and a value with no
+   * supporting line is marked as such rather than borrowing a neighbour's box.
+   */
+  const linesByPage: Record<number, ExtractionLine[]> = {};
+  for (const page of pages) linesByPage[page.pageIndex + 1] = page.lines ?? [];
+  const provenance: ProvenanceRecord = buildProvenance({
+    source: { engine: winner?.engine ?? null, variant: winner?.variant ?? null, provider: 'rules' },
+    attempts: outcome.attempts.map(attempt => ({
+      engine: attempt.engine,
+      variant: attempt.variant,
+      ok: attempt.ok,
+      code: attempt.code,
+      chars: attempt.chars,
+      durationMs: attempt.durationMs,
+    })),
+    fields: {
+      supplierName: extraction.fields.supplierName,
+      invoiceNumber: extraction.fields.invoiceNumber,
+      date: extraction.fields.date,
+      subtotal: extraction.fields.subtotal,
+      discountTotal: extraction.fields.discountTotal,
+      netTotal: extraction.fields.netTotal,
+      totalPieces: extraction.fields.totalPieces,
+      letterhead: extraction.fields.letterhead,
+    },
+    linesByPage,
+    lineReadings: extraction.lines.map((line, index) => ({
+      index: index + 1,
+      description: line.description,
+      text: null,
+    })),
+  });
+  (extraction as unknown as Record<string, unknown>).provenance = provenance;
   (extraction as unknown as Record<string, unknown>).ocr = {
     engine: winner?.engine ?? null,
     variant: winner?.variant ?? null,
@@ -776,6 +837,11 @@ async function createDocument(ctx: AuthedCtx, body: any): Promise<Response> {
      * Numbers only — the image itself stays in storage under its own key.
      */
     imageQuality: (extraction as unknown as { imageQuality?: unknown })?.imageQuality ?? null,
+    /**
+     * Where every value came from. Stored, not recomputed: re-deriving it on read
+     * would require the OCR geometry, which is deliberately not kept on the document.
+     */
+    provenance: (extraction as unknown as { provenance?: unknown })?.provenance ?? null,
     supplierHint: duplicate ? { duplicateOf: duplicate.id } : null,
     extraction: extraction
       ? {
@@ -1608,11 +1674,26 @@ export async function handleIntake(ctx: AuthedCtx, body: any): Promise<Response 
         '',
       modelId: process.env.INTAKE_VISION_MODEL_ID,
     });
+    /**
+     * The OCR engines, probed rather than asserted.
+     *
+     * `describeOcrEngines` asks each configured engine whether it can actually run,
+     * so an operator can tell "no engine is installed" from "an engine is installed
+     * but its language data is missing" without uploading a photo. The reading modes
+     * the client offers are derived from the probe: offering a camera button that
+     * ends in `NOT_CONFIGURED` is the behaviour this endpoint exists to prevent.
+     */
+    const ocr = await describeOcrEngines(process.env);
+    const readingModes = ['spreadsheet', 'text'];
+    if (ocr.anyAvailable) readingModes.push('ocr');
+    if (vision) readingModes.push('vision');
     return json({
       success: true,
       visionConfigured: Boolean(vision),
       visionProvider: vision?.name || null,
-      readingModes: vision ? ['spreadsheet', 'text', 'vision'] : ['spreadsheet', 'text'],
+      ocrConfigured: ocr.anyAvailable,
+      ocrEngines: ocr.engines,
+      readingModes,
       maxBytes: MAX_BYTES,
       allowedTypes: [...ALLOWED_TYPES],
     });

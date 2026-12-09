@@ -7,7 +7,14 @@
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHttpOcrEngine, parseOcrServiceResponse, resolveOcrEngines } from '../../server/intake/ocrEngine';
+import {
+  createHttpOcrEngine,
+  createLocalTesseractEngine,
+  describeOcrEngines,
+  parseOcrServiceResponse,
+  resolveOcrEngines,
+  toTesseractLines,
+} from '../../server/intake/ocrEngine';
 
 function response(body: unknown, status = 200): Response {
   return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
@@ -137,15 +144,117 @@ describe('the payload validator', () => {
 });
 
 describe('engine selection', () => {
-  test('no configuration means no engines — the caller must report that honestly', () => {
-    assert.deepEqual(resolveOcrEngines({} as NodeJS.ProcessEnv), []);
-  });
-
-  test('primary then fallback, in that order', () => {
+  /**
+   * `auto` now includes the in-process Tesseract engine, which is listed even when the
+   * optional module is absent: the cascade asks each engine whether it is available,
+   * and `ENGINE_UNAVAILABLE` is a diagnosis, not an absence of configuration.
+   */
+  test('auto lists the local engine first, then any configured URLs', () => {
     const engines = resolveOcrEngines({
       INTAKE_OCR_URL: 'https://a.example/ocr',
       INTAKE_OCR_FALLBACK_URL: 'https://b.example/ocr',
     } as unknown as NodeJS.ProcessEnv);
+    assert.deepEqual(engines.map(engine => engine.name), ['tesseract', 'primary-ocr', 'fallback-ocr']);
+    assert.equal(engines[0].capabilities.local, true);
+  });
+
+  test('http-only configuration lists exactly the configured services', () => {
+    const engines = resolveOcrEngines({
+      INTAKE_OCR_ENGINE: 'http',
+      INTAKE_OCR_URL: 'https://a.example/ocr',
+      INTAKE_OCR_FALLBACK_URL: 'https://b.example/ocr',
+    } as unknown as NodeJS.ProcessEnv);
     assert.deepEqual(engines.map(engine => engine.name), ['primary-ocr', 'fallback-ocr']);
+  });
+
+  test('local-only configuration does not invent a remote service', () => {
+    const engines = resolveOcrEngines({ INTAKE_OCR_ENGINE: 'local' } as NodeJS.ProcessEnv);
+    assert.deepEqual(engines.map(engine => engine.name), ['tesseract']);
+  });
+
+  test('an unavailable local engine reports why, and never throws', async () => {
+    const engines = resolveOcrEngines(
+      { INTAKE_OCR_ENGINE: 'local' } as NodeJS.ProcessEnv,
+      { loadModule: async () => { throw new Error('Cannot find module tesseract.js'); } },
+    );
+    assert.equal(engines.length, 1);
+    assert.equal(await engines[0].isAvailable(), false);
+    const outcome = await engines[0].recognize(request);
+    assert.equal(outcome.ok, false);
+    if (outcome.ok) return;
+    assert.equal(outcome.code, 'ENGINE_UNAVAILABLE');
+    assert.equal(outcome.retryable, false);
+    assert.match(outcome.message, /tesseract/);
+  });
+
+  test('the status report says whether the deployment can read a photo at all', async () => {
+    const report = await describeOcrEngines(
+      { INTAKE_OCR_ENGINE: 'local' } as NodeJS.ProcessEnv,
+      { loadModule: async () => { throw new Error('MODULE_NOT_FOUND'); } },
+    );
+    assert.equal(report.anyAvailable, false);
+    assert.equal(report.engines[0].name, 'tesseract');
+    assert.equal(report.engines[0].kind, 'local');
+    assert.equal(report.engines[0].reason, 'tesseract_js_not_installed');
+  });
+});
+
+describe('the local engine, once it loads', () => {
+  test('flat words are grouped into lines and boxes are normalised to 0..1', async () => {
+    const fakeModule = {
+      version: '5.0.0',
+      createWorker: async () => ({
+        recognize: async () => ({
+          data: {
+            width: 1000,
+            height: 2000,
+            confidence: 88,
+            text: 'ignored because words are present',
+            words: [
+              { text: 'شيبسي', confidence: 90, bbox: { x0: 100, y0: 200, x1: 300, y1: 240 } },
+              { text: '2', confidence: 95, bbox: { x0: 700, y0: 200, x1: 730, y1: 240 } },
+              { text: '19.00', confidence: 92, bbox: { x0: 800, y0: 202, x1: 940, y1: 242 } },
+              { text: 'الإجمالي', confidence: 80, bbox: { x0: 100, y0: 900, x1: 320, y1: 940 } },
+            ],
+          },
+        }),
+        terminate: async () => {},
+      }),
+    };
+    const engine = createLocalTesseractEngine({ loadModule: async () => fakeModule });
+    const outcome = await engine.recognize(request);
+    assert.equal(outcome.ok, true);
+    if (!outcome.ok) return;
+    const page = outcome.pages[0];
+    assert.equal(page.lines.length, 2, 'words were not grouped by baseline');
+    assert.equal(page.lines[0].text, 'شيبسي 2 19.00');
+    // Normalised, not pixels: a box outside 0..1 is a unit error the parser cannot see.
+    const box = page.lines[0].box!;
+    assert.ok(box.x0 >= 0 && box.x1 <= 1 && box.y0 >= 0 && box.y1 <= 1, JSON.stringify(box));
+    assert.ok(Math.abs(box.x0 - 0.1) < 1e-6 && Math.abs(box.x1 - 0.94) < 1e-6, JSON.stringify(box));
+    assert.equal(page.lines[0].words.length, 3);
+  });
+
+  test('a word the engine could not place keeps its text and gains no geometry', () => {
+    const lines = toTesseractLines(
+      { width: 1000, height: 1000 },
+      [
+        { text: 'شيبسي', confidence: 90, bbox: { x0: 10, y0: 10, x1: 60, y1: 40 } },
+        { text: 'بلا_موضع', confidence: 60, bbox: null },
+      ],
+    );
+    assert.equal(lines.length, 2);
+    const floating = lines.find(line => line.text === 'بلا_موضع')!;
+    assert.equal(floating.box, null);
+  });
+
+  test('an engine that returns no characters is NO_TEXT, not a successful empty page', async () => {
+    const engine = createLocalTesseractEngine({
+      loadModule: async () => ({ createWorker: async () => ({ recognize: async () => ({ data: { text: '   ', words: [] } }), terminate: async () => {} }) }),
+    });
+    const outcome = await engine.recognize(request);
+    assert.equal(outcome.ok, false);
+    if (outcome.ok) return;
+    assert.equal(outcome.code, 'NO_TEXT');
   });
 });

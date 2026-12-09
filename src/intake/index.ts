@@ -64,6 +64,7 @@ export * from './consensus';
 export * from './receipt';
 export * from './reconcile';
 export * from './pipeline';
+export * from './provenance';
 export * from './ocr/types';
 export { runOcrCascade, isGoodEnough } from './ocr/orchestrator';
 export * from './enhance/gray';

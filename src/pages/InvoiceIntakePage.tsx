@@ -83,6 +83,25 @@ type CandidateLine = {
   match: { id: string | null; score: number; alternatives: Array<{ id: string; name: string; score: number }> };
 };
 
+type ProvenanceEntry = {
+  field: string;
+  method: 'user' | 'layout' | 'derived' | 'text_line' | 'absent';
+  page: number | null;
+  box: { x0: number; y0: number; x1: number; y1: number } | null;
+  confidence: number | null;
+  text: string | null;
+  source: { engine: string | null; variant: string | null; provider: string | null };
+  line?: number;
+};
+
+type ProvenanceRecord = {
+  source: { engine: string | null; variant: string | null; provider: string | null };
+  fields: ProvenanceEntry[];
+  lines: ProvenanceEntry[];
+  attempts: Array<{ engine: string; variant: string; ok: boolean; code: string; chars: number; durationMs: number }>;
+  userCorrected: boolean;
+};
+
 type IntakeDoc = {
   id: string;
   status: string;
@@ -102,6 +121,11 @@ type IntakeDoc = {
     provider: string;
   } | null;
   review: { blockers: Issue[]; warnings: Issue[]; corrections: Array<Record<string, unknown>> };
+  /**
+   * Where each value came from: engine, image variant, page, box and the engine's own
+   * confidence. Stored by the server at extraction time and never recomputed on read.
+   */
+  provenance?: ProvenanceRecord | null;
   /**
    * What the camera and the enhancer said about the upload. Numbers only, recorded
    * by the server so a reviewer asking "why did it read ٠ as ٥" can see that the
@@ -149,6 +173,88 @@ type Summary = {
   warningCount: number;
   receipt: { invoiceNumber: string } | null;
 };
+
+/**
+ * "Where did this number come from?" — the provenance panel.
+ *
+ * Every value the reviewer is about to approve is listed with the engine, the image
+ * variant and the engine's own confidence. Three rules make this trustworthy rather
+ * than decorative:
+ *
+ *  - a value with no confidence is shown as «المحرك ما أبلغش بنسبة ثقة», never as a
+ *    percentage that was not reported;
+ *  - a value with no matching line says so, instead of borrowing a neighbour's box;
+ *  - a value the reviewer corrected is labelled as theirs, because the engine is no
+ *    longer the author of what is on the screen.
+ *
+ * The raw engine name is deliberately visible here: this panel is for the person
+ * accountable for the figure, and "which reader said this" is the whole point.
+ */
+function ProvenancePanel({ provenance }: { provenance: ProvenanceRecord }) {
+  const FIELD_LABEL: Record<string, string> = {
+    supplierName: 'المورد',
+    invoiceNumber: 'رقم الفاتورة',
+    date: 'التاريخ',
+    subtotal: 'الإجمالي قبل الخصم',
+    discountTotal: 'الخصم',
+    netTotal: 'الإجمالي',
+    totalPieces: 'عدد القطع',
+    letterhead: 'اسم المتجر المطبوع',
+  };
+
+  const variantLabel = (variant: string | null): string => {
+    if (variant === 'original') return 'النسخة الأصلية من الصورة';
+    if (variant === 'enhanced') return 'النسخة المعدّلة (مستقيمة/متساوية الإضاءة)';
+    if (variant === 'binarized') return 'النسخة عالية التباين';
+    return 'الصورة';
+  };
+
+  const describe = (entry: ProvenanceEntry): string => {
+    if (entry.method === 'user') return 'أدخلتها أنت أو صحّحتها.';
+    if (entry.method === 'derived') return 'محسوبة من أرقام مطبوعة أخرى، مش مطبوعة بنفسها.';
+    if (entry.method === 'absent') return 'مفيش سطر في الصورة يطابق القيمة دي.';
+    const who = entry.source.engine ?? entry.source.provider ?? 'محرك غير معروف';
+    const where = entry.page !== null ? `صفحة ${entry.page}` : 'الصفحة';
+    const confidence =
+      entry.confidence !== null ? `ثقة ${Math.round(entry.confidence)}٪` : 'المحرك ما أبلغش بنسبة ثقة';
+    return `مقروءة من ${variantLabel(entry.source.variant)} (${where}) بمحرك ${who} — ${confidence}.`;
+  };
+
+  const fields = provenance.fields.filter(entry => FIELD_LABEL[entry.field]);
+  const weak = fields.filter(entry => entry.confidence === null || entry.confidence < 60 || entry.method === 'absent');
+
+  return (
+    <div className="border-t border-border-default p-4">
+      <CardTitle className="mb-2">مصدر كل رقم</CardTitle>
+      <p className="mb-2 text-xs text-text-muted">
+        {weak.length === 0
+          ? 'كل القيم اللي فوق مقروءة من مكان واضح في الصورة، وبنسبة ثقة معقولة.'
+          : `${weak.length} من القيم محتاجة نظرة أعمق — إما إن المحرك ما أبلغش بنسبة ثقة، أو الثقة منخفضة، أو مفيش سطر واضح يطابقها.`}
+      </p>
+      <ul className="flex flex-col gap-2 text-xs">
+        {fields.map(entry => {
+          const shaky = entry.confidence === null || entry.confidence < 60 || entry.method === 'absent';
+          return (
+            <li key={entry.field} className="rounded-md bg-surface-muted p-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-text-heading">{FIELD_LABEL[entry.field]}</span>
+                <span className={shaky ? 'text-warning-text' : 'text-text-body'}>
+                  {entry.text ?? '—'}
+                </span>
+              </div>
+              <p className="mt-1 text-text-muted">{describe(entry)}</p>
+            </li>
+          );
+        })}
+      </ul>
+      {provenance.userCorrected && (
+        <p className="mt-2 text-xs text-text-muted">
+          فيه قيم صحّحتها بنفسك، فبقت قيمتك مش قراءة المحرك — وده مسجّل في المستند.
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
  * What the camera did — the measurements behind the review advice.
@@ -1071,6 +1177,11 @@ export const InvoiceIntakePage: React.FC = () => {
                   </div>
                 );
               })()}
+
+              {/* where each value came from — before the numbers are acted on */}
+              {selected.provenance && selected.provenance.fields.length > 0 && (
+                <ProvenancePanel provenance={selected.provenance} />
+              )}
 
               {/* what the camera did — measurements, not decoration */}
               {selected.imageQuality && <ImageQualityPanel quality={selected.imageQuality} />}

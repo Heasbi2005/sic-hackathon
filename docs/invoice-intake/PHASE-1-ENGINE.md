@@ -110,9 +110,9 @@ The tests were written before the modules were trusted, and they earned their ke
 |---|---|---|
 | 1 | Engine-independent deterministic core + diagnosis + engine seam | **this phase** |
 | 2 | Image quality assessment, perspective/deskew, CLAHE, adaptive threshold, multi-variant emission (`requiresOriginalToo`) | **done — see `PHASE-2-IMAGE.md`** |
-| 3 | Real engine deployment: Tesseract service in compose, PKL/geometry provenance persisted on the document | seam ready, deployment not done |
+| 3 | Real engine deployment: in-process Tesseract + HTTP service, engine readiness probe, geometry provenance persisted on the document | **done — see `PHASE-3-ENGINES-AND-PROVENANCE.md`** |
 | 4 | Layout reconstruction for tabular invoices (multi-column A4), column header inference | partially: receipt-grade only |
-| 5 | Review UI surfacing geometry, per-field provenance and «لماذا؟» affordances | not started |
+| 5 | Review UI surfacing geometry, per-field provenance and «لماذا؟» affordances | **done (provenance + image quality) — see Phase 3 report** |
 | 6 | Supplier/product matching with pack-size conversion (`Box → Piece`) | not started (existing matching untouched) |
 | 7 | Benchmarks: labelled sample, precision/recall per field, latency budget, regression gate | not started |
 

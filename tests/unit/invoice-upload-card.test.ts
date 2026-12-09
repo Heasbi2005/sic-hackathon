@@ -209,7 +209,15 @@ describe('the upload card is on the assistant screen and reads invoices', () => 
 
     assert.equal(calls.filter(call => call.method === 'POST').length, 0, 'an image was uploaded knowing it cannot be read');
     const text = page.container.textContent || '';
-    assert.match(text, /غير مربّطة|غير مربوطة/, 'the reason vision is unavailable is not given');
+    /**
+     * The copy changed when the OCR engine layer landed: an image is readable when
+     * EITHER a server-side OCR engine or the vision provider is configured, so the
+     * message now names both instead of calling only vision "unavailable". The
+     * assertion follows the new contract and still requires the reason and the
+     * working alternative.
+     */
+    assert.match(text, /محرك قراءة|خدمة قراءة مستندات/, 'the reason a photo cannot be read is not given');
+    assert.match(text, /غير مُعدّ|غير مربّطة|مفيش/, 'the message does not say that nothing is configured');
     assert.match(text, /Excel/, 'the working alternative is not offered');
     await page.cleanup();
   });
