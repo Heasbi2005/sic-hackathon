@@ -5,7 +5,7 @@ import { InvoiceNotes, InvoiceNotesField } from './InvoiceNotes';
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Printer,
@@ -35,6 +35,8 @@ import { useInventory } from '../../context/InventoryContext';
 import { useAuth } from '../../context/AuthContext';
 import { getInvoicePaymentSnapshot } from '../../utils/accounting';
 import { brandConfig } from '../../config/brand';
+import { useLocale } from '../../context/LocaleContext';
+import { invoiceHeaderCopy, invoiceViewCopy } from '../../i18n/invoiceViewCopy';
 
 export type { PrintableInvoice };
 
@@ -49,8 +51,11 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
   invoice,
   onClose,
   onDelete,
-  storeName = 'مخازن Hesabi',
+  storeName,
 }) => {
+  const { locale, dir, t } = useLocale();
+  const c = useMemo(() => invoiceViewCopy(locale), [locale]);
+  const resolvedStoreName = storeName ?? c.defaultStoreName;
   const { showToast, paymentVouchers, refreshData, updateDocumentNotes, appSettings } = useInventory();
   const [printProfile, setPrintProfile] = useState<PrintProfileName>(
     () => (appSettings?.defaultPrintProfile as PrintProfileName) || 'A4'
@@ -65,71 +70,29 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
 
   if (!invoice) return null;
 
-  // Render content based on invoice type
-  const renderHeader = () => {
-    if (invoice.type === 'purchase') {
-      const d = invoice.data;
-      return {
-        badge: 'فاتورة استلام بضاعة',
-        badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-        icon: <ArrowDownLeft className="w-5 h-5 text-emerald-600" />,
-        number: d.invoiceNumber,
-        date: d.date,
-        partyLabel: 'شركة التوريد / المورد',
-        partyName: d.supplierName,
-        secondaryLabel: d.delegateName ? 'المندوب المسلّم' : undefined,
-        secondaryValue: d.delegateName ? `${d.delegateName} ${d.delegatePhone ? `(${d.delegatePhone})` : ''}` : undefined,
-        status: d.paymentStatus === 'paid' ? 'مدفوعة بالكامل' : d.paymentStatus === 'credit' ? 'آجل - فلوس علينا للمورد' : d.paymentStatus === 'overpaid' ? 'دفعة زيادة - فلوس لينا' : 'سداد جزئي',
-      };
-    }
-    if (invoice.type === 'stock_out') {
-      const d = invoice.data;
-      return {
-        badge: 'إذن صرف وفاتورة توزيع',
-        badgeColor: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-        icon: <ArrowUpRight className="w-5 h-5 text-indigo-600" />,
-        number: d.invoiceNumber,
-        date: d.date,
-        partyLabel: 'العميل / السوبرماركت المستلم',
-        partyName: d.customerName,
-        secondaryLabel: d.customerPhone ? 'رقم الهاتف' : undefined,
-        secondaryValue: d.customerPhone,
-        status: d.paymentStatus === 'paid' ? 'مسددة بالكامل' : d.paymentStatus === 'credit' ? 'آجل - فلوس لينا عند العميل' : d.paymentStatus === 'overpaid' ? 'دفعة زيادة - فلوس علينا للعميل' : 'سداد جزئي',
-      };
-    }
-    if (invoice.type === 'supplier_return') {
-      const d = invoice.data;
-      return {
-        badge: 'سند إشعار خصم مرتجع لمورد',
-        badgeColor: 'bg-rose-100 text-rose-800 border-rose-200',
-        icon: <RotateCcw className="w-5 h-5 text-rose-600" />,
-        number: d.id,
-        date: d.timestamp,
-        partyLabel: 'المورد المسترجع إليه',
-        partyName: d.party,
-        secondaryLabel: d.originalReference ? 'مرجع فاتورة التوريد' : undefined,
-        secondaryValue: d.originalReference,
-        status: 'معتمد ومخصوم من المخزون',
-      };
-    }
-    // customer return
-    const d = invoice.data;
-    return {
-      badge: 'سند استلام مرتجع عميل',
-      badgeColor: 'bg-amber-100 text-amber-800 border-amber-200',
-      icon: <RotateCcw className="w-5 h-5 text-amber-600" />,
-      number: d.id,
-      date: d.timestamp,
-      partyLabel: 'العميل المرتجع منه',
-      partyName: d.party,
-      secondaryLabel: d.originalReference ? 'مرجع فاتورة الصرف/البيع' : undefined,
-      secondaryValue: d.originalReference,
-      status: d.disposition === 'resaleable' ? 'صالح - أُعيد للبيع' : d.disposition === 'damaged' ? 'تالف - حُجز في مخزن التوالف' : 'تحت الفحص',
-    };
+  const headerBase = invoiceHeaderCopy(locale, invoice.type, invoice.data);
+  const headerInfo = {
+    ...headerBase,
+    badgeColor:
+      invoice.type === 'purchase'
+        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+        : invoice.type === 'stock_out'
+          ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
+          : invoice.type === 'supplier_return'
+            ? 'bg-rose-100 text-rose-800 border-rose-200'
+            : 'bg-amber-100 text-amber-800 border-amber-200',
+    icon:
+      invoice.type === 'purchase' ? (
+        <ArrowDownLeft className="w-5 h-5 text-emerald-600" />
+      ) : invoice.type === 'stock_out' ? (
+        <ArrowUpRight className="w-5 h-5 text-indigo-600" />
+      ) : (
+        <RotateCcw
+          className={`w-5 h-5 ${invoice.type === 'supplier_return' ? 'text-rose-600' : 'text-amber-600'}`}
+        />
+      ),
   };
-
-
-  const headerInfo = renderHeader();
+  const dateLocale = locale === 'en' ? 'en-GB-u-nu-latn' : 'ar-EG-u-nu-latn';
   const financialInvoice = invoice.type === 'purchase' || invoice.type === 'stock_out' ? invoice.data : null;
   const paymentSnapshot = financialInvoice ? getInvoicePaymentSnapshot(financialInvoice) : null;
   const linkedVouchers = financialInvoice
@@ -141,17 +104,17 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
   const handleExportPdf = async () => {
     if (!invoice || isExportingPdf) return;
     setIsExportingPdf(true);
-    const docTitle = `فاتورة_${headerInfo.number}_${headerInfo.partyName || 'مستند'}`;
+    const docTitle = `${c.docFilePrefix}_${headerInfo.number}_${headerInfo.partyName || c.docFallback}`;
     try {
       await exportInvoicePdf({...invoice,data:{...invoice.data,notes:savedNotes}} as PrintableInvoice, {
         fileName: docTitle,
         profile: printProfile,
-        storeName,
+        storeName: resolvedStoreName,
       });
-      showToast('تم تصدير الفاتورة كملف PDF بنجاح');
+      showToast(c.exportSuccess);
     } catch (err) {
       console.error('Invoice PDF export failed:', err);
-      showToast('تعذر إنشاء ملف PDF. أعد المحاولة أو استخدم زر الطباعة.', 'error');
+      showToast(c.exportFailed, 'error');
     } finally {
       setIsExportingPdf(false);
     }
@@ -160,14 +123,14 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
   const handlePrint = () => {
     printInvoicePdf({...invoice,data:{...invoice.data,notes:savedNotes}} as PrintableInvoice, {
       profile: printProfile,
-      storeName,
+      storeName: resolvedStoreName,
     });
   };
 
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
-      dir="rtl"
+      dir={dir}
     >
       <div className="relative bg-white rounded-3xl shadow-2xl max-w-4xl w-full my-auto overflow-hidden border border-slate-200 printable-area">
         {/* Chrome Action Bar (Hidden in Print) */}
@@ -177,7 +140,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold">منظومة طباعة وتصدير الفواتير PDF</h2>
+              <h2 className="text-base font-bold">{c.printExportTitle}</h2>
               <p className="text-xs text-slate-300 font-mono" dir="ltr">{headerInfo.number}</p>
             </div>
           </div>
@@ -201,7 +164,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                    printProfile === 'STANDARD_WIDE' ? 'bg-white text-slate-900 shadow-xs' : 'hover:bg-white/10'
                  }`}
                >
-                 مستند عريض رسمي
+                 {c.profileWide}
               </button>
               <button
                 type="button"
@@ -210,7 +173,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                    printProfile === 'THERMAL_80' ? 'bg-white text-slate-900 shadow-xs' : 'hover:bg-white/10'
                 }`}
               >
-                حراري (80mm)
+                {c.profileThermal}
               </button>
             </div>
 
@@ -218,19 +181,19 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
               onClick={handleExportPdf}
               disabled={isExportingPdf}
               className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
-              title="تصدير وحفظ الفاتورة كملف PDF"
+              title={c.exportPdfTitle}
             >
               <Download className={`w-4 h-4 ${isExportingPdf ? 'animate-bounce' : ''}`} />
-              <span>{isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF'}</span>
+              <span>{isExportingPdf ? c.exporting : c.exportPdf}</span>
             </button>
 
             <button
               onClick={handlePrint}
               className="inline-flex items-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer"
-              title="طباعة فورية على الطابعة"
+              title={c.printTitle}
             >
               <Printer className="w-4 h-4" />
-              <span>طباعة</span>
+              <span>{c.print}</span>
             </button>
 
             {onDelete && (
@@ -240,17 +203,17 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                   onDelete(invoice);
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-600/90 hover:bg-rose-600 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer"
-                title="إلغاء وحذف هذا المستند نهائياً"
+                title={c.deleteTitle}
               >
                 <Trash2 className="w-4 h-4" />
-                <span>حذف وإلغاء</span>
+                <span>{c.deleteCancel}</span>
               </button>
             )}
 
             <button
               onClick={onClose}
               className="p-2 text-slate-400 hover:text-white hover:bg-white/10 rounded-xl transition-all cursor-pointer"
-              title="إغلاق"
+              title={t('common.close')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -268,10 +231,10 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                   alt="Hesabi"
                   className="w-10 h-10 mx-auto object-contain mb-1"
                 />
-                <h3 className="font-bold text-sm font-sans">{storeName}</h3>
+                <h3 className="font-bold text-sm font-sans">{resolvedStoreName}</h3>
                 <div className="font-bold text-indigo-700 pt-1">{headerInfo.badge}</div>
                 <div className="text-slate-800 font-bold">{headerInfo.number}</div>
-                <div className="text-[10px] text-slate-500">{new Date(headerInfo.date).toLocaleString('ar-EG-u-nu-latn')}</div>
+                <div className="text-[10px] text-slate-500">{new Date(headerInfo.date).toLocaleString(dateLocale)}</div>
                 <div className="text-[11px] font-sans pt-1">
                   <strong>{headerInfo.partyLabel}:</strong> {headerInfo.partyName}
                 </div>
@@ -285,10 +248,10 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                       <span className="font-bold font-sans block">{it.productName}</span>
                       <span className="text-[10px] text-slate-500">
                         {it.quantityMode === 'cartons' && it.cartons > 0
-                          ? `${it.cartons} كرتونة × ${it.piecesPerCarton || 1} = ${it.quantity ?? it.pieces} ق`
-                          : `${it.quantity ?? it.pieces} ق`}
+                          ? `${it.cartons} ${c.carton} × ${it.piecesPerCarton || 1} = ${it.quantity ?? it.pieces} ${c.pieceShort}`
+                          : `${it.quantity ?? it.pieces} ${c.pieceShort}`}
                         {' × '}
-                        {(it.netUnitPrice || it.unitCost || 0).toFixed(2)} ج
+                        {(it.netUnitPrice || it.unitCost || 0).toFixed(2)} {c.currencyShort}
                       </span>
                     </div>
                     <span className="font-bold">{(it.subtotalNet || (it.pieces * (it.unitCost || 0))).toFixed(2)}</span>
@@ -299,7 +262,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                   <div key={i} className="py-1.5 flex justify-between">
                     <div>
                       <span className="font-bold font-sans block">{it.productName}</span>
-                      <span className="text-[10px] text-slate-500">{it.pieces} ق × {it.netUnitPrice?.toFixed(2)} ج</span>
+                      <span className="text-[10px] text-slate-500">{it.pieces} {c.pieceShort} × {it.netUnitPrice?.toFixed(2)} {c.currencyShort}</span>
                     </div>
                     <span className="font-bold">{it.lineNetTotal?.toFixed(2)}</span>
                   </div>
@@ -308,7 +271,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 {(invoice.type === 'supplier_return' || invoice.type === 'customer_return') && (
                   <div className="py-2 text-center font-sans">
                     <span className="font-bold block">{invoice.data.productName}</span>
-                    <span className="text-xs text-slate-600">الكمية المسترجعة: {invoice.data.quantity} قطعة</span>
+                    <span className="text-xs text-slate-600">{c.returnedQty}: {invoice.data.quantity} {c.piece}</span>
                   </div>
                 )}
               </div>
@@ -318,18 +281,18 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 {invoice.type === 'purchase' && (
                   <>
                     <div className="flex justify-between">
-                      <span className="font-sans">الإجمالي قبل الخصم:</span>
-                      <span>{invoice.data.totalGross?.toFixed(2)} ج</span>
+                      <span className="font-sans">{c.thermalGrossBefore}</span>
+                      <span>{invoice.data.totalGross?.toFixed(2)} {c.currencyShort}</span>
                     </div>
                     {invoice.data.totalDiscounts > 0 && (
                       <div className="flex justify-between text-rose-600">
-                        <span className="font-sans">إجمالي الخصم:</span>
-                        <span>-{invoice.data.totalDiscounts?.toFixed(2)} ج</span>
+                        <span className="font-sans">{c.thermalTotalDiscount}</span>
+                        <span>-{invoice.data.totalDiscounts?.toFixed(2)} {c.currencyShort}</span>
                       </div>
                     )}
                     <div className="flex justify-between font-bold text-sm pt-1 border-t border-slate-300">
-                      <span className="font-sans">الصافي النهائي:</span>
-                      <span>{invoice.data.netTotal?.toFixed(2)} ج.م</span>
+                      <span className="font-sans">{c.thermalFinalNet}</span>
+                      <span>{invoice.data.netTotal?.toFixed(2)} {c.currencyFull}</span>
                     </div>
                   </>
                 )}
@@ -337,32 +300,32 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 {invoice.type === 'stock_out' && (
                   <>
                     <div className="flex justify-between">
-                      <span className="font-sans">الإجمالي:</span>
-                      <span>{invoice.data.subtotal?.toFixed(2)} ج</span>
+                      <span className="font-sans">{c.thermalStockTotal}</span>
+                      <span>{invoice.data.subtotal?.toFixed(2)} {c.currencyShort}</span>
                     </div>
                     {invoice.data.totalDiscount > 0 && (
                       <div className="flex justify-between text-rose-600">
-                        <span className="font-sans">إجمالي الخصومات:</span>
-                        <span>-{invoice.data.totalDiscount?.toFixed(2)} ج</span>
+                        <span className="font-sans">{c.stockDiscounts}</span>
+                        <span>-{invoice.data.totalDiscount?.toFixed(2)} {c.currencyShort}</span>
                       </div>
                     )}
                     <div className="flex justify-between font-bold text-sm pt-1 border-t border-slate-300">
-                      <span className="font-sans">الصافي المطلوب:</span>
-                      <span>{invoice.data.finalTotal?.toFixed(2)} ج.م</span>
+                      <span className="font-sans">{c.stockDue}</span>
+                      <span>{invoice.data.finalTotal?.toFixed(2)} {c.currencyFull}</span>
                     </div>
                   </>
                 )}
 
                 {(invoice.type === 'supplier_return' || invoice.type === 'customer_return') && (
                   <div className="flex justify-between font-bold text-sm">
-                    <span className="font-sans">قيمة المرتجع:</span>
-                    <span>{invoice.data.totalRefundAmount?.toFixed(2)} ج.م</span>
+                    <span className="font-sans">{c.returnValue}</span>
+                    <span>{invoice.data.totalRefundAmount?.toFixed(2)} {c.currencyFull}</span>
                   </div>
                 )}
               </div>
 
               <div className="pt-2 text-center text-[10px] text-slate-500 space-y-0.5 font-sans">
-                <p>شكراً لتعاملكم معنا · البضاعة المباعة ترد وتستبدل طبقاً للشروط</p>
+                <p>{c.thermalThanks}</p>
                 <p className="font-mono text-[9px] text-slate-400" dir="ltr">Hesabi · 2026</p>
               </div>
             </div>
@@ -380,10 +343,10 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 />
                 <div>
                   <h1 className="text-xl sm:text-2xl font-black text-slate-900">
-                    {storeName}
+                    {resolvedStoreName}
                   </h1>
                   <p className="text-xs text-slate-600 font-medium mt-0.5">
-                    فاتورة استلام وتوريد
+                    {c.orgSubtitle}
                   </p>
                 </div>
               </div>
@@ -394,7 +357,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 </span>
                 <div className="text-sm font-black text-slate-800 tracking-wider">{headerInfo.number}</div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
-                  {new Date(headerInfo.date).toLocaleDateString('ar-EG-u-nu-latn', {
+                  {new Date(headerInfo.date).toLocaleDateString(dateLocale, {
                     year: 'numeric',
                     month: 'long',
                     day: 'numeric',
@@ -420,7 +383,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
               )}
 
               <div>
-                <span className="block text-[11px] font-bold text-slate-500 mb-1">حالة السداد والاعتماد</span>
+                <span className="block text-[11px] font-bold text-slate-500 mb-1">{c.paymentStatusLabel}</span>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-800 font-bold">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                   {headerInfo.status}
@@ -434,12 +397,12 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                     <tr>
-                      <th className="p-3 w-10">م</th>
-                      <th className="p-3">الصنف</th>
-                      <th className="p-3 text-center">الكمية</th>
-                      <th className="p-3 text-center">سعر الوحدة</th>
-                      <th className="p-3 text-center">الخصم</th>
-                      <th className="p-3 text-end">الإجمالي</th>
+                      <th className="p-3 w-10">{c.colSeq}</th>
+                      <th className="p-3">{c.colItem}</th>
+                      <th className="p-3 text-center">{c.colQty}</th>
+                      <th className="p-3 text-center">{c.colUnitPrice}</th>
+                      <th className="p-3 text-center">{c.colDiscount}</th>
+                      <th className="p-3 text-end">{c.colLineTotal}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -450,8 +413,8 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                           <div className="font-semibold text-slate-900">{it.productName}</div>
                           {(it.productCode || it.batchNumber) && (
                             <div className="mt-0.5 text-[11px] text-slate-500">
-                              {it.productCode ? `كود ${it.productCode}` : ''}
-                              {it.batchNumber ? ` · تشغيلة ${it.batchNumber}` : ''}
+                              {it.productCode ? `${c.codeLabel} ${it.productCode}` : ''}
+                              {it.batchNumber ? ` · ${c.batchLabel} ${it.batchNumber}` : ''}
                             </div>
                           )}
                         </td>
@@ -459,15 +422,15 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                           {it.quantityMode === 'cartons' && it.cartons > 0 ? (
                             <>
                               <span className="font-semibold text-slate-900">
-                                {it.cartons} كرتونة × {it.piecesPerCarton || 1}
+                                {it.cartons} {c.carton} × {it.piecesPerCarton || 1}
                               </span>
                               <span className="block text-[11px] text-slate-500">
-                                {it.quantity ?? it.pieces} قطعة
+                                {it.quantity ?? it.pieces} {c.piece}
                               </span>
                             </>
                           ) : (
                             <span className="font-semibold text-slate-900">
-                              {it.quantity ?? it.pieces} قطعة
+                              {it.quantity ?? it.pieces} {c.piece}
                             </span>
                           )}
                         </td>
@@ -475,7 +438,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                           {formatEGP(it.netUnitPrice || it.originalUnitPrice || it.unitCost)}
                           {it.quantityMode === 'cartons' && it.cartonPrice ? (
                             <span className="block text-[11px] text-slate-500">
-                              الكرتونة {formatEGP(it.cartonPrice)}
+                              {c.cartonPrice} {formatEGP(it.cartonPrice)}
                             </span>
                           ) : null}
                         </td>
@@ -501,14 +464,14 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                     <tr>
-                      <th className="p-3">م</th>
-                      <th className="p-3">الصنف والكود</th>
-                      <th className="p-3 text-center">التشغيلة</th>
-                      <th className="p-3 text-center">الكمية المصروفة</th>
-                      <th className="p-3 text-center">سعر البيع للوحدة</th>
-                      <th className="p-3 text-center">الخصم الممنوح</th>
-                      <th className="p-3 text-center">صافي البيع</th>
-                      <th className="p-3 text-left">إجمالي الصافي</th>
+                      <th className="p-3">{c.colSeq}</th>
+                      <th className="p-3">{c.stockOutColItem}</th>
+                      <th className="p-3 text-center">{c.stockOutColBatch}</th>
+                      <th className="p-3 text-center">{c.stockOutColQty}</th>
+                      <th className="p-3 text-center">{c.stockOutColSellPrice}</th>
+                      <th className="p-3 text-center">{c.stockOutColDiscount}</th>
+                      <th className="p-3 text-center">{c.stockOutColNetSell}</th>
+                      <th className="p-3 text-left">{c.stockOutColNetTotal}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -518,15 +481,15 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                         <td className="p-3">
                           <div className="font-bold text-slate-900">{it.productName}</div>
                           <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                            SKU: {it.productCode} {it.barcode ? `| باركود: ${it.barcode}` : ''}
+                            SKU: {it.productCode} {it.barcode ? `| ${c.barcodeLabel}: ${it.barcode}` : ''}
                           </div>
                         </td>
                         <td className="p-3 text-center font-mono text-slate-600">
                           {it.batchNumber || '—'}
                         </td>
                         <td className="p-3 text-center">
-                          <span className="font-bold text-slate-900">{it.pieces} قطعة</span>
-                          {it.cartons > 0 && <span className="block text-[10px] text-slate-500">({it.cartons} كرتونة)</span>}
+                          <span className="font-bold text-slate-900">{it.pieces} {c.piece}</span>
+                          {it.cartons > 0 && <span className="block text-[10px] text-slate-500">({it.cartons} {c.carton})</span>}
                         </td>
                         <td className="p-3 text-center font-bold text-slate-700">
                           {formatEGP(it.originalUnitPrice)}
@@ -557,29 +520,54 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
             {financialInvoice && paymentSnapshot && (
               <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
                 <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
-                  <h3 className="text-xs font-black text-slate-800">الموقف المالي وسجل فواتير السداد المرتبطة</h3>
+                  <h3 className="text-xs font-black text-slate-800">{c.financialSection}</h3>
                 </div>
                 <div className="grid grid-cols-2 gap-2 p-4 text-xs sm:grid-cols-5">
-                  <div><span className="block text-[10px] text-slate-500">الصافي الأصلي</span><strong className="font-mono">{formatEGP(paymentSnapshot.originalNetTotal)}</strong></div>
-                  <div><span className="block text-[10px] text-slate-500">المرتجعات</span><strong className="font-mono text-rose-600">-{formatEGP(paymentSnapshot.returnedAmount)}</strong></div>
-                  <div><span className="block text-[10px] text-slate-500">الصافي بعد المرتجع</span><strong className="font-mono">{formatEGP(paymentSnapshot.adjustedNetTotal)}</strong></div>
-                  <div><span className="block text-[10px] text-slate-500">المدفوع المحدث</span><strong className="font-mono text-emerald-700">{paymentSnapshot.paymentDataIncomplete?'غير متاح':formatEGP(paymentSnapshot.amountPaid)}</strong></div>
-                  <div><span className="block text-[10px] text-slate-500">المتبقي</span><strong className={`font-mono ${paymentSnapshot.remainingAmount > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{paymentSnapshot.paymentDataIncomplete?'غير متاح':formatEGP(Math.abs(paymentSnapshot.remainingAmount))}</strong></div>
+                  <div><span className="block text-[10px] text-slate-500">{c.originalNet}</span><strong className="font-mono">{formatEGP(paymentSnapshot.originalNetTotal)}</strong></div>
+                  <div><span className="block text-[10px] text-slate-500">{c.returns}</span><strong className="font-mono text-rose-600">-{formatEGP(paymentSnapshot.returnedAmount)}</strong></div>
+                  <div><span className="block text-[10px] text-slate-500">{c.netAfterReturn}</span><strong className="font-mono">{formatEGP(paymentSnapshot.adjustedNetTotal)}</strong></div>
+                  <div><span className="block text-[10px] text-slate-500">{c.paidUpdated}</span><strong className="font-mono text-emerald-700">{paymentSnapshot.paymentDataIncomplete?c.unavailable:formatEGP(paymentSnapshot.amountPaid)}</strong></div>
+                  <div><span className="block text-[10px] text-slate-500">{c.remaining}</span><strong className={`font-mono ${paymentSnapshot.remainingAmount > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{paymentSnapshot.paymentDataIncomplete?c.unavailable:formatEGP(Math.abs(paymentSnapshot.remainingAmount))}</strong></div>
                 </div>
                 {linkedVouchers.length > 0 ? (
                   <div className="overflow-x-auto border-t border-slate-200">
                     <table className="w-full min-w-[620px] text-right text-[11px]">
-                      <thead className="bg-slate-50 text-slate-500"><tr><th className="p-2.5">فاتورة السداد</th><th className="p-2.5">التاريخ والوقت</th><th className="p-2.5">الاتجاه</th><th className="p-2.5">المبلغ المخصص</th><th className="p-2.5">الرصيد بعد الدفعة</th></tr></thead>
+                      <thead className="bg-slate-50 text-slate-500">
+                        <tr>
+                          <th className="p-2.5">{c.voucherColNumber}</th>
+                          <th className="p-2.5">{c.voucherColDate}</th>
+                          <th className="p-2.5">{c.voucherColDirection}</th>
+                          <th className="p-2.5">{c.voucherColAllocated}</th>
+                          <th className="p-2.5">{c.voucherColBalance}</th>
+                        </tr>
+                      </thead>
                       <tbody className="divide-y divide-slate-100">
                         {linkedVouchers.map(voucher => {
                           const allocation = voucher.allocations.find(item => item.invoiceId === financialInvoice.id);
-                          return <tr key={voucher.id}><td className="p-2.5 font-mono font-bold text-indigo-700">{voucher.voucherNumber}{voucher.status==='void'?' — ملغي':''}</td><td className="p-2.5 text-slate-500">{new Date(voucher.date).toLocaleString('ar-EG-u-nu-latn')}</td><td className={`p-2.5 font-bold ${voucher.direction === 'IN' ? 'text-emerald-700' : 'text-rose-700'}`}>{voucher.direction}</td><td className="p-2.5 font-mono">{formatEGP(allocation?.amount || 0)}</td><td className="p-2.5 font-mono">{formatEGP(allocation?.balanceAfter || 0)}</td></tr>;
+                          return (
+                            <tr key={voucher.id}>
+                              <td className="p-2.5 font-mono font-bold text-indigo-700">
+                                {voucher.voucherNumber}
+                                {voucher.status === 'void' ? c.voucherVoided : ''}
+                              </td>
+                              <td className="p-2.5 text-slate-500">
+                                {new Date(voucher.date).toLocaleString(dateLocale)}
+                              </td>
+                              <td
+                                className={`p-2.5 font-bold ${voucher.direction === 'IN' ? 'text-emerald-700' : 'text-rose-700'}`}
+                              >
+                                {voucher.direction}
+                              </td>
+                              <td className="p-2.5 font-mono">{formatEGP(allocation?.amount || 0)}</td>
+                              <td className="p-2.5 font-mono">{formatEGP(allocation?.balanceAfter || 0)}</td>
+                            </tr>
+                          );
                         })}
                       </tbody>
                     </table>
                   </div>
                 ) : (
-                  <p className="border-t border-slate-200 p-3 text-center text-[11px] text-slate-500">لا توجد فواتير سداد لاحقة مرتبطة بهذه الفاتورة.</p>
+                  <p className="border-t border-slate-200 p-3 text-center text-[11px] text-slate-500">{c.noLinkedVouchers}</p>
                 )}
               </section>
             )}
@@ -588,25 +576,98 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
               <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <span className="block font-bold text-slate-500">الصنف المسترجع:</span>
+                    <span className="block font-bold text-slate-500">{c.returnedItem}</span>
                     <span className="text-sm font-bold text-slate-900">{invoice.data.productName}</span>
                   </div>
                   <div>
-                    <span className="block font-bold text-slate-500">الكمية المسترجعة:</span>
-                    <span className="text-sm font-bold text-slate-900 font-mono">{invoice.data.quantity} قطعة</span>
+                    <span className="block font-bold text-slate-500">{c.returnedQty}:</span>
+                    <span className="text-sm font-bold text-slate-900 font-mono">{invoice.data.quantity} {c.piece}</span>
                   </div>
                 </div>
                 <div>
-                  <span className="block font-bold text-slate-500">سبب الإرجاع:</span>
+                  <span className="block font-bold text-slate-500">{c.returnReason}</span>
                   <span className="text-slate-600">{invoice.data.reason}</span>
                 </div>
               </div>
             )}
 
-            {(invoice.type==='purchase' || invoice.type==='stock_out') && getInvoicePaymentSnapshot(invoice.data).paymentDataIncomplete && <div className="rounded-xl bg-amber-50 p-3 space-y-2"><p>مبلغ الدفعة التاريخية غير مسجل. أدخل المبلغ الفعلي من المستند الأصلي.</p>{currentUser?.role==='admin' && <><label>المدفوع التاريخي المؤكد<input aria-label="المدفوع التاريخي المؤكد" type="number" min="0" step="0.01" value={legacyPaid} onChange={event=>setLegacyPaid(event.target.value)} className="border rounded p-2" /></label><button disabled={legacyPaid===''} onClick={async()=>{const response=await apiFetch(`/api/inventory/legacy-payment/${invoice.type}/${invoice.data.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({paidAmount:Number(legacyPaid),paymentMethod:'cash'})});const result=await response.json();if(response.ok){await refreshData();showToast('تم تسجيل المبلغ التاريخي؛ أعد فتح الفاتورة لعرض الرصيد');}else showToast(result.error,'error');}}>حفظ المبلغ الفعلي</button></>}</div>}
+            {(invoice.type === 'purchase' || invoice.type === 'stock_out') &&
+              getInvoicePaymentSnapshot(invoice.data).paymentDataIncomplete && (
+                <div className="rounded-xl bg-amber-50 p-3 space-y-2">
+                  <p>{c.legacyPayNotice}</p>
+                  {currentUser?.role === 'admin' && (
+                    <>
+                      <label>
+                        {c.legacyPaidLabel}
+                        <input
+                          aria-label={c.legacyPaidAria}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={legacyPaid}
+                          onChange={event => setLegacyPaid(event.target.value)}
+                          className="border rounded p-2"
+                        />
+                      </label>
+                      <button
+                        disabled={legacyPaid === ''}
+                        onClick={async () => {
+                          const response = await apiFetch(
+                            `/api/inventory/legacy-payment/${invoice.type}/${invoice.data.id}`,
+                            {
+                              method: 'PUT',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                paidAmount: Number(legacyPaid),
+                                paymentMethod: 'cash',
+                              }),
+                            }
+                          );
+                          const result = await response.json();
+                          if (response.ok) {
+                            await refreshData();
+                            showToast(c.legacySavedToast);
+                          } else showToast(result.error, 'error');
+                        }}
+                      >
+                        {c.saveLegacyPaid}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">
               <InvoiceNotes notes={savedNotes} />
-              {currentUser?.role==='admin' && <><InvoiceNotesField value={notesDraft} onChange={setNotesDraft} /><button type="button" disabled={isSavingNotes} onClick={async()=>{setIsSavingNotes(true);try{const result=await updateDocumentNotes(invoice.type,invoice.data.id,notesDraft);if(result.success){setSavedNotes(notesDraft.trim() || undefined);showToast('تم حفظ الملاحظات');}else showToast(result.error || 'تعذر حفظ الملاحظات','error');}catch{showToast('تعذر حفظ الملاحظات','error');}finally{setIsSavingNotes(false);}}} className="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-xs text-white disabled:opacity-50">{isSavingNotes?'جارٍ الحفظ…':'حفظ الملاحظات'}</button></>}
+              {currentUser?.role === 'admin' && (
+                <>
+                  <InvoiceNotesField value={notesDraft} onChange={setNotesDraft} />
+                  <button
+                    type="button"
+                    disabled={isSavingNotes}
+                    onClick={async () => {
+                      setIsSavingNotes(true);
+                      try {
+                        const result = await updateDocumentNotes(
+                          invoice.type,
+                          invoice.data.id,
+                          notesDraft
+                        );
+                        if (result.success) {
+                          setSavedNotes(notesDraft.trim() || undefined);
+                          showToast(c.notesSaved);
+                        } else showToast(result.error || c.notesSaveFailed, 'error');
+                      } catch {
+                        showToast(c.notesSaveFailed, 'error');
+                      } finally {
+                        setIsSavingNotes(false);
+                      }
+                    }}
+                    className="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-xs text-white disabled:opacity-50"
+                  >
+                    {isSavingNotes ? c.savingNotes : c.saveNotes}
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Financial Totals Summary Card */}
@@ -614,11 +675,11 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
               {/* Signatures for Egyptian wholesale documentation */}
               <div className="grid grid-cols-2 gap-8 text-center text-xs text-slate-500 w-full sm:w-auto">
                 <div className="border-t border-slate-300 pt-2 min-w-[130px]">
-                  <span className="font-bold text-slate-700">أمين المستودع</span>
+                  <span className="font-bold text-slate-700">{c.sigWarehouse}</span>
                   <div className="h-8"></div>
                 </div>
                 <div className="border-t border-slate-300 pt-2 min-w-[130px]">
-                  <span className="font-bold text-slate-700">المستلم المعتمد</span>
+                  <span className="font-bold text-slate-700">{c.sigReceiver}</span>
                   <div className="h-8"></div>
                 </div>
               </div>
@@ -628,15 +689,15 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 {invoice.type === 'purchase' && (
                   <>
                     <div className="flex items-center justify-between text-slate-600">
-                      <span>الإجمالي قبل الخصومات:</span>
+                      <span>{c.purchaseGross}</span>
                       <span className="font-bold tabular-nums">{formatEGP(invoice.data.totalGross)}</span>
                     </div>
                     <div className="flex items-center justify-between text-rose-600">
-                      <span>إجمالي الخصومات المحفوظة:</span>
+                      <span>{c.purchaseDiscounts}</span>
                       <span className="font-bold tabular-nums">-{formatEGP(invoice.data.totalDiscounts)}</span>
                     </div>
                     <div className="border-t border-slate-300 pt-2 flex items-center justify-between text-base font-black text-slate-900">
-                      <span>الصافي النهائي للمورد:</span>
+                      <span>{c.purchaseNet}</span>
                       <span className="text-emerald-700 tabular-nums">{formatEGP(invoice.data.netTotal)}</span>
                     </div>
                   </>
@@ -645,21 +706,21 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 {invoice.type === 'stock_out' && (
                   <>
                     <div className="flex items-center justify-between text-slate-600">
-                      <span>الإجمالي قبل الخصم:</span>
+                      <span>{c.thermalGrossBefore}</span>
                       <span className="font-bold tabular-nums">{formatEGP(invoice.data.subtotal)}</span>
                     </div>
                     <div className="flex items-center justify-between text-rose-600">
-                      <span>إجمالي الخصومات:</span>
+                      <span>{c.stockDiscounts}</span>
                       <span className="font-bold tabular-nums">-{formatEGP(invoice.data.totalDiscount)}</span>
                     </div>
                     {invoice.data.additionalCharges !== undefined && invoice.data.additionalCharges > 0 && (
                       <div className="flex items-center justify-between text-slate-600">
-                        <span>مصاريف إضافية (نقل/تعتيق):</span>
+                        <span>{c.additionalCharges}</span>
                         <span className="font-bold tabular-nums">+{formatEGP(invoice.data.additionalCharges)}</span>
                       </div>
                     )}
                     <div className="border-t border-slate-300 pt-2 flex items-center justify-between text-base font-black text-slate-900">
-                      <span>إجمالي الفاتورة المطلوب:</span>
+                      <span>{c.invoiceTotalDue}</span>
                       <span className="text-indigo-700 tabular-nums">{formatEGP(invoice.data.finalTotal)}</span>
                     </div>
                   </>
@@ -667,7 +728,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
 
                 {(invoice.type === 'supplier_return' || invoice.type === 'customer_return') && (
                   <div className="flex items-center justify-between text-base font-black text-slate-900">
-                    <span>إجمالي قيمة السند المعتمد:</span>
+                    <span>{c.voucherTotal}</span>
                     <span className="text-indigo-700 tabular-nums">
                       {formatEGP(invoice.data.totalRefundAmount || 0)}
                     </span>
@@ -678,7 +739,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
 
             {/* Official Footer Note */}
             <div className="border-t border-slate-200 pt-3 text-center text-[10px] text-slate-400">
-              تم استخراج هذا المستند آلياً عبر نظام Hesabi لإدارة المخازن والتوزيع • جميع الحقوق محفوظة 2026
+              {c.footerGenerated}
             </div>
           </div>
         )}

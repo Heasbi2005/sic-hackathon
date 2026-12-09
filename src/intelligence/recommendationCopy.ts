@@ -13,7 +13,7 @@
  *
  *   problem  — what the engine saw, with the numbers it saw
  *   action   — an imperative sentence: "خفّض سعر بيع 57 كيساً من 11.00 إلى 9.45"
- *   result   — what would change, stated as an expectation with its assumption
+ *   result   — two short facts: what changes, then the effect on sales and on profit
  *
  * ## Rules taken literally from the spec
  *
@@ -35,6 +35,7 @@
 
 import type { InventoryPlanAction } from './types';
 import { metricForAction, METRICS } from './metricDictionary';
+import { localizeEngineValue } from './explain';
 
 /** Arabic unit nouns by the unit a product is sold in. */
 const UNIT_NOUNS: Record<string, { one: string; two: string; few: string; many: string }> = {
@@ -84,12 +85,35 @@ export const formatQuantity = (milli: number | null): string | null => {
   return Number.isInteger(value) ? value.toLocaleString('en-US') : value.toFixed(3);
 };
 
+export interface ChangeLine {
+  /** السعر، الكمية، الشراء… */
+  label: string;
+  /** Previous value. Null when there is no before → after pair. */
+  before: string | null;
+  after: string;
+}
+
+export interface ImpactLine {
+  kind: 'sales' | 'profit';
+  label: string;
+  /** A figure with its unit, or «لا يتغير» / «غير محسوب». */
+  value: string;
+  /** One short clause. Null when the value is enough. */
+  note: string | null;
+}
+
 export interface RecommendationCopy {
   /** Imperative title: what to do. Starts with a verb. */
   titleAr: string;
   /** What the engine saw that made this the right action. */
   problemAr: string;
-  /** What would change, with its assumption stated. Null when nothing is claimed. */
+  /** Short lines: what actually changes. */
+  changes: ChangeLine[];
+  /** Sales impact, then profit impact. Always both, so a blank is explicit. */
+  impacts: ImpactLine[];
+  /** One short caveat. Null when the lines already say everything. */
+  caveatAr: string | null;
+  /** The same lines joined, for tests and any caller that still wants a sentence. */
   resultAr: string | null;
   /** The single next step for a human. */
   nextStepAr: string;
@@ -97,6 +121,34 @@ export interface RecommendationCopy {
   executionAr: string;
   /** True when the system cannot perform this and a person must. */
   manual: boolean;
+}
+
+const SALES_LABEL = 'أثر على المبيعات';
+const PROFIT_LABEL = 'أثر على الربح';
+
+const salesImpact = (value: string, note: string | null = null): ImpactLine => ({
+  kind: 'sales',
+  label: SALES_LABEL,
+  value,
+  note,
+});
+
+const profitImpact = (value: string, note: string | null = null): ImpactLine => ({
+  kind: 'profit',
+  label: PROFIT_LABEL,
+  value,
+  note,
+});
+
+function composeResult(changes: ChangeLine[], impacts: ImpactLine[], caveatAr: string | null): string | null {
+  const parts = [
+    ...changes.map(change =>
+      change.before ? `${change.label} من ${change.before} إلى ${change.after}` : `${change.label}: ${change.after}`,
+    ),
+    ...impacts.map(impact => `${impact.label}: ${impact.value}${impact.note ? ` (${impact.note})` : ''}`),
+  ];
+  if (caveatAr) parts.push(caveatAr);
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 const qtyWithUnit = (action: InventoryPlanAction, count: number): string =>
@@ -109,6 +161,12 @@ function evidenceNumber(action: InventoryPlanAction, label: string): number | nu
   if (!match) return null;
   const parsed = Number(match[0].replace(/,/g, ''));
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function evidenceText(action: InventoryPlanAction, label: string): string | null {
+  const raw = action.evidence.find(item => item.label === label)?.value;
+  if (!raw || !raw.trim()) return null;
+  return localizeEngineValue(raw);
 }
 
 /**
@@ -156,12 +214,27 @@ export function executionSentence(action: InventoryPlanAction): { textAr: string
 }
 
 /**
- * Build the three-part copy for one recommendation.
+ * Build the copy for one recommendation.
  *
- * Every number quoted comes from the action itself; nothing is recomputed except
- * the unit arithmetic that the UI needs to show (quantity × price), and that is
- * done with the same integer maths the engine uses.
+ * The screen shows three short lines, not a paragraph: what changes, the effect
+ * on sales, and the effect on profit. Every number comes from the action.
+ * Quantity × price uses the same integer cents the engine stored.
  */
+function finish(
+  copy: Omit<RecommendationCopy, 'caveatAr' | 'resultAr'> & { caveatAr?: string | null },
+): RecommendationCopy {
+  const caveatAr = copy.caveatAr ?? null;
+  return { ...copy, caveatAr, resultAr: composeResult(copy.changes, copy.impacts, caveatAr) };
+}
+
+function priceProfit(proposedPrice: number | null, unitCost: number | null): ImpactLine {
+  if (unitCost === null) return profitImpact('غير محسوب', 'التكلفة غير مسجلة');
+  if (proposedPrice === null) return profitImpact('غير محسوب', 'السعر الجديد غير محدد');
+  const margin = proposedPrice - unitCost;
+  if (margin < 0) return profitImpact(`خسارة ${formatEgp(Math.abs(margin))} للوحدة`, 'أقل من تكلفة الشراء');
+  return profitImpact(`${formatEgp(margin)} للوحدة`);
+}
+
 export function buildRecommendationCopy(action: InventoryPlanAction): RecommendationCopy {
   const quantity = action.proposedQuantityMilli === null ? null : Math.abs(action.proposedQuantityMilli) / 1000;
   const qtyText = quantity === null ? null : qtyWithUnit(action, quantity);
@@ -190,36 +263,31 @@ export function buildRecommendationCopy(action: InventoryPlanAction): Recommenda
       if (discountPct !== null) problemParts.push(`الخصم المقترح ${discountPct}% لتشجيع البيع وتقليل الكمية المتبقية.`);
 
       const revenue = metricForAction(action, 'expectedSalesRevenue');
-      const resultParts: string[] = [];
-      if (revenue.cents !== null) {
-        resultParts.push(
-          `إذا بيعت الكمية المتوقعة، قيمة البيع تصبح ${formatEgp(revenue.cents)} — وهذا إيراد محتمل، وليس ربحاً.${
-            revenue.modeled ? '' : ' الكمية المبيعة تقديرية لأن الطلب غير مُنمذج.'
-          }`,
-        );
+      const changes: ChangeLine[] = [];
+      if (currentPrice !== null && proposedPrice !== null) {
+        changes.push({ label: 'السعر', before: formatEgp(currentPrice), after: formatEgp(proposedPrice) });
+      } else {
+        changes.push({ label: 'السعر', before: null, after: 'يحتاج مراجعة' });
       }
-      if (unitCost === null) {
-        resultParts.push('تكلفة الشراء غير مسجلة، لذلك لا يمكننا تأكيد أن السعر المقترح لا يبيع بخسارة.');
-      } else if (proposedPrice !== null) {
-        const marginAfter = proposedPrice - unitCost;
-        resultParts.push(
-          marginAfter >= 0
-            ? `الربح الإجمالي للوحدة بعد الخصم ${formatEgp(marginAfter)} قبل المصروفات الأخرى.`
-            : `تحذير: السعر المقترح أقل من تكلفة الشراء (${formatEgp(unitCost)}) بمقدار ${formatEgp(Math.abs(marginAfter))}.`,
-        );
-      }
+      if (qtyText) changes.push({ label: 'الكمية', before: null, after: qtyText });
 
-      return {
+      return finish({
         titleAr,
         problemAr: problemParts.join(' '),
-        resultAr: resultParts.join(' ') || null,
+        changes,
+        impacts: [
+          revenue.cents !== null
+            ? salesImpact(formatEgp(revenue.cents), revenue.modeled ? null : 'تقديري')
+            : salesImpact('غير محسوب', 'الطلب غير معروف'),
+          priceProfit(proposedPrice, unitCost),
+        ],
         nextStepAr:
           proposedPrice !== null && unitCost !== null && proposedPrice < unitCost
             ? 'راجع التكلفة أو السعر قبل الموافقة — التنفيذ بسعر أقل من التكلفة يبيع بخسارة.'
             : 'وافق على الخصم لتطبيقه، أو ارفضه لتعديل السعر لاحقاً.',
         executionAr: execution.textAr,
         manual: execution.manual,
-      };
+      });
     }
 
     case 'replenish': {
@@ -239,125 +307,166 @@ export function buildRecommendationCopy(action: InventoryPlanAction): Recommenda
       }
 
       const cost = metricForAction(action, 'purchaseCost');
-      const resultParts: string[] = [];
-      if (cost.cents !== null) {
-        resultParts.push(`تكلفة الشراء التقديرية ${formatEgp(cost.cents)} (مبلغ خارج من الخزنة).`);
-      } else {
-        resultParts.push('تكلفة الشراء غير متاحة، فلا يمكن تقدير المبلغ المطلوب.');
-      }
-      resultParts.push(
-        'بيانات أوامر الشراء المعلّقة غير متاحة، لذلك لم نخصم كميات قد تكون في الطريق.',
-      );
       const profit = metricForAction(action, 'grossProfitAtRisk');
-      if (profit.cents !== null) {
-        resultParts.push(`الربح الإجمالي المعرّض للفوات إذا لم تُشترَ الكمية ${formatEgp(profit.cents)}.`);
+      const changes: ChangeLine[] = [];
+      if (onHand !== null && quantity !== null) {
+        changes.push({
+          label: 'المخزون',
+          before: qtyWithUnit(action, onHand),
+          after: qtyWithUnit(action, onHand + quantity),
+        });
+      } else if (qtyText) {
+        changes.push({ label: 'الكمية', before: null, after: qtyText });
+      } else {
+        changes.push({ label: 'الكمية', before: null, after: 'تعويض النقص' });
       }
+      changes.push({
+        label: 'تكلفة الشراء',
+        before: null,
+        after: cost.cents !== null ? formatEgp(cost.cents) : 'غير محسوبة',
+      });
 
-      return {
+      return finish({
         titleAr,
         problemAr: problemParts.join(' '),
-        resultAr: resultParts.join(' '),
+        changes,
+        impacts: [
+          salesImpact('غير محسوب'),
+          profit.cents !== null
+            ? profitImpact(formatEgp(profit.cents), 'يفوت إن لم يُشترَ')
+            : profitImpact('غير محسوب', 'الهامش غير معروف'),
+        ],
+        caveatAr:
+          cost.cents !== null
+            ? 'خارج من الخزنة، ولم نخصم كميات قد تكون في الطريق.'
+            : 'لم نخصم كميات قد تكون في الطريق.',
         nextStepAr: execution.manual
           ? 'أكمل الشراء من شاشة المشتريات، ثم سجّل الاستلام هنا أو هناك.'
           : 'وافق على الإجراء ليتابع النظام الشراء.',
         executionAr: execution.textAr,
         manual: execution.manual,
-      };
+      });
     }
 
     case 'supplier_return': {
       const titleAr = qtyText ? `أرجِع ${qtyText} إلى المورد` : 'أرجِع الكمية الفائضة إلى المورد';
       const refund = metricForAction(action, 'supplierRefund');
-      return {
+      return finish({
         titleAr,
-        problemAr:
-          'الكمية الموجودة أكثر مما يستوعبه المخزون، وإرجاعها للمورد أسرع من تجميد رأس المال فيها.',
-        resultAr:
+        problemAr: 'الكمية الموجودة أكثر مما يستوعبه المخزون، وإرجاعها للمورد أسرع من تجميد رأس المال فيها.',
+        changes: [{ label: 'الكمية', before: null, after: qtyText ?? 'الفائض للمورد' }],
+        impacts: [
+          salesImpact('لا يتغير'),
           refund.cents !== null
-            ? `مبلغ الإرجاع المتوقع ${formatEgp(refund.cents)} — نقدية دائنة من المورد.`
-            : 'مبلغ الإرجاع غير متاح لعدم وجود سياسة إرجاع مسجلة لهذا المورد.',
+            ? profitImpact(formatEgp(refund.cents), 'نقد من المورد')
+            : profitImpact('غير محسوب', 'لا توجد سياسة إرجاع'),
+        ],
         nextStepAr: 'سجّل الإرجاع من شاشة المرتجعات، أو ارفض التوصية إن لم يكن الإرجاع متاحاً.',
         executionAr: execution.textAr,
         manual: execution.manual,
-      };
+      });
     }
 
     case 'quarantine_disposal': {
       const titleAr = qtyText ? `اعزل أو أتلف ${qtyText}` : 'اعزل الكمية منتهية الصلاحية';
-      // The figure a disposal carries is the BOOK VALUE being written off, and
-      // it is stated as a loss — the old screen called it "recovery", which is
-      // the opposite of what destroying stock does.
       const book = metricForAction(action, 'inventoryBookValue');
-      return {
+      return finish({
         titleAr,
         problemAr: 'الكمية انتهت صلاحيتها. بيعها أو صرفها يمثل خطراً على العميل ومخالفة.',
-        resultAr:
+        changes: [{ label: 'البيع', before: null, after: qtyText ? `تتوقف ${qtyText}` : 'تتوقف الكمية' }],
+        impacts: [
+          salesImpact(qtyText ? `تتوقف ${qtyText}` : 'تتوقف'),
           book.cents !== null
-            ? `تُشطب قيمة دفترية قدرها ${formatEgp(book.cents)} — خسارة محققة، ولا يدخل أي مبلغ للخزنة.`
-            : 'التكلفة الدفترية للكمية تُشطب عند الإتلاف — خسارة محققة، لا وفراً. التكلفة نفسها غير مسجلة، فلا يمكن تقدير قيمتها.',
+            ? profitImpact(`خسارة ${formatEgp(book.cents)}`)
+            : profitImpact('غير محسوب', 'التكلفة غير مسجلة'),
+        ],
         nextStepAr: 'اعزل الكمية فوراً حتى لا تُصرف بالخطأ، ثم سجّل الإتلاف.',
         executionAr: execution.textAr,
         manual: execution.manual,
-      };
+      });
     }
 
     case 'promotion_review': {
-      const titleAr = 'راجع عرضاً ترويجياً لتحريك الصنف';
-      return {
-        titleAr,
-        problemAr:
-          'سرعة بيع هذا الصنف منخفضة مقارنة بالكمية الموجودة، فالمخزون يتحرك ببطء.',
-        resultAr: 'العرض الترويجي قد يسرّع البيع. يحتاج تحديد الخصم والأثر إلى نموذج طلب غير متوفر.',
+      return finish({
+        titleAr: 'راجع عرضاً ترويجياً لتحريك الصنف',
+        problemAr: 'سرعة بيع هذا الصنف منخفضة مقارنة بالكمية الموجودة، فالمخزون يتحرك ببطء.',
+        changes: [{ label: 'السعر', before: null, after: 'بدون تغيير تلقائي' }],
+        impacts: [salesImpact('غير محسوب', 'العرض غير محدد'), profitImpact('غير محسوب')],
         nextStepAr: 'حدّد العرض المناسب، أو ارفض التوصية إن كان الصنف سينتهي قبل تنفيذ العرض.',
         executionAr: execution.textAr,
         manual: execution.manual,
-      };
+      });
     }
 
     case 'margin_review': {
-      return {
+      const margin = currentPrice !== null && unitCost !== null ? currentPrice - unitCost : null;
+      const floor = action.financial.minimumPriceCents;
+      const belowFloor = floor !== null && currentPrice !== null && currentPrice < floor;
+      return finish({
         titleAr: 'راجع هامش الربح قبل أي خصم جديد',
         problemAr: 'سعر البيع الحالي قريب من حد التكلفة، فأي خصم إضافي يبيع بأقل من الربح المطلوب.',
-        resultAr: null,
+        changes: [{ label: 'الخصم', before: null, after: 'لا خصم جديد' }],
+        impacts: [
+          salesImpact('لا يتغير'),
+          margin === null
+            ? profitImpact('غير محسوب', 'التكلفة أو السعر غير مسجل')
+            : profitImpact(`${formatEgp(margin)} للوحدة`, belowFloor ? 'تحت الحد المسموح' : null),
+        ],
         nextStepAr: 'راجع سعر البيع أو تكلفة الشراء، ثم أعد حساب الخطة.',
         executionAr: execution.textAr,
         manual: execution.manual,
-      };
+      });
     }
 
     case 'warehouse_transfer': {
-      return {
+      return finish({
         titleAr: qtyText ? `انقل ${qtyText} إلى فرع آخر` : 'انقل كمية إلى فرع آخر',
-        problemAr:
-          'توزيع المخزون غير متوازن بين المخازن: فرع يعاني نقصاً وآخر يحتفظ بفائض.',
-        resultAr: 'النقل يعيد التوازن بدون شراء جديد، لكن النظام لا يعرف أرصدة كل مخزن ليقترح الكمية بدقة.',
+        problemAr: 'توزيع المخزون غير متوازن بين المخازن: فرع يعاني نقصاً وآخر يحتفظ بفائض.',
+        changes: [{ label: 'النقل', before: null, after: qtyText ?? 'إلى فرع آخر' }],
+        impacts: [salesImpact('لا يتغير'), profitImpact('لا يتغير')],
         nextStepAr: 'نفّذ النقل من شاشة التحويلات بين المخازن.',
         executionAr: execution.textAr,
         manual: execution.manual,
-      };
+      });
     }
 
     case 'stop_replenishment': {
-      return {
+      return finish({
         titleAr: 'أوقف التموين مؤقتاً لهذا الصنف',
         problemAr: 'الرصيد الحالي أعلى من الحاجة، وشراء المزيد يزيد التكدس.',
-        resultAr: 'إيقاف التموين يمنع زيادة الرصيد حتى ينخفض بالبيع.',
+        changes: [{ label: 'الشراء', before: null, after: 'يتوقف' }],
+        impacts: [salesImpact('لا يتغير'), profitImpact('لا يزيد المخزون الراكد')],
         nextStepAr: 'أوقف أوامر الشراء لهذا الصنف حتى ينخفض الرصيد إلى المستهدف.',
         executionAr: execution.textAr,
         manual: execution.manual,
-      };
+      });
     }
 
+    case 'hold_review':
     default: {
-      const titleAr = 'راجع هذا الصنف';
-      return {
-        titleAr,
-        problemAr: 'احتاج هذا الصنف إلى مراجعة يدوية من النظام.',
-        resultAr: null,
+      const demand = evidenceText(action, 'Expected demand before expiry');
+      const cover = evidenceNumber(action, 'Days of cover');
+      const atRisk = action.financial.inventoryValueAtRiskCents;
+      return finish({
+        titleAr: 'راجع هذا الصنف',
+        problemAr: 'لا يوجد إجراء تلقائي آمن، فتبقى الكمية والسعر كما هما.',
+        changes: [{ label: 'السعر والكمية', before: null, after: 'بدون تغيير' }],
+        impacts: [
+          demand
+            ? salesImpact(demand, 'قبل انتهاء الصلاحية')
+            : cover !== null
+              ? salesImpact(`تغطية ${cover.toLocaleString('en-US')} يوم`)
+              : salesImpact('غير محسوب'),
+          atRisk > 0
+            ? profitImpact(formatEgp(atRisk), 'قيمة قد لا تُباع')
+            : unitCost === null
+              ? profitImpact('غير محسوب', 'التكلفة غير مسجلة')
+              : profitImpact('لا يتغير'),
+        ],
         nextStepAr: 'راجع بيانات الصنف وحركته قبل اتخاذ قرار.',
         executionAr: execution.textAr,
         manual: execution.manual,
-      };
+      });
     }
   }
 }

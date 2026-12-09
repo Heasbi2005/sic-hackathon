@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
+import { useLocale } from '../context/LocaleContext';
+import { salesCopy } from '../i18n/salesPagesCopy';
 import { useRouter } from '../router/Router';
 import { normalizeRole } from '../config/navigation';
 import { formatDateArabic, formatEGP } from '../utils/inventory';
@@ -53,6 +55,8 @@ interface InvoicesPageProps {
 type PaymentFilter = 'all' | 'paid' | 'credit' | 'partial' | 'outstanding';
 
 export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetType }) => {
+  const { locale, t } = useLocale();
+  const c = useMemo(() => salesCopy(locale), [locale]);
   const { currentUser } = useAuth();
   const { search, navigate } = useRouter();
   const go = onNavigate ?? navigate;
@@ -70,8 +74,8 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
   const userRole = normalizeRole(currentUser?.role);
   const isAdmin = userRole === 'admin';
   const canWrite = userRole === 'admin' || userRole === 'staff';
-  const salesInvoiceLabel = getDocumentLabel('sales_invoice');
-  const purchaseInvoiceLabel = getDocumentLabel('purchase_invoice');
+  const salesInvoiceLabel = getDocumentLabel('sales_invoice', locale);
+  const purchaseInvoiceLabel = getDocumentLabel('purchase_invoice', locale);
 
   const [searchTerm, setSearchTerm] = useState(
     () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('q') || ''
@@ -204,37 +208,37 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
 
   const handleExportPdfLedger = async () => {
     if (filteredInvoices.length === 0) {
-      showToast('لا توجد فواتير مطابقة للتصدير', 'error');
+      showToast(c.noInvoicesExport, 'error');
       return;
     }
     setIsExportingLedgerPdf(true);
     const exportDate = new Date().toISOString().slice(0, 10);
     const config: ReportPdfConfig = {
-      title: presetType === 'purchase' ? 'سجل فواتير المشتريات' : 'سجل فواتير المبيعات',
+      title: presetType === 'purchase' ? c.ledgerPurchase : c.ledgerSales,
       documentNumber: `INV-${exportDate}`,
       profile: 'AUTO_WIDE',
       summaryStats: [
-        { label: 'عدد الفواتير', value: filteredInvoices.length },
-        { label: 'الصافي', value: formatEGP(totalNetSum) },
+        { label: c.statCount, value: filteredInvoices.length },
+        { label: c.statNet, value: formatEGP(totalNetSum) },
       ],
       columns: [
-        { header: 'رقم الفاتورة', key: 'invoiceNumber', align: 'center' },
+        { header: c.colInvoiceNumber, key: 'invoiceNumber', align: 'center' },
         {
-          header: 'التاريخ',
+          header: c.colDate,
           key: 'date',
           align: 'center',
           formatValue: (d: string) => (d ? d.slice(0, 10) : '-'),
         },
-        { header: 'الطرف', key: 'partyName' },
-        { header: 'الأصناف', key: 'itemsCount', align: 'center' },
-        { header: 'القطع', key: 'totalPieces', align: 'center' },
-        { header: 'الصافي', key: 'finalTotal', align: 'left', formatValue: (v: number) => formatEGP(v) },
+        { header: c.party, key: 'partyName' },
+        { header: c.colItems, key: 'itemsCount', align: 'center' },
+        { header: c.colPieces, key: 'totalPieces', align: 'center' },
+        { header: c.statNet, key: 'finalTotal', align: 'left', formatValue: (v: number) => formatEGP(v) },
       ],
       data: filteredInvoices,
     };
     try {
-      await exportReportPdf(config, `فواتير_${exportDate}.pdf`);
-      showToast('تم تصدير PDF بنجاح');
+      await exportReportPdf(config, `${c.pdfFilePrefix}_${exportDate}.pdf`);
+      showToast(c.pdfExportSuccess);
     } catch {
       printCustomReportPdf(config);
     } finally {
@@ -246,31 +250,31 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
     () => [
       {
         id: 'number',
-        header: 'رقم الفاتورة',
+        header: c.colInvoiceNumber,
         width: 140,
         stickyStart: true,
         accessorFn: inv => inv.invoiceNumber,
         cell: inv => (
           <div className="flex items-center gap-1.5">
             <span className="font-semibold text-text-heading ltr-isolate">{inv.invoiceNumber}</span>
-            {inv.isVoid && <StatusDot tone="danger" label="معكوس" />}
+            {inv.isVoid && <StatusDot tone="danger" label={c.voided} />}
           </div>
         ),
       },
       {
         id: 'date',
-        header: 'التاريخ',
+        header: c.colDate,
         width: 115,
         accessorFn: inv => inv.date || '',
         cell: inv => (
           <span className="text-text-muted">
-            {inv.date ? formatDateArabic(inv.date) : '—'}
+            {inv.date ? formatDateArabic(inv.date, locale) : '—'}
           </span>
         ),
       },
       {
         id: 'party',
-        header: presetType === 'purchase' ? 'المورد' : 'العميل',
+        header: presetType === 'purchase' ? c.colSupplier : c.colCustomer,
         width: 180,
         accessorFn: inv => inv.partyName,
         cell: inv => (
@@ -279,7 +283,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
       },
       {
         id: 'itemsCount',
-        header: 'الأصناف',
+        header: c.colItems,
         width: 85,
         numeric: true,
         defaultHidden: true,
@@ -288,7 +292,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
       },
       {
         id: 'pieces',
-        header: 'القطع',
+        header: c.colPieces,
         width: 90,
         numeric: true,
         defaultHidden: true,
@@ -297,7 +301,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
       },
       {
         id: 'beforeDiscount',
-        header: 'قبل الخصم · ج.م',
+        header: c.colBeforeDiscount,
         width: 125,
         numeric: true,
         defaultHidden: true,
@@ -311,7 +315,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
       },
       {
         id: 'discount',
-        header: 'الخصم · ج.م',
+        header: c.colDiscount,
         width: 110,
         numeric: true,
         defaultHidden: true,
@@ -327,7 +331,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
       },
       {
         id: 'net',
-        header: 'الصافي · ج.م',
+        header: c.colNet,
         width: 125,
         numeric: true,
         accessorFn: inv => inv.finalTotal || 0,
@@ -343,7 +347,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
       },
       {
         id: 'paid',
-        header: 'المدفوع · ج.م',
+        header: c.colPaid,
         width: 120,
         numeric: true,
         defaultHidden: true,
@@ -360,7 +364,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
       },
       {
         id: 'remaining',
-        header: 'المتبقي · ج.م',
+        header: c.colRemaining,
         width: 120,
         numeric: true,
         accessorFn: inv =>
@@ -382,37 +386,37 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
       },
       {
         id: 'status',
-        header: 'الحالة',
+        header: c.colStatus,
         width: 110,
         accessorFn: inv =>
           inv.isVoid
-            ? 'ملغي'
+            ? c.statusVoid
             : inv.paymentStatus === 'paid'
-              ? 'مسدد'
+              ? c.statusPaid
               : inv.paymentStatus === 'credit'
-                ? 'آجل'
-                : 'جزئي',
+                ? c.statusCredit
+                : c.statusPartial,
         cell: inv => {
-          if (inv.isVoid) return <StatusDot tone="danger" label="معكوس" />;
+          if (inv.isVoid) return <StatusDot tone="danger" label={c.voided} />;
           if (inv.paymentStatus === 'paid' || inv.paymentStatus === 'overpaid') {
-            return <StatusDot tone="success" label="مسدد" />;
+            return <StatusDot tone="success" label={c.statusPaid} />;
           }
           if (inv.paymentStatus === 'credit') {
-            return <StatusDot tone="danger" label="آجل" />;
+            return <StatusDot tone="danger" label={c.statusCredit} />;
           }
-          return <StatusDot tone="warning" label="جزئي" />;
+          return <StatusDot tone="warning" label={c.statusPartial} />;
         },
       },
     ],
-    [presetType]
+    [presetType, c]
   );
 
   const tabs: Array<{ id: PaymentFilter; label: string; count: number }> = [
-    { id: 'all', label: 'الكل', count: counts.all },
-    { id: 'paid', label: 'مسدد', count: counts.paid },
-    { id: 'credit', label: 'آجل', count: counts.credit },
-    { id: 'partial', label: 'جزئي', count: counts.partial },
-    { id: 'outstanding', label: 'غير مسدد', count: counts.outstanding },
+    { id: 'all', label: c.tabAll, count: counts.all },
+    { id: 'paid', label: c.statusPaid, count: counts.paid },
+    { id: 'credit', label: c.statusCredit, count: counts.credit },
+    { id: 'partial', label: c.statusPartial, count: counts.partial },
+    { id: 'outstanding', label: c.tabOutstanding, count: counts.outstanding },
   ];
 
   const drawerLines: Array<Record<string, any>> = drawerInvoice
@@ -427,10 +431,10 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
       <PageHeader
         title={
           presetType === 'stock_out'
-            ? 'فواتير المبيعات'
+            ? t('nav.salesInvoices')
             : presetType === 'purchase'
-              ? 'فواتير المشتريات'
-              : 'الفواتير'
+              ? t('nav.purchaseInvoices')
+              : t('nav.invoices')
         }
         primaryAction={
           canWrite ? (
@@ -440,7 +444,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
               icon={<Plus className="size-4" />}
               onClick={() => go(presetType === 'purchase' ? '/purchases/new' : '/sales/new')}
             >
-              {presetType === 'purchase' ? 'استلام بضاعة' : 'بيع جديد'}
+              {presetType === 'purchase' ? c.receiveGoods : t('dash.quickSell')}
             </Button>
           ) : undefined
         }
@@ -449,7 +453,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
             ? [
                 {
                   id: 'returns',
-                  label: 'المرتجعات',
+                  label: t('nav.returns'),
                   icon: <RotateCcw className="size-4" />,
                   onClick: () => go('/sales/returns'),
                 },
@@ -470,7 +474,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
           },
           {
             id: 'refresh',
-            label: 'تحديث',
+            label: t('dash.refresh'),
             icon: <RefreshCw className={`size-4 ${isLoading ? 'animate-spin' : ''}`} />,
             onClick: () => void refreshData(),
           },
@@ -485,9 +489,12 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
         loading={isLoading}
         searchValue={searchTerm}
         onSearchChange={setSearchTerm}
-        searchPlaceholder="ابحث برقم الفاتورة، العميل/المورد، الهاتف..."
+        searchPlaceholder={c.searchInvoicesPlaceholder}
         onRowClick={inv => setDrawerInvoice(inv)}
-        summaryText={`${filteredInvoices.length.toLocaleString('en-US')} فاتورة · الصافي ${totalNetSum.toLocaleString('en-US', { maximumFractionDigits: 2 })} ج.م`}
+        summaryText={c.summaryInvoices(
+          filteredInvoices.length.toLocaleString('en-US'),
+          totalNetSum.toLocaleString('en-US', { maximumFractionDigits: 2 })
+        )}
         toolbarTabs={
           <>
             {tabs.map(tab => (
@@ -511,25 +518,25 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
           <select
             value={dateFilterMode}
             onChange={e => setDateFilterMode(e.target.value as any)}
-            aria-label="الفترة"
+            aria-label={c.periodAria}
             className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading focus:border-brand-600 focus:outline-none"
           >
-            <option value="all">كل الفترات</option>
-            <option value="today">اليوم</option>
-            <option value="week">آخر 7 أيام</option>
-            <option value="month">آخر 30 يوم</option>
+            <option value="all">{c.periodAll}</option>
+            <option value="today">{c.periodToday}</option>
+            <option value="week">{c.periodWeek}</option>
+            <option value="month">{c.periodMonth}</option>
           </select>
         }
         rowActions={inv => (
           <RowActionsMenu
             actions={[
               {
-                label: 'عرض التفاصيل',
+                label: c.viewDetails,
                 icon: <Eye />,
                 onSelect: () => setDrawerInvoice(inv),
               },
               {
-                label: 'طباعة / معاينة',
+                label: c.printPreview,
                 icon: <Printer />,
                 onSelect: () =>
                   setViewInvoice({
@@ -538,7 +545,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
                   }),
               },
               {
-                label: 'تصدير PDF',
+                label: c.exportPdf,
                 icon: <Download />,
                 onSelect: () =>
                   void exportInvoicePdf(
@@ -546,11 +553,11 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
                       type: inv.type === 'purchase' ? 'purchase' : 'stock_out',
                       data: inv.rawInvoice as any,
                     },
-                    { fileName: `فاتورة_${inv.invoiceNumber}` }
+                    { fileName: `${c.invoicePdfPrefix}_${inv.invoiceNumber}` }
                   ),
               },
               {
-                label: 'عكس الفاتورة',
+                label: c.reverseInvoice,
                 icon: <Trash2 />,
                 onSelect: () => setInvoiceToDelete(inv),
                 danger: true,
@@ -569,7 +576,11 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
         title={drawerInvoice ? `${drawerInvoice.invoiceNumber} — ${drawerInvoice.partyName}` : ''}
         subtitle={
           drawerInvoice
-            ? `${drawerInvoice.date ? formatDateArabic(drawerInvoice.date) : ''} · ${drawerInvoice.itemsCount} أصناف · ${drawerInvoice.totalPieces} قطعة`
+            ? c.drawerSubtitle(
+                drawerInvoice.date ? formatDateArabic(drawerInvoice.date, locale) : '',
+                drawerInvoice.itemsCount,
+                drawerInvoice.totalPieces
+              )
             : undefined
         }
         footer={
@@ -586,7 +597,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
                       go('/finance/treasury#voucher');
                     }}
                   >
-                    تسجيل سداد
+                    {c.recordPayment}
                   </Button>
                 )}
                 {drawerInvoice.type === 'stock_out' && canWrite && (
@@ -599,7 +610,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
                       go('/sales/returns');
                     }}
                   >
-                    تسجيل مرتجع
+                    {c.recordReturn}
                   </Button>
                 )}
               </div>
@@ -615,7 +626,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
                     })
                   }
                 >
-                  طباعة
+                  {c.print}
                 </Button>
                 <Button
                   size="sm"
@@ -630,7 +641,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
                     });
                   }}
                 >
-                  عرض المستند
+                  {c.viewDocument}
                 </Button>
               </div>
             </div>
@@ -641,25 +652,25 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-2 rounded-lg border border-border-default bg-surface-muted/50 p-3 text-xs sm:grid-cols-4">
               <div>
-                <span className="block text-text-muted">قبل الخصم</span>
+                <span className="block text-text-muted">{c.drawerBeforeDiscount}</span>
                 <strong className="tabular-nums text-text-heading">
                   {formatEGP(drawerInvoice.grossSubtotal)}
                 </strong>
               </div>
               <div>
-                <span className="block text-text-muted">الصافي</span>
+                <span className="block text-text-muted">{c.drawerNet}</span>
                 <strong className="tabular-nums text-text-heading">
                   {formatEGP(drawerInvoice.finalTotal)}
                 </strong>
               </div>
               <div>
-                <span className="block text-text-muted">المدفوع</span>
+                <span className="block text-text-muted">{c.drawerPaid}</span>
                 <strong className="tabular-nums text-success-text">
                   {formatEGP(drawerSnap.amountPaid)}
                 </strong>
               </div>
               <div>
-                <span className="block text-text-muted">المتبقي</span>
+                <span className="block text-text-muted">{c.drawerRemaining}</span>
                 <strong className="tabular-nums text-warning-text">
                   {formatEGP(Math.max(0, drawerSnap.remainingAmount))}
                 </strong>
@@ -671,10 +682,10 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>الصنف</th>
-                    <th className="num">الكمية</th>
-                    <th className="num">سعر الوحدة · ج.م</th>
-                    <th className="num">الصافي · ج.م</th>
+                    <th>{c.colItem}</th>
+                    <th className="num">{c.colQty}</th>
+                    <th className="num">{c.colUnitPriceEgp}</th>
+                    <th className="num">{c.colNet}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -734,13 +745,13 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate, presetTy
           onClose={() => setInvoiceToDelete(null)}
           onConfirm={handleConfirmDeleteInvoice}
           isLoading={isDeleting}
-          confirmText="تأكيد العكس"
-          loadingText="جارٍ تسجيل العكس..."
-          description="هذا الإجراء لا يحذف التاريخ؛ ينشئ أثراً عكسياً قابلاً للتدقيق ويغيّر حالة المستند إلى معكوس."
-          title={`تأكيد عكس ${
+          confirmText={c.confirmReverse}
+          loadingText={c.reversing}
+          description={c.reverseDescription}
+          title={c.confirmReverseTitle(
             invoiceToDelete.type === 'purchase' ? purchaseInvoiceLabel : salesInvoiceLabel
-          }`}
-          entityName={`الفاتورة رقم ${invoiceToDelete.invoiceNumber} (${invoiceToDelete.partyName})`}
+          )}
+          entityName={c.entityInvoice(invoiceToDelete.invoiceNumber, invoiceToDelete.partyName)}
         />
       )}
     </PageContainer>

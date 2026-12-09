@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useLocale } from '../../context/LocaleContext';
+import { salesCopy } from '../../i18n/salesPagesCopy';
 
 export type DiscountInputType = 'percentage' | 'fixed';
 
@@ -49,11 +50,15 @@ export const DiscountInput: React.FC<DiscountInputProps> = ({
   fullWidth = false,
   className = '',
   inputClassName = '',
-  fixedLabel = 'ج.م',
-  ariaLabel = 'قيمة الخصم',
-  title = 'تبديل نوع الخصم بين نسبة مئوية ومبلغ ثابت',
+  fixedLabel,
+  ariaLabel,
+  title,
 }) => {
-  const { dir } = useLocale();
+  const { locale, dir } = useLocale();
+  const c = useMemo(() => salesCopy(locale), [locale]);
+  const resolvedFixedLabel = fixedLabel ?? c.currencyShort;
+  const resolvedAriaLabel = ariaLabel ?? c.discountValueAria;
+  const resolvedTitle = title ?? c.discountToggleTitle;
   const isPercentage = type === 'percentage';
   const heightClass = size === 'lg' ? 'h-11' : size === 'xl' ? 'h-12' : 'h-9';
   const textClass = size === 'md' ? 'text-xs' : 'text-sm';
@@ -77,23 +82,23 @@ export const DiscountInput: React.FC<DiscountInputProps> = ({
         onChange={event => onChangeValue(event.target.value)}
         placeholder={placeholder}
         disabled={disabled}
-        aria-label={ariaLabel}
+        aria-label={resolvedAriaLabel}
         className={`h-full min-w-0 flex-1 border-0 bg-transparent px-2 text-center font-bold tabular-nums ltr-isolate text-text-heading outline-none placeholder:text-text-subtle ${textClass} ${inputClassName}`}
       />
       <button
         type="button"
         onClick={onToggleType}
         disabled={disabled}
-        aria-label={title}
+        aria-label={resolvedTitle}
         aria-pressed={!isPercentage}
-        title={title}
+        title={resolvedTitle}
         className={`h-full shrink-0 cursor-pointer border-0 px-2 font-bold transition-colors duration-200 ${textClass} ${
           isPercentage
             ? 'bg-surface-muted text-text-body hover:bg-border-default'
             : 'bg-brand-50 text-brand-700 hover:bg-brand-50/80'
         } ${disabled ? 'cursor-not-allowed' : ''}`}
       >
-        {isPercentage ? '%' : fixedLabel}
+        {isPercentage ? '%' : resolvedFixedLabel}
       </button>
     </div>
   );

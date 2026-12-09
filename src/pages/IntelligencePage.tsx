@@ -34,7 +34,6 @@ import {
 } from '../components/ui';
 import type {
   ActionType,
-  ConditionType,
   InventoryPlan,
   InventoryPlanAction,
   PlanActionStatus,
@@ -43,7 +42,6 @@ import type {
 } from '../intelligence/types';
 import { explainEmptyPlan } from '../intelligence/planEmptyState';
 import { metricForAction, PRIMARY_METRIC_FOR_ACTION } from '../intelligence/metricDictionary';
-import type { MetricKind } from '../intelligence/metricDictionary';
 import { buildRecommendationCopy } from '../intelligence/recommendationCopy';
 import type { RecommendationCopy } from '../intelligence/recommendationCopy';
 import { summarizeWarnings } from '../intelligence/warningGuide';
@@ -61,67 +59,12 @@ import {
   translateEvidenceLabel,
 } from '../intelligence/explain';
 import { useOptionalAiMention } from '../context/AiMentionContext';
+import { intelligencePageCopy } from '../i18n/intelligencePageCopy';
 
-/**
- * Short condition names used inside a recommendation's explanation.
- * The card states the problem in a sentence (`problemAr` from buildRecommendationCopy).
- */
-const CONDITION_LABELS: Record<ConditionType, string> = {
-  expired_stock: 'منتهي الصلاحية',
-  expiry_risk: 'قرب انتهاء الصلاحية',
-  overstock: 'مخزون أعلى من المستهدف',
-  slow_moving: 'حركة بيع أبطأ من المعتاد',
-  dead_stock: 'مخزون بلا حركة',
-  replenishment_shortage: 'مخزون أقل من حد الطلب',
-  warehouse_imbalance: 'توزيع غير متوازن بين المخازن',
-  margin_floor_breach: 'هامش ربح تحت الحد',
-};
-
-const ACTION_LABELS: Record<ActionType, string> = {
-  price_reduction: 'تخفيض سعر',
-  supplier_return: 'مرتجع للمورد',
-  warehouse_transfer: 'تحويل بين المخازن',
-  replenish: 'إعادة تموين',
-  stop_replenishment: 'إيقاف تموين',
-  quarantine_disposal: 'حجر / إتلاف',
-  promotion_review: 'مراجعة عرض ترويجي',
-  margin_review: 'مراجعة تسعير',
-  hold_review: 'مراجعة يدوية للصنف',
-};
-
-/**
- * The DECISION side of an action's lifecycle. Executed/failed live in
- * EXECUTION_STATUS_LABELS below: «مقبول» means the person approved it, which is
- * not the same as the system having done it.
- */
-const STATUS_LABELS: Record<PlanActionStatus, string> = {
-  proposed: 'ينتظر قرارك',
-  awaiting_approval: 'ينتظر موافقة',
-  accepted: 'وافقت عليه',
-  approved: 'معتمد',
-  rejected: 'رفضته',
-  executed: 'تم التنفيذ',
-  failed: 'فشل التنفيذ',
-  expired: 'انتهت صلاحيته',
-  stale: 'يحتاج إعادة حساب',
-};
-
-const EXECUTION_STATUS_LABELS: Partial<Record<PlanActionStatus, string>> = {
-  executed: 'نُفِّذ على المخزون',
-  failed: 'لم يُنفَّذ — يمكنك إعادة المحاولة',
-};
-
-/** The action's execution state, or null when it is still a decision. */
-function executionStateLabel(status: PlanActionStatus, executionSupported: boolean): string | null {
-  return EXECUTION_STATUS_LABELS[status] ?? (executionSupported ? null : 'يُنفَّذ يدوياً');
+/** Arabic inflection tests import this helper; default locale is Arabic. */
+export function actionCountLabel(count: number): string {
+  return intelligencePageCopy('ar').actionCountLabel(count);
 }
-
-const PRIORITY_LABELS: Record<PriorityClass, string> = {
-  critical: 'حرج',
-  high: 'مرتفع',
-  medium: 'متوسط',
-  low: 'منخفض',
-};
 
 const PRIORITY_ORDER: Record<PriorityClass, number> = {
   critical: 0,
@@ -129,21 +72,6 @@ const PRIORITY_ORDER: Record<PriorityClass, number> = {
   medium: 2,
   low: 3,
 };
-
-const ARABIC_MONTHS = [
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
-];
 
 const OPEN_STATUSES = new Set<PlanActionStatus>([
   'proposed',
@@ -155,56 +83,6 @@ const OPEN_STATUSES = new Set<PlanActionStatus>([
 const NEEDS_DECISION_STATUSES = new Set<PlanActionStatus>(['proposed', 'awaiting_approval']);
 const READY_TO_EXECUTE_STATUSES = new Set<PlanActionStatus>(['accepted', 'approved']);
 
-function formatArabicDate(isoDate: string): string {
-  const parts = isoDate.split('-');
-  if (parts.length === 3) {
-    const year = Number(parts[0]);
-    const monthIndex = Number(parts[1]) - 1;
-    const day = Number(parts[2]);
-    if (
-      Number.isFinite(year) &&
-      Number.isFinite(day) &&
-      monthIndex >= 0 &&
-      monthIndex < 12
-    ) {
-      return `${day} ${ARABIC_MONTHS[monthIndex]} ${year}`;
-    }
-  }
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) return isoDate;
-  return `${parsed.getDate()} ${ARABIC_MONTHS[parsed.getMonth()]} ${parsed.getFullYear()}`;
-}
-
-function formatAmountNumber(cents: number | null): string {
-  if (cents === null) return '—';
-  return (cents / 100).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
-function formatMoneyEgp(cents: number | null): string {
-  if (cents === null) return '—';
-  return `${formatAmountNumber(cents)} ج.م`;
-}
-
-/** What a money figure MEASURES, spelled out under the number. */
-const KIND_LABELS: Record<MetricKind, string> = {
-  revenue: 'إيراد متوقع',
-  cost: 'تكلفة',
-  profit: 'ربح إجمالي',
-  cash: 'نقدي',
-  book_value: 'قيمة دفترية',
-};
-
-/**
- * The money cell for one action.
- *
- * It used to render `financial.potentialRecoveryCents` under the fixed heading
- * «استرداد متوقع» — so a purchase cost and a supplier refund appeared under the
- * same word. The metric dictionary names the figure; if it cannot be computed,
- * the cell says what is missing instead of showing zero.
- */
 const PRICE_ACTION_TYPES = new Set<ActionType>(['price_reduction', 'margin_review']);
 
 /**
@@ -212,6 +90,8 @@ const PRICE_ACTION_TYPES = new Set<ActionType>(['price_reduction', 'margin_revie
  * replenishment line up. Currency lives in the column header, not on the figure.
  */
 const ActionPriceCell: React.FC<{ action: InventoryPlanAction }> = ({ action }) => {
+  const { locale } = useLocale();
+  const ic = intelligencePageCopy(locale);
   const current = action.financial.currentPriceCents;
   const proposed = action.proposedPriceCents ?? action.financial.proposedPriceCents;
   const discount = action.financial.proposedDiscountPct;
@@ -229,27 +109,29 @@ const ActionPriceCell: React.FC<{ action: InventoryPlanAction }> = ({ action }) 
   return (
     <div className="text-end">
       <div className="flex items-baseline justify-end gap-1 text-sm leading-5 tabular-nums ltr-isolate">
-        <span className="text-text-muted">{current === null ? '—' : formatAmountNumber(current)}</span>
+        <span className="text-text-muted">{current === null ? '—' : ic.formatAmountNumber(current)}</span>
         <span className="text-[11px] text-text-muted" aria-hidden="true">→</span>
         <span className="font-semibold text-text-heading">
-          {proposed === null ? '—' : formatAmountNumber(proposed)}
+          {proposed === null ? '—' : ic.formatAmountNumber(proposed)}
         </span>
       </div>
       <div className="text-[11px] leading-4 tabular-nums text-text-muted ltr-isolate">
-        {discount != null ? `−${discount}%` : 'للوحدة'}
+        {discount != null ? `−${discount}%` : ic.perUnit}
       </div>
     </div>
   );
 };
 
 const ActionMoneyCell: React.FC<{ action: InventoryPlanAction }> = ({ action }) => {
+  const { locale } = useLocale();
+  const ic = intelligencePageCopy(locale);
   const metric = metricForAction(action, PRIMARY_METRIC_FOR_ACTION[action.actionType]);
 
   if (metric.cents === null) {
     return (
       <div className="text-end" title={metric.unavailableReasonAr ?? undefined}>
         <div className="text-sm leading-5 tabular-nums text-text-muted">—</div>
-        <div className="truncate text-[11px] leading-4 text-text-muted">غير متاح</div>
+        <div className="truncate text-[11px] leading-4 text-text-muted">{ic.unavailable}</div>
       </div>
     );
   }
@@ -257,88 +139,12 @@ const ActionMoneyCell: React.FC<{ action: InventoryPlanAction }> = ({ action }) 
   return (
     <div className="text-end" title={metric.labelAr}>
       <div className="text-sm font-semibold leading-5 tabular-nums text-text-heading ltr-isolate">
-        {formatAmountNumber(metric.cents)}
+        {ic.formatAmountNumber(metric.cents)}
       </div>
-      <div className="truncate text-[11px] leading-4 text-text-muted">{KIND_LABELS[metric.kind]}</div>
+      <div className="truncate text-[11px] leading-4 text-text-muted">{ic.kindLabels[metric.kind]}</div>
     </div>
   );
 };
-
-function qty(milli: number | null): string {
-  if (milli === null) return '—';
-  const value = milli / 1000;
-  return Number.isInteger(value) ? String(value) : value.toFixed(3);
-}
-
-/**
- * Arabic counts inflect by number: 1 توصية، 2 توصيتان، 3–10 توصيات، 11+ توصية.
- * "1 توصية" was printed for any count, and "2 توصية" is simply wrong.
- */
-export function actionCountLabel(count: number): string {
-  if (count === 0) return 'لا توجد توصيات';
-  if (count === 1) return 'توصية واحدة';
-  if (count === 2) return 'توصيتان';
-  if (count >= 3 && count <= 10) return `${count} توصيات`;
-  return `${count} توصية`;
-}
-
-function sanitizeArabicText(text: string): string {
-  return text
-    .replace(/\bday\(s\)\b/gi, 'يوم')
-    .replace(/\/day\b/gi, '/يوم')
-    .replace(/\bdays\b/gi, 'يوم')
-    .replace(/\bday\b/gi, 'يوم');
-}
-
-function evidenceValue(action: InventoryPlanAction, label: string): string | null {
-  const raw = action.evidence.find(item => item.label === label)?.value ?? null;
-  return raw ? sanitizeArabicText(raw) : null;
-}
-
-function formatRecommendationSentence(action: InventoryPlanAction): string {
-  const unitQty = action.proposedQuantityMilli !== null ? `${qty(action.proposedQuantityMilli)} وحدة` : null;
-  const availableQty = evidenceValue(action, 'Available quantity');
-  const remainingShelf = evidenceValue(action, 'Remaining shelf life');
-  const daysOfCover = evidenceValue(action, 'Days of cover');
-  const agingDays = evidenceValue(action, 'Age since last confirmed stock-in');
-
-  switch (action.actionType) {
-    case 'price_reduction': {
-      const proposed = action.proposedPriceCents ?? action.financial.proposedPriceCents;
-      const discount = action.financial.proposedDiscountPct;
-      const priceBit =
-        proposed !== null
-          ? ` إلى ${formatMoneyEgp(proposed)}${discount != null ? ` (−${discount}%)` : ''}`
-          : '';
-      if (unitQty && remainingShelf) return `خفّض السعر على ${unitQty}${priceBit} · متبقي ${remainingShelf}`;
-      if (unitQty) return `خفّض السعر على ${unitQty}${priceBit}`;
-      return 'خفّض السعر لتسريع التصريف';
-    }
-    case 'supplier_return':
-      return unitQty ? `أرجِع للمورد · ${unitQty}` : 'أرجِع الكمية الفائضة للمورد';
-    case 'warehouse_transfer':
-      return unitQty ? `حوّل بين المخازن · ${unitQty}` : 'حوّل الكمية بين المخازن';
-    case 'replenish':
-      return unitQty ? `اطلب تموين · ${unitQty} لتغطية العجز` : 'اطلب تمويناً لتغطية العجز';
-    case 'stop_replenishment':
-      return availableQty
-        ? `أوقف التموين · المتاح ${availableQty} يتجاوز الحد الأقصى`
-        : 'أوقف التموين مؤقتاً بسبب تكدس المخزون';
-    case 'quarantine_disposal':
-      return unitQty ? `اعزل أو أتلف · ${unitQty} منتهية الصلاحية` : 'اعزل أو أتلف الكمية منتهية الصلاحية';
-    case 'promotion_review':
-      return daysOfCover
-        ? `راجع عرضاً ترويجياً · تغطية ${daysOfCover} يوم`
-        : 'راجع عرضاً ترويجياً لتحريك المخزون';
-    case 'margin_review':
-      return 'راجع التسعير · سعر البيع أقل من الحد المسموح';
-    case 'hold_review':
-      if (agingDays) return `راجع بدون إجراء · بدون مبيعات منذ ${agingDays}`;
-      return unitQty ? `راجع بدون إجراء · ${unitQty}` : 'راجع الصنف بدون إجراء فوري';
-    default:
-      return `${ACTION_LABELS[action.actionType]}${unitQty ? ` · ${unitQty}` : ''}`;
-  }
-}
 
 function getStatusBadgeClasses(status: PlanActionStatus): string {
   if (NEEDS_DECISION_STATUSES.has(status)) {
@@ -361,7 +167,8 @@ function AskAboutRecommendation({
   compact?: boolean;
 }) {
   const mention = useOptionalAiMention();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const ic = intelligencePageCopy(locale);
   if (!mention) return null;
 
   return (
@@ -374,13 +181,7 @@ function AskAboutRecommendation({
         event.stopPropagation();
         mention.openAssistant({
           title: `${action.productName}`,
-          summary: [
-            `الصنف: ${action.productName}`,
-            `الكود: ${action.sku}`,
-            `السبب الظاهر: ${CONDITION_LABELS[action.condition]}`,
-            `التوصية: ${formatRecommendationSentence(action)}`,
-            `التوضيح: ${buildWhyExplanation(action)}`,
-          ].join('\n'),
+          summary: ic.mentionSummaryLines(action, buildWhyExplanation(action)),
           path: '/intelligence',
         });
       }}
@@ -401,6 +202,8 @@ interface ActionDetailsPanelProps {
 }
 
 const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
+  const { locale } = useLocale();
+  const ic = intelligencePageCopy(locale);
   const calc = buildCalculationSteps(action);
   const why = buildWhyExplanation(action);
   const copy = buildRecommendationCopy(action);
@@ -418,18 +221,68 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
       */}
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="rounded-md border border-border-default bg-surface-card p-3">
-          <div className="text-xs font-medium text-text-muted">ما الذي سيتغيّر</div>
-          <p className="mt-1 leading-6 text-text-body">{copy.resultAr || '—'}</p>
+          <div className="text-xs font-medium text-text-muted">{ic.ui.whatWillChange}</div>
+          <dl className="mt-2 space-y-1.5">
+            {copy.changes.map(change => {
+              const pair = change.before ? `${change.before} → ${change.after}` : change.after;
+              const numeric = /\d/.test(pair);
+              return (
+                <div key={change.label} className="flex items-baseline justify-between gap-3">
+                  <dt className="text-text-muted">{change.label}</dt>
+                  <dd
+                    className={`text-end font-semibold text-text-heading ${
+                      numeric ? 'shrink-0 tabular-nums ltr-isolate' : ''
+                    }`}
+                  >
+                    {change.before ? (
+                      <>
+                        <span className="font-medium text-text-muted">{change.before}</span>
+                        <span className="mx-1 font-medium text-text-muted" aria-hidden="true">
+                          →
+                        </span>
+                        <span>{change.after}</span>
+                      </>
+                    ) : (
+                      change.after
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          {copy.impacts.length > 0 && (
+            <dl className="mt-2 space-y-1.5 border-t border-border-default pt-2">
+              {copy.impacts.map(impact => {
+                const numeric = /\d/.test(impact.value);
+                return (
+                  <div key={impact.kind} className="flex items-baseline justify-between gap-3">
+                    <dt className="text-text-muted">{impact.label}</dt>
+                    <dd className="text-end">
+                      <div
+                        className={`font-semibold text-text-heading ${
+                          numeric ? 'tabular-nums ltr-isolate' : ''
+                        } ${impact.value.startsWith('خسارة') ? 'text-danger-text' : ''}`}
+                      >
+                        {impact.value}
+                      </div>
+                      {impact.note && <div className="text-[11px] leading-4 text-text-muted">{impact.note}</div>}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          )}
+          {copy.caveatAr && <p className="mt-2 text-[11px] leading-4 text-text-muted">{copy.caveatAr}</p>}
         </div>
         <div className="rounded-md border border-border-default bg-surface-card p-3">
-          <div className="text-xs font-medium text-text-muted">التنفيذ</div>
+          <div className="text-xs font-medium text-text-muted">{ic.ui.execution}</div>
           <p className="mt-1 leading-6 text-text-body">{copy.executionAr}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
             <span className="rounded-full border border-border-default px-2 py-0.5 text-text-muted">
-              قرار: {STATUS_LABELS[action.status]}
+              {ic.ui.decisionPrefix} {ic.statusLabels[action.status]}
             </span>
             <span className="rounded-full border border-border-default px-2 py-0.5 text-text-muted">
-              {action.executionSupported ? 'مسار آلي متاح' : 'تنفيذ يدوي'}
+              {action.executionSupported ? ic.ui.automatedPath : ic.ui.manualExecution}
             </span>
           </div>
         </div>
@@ -437,7 +290,7 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
 
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-3">
-          <div className="text-sm font-semibold text-text-heading">لماذا هذه التوصية؟</div>
+          <div className="text-sm font-semibold text-text-heading">{ic.ui.whyHeading}</div>
           <AskAboutRecommendation action={action} />
         </div>
         <p className="leading-7 text-text-body">{why}</p>
@@ -446,8 +299,8 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
       <div className="grid gap-5 lg:grid-cols-2">
         <div>
           <div className="mb-2 flex items-baseline justify-between gap-2">
-            <span className="font-medium text-text-heading">الأرقام المستخدمة</span>
-            <span className="text-xs text-text-muted">من اللقطة المخزنية المثبّتة</span>
+            <span className="font-medium text-text-heading">{ic.ui.numbersUsed}</span>
+            <span className="text-xs text-text-muted">{ic.ui.fromSnapshot}</span>
           </div>
           {/*
             Grouped rather than flat: a reader needs to know which numbers
@@ -482,28 +335,28 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
 
             <div className="overflow-hidden rounded-md border border-border-default bg-surface-card">
               <div className="border-b border-border-default bg-surface-muted/60 px-3 py-1.5 text-xs font-semibold text-text-muted">
-                السعر والتكلفة
+                {ic.ui.priceAndCost}
               </div>
               <dl className="divide-y divide-border-default">
                 <div className="flex items-baseline justify-between gap-3 px-3 py-2">
-                  <dt className="text-text-muted">قيمة المخزون المعرّض</dt>
+                  <dt className="text-text-muted">{ic.ui.inventoryAtRisk}</dt>
                   <dd className="shrink-0 font-semibold tabular-nums text-text-heading ltr-isolate">
-                    {formatMoneyEgp(action.financial.inventoryValueAtRiskCents)}
+                    {ic.formatMoney(action.financial.inventoryValueAtRiskCents)}
                   </dd>
                 </div>
                 {action.financial.unitCostCents !== null && (
                   <div className="flex items-baseline justify-between gap-3 px-3 py-2">
-                    <dt className="text-text-muted">تكلفة الوحدة</dt>
+                    <dt className="text-text-muted">{ic.ui.unitCost}</dt>
                     <dd className="shrink-0 font-semibold tabular-nums text-text-heading ltr-isolate">
-                      {formatMoneyEgp(action.financial.unitCostCents)}
+                      {ic.formatMoney(action.financial.unitCostCents)}
                     </dd>
                   </div>
                 )}
                 {action.financial.minimumPriceCents !== null && (
                   <div className="flex items-baseline justify-between gap-3 px-3 py-2">
-                    <dt className="text-text-muted">أقل سعر مسموح</dt>
+                    <dt className="text-text-muted">{ic.ui.minAllowedPrice}</dt>
                     <dd className="shrink-0 font-semibold tabular-nums text-text-heading ltr-isolate">
-                      {formatMoneyEgp(action.financial.minimumPriceCents)}
+                      {ic.formatMoney(action.financial.minimumPriceCents)}
                     </dd>
                   </div>
                 )}
@@ -513,7 +366,7 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
         </div>
 
         <div>
-          <div className="mb-2 font-medium text-text-heading">طريقة الحساب</div>
+          <div className="mb-2 font-medium text-text-heading">{ic.ui.calculationMethod}</div>
           <div className="rounded-md border border-border-default bg-surface-card p-3">
             <p className="text-text-muted">{calc.intro}</p>
             <ol className="mt-2 space-y-1.5 text-text-body">
@@ -528,7 +381,7 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
               {calc.result}
             </p>
             <p className="mt-2 text-xs text-text-muted">
-              الأولوية: {PRIORITY_LABELS[action.priority.class]}
+              {ic.ui.priorityPrefix} {ic.priorityLabels[action.priority.class]}
             </p>
           </div>
         </div>
@@ -555,7 +408,8 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   onReadyCount,
 }) => {
   const { currentUser } = useAuth();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const ic = useMemo(() => intelligencePageCopy(locale), [locale]);
   const { path, search, navigate } = useRouter();
   const { showToast } = useToast();
   const mention = useOptionalAiMention();
@@ -652,7 +506,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         currentUser?.id
       );
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.error || 'تعذر تحميل الخطة');
+      if (!res.ok) throw new Error(payload?.error || ic.errors.loadPlan);
       const loaded = payload.plan as InventoryPlan;
       setPlan(loaded);
       setSelectedIds(new Set());
@@ -666,7 +520,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
           : null
       );
     },
-    [currentUser?.id]
+    [currentUser?.id, ic.errors.loadPlan]
   );
 
   const load = useCallback(async () => {
@@ -675,17 +529,17 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     try {
       const res = await apiFetch('/api/intelligence/plans', undefined, currentUser?.id);
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.error || 'تعذر تحميل الخطط');
+      if (!res.ok) throw new Error(payload?.error || ic.errors.loadPlans);
       const list = (payload.plans || []) as PlanListEntry[];
       setPlans(list);
       if (list[0]) await loadPlan(list[0].id);
       else setPlan(null);
     } catch (err: any) {
-      setError(err?.message || 'تعذر تحميل الخطط');
+      setError(err?.message || ic.errors.loadPlans);
     } finally {
       setLoading(false);
     }
-  }, [currentUser?.id, loadPlan]);
+  }, [currentUser?.id, ic.errors.loadPlans, loadPlan]);
 
   useEffect(() => {
     void load();
@@ -704,10 +558,10 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         },
         currentUser?.id
       ).catch(() => {
-        throw new Error('تعذر الوصول إلى الخادم. تحقّق من الاتصال ثم أعد المحاولة.');
+        throw new Error(ic.errors.serverUnreachable);
       });
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.error || `تعذر إنشاء الخطة (${res.status})`);
+      if (!res.ok) throw new Error(payload?.error || ic.errors.createPlan(res.status));
       setPlan(payload.plan as InventoryPlan);
       setSelectedIds(new Set());
       setShowPlanInfo(false);
@@ -717,16 +571,14 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       const notCarried = Array.isArray(payload?.notCarriedDecisions) ? payload.notCarriedDecisions : [];
       setCarryInfo(carried.length || notCarried.length ? { carried, notCarried } : null);
       showToast(
-        carried.length
-          ? `تم إنشاء الخطة، واحتفظت بـ ${carried.length} قراراً من مراجعاتك السابقة`
-          : 'تم إنشاء خطة العمل من بيانات المخزون الحالية',
+        carried.length ? ic.errors.planCreatedCarried(carried.length) : ic.errors.planCreatedFresh,
         'success'
       );
     } catch (err: any) {
       // Set BOTH the inline error and a toast: the empty state is centred, so an
       // error rendered above the fold was easy to miss and looked like a dead
       // button. A refusal must never be silent.
-      const message = err?.message || 'تعذر إنشاء الخطة';
+      const message = err?.message || ic.errors.createPlanGeneric;
       setError(message);
       showToast(message, 'error');
     } finally {
@@ -748,20 +600,21 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         currentUser?.id
       );
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.error || 'تعذر تسجيل القرار');
+      if (!res.ok) throw new Error(payload?.error || ic.errors.recordDecision);
       setPlan(payload.plan as InventoryPlan);
       setSelectedIds(prev => {
         const next = new Set(prev);
         next.delete(action.id);
         return next;
       });
-      showToast(
-        decision === 'accept' ? 'تم القبول. ستجده في الاعتمادات.' : 'تم رفض الإجراء',
-        'success',
-      );
+      showToast(decision === 'accept' ? ic.errors.acceptedToast : ic.errors.rejectedToast, 'success');
     } catch (err: any) {
-      showToast(err?.message || 'تعذر تسجيل القرار', 'error');
-      if (String(err?.message || '').includes('تغيّر') || String(err?.message || '').includes('قديم')) {
+      showToast(err?.message || ic.errors.recordDecision, 'error');
+      const msg = String(err?.message || '');
+      const stale =
+        ic.errors.staleMarkers.some(m => msg.includes(m)) ||
+        ic.errors.staleMarkersEn.some(m => msg.toLowerCase().includes(m));
+      if (stale) {
         await load();
       }
     } finally {
@@ -793,7 +646,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       }
       setPlan(latestPlan);
       setSelectedIds(new Set());
-      showToast(`تم قبول ${approved} إجراء. ستجدها في الاعتمادات.`, 'success');
+      showToast(ic.errors.bulkAccepted(approved), 'success');
     } finally {
       setBulkBusy(false);
     }
@@ -810,12 +663,12 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         currentUser?.id
       );
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.error || 'تعذر تنفيذ الإجراء');
+      if (!res.ok) throw new Error(payload?.error || ic.errors.executeFailed);
       setPlan(payload.plan as InventoryPlan);
       setExecuteTarget(null);
-      showToast('تم تنفيذ الإجراء وتحديث المخزون', 'success');
+      showToast(ic.errors.executedToast, 'success');
     } catch (err: any) {
-      showToast(err?.message || 'تعذر تنفيذ الإجراء', 'error');
+      showToast(err?.message || ic.errors.executeFailed, 'error');
       setExecuteTarget(null);
       await load();
     } finally {
@@ -841,12 +694,12 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         setPlan(payload.plan as InventoryPlan);
         setSelectedIds(new Set());
         await load();
-        showToast('تم حفظ البيانات وتحديث الخطة', 'success');
+        showToast(ic.errors.savedAndRecalc, 'success');
       } else {
-        showToast('تم حفظ البيانات. تعذر تحديث الخطة — اضغط «إعادة حساب».', 'info');
+        showToast(ic.errors.savedRecalcFailed, 'info');
       }
     } catch {
-      showToast('تم حفظ البيانات. تعذر تحديث الخطة — اضغط «إعادة حساب».', 'info');
+      showToast(ic.errors.savedRecalcFailed, 'info');
     }
   };
 
@@ -860,21 +713,16 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         currentUser?.id
       );
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.error || 'تعذر إعادة الحساب');
+      if (!res.ok) throw new Error(payload?.error || ic.errors.recalcFailed);
       setPlan(payload.plan as InventoryPlan);
       setSelectedIds(new Set());
       const carried = Array.isArray(payload?.carriedDecisions) ? payload.carriedDecisions : [];
       const notCarried = Array.isArray(payload?.notCarriedDecisions) ? payload.notCarriedDecisions : [];
       setCarryInfo(carried.length || notCarried.length ? { carried, notCarried } : null);
       await load();
-      showToast(
-        carried.length
-          ? `خطة جديدة، احتفظت بـ ${carried.length} قراراً من مراجعاتك السابقة`
-          : 'تم إنشاء خطة جديدة من الحالة الحالية',
-        'success'
-      );
+      showToast(carried.length ? ic.errors.recalcCarried(carried.length) : ic.errors.recalcFresh, 'success');
     } catch (err: any) {
-      showToast(err?.message || 'تعذر إعادة الحساب', 'error');
+      showToast(err?.message || ic.errors.recalcFailed, 'error');
     } finally {
       setBusyAction(null);
     }
@@ -899,7 +747,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     anchor.download = auditBundleFilename(plan);
     anchor.click();
     URL.revokeObjectURL(url);
-    showToast('تم تصدير الخطة للسجلات', 'success');
+    showToast(ic.errors.exported, 'success');
   };
 
   const sortedVisibleActions = useMemo(() => {
@@ -959,10 +807,8 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const planMetaSubtitle = useMemo(() => {
     if (activeTab !== 'plan' || !plan) return undefined;
     const awaiting = plan.actions.filter(action => NEEDS_DECISION_STATUSES.has(action.status)).length;
-    if (awaiting === 0) return `خطة ${formatArabicDate(plan.analysisDate)}`;
-    const count = awaiting === 1 ? 'قرار واحد ينتظرك' : `${awaiting} قرارات تنتظرك`;
-    return `خطة ${formatArabicDate(plan.analysisDate)} · ${count}`;
-  }, [activeTab, plan]);
+    return ic.ui.planMeta(ic.formatPlanDate(plan.analysisDate), awaiting);
+  }, [activeTab, ic, plan]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
@@ -993,7 +839,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             disabled={busyAction === action.id}
             onClick={() => void decide(action, 'accept')}
           >
-            قبول
+            {ic.ui.accept}
           </Button>
           <button
             type="button"
@@ -1003,7 +849,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
               fullWidth ? 'py-1.5 text-center' : ''
             }`}
           >
-            رفض
+            {ic.ui.reject}
           </button>
         </div>
       );
@@ -1022,7 +868,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
           disabled={busyAction === action.id}
           onClick={() => setExecuteTarget(action)}
         >
-          تنفيذ
+          {ic.ui.execute}
         </Button>
       </div>
     );
@@ -1040,11 +886,11 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
           <div className="grid grid-cols-[minmax(12rem,1fr)_7.75rem_6.25rem_auto] items-center gap-2 border-b border-border-default bg-surface-muted/60 px-3 py-1.5 text-[11px] font-medium text-text-muted">
             <span className="flex items-center gap-2">
               {options.isNeedsDecision && !isViewer ? <span className="size-4 shrink-0" aria-hidden="true" /> : null}
-              الصنف
+              {ic.ui.colProduct}
             </span>
-            <span className="text-end">السعر ج.م</span>
-            <span className="text-end">الأثر ج.م</span>
-            <span className="pe-1 text-end">الحالة</span>
+            <span className="text-end">{ic.ui.colPrice}</span>
+            <span className="text-end">{ic.ui.colImpact}</span>
+            <span className="pe-1 text-end">{ic.ui.colStatus}</span>
           </div>
           <ul>
             {items.map(action => {
@@ -1080,7 +926,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                         </div>
                         <div className="truncate text-xs leading-4 text-text-muted">
                           <span className="ltr-isolate">{action.sku}</span>
-                          <span> · {ACTION_LABELS[action.actionType]}</span>
+                          <span> · {ic.actionLabels[action.actionType]}</span>
                         </div>
                       </div>
                     </div>
@@ -1092,14 +938,14 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                           action.status
                         )}`}
                       >
-                        {STATUS_LABELS[action.status]}
+                        {ic.statusLabels[action.status]}
                       </span>
                       <AskAboutRecommendation action={action} compact />
                       {renderActionButtons(action)}
                       <button
                         type="button"
                         aria-expanded={isOpen}
-                        aria-label={isOpen ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}
+                        aria-label={isOpen ? ic.ui.hideDetails : ic.ui.showDetails}
                         onClick={event => {
                           event.stopPropagation();
                           toggle();
@@ -1135,7 +981,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         onClick={() => void startPlan()}
         disabled={starting || isViewer}
       >
-        {starting ? 'جاري التخطيط…' : 'إنشاء خطة جديدة'}
+        {starting ? ic.ui.planning : ic.ui.newPlan}
       </Button>
       {plan && (
         <>
@@ -1145,13 +991,13 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             onClick={() => void recalculate()}
             disabled={isViewer || busyAction === 'recalculate'}
           >
-            إعادة حساب
+            {ic.ui.recalculate}
           </Button>
           <Button variant="ghost" size="md" onClick={exportPlan}>
-            تصدير
+            {ic.ui.export}
           </Button>
           <Button variant="ghost" size="md" onClick={() => setShowPlanInfo(true)}>
-            معلومات الخطة
+            {ic.ui.planInfo}
           </Button>
         </>
       )}
@@ -1225,7 +1071,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       >
         {groupedSections.readyToExecute.length > 0 && (
           <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-text-heading">توصيات قبلتها</h2>
+            <h2 className="text-sm font-semibold text-text-heading">{ic.ui.acceptedSection}</h2>
             {renderSection(groupedSections.readyToExecute)}
           </section>
         )}
@@ -1236,7 +1082,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         {groupedSections.archive.length > 0 && (
           <details className="rounded-lg border border-border-default bg-surface-card">
             <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-text-heading">
-              توصيات منتهية
+              {ic.ui.archiveSection}
               <span className="ms-2 tabular-nums text-text-muted ltr-isolate">{groupedSections.archive.length}</span>
             </summary>
             <div className="border-t border-border-default p-3">
@@ -1266,7 +1112,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             {error}
           </span>
           <Button variant="outline" size="md" onClick={() => void load()}>
-            إعادة المحاولة
+            {ic.ui.retry}
           </Button>
         </div>
       ) : loading ? (
@@ -1278,8 +1124,8 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         </div>
       ) : !plan ? (
         <EmptyState
-          title="لا توجد خطة بعد"
-          description="أنشئ خطة عمل حتمية من قواعد الصلاحية والتكدس والبطء والتموين."
+          title={ic.ui.emptyTitle}
+          description={ic.ui.emptyDesc}
           action={
             <Button
               variant="dark"
@@ -1287,7 +1133,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
               onClick={() => void startPlan()}
               disabled={isViewer}
             >
-              إنشاء خطة جديدة
+              {ic.ui.newPlan}
             </Button>
           }
         />
@@ -1299,7 +1145,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-text-heading">
                   <RotateCcw className="size-4 text-info" aria-hidden="true" />
-                  قرارات محفوظة من مراجعاتك السابقة
+                  {ic.ui.carryHeading}
                   {carryInfo.carried.length > 0 && (
                     <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs tabular-nums text-text-body ltr-isolate">
                       {carryInfo.carried.length}
@@ -1311,26 +1157,20 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                   onClick={() => setCarryInfo(null)}
                   className="cursor-pointer text-xs text-text-muted underline-offset-2 hover:text-text-heading hover:underline"
                 >
-                  إخفاء
+                  {ic.ui.hide}
                 </button>
               </div>
 
               {carryInfo.carried.length > 0 && (
-                <p className="mt-1 text-sm leading-6 text-text-muted">
-                  هذه الإجراءات أُعيد حسابها بنفس الأرقام، فبقيت على القرار الذي اتخذته سابقاً بدلاً من
-                  أن تُعرض عليك من جديد.
-                </p>
+                <p className="mt-1 text-sm leading-6 text-text-muted">{ic.ui.carryBody}</p>
               )}
 
               {carryInfo.notCarried.length > 0 && (
                 <div className="mt-3 rounded-md border border-warning/40 bg-warning-bg p-3 text-sm text-warning-text">
                   <div className="mb-1 font-semibold">
-                    {carryInfo.notCarried.length} قراراً لم يُنقل — تغيّرت أرقامه
+                    {ic.ui.notCarriedTitle(carryInfo.notCarried.length)}
                   </div>
-                  <p className="text-xs leading-6 opacity-90">
-                    القرار السابق مرتبط بالمخزون والسعر والتشغيلة التي اتُّخذ عليها. تغيّرها يعني أن
-                    المراجعة السابقة لم تعد صالحة، فأُعيد الإجراء إلى «بحاجة لقرارك».
-                  </p>
+                  <p className="text-xs leading-6 opacity-90">{ic.ui.notCarriedBody}</p>
                 </div>
               )}
             </div>
@@ -1362,7 +1202,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                       onClick={() => (fixGroups.length === 1 ? setFixTarget(fixGroups[0]) : setBulkOpen(true))}
                       className="cursor-pointer rounded-md border border-brand-600 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
                     >
-                      {fixGroups.length === 1 ? 'استكمل البيانات' : `استكمل ${fixGroups.length} أصناف مرة واحدة`}
+                      {fixGroups.length === 1 ? ic.ui.completeData : ic.ui.completeDataN(fixGroups.length)}
                     </button>
                   )}
                   <button
@@ -1370,7 +1210,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                     onClick={() => setWarningsCollapsed(true)}
                     className="cursor-pointer text-xs text-text-muted underline-offset-2 hover:text-text-heading hover:underline"
                   >
-                    إخفاء
+                    {ic.ui.hide}
                   </button>
                 </div>
               </div>
@@ -1404,7 +1244,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                         if (target && isAdmin && !isViewer) {
                           return (
                             <Button variant="outline" size="md" onClick={() => setFixTarget(target)}>
-                              استكمل البيانات
+                              {ic.ui.completeData}
                             </Button>
                           );
                         }
@@ -1430,8 +1270,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
               */}
               {warningSummary.design.length + warningSummary.info.length > 0 && warningSummary.data.length === 0 && (
                 <p className="mt-2 text-xs leading-5 text-text-muted">
-                  {warningSummary.design.length + warningSummary.info.length} ملاحظات على قدرات النظام مسجّلة في ملف
-                  التصدير — لا شيء يحتاج إجراءً منك.
+                  {ic.ui.capabilityNotes(warningSummary.design.length + warningSummary.info.length)}
                 </p>
               )}
             </div>
@@ -1447,7 +1286,9 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 already carries what it analysed; show it.
               */
               (() => {
-                const verdict = explainEmptyPlan(plan, plan.actions.length, 0);
+                const verdict = ic.localizeEmptyVerdict(
+                  explainEmptyPlan(plan, plan.actions.length, 0)
+                );
                 return (
                   <div className="rounded-lg border border-border-default bg-surface-card p-6">
                     <div className="flex flex-col items-center gap-2 text-center">
@@ -1476,7 +1317,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
 
                     {verdict.blockers.length > 0 && (
                       <div className="mx-auto mt-4 max-w-lg rounded-md border border-warning/40 bg-warning-bg p-3 text-sm text-warning-text">
-                        <div className="mb-1 font-semibold">بيانات ناقصة تمنع التوصية</div>
+                        <div className="mb-1 font-semibold">{ic.ui.blockersHeading}</div>
                         <ul className="space-y-1">
                           {verdict.blockers.slice(0, 5).map(blocker => (
                             <li key={blocker.code} className="flex gap-2">
@@ -1490,8 +1331,20 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
 
                     {verdict.kind === 'noInventory' && (
                       <p className="mx-auto mt-3 max-w-lg text-center text-xs text-text-muted">
-                        ابدأ بإضافة صنف من <span className="font-medium text-text-body">المخزون ← الأصناف</span>،
-                        أو استلم بضاعة من <span className="font-medium text-text-body">المشتريات ← استلام بضاعة</span>.
+                        {locale === 'en' ? (
+                          <>
+                            Start by adding an item under{' '}
+                            <span className="font-medium text-text-body">Inventory → Items</span>, or receive
+                            goods under{' '}
+                            <span className="font-medium text-text-body">Purchases → Receive goods</span>.
+                          </>
+                        ) : (
+                          <>
+                            ابدأ بإضافة صنف من{' '}
+                            <span className="font-medium text-text-body">المخزون ← الأصناف</span>، أو استلم بضاعة
+                            من <span className="font-medium text-text-body">المشتريات ← استلام بضاعة</span>.
+                          </>
+                        )}
                       </p>
                     )}
                   </div>
@@ -1500,12 +1353,12 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             ) : groupedSections.needsDecision.length === 0 ? (
               <div className="rounded-lg border border-border-default bg-surface-card px-4 py-8 text-center">
                 <CheckCircle2 className="mx-auto size-8 text-success" aria-hidden="true" />
-                <h3 className="mt-2 text-base font-semibold text-text-heading">راجعت توصيات هذه الخطة</h3>
+                <h3 className="mt-2 text-base font-semibold text-text-heading">{ic.ui.reviewedAllTitle}</h3>
                 <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-text-muted">
-                  ما قبلته يظهر في الاعتمادات، ومنها ما يمكن تنفيذه من النظام.
+                  {ic.ui.reviewedAllBody}
                 </p>
                 <Button variant="outline" size="md" className="mt-4" onClick={() => changeTab('approvals')}>
-                  فتح الاعتمادات
+                  {ic.ui.openApprovals}
                 </Button>
               </div>
             ) : (
@@ -1516,7 +1369,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
           {!isViewer && selectedIds.size > 0 && (
             <div className="sticky bottom-4 z-30 mx-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-4 py-3 shadow-lg">
               <span className="text-sm font-semibold tabular-nums text-text-heading">
-                تم تحديد {selectedIds.size}
+                {ic.ui.selectedCount(selectedIds.size)}
               </span>
               <div className="flex items-center gap-3">
                 <Button
@@ -1526,7 +1379,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                   isLoading={bulkBusy}
                   onClick={() => void handleBulkApprove()}
                 >
-                  قبول المحدد
+                  {ic.ui.acceptSelected}
                 </Button>
                 <button
                   type="button"
@@ -1534,7 +1387,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                   onClick={() => setSelectedIds(new Set())}
                   className="cursor-pointer text-sm font-medium text-text-muted transition-colors hover:text-text-heading disabled:opacity-50"
                 >
-                  إلغاء التحديد
+                  {ic.ui.clearSelection}
                 </button>
               </div>
             </div>
@@ -1545,13 +1398,16 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
 
       <ConfirmDialog
         isOpen={Boolean(executeTarget)}
-        title="تنفيذ الإجراء المخزني"
+        title={ic.ui.executeDialogTitle}
         description={
           executeTarget
-            ? `سيتم تنفيذ «${ACTION_LABELS[executeTarget.actionType]}» على الصنف «${executeTarget.productName}» وتحديث البيانات.`
+            ? ic.ui.executeDialogBody(
+                ic.actionLabels[executeTarget.actionType],
+                executeTarget.productName
+              )
             : ''
         }
-        confirmText="تنفيذ"
+        confirmText={ic.ui.execute}
         tone="brand"
         isLoading={Boolean(executeTarget && busyAction === executeTarget.id)}
         onConfirm={() => void confirmExecute()}
@@ -1561,42 +1417,42 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       <Dialog
         isOpen={showPlanInfo && Boolean(plan)}
         onClose={() => setShowPlanInfo(false)}
-        title="معلومات الخطة"
+        title={ic.ui.planInfoTitle}
       >
         {plan && (
           <div className="space-y-3 text-sm">
             <div className="flex justify-between gap-4 border-b border-border-default pb-2">
-              <span className="text-text-muted">تاريخ التحليل</span>
+              <span className="text-text-muted">{ic.ui.analysisDate}</span>
               <span className="font-medium text-text-heading">
-                {formatArabicDate(plan.analysisDate)}
+                {ic.formatPlanDate(plan.analysisDate)}
               </span>
             </div>
             <div className="flex justify-between gap-4 border-b border-border-default pb-2">
-              <span className="text-text-muted">إصدار القواعد</span>
+              <span className="text-text-muted">{ic.ui.rulesetVersion}</span>
               <span className="font-mono text-text-heading ltr-isolate">
                 {plan.rulesetVersion}
               </span>
             </div>
             <div className="flex justify-between gap-4 border-b border-border-default pb-2">
-              <span className="text-text-muted">إصدار الإعدادات</span>
+              <span className="text-text-muted">{ic.ui.configVersion}</span>
               <span className="font-mono text-text-heading ltr-isolate">
                 {plan.configurationVersion}
               </span>
             </div>
             <div className="flex justify-between gap-4 border-b border-border-default pb-2">
-              <span className="text-text-muted">إصدار الخوارزمية</span>
+              <span className="text-text-muted">{ic.ui.algorithmVersion}</span>
               <span className="font-mono text-text-heading ltr-isolate">
                 {plan.algorithmVersion}
               </span>
             </div>
             <div className="flex flex-col gap-1 border-b border-border-default pb-2">
-              <span className="text-text-muted">بصمة الخطة (Plan Hash)</span>
+              <span className="text-text-muted">{ic.ui.planHash}</span>
               <span className="break-all font-mono text-xs text-text-heading ltr-isolate">
                 {plan.planHash}
               </span>
             </div>
             <div className="flex flex-col gap-1">
-              <span className="text-text-muted">بصمة اللقطة (Snapshot Hash)</span>
+              <span className="text-text-muted">{ic.ui.snapshotHash}</span>
               <span className="break-all font-mono text-xs text-text-heading ltr-isolate">
                 {plan.snapshotHash}
               </span>

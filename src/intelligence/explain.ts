@@ -112,25 +112,29 @@ function money(cents: number | null): string | null {
 function evidence(action: InventoryPlanAction, label: string): string | null {
   const raw = action.evidence.find(item => item.label === label)?.value ?? null;
   if (!raw) return null;
-  return raw
-    .replace(/\bnot available \(zero demand\)/gi, 'غير متاح (لا توجد مبيعات)')
-    .replace(/\bday\(s\)\b/gi, 'يوم')
-    .replace(/\/day\b/gi, '/يوم')
-    .replace(/\bdays\b/gi, 'يوم')
-    .replace(/\bday\b/gi, 'يوم');
+  return localizeEngineValue(raw);
 }
 
 export function translateEvidenceLabel(label: string): string {
   return EVIDENCE_LABELS[label] || label;
 }
 
-export function formatEvidenceValue(value: string): string {
+/**
+ * Engine values are English on purpose. `day(s)` has no word boundary after the
+ * closing parenthesis, so a trailing `\b` left the screen reading «22 يوم(s)».
+ */
+export function localizeEngineValue(value: string): string {
   return value
     .replace(/\bnot available \(zero demand\)/gi, 'غير متاح (لا توجد مبيعات)')
-    .replace(/\bday\(s\)\b/gi, 'يوم')
+    .replace(/\bstockout day\(s\)/gi, 'يوم نفاد')
+    .replace(/\bday\(s\)/gi, 'يوم')
     .replace(/\/day\b/gi, '/يوم')
     .replace(/\bdays\b/gi, 'يوم')
     .replace(/\bday\b/gi, 'يوم');
+}
+
+export function formatEvidenceValue(value: string): string {
+  return localizeEngineValue(value);
 }
 
 export function buildWhyExplanation(action: InventoryPlanAction): string {

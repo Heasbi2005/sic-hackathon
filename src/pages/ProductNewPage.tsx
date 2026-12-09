@@ -19,8 +19,13 @@ import {
   Plus,
   X,
 } from 'lucide-react';
+import { useLocale } from '../context/LocaleContext';
+import { productNewCategoryOptions, productPagesCopy } from '../i18n/productPagesCopy';
 
 export const ProductNewPage: React.FC = () => {
+  const { locale, t } = useLocale();
+  const c = productPagesCopy(locale);
+  const categoryOptions = productNewCategoryOptions(locale);
   const { addProduct, suppliers, lookupBarcode, showToast, companies, addCompany } = useInventory();
   const { navigate } = useRouter();
   const returnTo=safeReturnPath(new URLSearchParams(window.location.search).get('returnTo'));
@@ -133,10 +138,10 @@ export const ProductNewPage: React.FC = () => {
     const result = await lookupBarcode(scannedCode);
     if (result.found && result.product) {
       setExistingProductPrompt(result.product);
-      showToast(`تنبيه: هذا الباركود مسجل مسبقاً للصنف «${result.product.name}»`, 'info');
+      showToast(c.new.toastBarcodeExists(result.product.name), 'info');
     } else {
       setExistingProductPrompt(null);
-      showToast(`تم استخراج بيانات الباركود بنجاح: ${cleanPrimary}`);
+      showToast(c.new.toastBarcodeParsed(cleanPrimary));
     }
   };
 
@@ -145,16 +150,16 @@ export const ProductNewPage: React.FC = () => {
     setErrorMessage('');
 
     if (!name.trim()) {
-      setErrorMessage('من فضلك اكتب اسم الصنف أولاً');
+      setErrorMessage(c.new.errName);
       return;
     }
     if (!code.trim()) {
-      setErrorMessage('من فضلك حدد كود الصنف الداخلي SKU');
+      setErrorMessage(c.new.errSku);
       return;
     }
 
-    if (barcode.trim()) { const duplicate=await lookupBarcode(barcode.trim());if(duplicate.found){setErrorMessage('الباركود مسجل مسبقاً؛ اختر الصنف الموجود');return;} }
-    if(quantityInputType==='cartons' && Math.floor(Number(cartonsCount)||0)>0 && (!Number.isSafeInteger(Number(piecesPerCarton)) || Number(piecesPerCarton)<=0)){setErrorMessage('أدخل عدد القطع الفعلي بالكرتونة');return;}
+    if (barcode.trim()) { const duplicate=await lookupBarcode(barcode.trim());if(duplicate.found){setErrorMessage(c.new.errDuplicateBarcode);return;} }
+    if(quantityInputType==='cartons' && Math.floor(Number(cartonsCount)||0)>0 && (!Number.isSafeInteger(Number(piecesPerCarton)) || Number(piecesPerCarton)<=0)){setErrorMessage(c.new.errPackForCartons);return;}
     const selectedSupplier = suppliers.find(s => s.id === supplierId);
     // Pack size is optional in the form. A product that is not sold in
     // cartons still needs a safe 1:1 pack size, otherwise the server rejects
@@ -163,7 +168,7 @@ export const ProductNewPage: React.FC = () => {
       ? Math.floor(Number(piecesPerCarton))
       : 1;
     if (!Number.isSafeInteger(packSize) || packSize < 1) {
-      setErrorMessage('عدد القطع داخل الكرتونة يجب أن يكون رقماً صحيحاً لا يقل عن 1');
+      setErrorMessage(c.new.errPackSize);
       return;
     }
     const finalQuantity = Math.max(0, Math.floor(Number(piecesCount) || 0));
@@ -202,7 +207,7 @@ export const ProductNewPage: React.FC = () => {
       if(res.product)target.searchParams.set('createdProductId',res.product.id);
       navigate(target.pathname+target.search);
     } else {
-      setErrorMessage(res.error || 'حصل خطأ في حفظ بيانات الصنف');
+      setErrorMessage(res.error || c.new.errSave);
     }
   };
 
@@ -215,12 +220,12 @@ export const ProductNewPage: React.FC = () => {
           className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 font-medium text-text-muted transition-colors duration-150 hover:text-text-heading"
         >
           <ArrowRight className="size-4 rtl-flip" />
-          <span>الأصناف</span>
+          <span>{t('nav.items')}</span>
         </button>
       </div>
 
       <PageHeader
-        title="إضافة صنف جديد"
+        title={c.new.title}
         primaryAction={
           <Button
             type="button"
@@ -229,7 +234,7 @@ export const ProductNewPage: React.FC = () => {
             onClick={() => setIsScannerOpen(true)}
             icon={<Camera className="size-4" />}
           >
-            مسح باركود
+            {c.new.scanBarcode}
           </Button>
         }
       />
@@ -239,7 +244,7 @@ export const ProductNewPage: React.FC = () => {
           <div className="flex items-start gap-3">
             <AlertCircle className="size-5 shrink-0 mt-0.5" />
             <p className="text-base font-medium">
-              الباركود مسجل بالفعل للصنف «{existingProductPrompt.name}» ({existingProductPrompt.code})
+              {c.new.barcodeExists(existingProductPrompt.name, existingProductPrompt.code)}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -248,14 +253,14 @@ export const ProductNewPage: React.FC = () => {
               variant="primary"
               onClick={() => navigate(`/inventory/items/${existingProductPrompt.id}`)}
             >
-              عرض الصنف
+              {c.new.viewProduct}
             </Button>
             <Button
               size="sm"
               variant="outline"
               onClick={() => navigate('/purchases/new')}
             >
-              استلام شحنة
+              {c.new.receiveShipment}
             </Button>
           </div>
         </div>
@@ -273,65 +278,63 @@ export const ProductNewPage: React.FC = () => {
           {/* Essential Fields */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input
-              label="اسم الصنف"
+              label={c.new.labelName}
               type="text"
               required
-              aria-label="اسم الصنف"
+              aria-label={c.new.labelName}
               value={name}
               onChange={e => setName(e.target.value)}
             />
             <Input
-              label="كود الصنف (SKU)"
+              label={c.new.labelSku}
               type="text"
               required
-              aria-label="كود الصنف"
+              aria-label={c.new.labelSku}
               value={code}
               onChange={e => setCode(e.target.value)}
             />
             <Input
-              label="الباركود (EAN / UPC)"
+              label={c.new.labelBarcode}
               type="text"
-              aria-label="الباركود الدولي"
+              aria-label={c.new.ariaBarcode}
               value={barcode}
               onChange={e => setBarcode(e.target.value)}
               dir="ltr"
             />
             <Select
-              label="التصنيف"
-              aria-label="القسم"
+              label={c.new.labelCategory}
+              aria-label={c.new.ariaCategory}
               value={category}
               onChange={e => setCategory(e.target.value)}
             >
-              <option value="">اختر التصنيف</option>
-              <option value="بسكويت وكيك">بسكويت وكيك</option>
-              <option value="مقرمشات وشيبسي">مقرمشات وشيبسي</option>
-              <option value="شوكولاتة وحلويات">شوكولاتة وحلويات</option>
-              <option value="مشروبات وغازيات">مشروبات وغازيات</option>
-              <option value="قهوة ومشروبات ساخنة">قهوة ومشروبات ساخنة</option>
-              <option value="مياه وعصائر">مياه وعصائر</option>
-              <option value="معلبات ومواد غذائية">معلبات ومواد غذائية</option>
+              <option value="">{c.new.chooseCategory}</option>
+              {categoryOptions.map(opt => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </Select>
           </div>
 
           {/* Pricing & Opening Quantity */}
           <div className="grid grid-cols-1 gap-4 border-t border-border-default pt-6 sm:grid-cols-3">
             <Input
-              label="سعر الشراء (التكلفة)"
+              label={c.new.labelCost}
               type="number"
               min="0"
               step="any"
               required
-              aria-label="سعر الشراء"
+              aria-label={c.new.ariaCost}
               value={costPrice}
               onChange={e => setCostPrice(e.target.value)}
             />
             <Input
-              label="سعر الجملة"
+              label={c.new.labelWholesale}
               type="number"
               min="0"
               step="any"
               required
-              aria-label="سعر الجملة"
+              aria-label={c.new.labelWholesale}
               value={wholesalePrice}
               onChange={e => {
                 setWholesalePrice(e.target.value);
@@ -339,24 +342,24 @@ export const ProductNewPage: React.FC = () => {
               }}
             />
             <Input
-              label="سعر البيع"
+              label={c.new.labelSale}
               type="number"
               min="0"
               step="any"
-              aria-label="سعر البيع"
+              aria-label={c.new.labelSale}
               value={salePrice}
               onChange={e => setSalePrice(e.target.value)}
             />
             <Input
-              label="عدد القطع بالكرتونة"
+              label={c.new.labelPiecesPerCarton}
               type="number"
               min="1"
-              aria-label="عدد القطع بالكرتونة"
+              aria-label={c.new.labelPiecesPerCarton}
               value={piecesPerCarton}
               onChange={e => handlePiecesPerCartonChange(e.target.value)}
             />
             <Input
-              label="الكمية الافتتاحية (كراتين)"
+              label={c.new.labelOpeningCartons}
               type="number"
               min="0"
               step="any"
@@ -367,7 +370,7 @@ export const ProductNewPage: React.FC = () => {
               }}
             />
             <Input
-              label={`الرصيد بالقطع (${unit})`}
+              label={c.new.balancePieces(unit)}
               type="number"
               min="0"
               value={piecesCount}
@@ -386,7 +389,7 @@ export const ProductNewPage: React.FC = () => {
               size="md"
               onClick={() => setShowMoreFields(prev => !prev)}
             >
-              {showMoreFields ? 'إخفاء الحقول الإضافية' : 'المزيد من التفاصيل'}
+              {showMoreFields ? c.new.hideMore : c.new.showMore}
             </Button>
 
             {showMoreFields && (
@@ -394,43 +397,42 @@ export const ProductNewPage: React.FC = () => {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <div className="mb-1.5 flex items-center justify-between">
-                      <label className="text-sm font-semibold text-text-body">الماركة / الشركة</label>
+                      <label className="text-sm font-semibold text-text-body">{c.new.labelBrand}</label>
                       <button
                         type="button"
                         onClick={() => setIsAddCompanyOpen(prev => !prev)}
                         className="cursor-pointer text-xs font-semibold text-brand-600 hover:underline"
                       >
-                        + شركة جديدة
+                        {c.new.newCompany}
                       </button>
                     </div>
                     <QuickAddCompanyCard
                       isOpen={isAddCompanyOpen}
                       onClose={() => setIsAddCompanyOpen(false)}
                       onSuccess={company => setBrand(company.name)}
-                      title="إضافة شركة جديدة"
+                      title={c.new.addCompanyTitle}
                     />
-                    <Select aria-label="الشركة / الماركة" value={brand} onChange={e => setBrand(e.target.value)}>
-                      <option value="">بدون ماركة</option>
-                      {companies.map(c => (
-                        <option key={c.id} value={c.name}>
-                          {c.name} {c.code ? `(${c.code})` : ''}
+                    <Select aria-label={c.new.ariaBrand} value={brand} onChange={e => setBrand(e.target.value)}>
+                      <option value="">{c.new.noBrand}</option>
+                      {companies.map(co => (
+                        <option key={co.id} value={co.name}>
+                          {co.name} {co.code ? `(${co.code})` : ''}
                         </option>
                       ))}
-                      <option value="أخرى">أخرى</option>
+                      <option value="أخرى">{c.brandOther}</option>
                     </Select>
                   </div>
 
-                  <Select label="الوحدة" value={unit} onChange={e => setUnit(e.target.value)}>
-                    <option value="قطعة">قطعة</option>
-                    <option value="باكت">باكت</option>
-                    <option value="كيس">كيس</option>
-                    <option value="علبة">علبة</option>
-                    <option value="كانز">كانز</option>
-                    <option value="زجاجة">زجاجة</option>
+                  <Select label={c.new.labelUnit} value={unit} onChange={e => setUnit(e.target.value)}>
+                    {c.unitOptionsNew.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </Select>
 
                   <Input
-                    label="حد إعادة الطلب"
+                    label={c.new.labelReorder}
                     type="number"
                     min="0"
                     value={minStockLimit}
@@ -438,7 +440,7 @@ export const ProductNewPage: React.FC = () => {
                   />
 
                   <Input
-                    label="نسبة خصم المورد (%)"
+                    label={c.new.labelSupplierDiscount}
                     type="number"
                     min="0"
                     max="100"
@@ -448,7 +450,7 @@ export const ProductNewPage: React.FC = () => {
                   />
 
                   <Input
-                    label="سعر بيع الكرتونة"
+                    label={c.new.labelCartonSale}
                     type="number"
                     min="0"
                     step="any"
@@ -456,8 +458,8 @@ export const ProductNewPage: React.FC = () => {
                     onChange={e => setSaleCartonPrice(e.target.value)}
                   />
 
-                  <Select label="المورد الأساسي" value={supplierId} onChange={e => setSupplierId(e.target.value)}>
-                    <option value="">بدون مورد</option>
+                  <Select label={c.new.labelSupplier} value={supplierId} onChange={e => setSupplierId(e.target.value)}>
+                    <option value="">{c.new.noSupplier}</option>
                     {suppliers.map(s => (
                       <option key={s.id} value={s.id}>
                         {s.name} ({s.city})
@@ -466,21 +468,21 @@ export const ProductNewPage: React.FC = () => {
                   </Select>
 
                   <Input
-                    label="تاريخ الصلاحية"
+                    label={c.new.labelExpiry}
                     type="date"
-                    aria-label="تاريخ الصلاحية"
+                    aria-label={c.new.labelExpiry}
                     value={expiryDate}
                     onChange={e => setExpiryDate(e.target.value)}
                   />
                   <Input
-                    label="رقم التشغيلة"
+                    label={c.new.labelBatch}
                     type="text"
-                    aria-label="رقم التشغيلة"
+                    aria-label={c.new.labelBatch}
                     value={batchNumber}
                     onChange={e => setBatchNumber(e.target.value)}
                   />
                   <Input
-                    label="مكان التخزين"
+                    label={c.new.labelLocation}
                     type="text"
                     value={location}
                     onChange={e => setLocation(e.target.value)}
@@ -488,7 +490,7 @@ export const ProductNewPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-text-body">باركودات إضافية</label>
+                  <label className="mb-1.5 block text-sm font-semibold text-text-body">{c.new.additionalBarcodes}</label>
                   {additionalBarcodes.length > 0 && (
                     <div className="mb-2 flex flex-wrap gap-2">
                       {additionalBarcodes.map((ab, idx) => (
@@ -513,7 +515,7 @@ export const ProductNewPage: React.FC = () => {
                       type="text"
                       value={newAddBarInput}
                       onChange={e => setNewAddBarInput(e.target.value)}
-                      placeholder="كود إضافي..."
+                      placeholder={c.new.additionalPlaceholder}
                       dir="ltr"
                     />
                     <Button
@@ -528,13 +530,13 @@ export const ProductNewPage: React.FC = () => {
                         }
                       }}
                     >
-                      إضافة
+                      {c.new.add}
                     </Button>
                   </div>
                 </div>
 
                 <Input
-                  label="وصف وملاحظات"
+                  label={c.new.labelNotes}
                   type="text"
                   value={description}
                   onChange={e => setDescription(e.target.value)}
@@ -545,10 +547,10 @@ export const ProductNewPage: React.FC = () => {
 
           <div className="flex flex-col-reverse items-stretch justify-end gap-3 border-t border-border-default pt-6 sm:flex-row sm:items-center">
             <Button type="button" variant="ghost" size="md" onClick={cancel}>
-              إلغاء
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" size="md" isLoading={isSubmitting} icon={<Save className="size-4" />}>
-              {isSubmitting ? 'جاري الحفظ...' : 'حفظ الصنف'}
+              {isSubmitting ? c.new.saving : c.new.saveProduct}
             </Button>
           </div>
         </form>
@@ -559,8 +561,8 @@ export const ProductNewPage: React.FC = () => {
         isOpen={isScannerOpen}
         onClose={() => setIsScannerOpen(false)}
         onScanSuccess={handleBarcodeScanned}
-        title="مسح باركود الصنف الجديد"
-        subtitle="امسح الباركود المطبوع على المنتج (EAN-13 أو UPC)"
+        title={c.new.scannerTitle}
+        subtitle={c.new.scannerSubtitle}
       />
     </PageContainer>
   );

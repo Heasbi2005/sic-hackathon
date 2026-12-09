@@ -22,8 +22,23 @@ const ACTOR = 'الحاج مجدي سلامة - صاحب المنشأة';
 const STORE = {
   storeName: 'مخازن Hesabi',
   currency: 'ج.م',
-  expiryAlertDays: 60,
+  expiryAlertDays: 30,
+  // Same labels the product form offers, so settings and the AI share one catalog.
+  productCategories: [
+    'بسكويت وكيك',
+    'مقرمشات وشيبسي',
+    'شوكولاتة وحلويات',
+    'مشروبات وعصائر',
+    'ألبان وجبن',
+    'زيوت وسمن',
+    'شاي وبن ومشروبات ساخنة',
+    'بقوليات ومعلبات',
+    'منظفات وعناية منزلية',
+  ],
 };
+// Opening balances are dated far enough back that a product with no sales
+// clears the 90-day dead-stock rule when the plan is run on 2026-12-09.
+const OPENING_DATE = '2026-08-15';
 
 const suppliers = [
   {
@@ -32,9 +47,9 @@ const suppliers = [
     phone: '0238202020',
     city: 'الجيزة - المنطقة الصناعية 6 أكتوبر',
     contactPerson: 'أ/ كريم الديب - مدير مبيعات الجملة',
-    categories: ['بسكويت وكيك', 'حلويات ومخبوزات'],
-    totalSuppliedCount: 64,
-    notes: 'موزع معتمد لكيك هوهوز وتوينكيز ومولتو، التوريد أسبوعي',
+    categories: ['بسكويت وكيك'],
+    totalSuppliedCount: 48,
+    notes: 'موزع معتمد لكيك هوهوز، التوريد كل أسبوعين',
   },
   {
     id: 'SUP-02',
@@ -42,9 +57,9 @@ const suppliers = [
     phone: '0227981000',
     city: 'القاهرة - مدينة نصر',
     contactPerson: 'كابتن / هاني حسني',
-    categories: ['مقرمشات وشيبسي', 'مشروبات وغازيات'],
-    totalSuppliedCount: 92,
-    notes: 'توريد مباشر لمصانع شيبسي وبيبسيكو دوريتوس وكانز',
+    categories: ['مقرمشات وشيبسي', 'مشروبات وعصائر'],
+    totalSuppliedCount: 80,
+    notes: 'توريد شيبسي وبيبسي كانز',
   },
   {
     id: 'SUP-03',
@@ -52,9 +67,9 @@ const suppliers = [
     phone: '0224619000',
     city: 'القاهرة - التجمع الخامس',
     contactPerson: 'م/ طارق منصور',
-    categories: ['قهوة ومشروبات ساخنة', 'مياه وعصائر'],
-    totalSuppliedCount: 48,
-    notes: 'وكيل نسكافيه كلاسيك ومياه نستله بيور لايف وشوكولاتة كيت كات',
+    categories: ['شاي وبن ومشروبات ساخنة'],
+    totalSuppliedCount: 24,
+    notes: 'وكيل نسكافيه كلاسيك',
   },
   {
     id: 'SUP-04',
@@ -62,9 +77,9 @@ const suppliers = [
     phone: '015383838',
     city: 'العاشر من رمضان - المنطقة الصناعية B4',
     contactPerson: 'أ/ مصطفى رضوان',
-    categories: ['شوكولاتة وحلويات', 'بسكويت وويفر'],
-    totalSuppliedCount: 35,
-    notes: 'منتجات كادبوري ديري ميلك وأوريو وبوريو وكليرز',
+    categories: ['شوكولاتة وحلويات'],
+    totalSuppliedCount: 20,
+    notes: 'كادبوري ديري ميلك وعلب الهدايا بطيئة الحركة',
   },
   {
     id: 'SUP-05',
@@ -72,9 +87,39 @@ const suppliers = [
     phone: '0238350000',
     city: 'الجيزة - مدينة 6 أكتوبر',
     contactPerson: 'أ/ محمد علام',
-    categories: ['ألبان وعصائر', 'معلبات ومواد غذائية'],
-    totalSuppliedCount: 55,
-    notes: 'عصائر جهينة بيور وحليب وألبان مبسترة',
+    categories: ['ألبان وجبن', 'مشروبات وعصائر'],
+    totalSuppliedCount: 60,
+    notes: 'لبن وعصير وزبادي، بعض التشغيلات صلاحيتها قصيرة',
+  },
+  {
+    id: 'SUP-06',
+    name: 'شركة عافية العالمية للزيوت',
+    phone: '0238354400',
+    city: 'السويس - المنطقة الصناعية',
+    contactPerson: 'أ/ وائل فهمي',
+    categories: ['زيوت وسمن'],
+    totalSuppliedCount: 18,
+    notes: 'زيت ذرة عافية، هامش الجملة ضيق هذا الموسم',
+  },
+  {
+    id: 'SUP-07',
+    name: 'شركة حلواني إخوان للأغذية',
+    phone: '0222674400',
+    city: 'القاهرة - مدينة العبور',
+    contactPerson: 'أ/ سامح حلواني',
+    categories: ['بقوليات ومعلبات'],
+    totalSuppliedCount: 30,
+    notes: 'فول مدمس معلب، الطلب اليومي أعلى من الرصيد',
+  },
+  {
+    id: 'SUP-08',
+    name: 'هنكل مصر للمنظفات',
+    phone: '0238207700',
+    city: 'الجيزة - 6 أكتوبر',
+    contactPerson: 'أ/ منى عادل',
+    categories: ['منظفات وعناية منزلية'],
+    totalSuppliedCount: 12,
+    notes: 'صابون برسيل، حركة بطيئة مقارنة بباقي الرف',
   },
 ];
 
@@ -83,7 +128,10 @@ const companies = [
   { id: 'CMP-02', name: 'بيبسيكو مصر', code: 'PEP', type: 'manufacturer', country: 'مصر', contactPerson: 'كابتن / هاني حسني', phone: '0227981000', category: 'مقرمشات ومشروبات', notes: 'بيبسي، سفن آب، ميريندا، شيبسي', active: true, createdAt: stamp('2026-01-01', '08:00:00') },
   { id: 'CMP-03', name: 'نستله مصر', code: 'NES', type: 'manufacturer', country: 'مصر', contactPerson: 'م/ طارق منصور', phone: '0224619000', category: 'قهوة ومياه', notes: 'نسكافيه، مياه نستله، كيت كات', active: true, createdAt: stamp('2026-01-01', '08:00:00') },
   { id: 'CMP-04', name: 'كادبوري مصر (مونديليز)', code: 'CAD', type: 'manufacturer', country: 'مصر', contactPerson: 'أ/ مصطفى رضوان', phone: '015383838', category: 'شوكولاتة وبسكويت', notes: 'ديري ميلك، مورو، فليك، بورنفيتا', active: true, createdAt: stamp('2026-01-01', '08:00:00') },
-  { id: 'CMP-05', name: 'شركة جهينة للصناعات الغذائية', code: 'JUH', type: 'manufacturer', country: 'مصر', contactPerson: 'أ/ محمد علام', phone: '0238350000', category: 'ألبان وعصائر', notes: 'ألبان جهينة، عصائر بيور، زبادي', active: true, createdAt: stamp('2026-01-01', '08:00:00') },
+  { id: 'CMP-05', name: 'شركة جهينة للصناعات الغذائية', code: 'JUH', type: 'manufacturer', country: 'مصر', contactPerson: 'أ/ محمد علام', phone: '0238350000', category: 'ألبان وجبن', notes: 'لبن وعصير وزبادي', active: true, createdAt: stamp('2026-01-01', '08:00:00') },
+  { id: 'CMP-06', name: 'عافية العالمية للزيوت', code: 'AFI', type: 'manufacturer', country: 'مصر', contactPerson: 'أ/ وائل فهمي', phone: '0238354400', category: 'زيوت وسمن', notes: 'زيت ذرة عافية', active: true, createdAt: stamp('2026-01-01', '08:00:00') },
+  { id: 'CMP-07', name: 'حلواني إخوان', code: 'HAL', type: 'manufacturer', country: 'مصر', contactPerson: 'أ/ سامح حلواني', phone: '0222674400', category: 'بقوليات ومعلبات', notes: 'فول مدمس ومعلبات', active: true, createdAt: stamp('2026-01-01', '08:00:00') },
+  { id: 'CMP-08', name: 'هنكل مصر', code: 'HNK', type: 'manufacturer', country: 'مصر', contactPerson: 'أ/ منى عادل', phone: '0238207700', category: 'منظفات وعناية منزلية', notes: 'برسيل وصابون غسيل', active: true, createdAt: stamp('2026-01-01', '08:00:00') },
   { id: 'CUS-01', name: 'سوبرماركت أولاد رجب - فرع فيصل', code: 'RAG-FSL', type: 'customer', country: 'مصر', contactPerson: 'أ/ عمرو رجب', phone: '01001234567', category: 'سوبرماركت', notes: 'عميل جملة أسبوعي، تحصيل نقدي', active: true, createdAt: stamp('2026-02-10', '10:00:00') },
   { id: 'CUS-02', name: 'هايبر كازيون - فرع المعادي', code: 'KAZ-MAD', type: 'customer', country: 'مصر', contactPerson: 'أ/ هشام كازيون', phone: '01112223334', category: 'هايبر ماركت', notes: 'عميل آجل ٣٠ يوماً، حدود ائتمانية 20 ألف', active: true, createdAt: stamp('2026-02-15', '10:30:00') },
   { id: 'CUS-03', name: 'ماركت الأمانة - شبرا', code: 'AMN-SHB', type: 'customer', country: 'مصر', contactPerson: 'أ/ سيد الأمانة', phone: '01223334445', category: 'بقالة', notes: 'عميل نقدي يومي', active: true, createdAt: stamp('2026-03-01', '09:15:00') },
@@ -95,103 +143,142 @@ const delegates = [
   { id: 'DEL-01', name: 'كابتن إبراهيم دسوقي', phone: '01019882233', companyId: 'CMP-01', companyName: 'إيديتا للصناعات الغذائية', route: 'خط الهرم وفيصل وأكتوبر', vehiclePlate: 'س ط ق 456', notes: 'مندوب التوزيع المباشر، مواعيد الزيارة: السبت والثلاثاء', active: true, createdAt: stamp('2026-01-02', '08:00:00') },
   { id: 'DEL-02', name: 'أ/ حسام البدري', phone: '01123445566', companyId: 'CMP-05', companyName: 'شركة جهينة للصناعات الغذائية', route: 'خط الجيزة والدقي والمهندسين', vehiclePlate: 'ب ن ج 123', notes: 'مندوب قطاع الألبان والعصائر، تسليم فوري', active: true, createdAt: stamp('2026-01-02', '08:00:00') },
   { id: 'DEL-03', name: 'كابتن طارق عاشور', phone: '01278899001', companyId: 'CMP-02', companyName: 'بيبسيكو مصر', route: 'خط مدينة نصر ومصر الجديدة', vehiclePlate: 'ق د و 789', notes: 'مندوب تسليم المشروبات والمقرمشات، زيارة أسبوعية', active: true, createdAt: stamp('2026-01-02', '08:00:00') },
-  { id: 'DEL-04', name: 'أ/ محمود عبد الرحمن', phone: '01065544332', companyId: 'CMP-04', companyName: 'كادبوري مصر (مونديليز)', route: 'خط شبرا والساحل ووسط البلد', vehiclePlate: 'م ك ر 554', notes: 'مسؤول شوكولاتة وبسكويت، عروض ترويجية شهرية', active: true, createdAt: stamp('2026-01-02', '08:00:00') },
+  { id: 'DEL-04', name: 'أ/ محمود عبد الرحمن', phone: '01065544332', companyId: 'CMP-04', companyName: 'كادبوري مصر (مونديليز)', route: 'خط شبرا والساحل ووسط البلد', vehiclePlate: 'م ك ر 554', notes: 'مسؤول الشوكولاتة وعلب الهدايا', active: true, createdAt: stamp('2026-01-02', '08:00:00') },
+  { id: 'DEL-05', name: 'أ/ وائل فهمي', phone: '01033445566', companyId: 'CMP-06', companyName: 'عافية العالمية للزيوت', route: 'خط أكتوبر والشيخ زايد', vehiclePlate: 'ع ف ي 210', notes: 'مندوب الزيوت، تسليم بالكرتونة', active: true, createdAt: stamp('2026-01-02', '08:00:00') },
+  { id: 'DEL-06', name: 'أ/ سامح حلواني', phone: '01144556677', companyId: 'CMP-07', companyName: 'حلواني إخوان', route: 'خط شبرا والخيمة', vehiclePlate: 'ح ل و 318', notes: 'مندوب المعلبات', active: true, createdAt: stamp('2026-01-02', '08:00:00') },
+  { id: 'DEL-07', name: 'أ/ منى عادل', phone: '01255667788', companyId: 'CMP-08', companyName: 'هنكل مصر', route: 'خط فيصل والهرم', vehiclePlate: 'ه ن ك 902', notes: 'مندوبة المنظفات', active: true, createdAt: stamp('2026-01-02', '08:00:00') },
 ];
 
+// Quantities are chosen so a plan dated 2026-12-09 (30-day demand window)
+// produces one clear recommendation per situation:
+// healthy cover, reorder, overstock, slow mover, dead stock,
+// critical expiry, warning expiry, already expired, and a price below the margin floor.
 const products = [
-  { id: 'PRD-001', code: 'ED-HOH-24', barcode: '6221001010111', name: 'هوهوز كيك شوكولاتة مغلف بحشوة الكريمة', brand: 'إيديتا', category: 'بسكويت وكيك', unit: 'قطعة', piecesPerCarton: 24, opening: 48, minStockLimit: 48, costPrice: 6.25, salePrice: 8, wholesalePrice: 7.25, location: 'مخزن الجملة - عنبر الحلويات A1', supplierId: 'SUP-01', expiryDate: '2027-01-15', batchNumber: 'ED-HOH-882', description: 'كرتونة 24 قطعة كيك شوكولاتة محبوب في محلات السوبرماركت', createdAt: stamp('2026-09-01', '08:00:00') },
-  { id: 'PRD-002', code: 'ED-TWN-24', barcode: '6221001010222', name: 'توينكيز كيك محشو بالكريمة الغنية', brand: 'إيديتا', category: 'بسكويت وكيك', unit: 'قطعة', piecesPerCarton: 24, opening: 24, minStockLimit: 48, costPrice: 6.5, salePrice: 8.5, wholesalePrice: 7.5, location: 'مخزن الجملة - عنبر الحلويات A2', supplierId: 'SUP-01', expiryDate: '2027-03-20', batchNumber: 'ED-TWN-741', description: 'كيك فانيليا بالكريمة سريع الدوران والطلب', createdAt: stamp('2026-09-05', '09:15:00') },
-  { id: 'PRD-003', code: 'KIN-BUE-30', barcode: '8000500123456', name: 'كيندر بوينو وافل وشوكولاتة حليب وبندق', brand: 'كيندر', category: 'شوكولاتة وحلويات', unit: 'قطعة', piecesPerCarton: 30, opening: 30, minStockLimit: 30, costPrice: 32, salePrice: 38, wholesalePrice: 35, location: 'مخزن الجملة - ثلاجة الشوكولاتة B1', supplierId: 'SUP-04', expiryDate: '2027-06-30', batchNumber: 'KND-BU-109', description: 'أصابع كيندر بوينو الإيطالية عالية السحب في الماركت والمدارس', createdAt: stamp('2026-09-10', '11:00:00') },
-  { id: 'PRD-004', code: 'NES-CLS-100G', barcode: '7613035123456', name: 'نسكافيه كلاسيك قهوة سريعة التحضير برطمان 100 جم', brand: 'نستله', category: 'قهوة ومشروبات ساخنة', unit: 'برطمان', piecesPerCarton: 12, opening: 12, minStockLimit: 48, costPrice: 110, salePrice: 130, wholesalePrice: 120, location: 'مخزن الجملة - قسم القهوة والمشروبات C1', supplierId: 'SUP-03', expiryDate: '2027-11-10', batchNumber: 'NES-CLS-904', description: 'برطمان زجاجي أصلي نكهة مركزة ومطلوبة دائماً', createdAt: stamp('2026-09-12', '13:30:00') },
-  { id: 'PRD-005', code: 'NES-3IN1-24', barcode: '7613035654321', name: 'نسكافيه 3×1 ميكس قهوة ومبيض وسكر (علبة 24 كيس)', brand: 'نستله', category: 'قهوة ومشروبات ساخنة', unit: 'علبة', piecesPerCarton: 10, opening: 20, minStockLimit: 20, costPrice: 95, salePrice: 115, wholesalePrice: 105, location: 'مخزن الجملة - قسم القهوة C2', supplierId: 'SUP-03', expiryDate: '2027-10-01', batchNumber: 'NES-3X1-552', description: 'المنتج رقم واحد في مبيعات الكافيهات والأكشاك والسوبرماركت', createdAt: stamp('2026-09-15', '10:00:00') },
-  { id: 'PRD-006', code: 'CHP-CHS-12', barcode: '6221004112233', name: 'شيبسي عائلي سوبر بالجبنة المتبلة', brand: 'شيبسي', category: 'مقرمشات وشيبسي', unit: 'كيس', piecesPerCarton: 12, opening: 36, minStockLimit: 36, costPrice: 9, salePrice: 12, wholesalePrice: 10.5, location: 'مخزن الجملة - رف المقرمشات D1', supplierId: 'SUP-02', expiryDate: '2027-05-01', batchNumber: 'CHP-CHS-771', description: 'أكياس عائلية جبنة متبلة، سرعة دوران عالية', createdAt: stamp('2026-09-18', '08:45:00') },
-  { id: 'PRD-007', code: 'CHP-TOM-12', barcode: '6221004112240', name: 'شيبسي عائلي طماطم متبلة', brand: 'شيبسي', category: 'مقرمشات وشيبسي', unit: 'كيس', piecesPerCarton: 12, opening: 24, minStockLimit: 36, costPrice: 8.5, salePrice: 11, wholesalePrice: 9.75, location: 'مخزن الجملة - رف المقرمشات D1', supplierId: 'SUP-02', expiryDate: '2027-04-20', batchNumber: 'CHP-TOM-772', description: 'النكهة الكلاسيكية الأكثر طلباً في البقالات', createdAt: stamp('2026-09-18', '08:50:00') },
-  { id: 'PRD-008', code: 'PEP-CAN-24', barcode: '6221002113344', name: 'بيبسي كانز 330 مل مشروب غازي مثلج', brand: 'بيبسي', category: 'مشروبات وغازيات', unit: 'كانز', piecesPerCarton: 24, opening: 48, minStockLimit: 48, costPrice: 9.75, salePrice: 13, wholesalePrice: 11.5, location: 'مخزن الجملة - ممر المشروبات E2', supplierId: 'SUP-02', expiryDate: '2027-07-15', batchNumber: 'PEP-CN-092', description: 'كانز 330 مل، يُباع بالكرتونة أو بالقطعة', createdAt: stamp('2026-09-20', '10:20:00') },
-  { id: 'PRD-009', code: 'PEU-WTR-12', barcode: '6221003114455', name: 'مياه نستله بيور لايف 600 مل', brand: 'نستله', category: 'مياه وعصائر', unit: 'زجاجة', piecesPerCarton: 12, opening: 24, minStockLimit: 24, costPrice: 4.5, salePrice: 6, wholesalePrice: 5.25, location: 'مخزن الجملة - ممر المشروبات E3', supplierId: 'SUP-03', expiryDate: '2027-09-01', batchNumber: 'PEU-WTR-331', description: 'عبوة 600 مل مناسبة للكشك والسوبرماركت', createdAt: stamp('2026-09-22', '09:00:00') },
-  { id: 'PRD-010', code: 'JUH-ORG-1L', barcode: '6221005116677', name: 'عصير جهينة برتقال 1 لتر', brand: 'جهينة', category: 'مياه وعصائر', unit: 'كرتونة', piecesPerCarton: 12, opening: 24, minStockLimit: 24, costPrice: 18, salePrice: 24, wholesalePrice: 21, location: 'مخزن الجملة - ثلاجة العصائر F1', supplierId: 'SUP-05', expiryDate: '2026-12-20', batchNumber: 'JUH-ORG-118', description: 'عصير برتقال طبيعي بتاريخ صلاحية قريب، يحتاج متابعة', createdAt: stamp('2026-09-25', '12:00:00') },
-  { id: 'PRD-011', code: 'CAD-MLK-37G', barcode: '7622210987654', name: 'شوكولاتة كادبوري ديري ميلك حليب سادة 37 جم', brand: 'كادبوري', category: 'شوكولاتة وحلويات', unit: 'قطعة', piecesPerCarton: 24, opening: 48, minStockLimit: 48, costPrice: 14, salePrice: 19, wholesalePrice: 16.5, location: 'مخزن الجملة - ثلاجة الشوكولاتة B2', supplierId: 'SUP-04', expiryDate: '2027-08-10', batchNumber: 'CAD-MLK-553', description: 'البار الأصلي 37 جم، أعلى مبيعات الشوكولاتة', createdAt: stamp('2026-09-28', '09:40:00') },
-  { id: 'PRD-012', code: 'JUH-MNG-1L', barcode: '6221005116684', name: 'عصير جهينة مانجو 1 لتر', brand: 'جهينة', category: 'مياه وعصائر', unit: 'كرتونة', piecesPerCarton: 12, opening: 16, minStockLimit: 72, costPrice: 26, salePrice: 34, wholesalePrice: 30, location: 'مخزن الجملة - ثلاجة العصائر F2', supplierId: 'SUP-05', expiryDate: '2027-02-01', batchNumber: 'JUH-MNG-119', description: 'عصير مانجو مركز، يباع بالكرتونة', createdAt: stamp('2026-09-30', '10:10:00') },
+  { id: 'PRD-001', code: 'ED-HOH-24', barcode: '6221001010111', name: 'هوهوز كيك شوكولاتة مغلف بحشوة الكريمة', brand: 'إيديتا', category: 'بسكويت وكيك', unit: 'قطعة', piecesPerCarton: 24, opening: 42, minStockLimit: 48, costPrice: 6.5, salePrice: 9, wholesalePrice: 8, location: 'مخزن الجملة - عنبر الحلويات A1', supplierId: 'SUP-01', expiryDate: '2027-06-15', batchNumber: 'ED-HOH-882', description: 'بيع يومي ثابت وتغطية قريبة من شهر، مرجع سليم بدون إجراء', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-002', code: 'CHP-CHS-12', barcode: '6221004112233', name: 'شيبسي عائلي سوبر بالجبنة المتبلة', brand: 'شيبسي', category: 'مقرمشات وشيبسي', unit: 'كيس', piecesPerCarton: 12, opening: 12, minStockLimit: 60, costPrice: 9, salePrice: 12.5, wholesalePrice: 11, location: 'مخزن الجملة - رف المقرمشات D1', supplierId: 'SUP-02', expiryDate: '2027-07-01', batchNumber: 'CHP-CHS-771', description: 'طلب يومي عالٍ والرصيد نزل تحت نقطة إعادة الطلب', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-003', code: 'PEP-CAN-24', barcode: '6221002113344', name: 'بيبسي كانز 330 مل مشروب غازي مثلج', brand: 'بيبسي', category: 'مشروبات وعصائر', unit: 'كانز', piecesPerCarton: 24, opening: 120, minStockLimit: 48, costPrice: 10, salePrice: 14, wholesalePrice: 12.5, location: 'مخزن الجملة - ممر المشروبات E2', supplierId: 'SUP-02', expiryDate: '2027-10-01', batchNumber: 'PEP-CN-092', description: 'يبيع كويس لكن الرصيد يغطي أشهراً أطول من المطلوب', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-004', code: 'CAD-MLK-37G', barcode: '7622210987654', name: 'شوكولاتة كادبوري ديري ميلك حليب سادة 37 جم', brand: 'كادبوري', category: 'شوكولاتة وحلويات', unit: 'قطعة', piecesPerCarton: 24, opening: 48, minStockLimit: 12, costPrice: 15, salePrice: 22, wholesalePrice: 19, location: 'مخزن الجملة - ثلاجة الشوكولاتة B2', supplierId: 'SUP-04', expiryDate: '2027-09-01', batchNumber: 'CAD-MLK-553', description: 'حركة بطيئة أقل من نصف قطعة في اليوم مع تغطية طويلة', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-005', code: 'GLX-GFT-250', barcode: '7622210444555', name: 'جالاكسي سيلبريشن علبة هدية شوكولاتة 250 جم', brand: 'جالاكسي', category: 'شوكولاتة وحلويات', unit: 'علبة', piecesPerCarton: 12, opening: 18, minStockLimit: 6, costPrice: 90, salePrice: 120, wholesalePrice: 105, location: 'مخزن الجملة - ثلاجة الشوكولاتة B3', supplierId: 'SUP-04', expiryDate: '2027-12-31', batchNumber: 'GLX-GFT-014', description: 'راكدة منذ الرصيد الافتتاحي في أغسطس بلا أي بيع', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-006', code: 'JUH-ORG-1L', barcode: '6221005116677', name: 'عصير جهينة برتقال 1 لتر', brand: 'جهينة', category: 'مشروبات وعصائر', unit: 'عبوة', piecesPerCarton: 12, opening: 16, minStockLimit: 24, costPrice: 16, salePrice: 22, wholesalePrice: 19, location: 'مخزن الجملة - ثلاجة العصائر F1', supplierId: 'SUP-05', expiryDate: '2026-12-24', batchNumber: 'JUH-ORG-118', description: 'صلاحية خلال أسبوعين والكمية أكبر من الطلب المتوقع قبل انتهائها', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-007', code: 'JUH-YGT-105', barcode: '6221005117788', name: 'زبادي جهينة سادة 105 جم', brand: 'جهينة', category: 'ألبان وجبن', unit: 'علبة', piecesPerCarton: 12, opening: 12, minStockLimit: 24, costPrice: 6.5, salePrice: 9, wholesalePrice: 8, location: 'مخزن الجملة - ثلاجة الألبان F2', supplierId: 'SUP-05', expiryDate: '2026-12-28', batchNumber: 'JUH-YGT-220', description: 'صلاحية خلال ثلاثة أسابيع والكمية لن تُباع كلها قبلها', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-008', code: 'JUH-MLK-1L', barcode: '6221005118899', name: 'لبن جهينة كامل الدسم 1 لتر', brand: 'جهينة', category: 'ألبان وجبن', unit: 'عبوة', piecesPerCarton: 12, opening: 24, minStockLimit: 24, costPrice: 14, salePrice: 18, wholesalePrice: 16, location: 'مخزن الجملة - ثلاجة الألبان F3', supplierId: 'SUP-05', expiryDate: '2026-12-01', batchNumber: 'JUH-MLK-090', description: 'التشغيلة انتهت صلاحيتها وما زال عليها رصيد', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-009', code: 'AFI-OIL-1L', barcode: '6221007110011', name: 'زيت ذرة عافية 1 لتر', brand: 'عافية', category: 'زيوت وسمن', unit: 'زجاجة', piecesPerCarton: 12, opening: 12, minStockLimit: 24, costPrice: 55, salePrice: 58, wholesalePrice: 56, location: 'مخزن الجملة - ممر الزيوت G1', supplierId: 'SUP-06', expiryDate: '2027-05-01', batchNumber: 'AFI-OIL-441', description: 'هامش البيع أقل من الحد الأدنى المسموح', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-010', code: 'NES-CLS-100G', barcode: '7613035123456', name: 'نسكافيه كلاسيك قهوة سريعة التحضير برطمان 100 جم', brand: 'نستله', category: 'شاي وبن ومشروبات ساخنة', unit: 'برطمان', piecesPerCarton: 12, opening: 8, minStockLimit: 12, costPrice: 95, salePrice: 125, wholesalePrice: 112, location: 'مخزن الجملة - قسم القهوة C1', supplierId: 'SUP-03', expiryDate: '2027-11-01', batchNumber: 'NES-CLS-904', description: 'هامش مريح وتغطية قريبة من الطلب الشهري', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-011', code: 'HAL-FUL-400', barcode: '6221008112233', name: 'فول مدمس حلواني 400 جم', brand: 'حلواني', category: 'بقوليات ومعلبات', unit: 'علبة', piecesPerCarton: 12, opening: 8, minStockLimit: 48, costPrice: 8, salePrice: 12, wholesalePrice: 10.5, location: 'مخزن الجملة - رف المعلبات H1', supplierId: 'SUP-07', expiryDate: '2027-04-01', batchNumber: 'HAL-FUL-330', description: 'قرب النفاد مع طلب يومي مستمر', createdAt: stamp('2026-08-15', '08:00:00') },
+  { id: 'PRD-012', code: 'HNK-SOAP-125', barcode: '6221009113344', name: 'صابون برسيل للغسالات 125 جم', brand: 'برسيل', category: 'منظفات وعناية منزلية', unit: 'قطعة', piecesPerCarton: 12, opening: 24, minStockLimit: 6, costPrice: 16, salePrice: 24, wholesalePrice: 20, location: 'مخزن الجملة - رف المنظفات I1', supplierId: 'SUP-08', expiryDate: '2028-06-01', batchNumber: 'HNK-SOP-118', description: 'حركة بطيئة جداً وتغطية أطول من شهرين', createdAt: stamp('2026-08-15', '08:00:00') },
 ];
 
 const productById = new Map(products.map((product) => [product.id, product]));
 
 const purchases = [
   {
-    id: 'PI-2026-001', supplierId: 'SUP-01', delegateId: 'DEL-01', date: '2026-11-02', time: '09:30:00',
-    initialPaid: 400, paymentMethod: 'cash', notes: 'توريد كيك إيديتا الأسبوعي',
-    lines: [{ productId: 'PRD-001', cartons: 5 }, { productId: 'PRD-002', cartons: 4 }],
+    id: 'PI-2026-001', supplierId: 'SUP-01', delegateId: 'DEL-01', date: '2026-10-18', time: '09:30:00',
+    initialPaid: 2000, paymentMethod: 'cash', notes: 'توريد هوهوز قبل موسم المبيعات',
+    lines: [{ productId: 'PRD-001', cartons: 16 }],
   },
   {
-    id: 'PI-2026-002', supplierId: 'SUP-02', delegateId: 'DEL-03', date: '2026-11-05', time: '10:15:00',
-    initialPaid: 0, paymentMethod: 'credit', notes: 'توريد مقرمشات ومشروبات بيبسيكو',
-    lines: [{ productId: 'PRD-006', cartons: 10 }, { productId: 'PRD-007', cartons: 8 }, { productId: 'PRD-008', cartons: 10 }],
+    id: 'PI-2026-002', supplierId: 'SUP-02', delegateId: 'DEL-03', date: '2026-10-22', time: '10:15:00',
+    initialPaid: 0, paymentMethod: 'credit', notes: 'توريد شيبسي وبيبسي، كمية البيبسي أكبر من معدل البيع',
+    lines: [{ productId: 'PRD-002', cartons: 16 }, { productId: 'PRD-003', cartons: 16 }],
   },
   {
-    id: 'PI-2026-003', supplierId: 'SUP-03', delegateId: 'DEL-01', date: '2026-11-08', time: '11:00:00',
-    initialPaid: 2000, paymentMethod: 'bank_transfer', notes: 'توريد قهوة ومياه نستله',
-    lines: [{ productId: 'PRD-004', cartons: 3 }, { productId: 'PRD-005', cartons: 4 }, { productId: 'PRD-009', cartons: 10 }],
+    id: 'PI-2026-003', supplierId: 'SUP-03', delegateId: 'DEL-01', date: '2026-10-25', time: '11:00:00',
+    initialPaid: 2000, paymentMethod: 'bank_transfer', notes: 'توريد نسكافيه',
+    lines: [{ productId: 'PRD-010', cartons: 3 }],
   },
   {
-    id: 'PI-2026-004', supplierId: 'SUP-04', delegateId: 'DEL-04', date: '2026-11-10', time: '09:45:00',
-    initialPaid: null, paymentMethod: 'cash', notes: 'توريد شوكولاتة كادبوري وكيندر',
-    lines: [{ productId: 'PRD-003', cartons: 4 }, { productId: 'PRD-011', cartons: 6 }],
+    id: 'PI-2026-004', supplierId: 'SUP-04', delegateId: 'DEL-04', date: '2026-10-28', time: '09:45:00',
+    initialPaid: null, paymentMethod: 'cash', notes: 'توريد كادبوري بطيء الحركة. علبة جالاكسي لم يُعد طلبها',
+    lines: [{ productId: 'PRD-004', cartons: 2 }],
   },
   {
-    id: 'PI-2026-005', supplierId: 'SUP-05', delegateId: 'DEL-02', date: '2026-11-12', time: '08:30:00',
-    initialPaid: 1000, paymentMethod: 'cash', notes: 'توريد عصائر جهينة',
-    lines: [{ productId: 'PRD-010', cartons: 6 }, { productId: 'PRD-012', cartons: 5 }],
+    id: 'PI-2026-005', supplierId: 'SUP-05', delegateId: 'DEL-02', date: '2026-11-02', time: '08:30:00',
+    initialPaid: 1500, paymentMethod: 'cash', notes: 'توريد ألبان وعصير بتشغيلات قصيرة الصلاحية',
+    lines: [{ productId: 'PRD-006', cartons: 6 }, { productId: 'PRD-007', cartons: 5 }, { productId: 'PRD-008', cartons: 4 }],
+  },
+  {
+    id: 'PI-2026-006', supplierId: 'SUP-06', delegateId: 'DEL-05', date: '2026-11-03', time: '09:10:00',
+    initialPaid: 1000, paymentMethod: 'bank_transfer', notes: 'توريد زيت ذرة بهامش ضيق',
+    lines: [{ productId: 'PRD-009', cartons: 5 }],
+  },
+  {
+    id: 'PI-2026-007', supplierId: 'SUP-07', delegateId: 'DEL-06', date: '2026-11-04', time: '10:00:00',
+    initialPaid: 500, paymentMethod: 'cash', notes: 'توريد فول مدمس لا يغطي الطلب',
+    lines: [{ productId: 'PRD-011', cartons: 10 }],
+  },
+  {
+    id: 'PI-2026-008', supplierId: 'SUP-08', delegateId: 'DEL-07', date: '2026-11-05', time: '11:20:00',
+    initialPaid: null, paymentMethod: 'cash', notes: 'توريد صابون برسيل',
+    lines: [{ productId: 'PRD-012', cartons: 2 }],
   },
 ];
 
-const sales = [
-  {
-    id: 'SI-2026-001', customerId: 'CUS-01', date: '2026-11-15', time: '10:00:00',
-    initialPaid: 300, paymentMethod: 'cash', notes: 'طلبية أسبوعية',
-    lines: [{ productId: 'PRD-001', pieces: 48 }, { productId: 'PRD-006', pieces: 36 }, { productId: 'PRD-008', pieces: 48 }],
-  },
-  {
-    id: 'SI-2026-002', customerId: 'CUS-02', date: '2026-11-18', time: '11:30:00',
-    initialPaid: 500, paymentMethod: 'credit', notes: 'توريد هايبر كازيون - آجل ٣٠ يوم',
-    lines: [{ productId: 'PRD-002', pieces: 24 }, { productId: 'PRD-003', pieces: 30 }, { productId: 'PRD-004', pieces: 12 }],
-  },
-  {
-    id: 'SI-2026-003', customerId: 'CUS-03', date: '2026-11-22', time: '09:15:00',
-    initialPaid: null, paymentMethod: 'cash', notes: 'بيع نقدي',
-    lines: [{ productId: 'PRD-005', pieces: 20 }, { productId: 'PRD-007', pieces: 24 }, { productId: 'PRD-009', pieces: 24 }],
-  },
-  {
-    id: 'SI-2026-004', customerId: 'CUS-04', date: '2026-11-25', time: '12:00:00',
-    initialPaid: 500, paymentMethod: 'cash', notes: 'طلبية سوق الفرجاني',
-    lines: [{ productId: 'PRD-010', pieces: 24 }, { productId: 'PRD-011', pieces: 48 }, { productId: 'PRD-012', pieces: 16 }],
-  },
-];
+// Spread each product's units across the 30 days ending 2026-12-09 so demand
+// variance stays low and the reorder math is not dominated by one-off spikes.
+const DEMAND_WINDOW_START = '2026-11-10';
+const DEMAND_WINDOW_DAYS = 30;
+const saleTargets = {
+  'PRD-001': 240,
+  'PRD-002': 180,
+  'PRD-003': 96,
+  'PRD-004': 12,
+  'PRD-006': 48,
+  'PRD-007': 36,
+  'PRD-008': 24,
+  'PRD-009': 36,
+  'PRD-010': 24,
+  'PRD-011': 120,
+  'PRD-012': 6,
+};
+const windowDates = Array.from({ length: DEMAND_WINDOW_DAYS }, (_, index) => {
+  const date = new Date(`${DEMAND_WINDOW_START}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + index);
+  return date.toISOString().slice(0, 10);
+});
+function piecesOnDay(total, dayIndex) {
+  const base = Math.floor(total / DEMAND_WINDOW_DAYS);
+  const extra = total % DEMAND_WINDOW_DAYS;
+  return base + (dayIndex < extra ? 1 : 0);
+}
+const customers = ['CUS-01', 'CUS-02', 'CUS-03', 'CUS-04', 'CUS-05'];
+const sales = windowDates.map((date, dayIndex) => {
+  const lines = Object.entries(saleTargets)
+    .map(([productId, total]) => ({ productId, pieces: piecesOnDay(total, dayIndex) }))
+    .filter((line) => line.pieces > 0);
+  const customerId = customers[dayIndex % customers.length];
+  const cashCustomer = customerId === 'CUS-01' || customerId === 'CUS-03' || customerId === 'CUS-05';
+  return {
+    id: `SI-2026-${String(dayIndex + 1).padStart(3, '0')}`,
+    customerId,
+    date,
+    time: '10:30:00',
+    initialPaid: cashCustomer ? null : 0,
+    paymentMethod: cashCustomer ? 'cash' : 'credit',
+    notes: cashCustomer ? 'بيع يومي نقدي' : 'بيع يومي آجل',
+    lines,
+  };
+});
 
 const returnSeeds = [
   {
-    id: 'RET-C-01', direction: 'customer', invoiceId: 'SI-2026-001', productId: 'PRD-001',
-    quantity: 6, disposition: 'resaleable', reason: 'بضاعة زائدة عن حاجة المحل بالخطأ',
-    party: 'سوبرماركت أولاد رجب - فرع فيصل', date: '2026-11-19', time: '10:30:00',
-    notes: 'تم فحص الكراتين وإعادتها للمخزون الصالح للبيع',
+    id: 'RET-C-01', direction: 'customer', invoiceId: 'SI-2026-003', productId: 'PRD-001',
+    quantity: 6, disposition: 'resaleable', reason: 'بضاعة زائدة عن حاجة المحل',
+    party: 'ماركت الأمانة - شبرا', date: '2026-11-14', time: '10:30:00',
+    notes: 'تم فحص القطع وإعادتها للمخزون الصالح للبيع',
   },
   {
-    id: 'RET-C-02', direction: 'customer', invoiceId: 'SI-2026-002', productId: 'PRD-003',
-    quantity: 3, disposition: 'damaged', reason: 'ذوبان جزئي أثناء النقل',
-    party: 'هايبر كازيون - فرع المعادي', date: '2026-11-20', time: '12:00:00',
-    notes: 'تم عزل القطع في مخزن التوالف والهالك',
-  },
-  {
-    id: 'RET-S-01', direction: 'supplier', invoiceId: 'PI-2026-002', productId: 'PRD-007',
-    quantity: 3, disposition: 'damaged', reason: 'عيب تصنيع في لحام الكيس وتسريب هواء من المصنع',
-    party: 'شركة بيبسيكو مصر (شيبسي ومشروبات)', date: '2026-11-13', time: '09:00:00',
-    notes: 'تم خصم قيمة القطع من مستحقات المورد',
+    id: 'RET-S-01', direction: 'supplier', invoiceId: 'PI-2026-002', productId: 'PRD-002',
+    quantity: 12, disposition: 'damaged', reason: 'أكياس مفتوحة من كرتونة الشيبسي',
+    party: 'شركة بيبسيكو مصر (شيبسي ومشروبات)', date: '2026-11-08', time: '09:00:00',
+    notes: 'خصم كرتونة واحدة من مستحقات المورد قبل بدء البيع',
   },
 ];
 
 const payments = [
-  { id: 'PV-IN-2026-001', direction: 'IN', partyType: 'customer', partyId: 'CUS-01', linkedInvoiceId: 'SI-2026-001', amount: 200, method: 'cash', date: '2026-11-20', time: '10:00:00', notes: 'تحصيل جزء من فاتورة البيع' },
-  { id: 'PV-IN-2026-002', direction: 'IN', partyType: 'customer', partyId: 'CUS-02', linkedInvoiceId: 'SI-2026-002', allocate: 300, amount: 500, method: 'bank_transfer', date: '2026-11-23', time: '13:30:00', notes: 'دفعة من هايبر كازيون مع رصيد مقدم' },
-  { id: 'PV-OUT-2026-001', direction: 'OUT', partyType: 'supplier', partyId: 'SUP-01', linkedInvoiceId: 'PI-2026-001', amount: 500, method: 'bank_transfer', date: '2026-11-21', time: '09:00:00', notes: 'سداد جزء من فاتورة التوريد' },
-  { id: 'PV-OUT-2026-002', direction: 'OUT', partyType: 'supplier', partyId: 'SUP-02', linkedInvoiceId: 'PI-2026-002', amount: 800, method: 'cheque', date: '2026-11-24', time: '11:15:00', notes: 'سداد شيك من مستحقات بيبسيكو' },
+  { id: 'PV-IN-2026-001', direction: 'IN', partyType: 'customer', partyId: 'CUS-02', linkedInvoiceId: 'SI-2026-002', amount: 150, method: 'bank_transfer', date: '2026-11-20', time: '13:30:00', notes: 'تحصيل جزء من فاتورة كازيون الآجلة' },
+  { id: 'PV-IN-2026-002', direction: 'IN', partyType: 'customer', partyId: 'CUS-04', linkedInvoiceId: 'SI-2026-004', amount: 200, method: 'cash', date: '2026-11-25', time: '11:00:00', notes: 'تحصيل جزء من فاتورة الفرجاني' },
+  { id: 'PV-OUT-2026-001', direction: 'OUT', partyType: 'supplier', partyId: 'SUP-01', linkedInvoiceId: 'PI-2026-001', amount: 1500, method: 'bank_transfer', date: '2026-11-21', time: '09:00:00', notes: 'سداد جزء من توريد إيديتا' },
+  { id: 'PV-OUT-2026-002', direction: 'OUT', partyType: 'supplier', partyId: 'SUP-02', linkedInvoiceId: 'PI-2026-002', amount: 2000, method: 'cheque', date: '2026-11-24', time: '11:15:00', notes: 'شيك من مستحقات بيبسيكو' },
 ];
 
 const partyById = new Map([...companies, ...suppliers.map((supplier) => ({ ...supplier, type: 'supplier' }))].map((party) => [party.id, party]));
@@ -514,7 +601,7 @@ const events = [];
 for (const product of products) {
   events.push({
     kind: 'initial', productId: product.id, quantity: product.opening,
-    timestamp: stamp('2026-11-01', '08:00:00'), party: 'رصيد افتتاحي',
+    timestamp: stamp(OPENING_DATE, '08:00:00'), party: 'رصيد افتتاحي',
     reference: 'رصيد افتتاحي', documentType: 'opening_stock', documentId: product.id,
     unitCost: product.costPrice, notes: 'الرصيد الافتتاحي للصنف عند بداية التشغيل',
   });
@@ -657,18 +744,18 @@ const inventoryAudits = [{
   auditDate: '2026-11-28',
   title: 'جرد شهري نوفمبر 2026 - عينة',
   items: [
-    { productId: 'PRD-001', productCode: 'ED-HOH-24', productName: productById.get('PRD-001').name, barcode: productById.get('PRD-001').barcode, unit: 'قطعة', piecesPerCarton: 24, costPrice: 6.25, salePrice: 8, expectedQuantity: productById.get('PRD-001').quantity, countedQuantity: productById.get('PRD-001').quantity, difference: 0, valuationDifference: 0, notes: '', status: 'matched' },
-    { productId: 'PRD-002', productCode: 'ED-TWN-24', productName: productById.get('PRD-002').name, barcode: productById.get('PRD-002').barcode, unit: 'قطعة', piecesPerCarton: 24, costPrice: 6.5, salePrice: 8.5, expectedQuantity: productById.get('PRD-002').quantity, countedQuantity: productById.get('PRD-002').quantity - 2, difference: -2, valuationDifference: -13, notes: 'قطعتان تالفتان لم يتم تسجيلهما', status: 'shortage' },
-    { productId: 'PRD-006', productCode: 'CHP-CHS-12', productName: productById.get('PRD-006').name, barcode: productById.get('PRD-006').barcode, unit: 'كيس', piecesPerCarton: 12, costPrice: 9, salePrice: 12, expectedQuantity: productById.get('PRD-006').quantity, countedQuantity: productById.get('PRD-006').quantity + 2, difference: 2, valuationDifference: 18, notes: 'كيسان زائدان من توريد سابق', status: 'surplus' },
+    { productId: 'PRD-001', productCode: 'ED-HOH-24', productName: productById.get('PRD-001').name, barcode: productById.get('PRD-001').barcode, unit: 'قطعة', piecesPerCarton: 24, costPrice: 6.5, salePrice: 9, expectedQuantity: productById.get('PRD-001').quantity, countedQuantity: productById.get('PRD-001').quantity, difference: 0, valuationDifference: 0, notes: '', status: 'matched' },
+    { productId: 'PRD-002', productCode: 'CHP-CHS-12', productName: productById.get('PRD-002').name, barcode: productById.get('PRD-002').barcode, unit: 'كيس', piecesPerCarton: 12, costPrice: 9, salePrice: 12.5, expectedQuantity: productById.get('PRD-002').quantity, countedQuantity: productById.get('PRD-002').quantity - 2, difference: -2, valuationDifference: -18, notes: 'كيسان ناقصان لم يُسجَّلا', status: 'shortage' },
+    { productId: 'PRD-003', productCode: 'PEP-CAN-24', productName: productById.get('PRD-003').name, barcode: productById.get('PRD-003').barcode, unit: 'كانز', piecesPerCarton: 24, costPrice: 10, salePrice: 14, expectedQuantity: productById.get('PRD-003').quantity, countedQuantity: productById.get('PRD-003').quantity + 2, difference: 2, valuationDifference: 20, notes: 'كانزان زائدان من توريد سابق', status: 'surplus' },
   ],
   totalExpectedPieces: 0,
   totalCountedPieces: 0,
   totalSurplusPieces: 2,
   totalShortagePieces: 2,
   netPiecesDifference: 0,
-  totalSurplusValuation: 18,
-  totalShortageValuation: 13,
-  netValuationDifference: 5,
+  totalSurplusValuation: 20,
+  totalShortageValuation: 18,
+  netValuationDifference: 2,
   status: 'draft',
   notes: 'محضر جرد تجريبي لعينة من الأصناف، بانتظار المراجعة والاعتماد',
   conductedBy: ACTOR,
@@ -678,7 +765,7 @@ inventoryAudits[0].totalExpectedPieces = inventoryAudits[0].items.reduce((sum, i
 inventoryAudits[0].totalCountedPieces = inventoryAudits[0].items.reduce((sum, item) => sum + item.countedQuantity, 0);
 
 const financialEntries = [
-  { id: 'FE-001', operationId: 'OB-2026-001', kind: 'opening_balance', amount: 5000, date: '2026-11-01', notes: 'رصيد افتتاحي للخزينة', performedBy: ACTOR },
+  { id: 'FE-001', operationId: 'OB-2026-001', kind: 'opening_balance', amount: 5000, date: OPENING_DATE, notes: 'رصيد افتتاحي للخزينة', performedBy: ACTOR },
   ...paymentVouchers.map((voucher, index) => ({
     id: `FE-PAY-${String(index + 1).padStart(3, '0')}`,
     operationId: voucher.id,
@@ -694,11 +781,11 @@ const financialEntries = [
 ];
 
 const auditLogs = [
-  { id: 'LOG-001', action: 'create', entity: 'product', entityId: 'PRD-001', performedBy: ACTOR, timestamp: stamp('2026-09-01', '08:05:00'), details: 'إضافة الصنف هوهوز كيك شوكولاتة' },
-  { id: 'LOG-002', action: 'create', entity: 'purchase_invoice', entityId: 'PI-2026-001', performedBy: ACTOR, timestamp: stamp('2026-11-02', '09:35:00'), details: 'تسجيل فاتورة توريد من إيديتا' },
-  { id: 'LOG-003', action: 'create', entity: 'stock_out_invoice', entityId: 'SI-2026-001', performedBy: ACTOR, timestamp: stamp('2026-11-15', '10:05:00'), details: 'تسجيل فاتورة بيع لأولاد رجب' },
+  { id: 'LOG-001', action: 'create', entity: 'product', entityId: 'PRD-001', performedBy: ACTOR, timestamp: stamp('2026-08-15', '08:05:00'), details: 'إضافة الصنف هوهوز كيك شوكولاتة' },
+  { id: 'LOG-002', action: 'create', entity: 'purchase_invoice', entityId: 'PI-2026-001', performedBy: ACTOR, timestamp: stamp('2026-10-18', '09:35:00'), details: 'تسجيل فاتورة توريد من إيديتا' },
+  { id: 'LOG-003', action: 'create', entity: 'stock_out_invoice', entityId: 'SI-2026-001', performedBy: ACTOR, timestamp: stamp('2026-11-10', '10:35:00'), details: 'تسجيل فاتورة بيع لأولاد رجب' },
   { id: 'LOG-004', action: 'create', entity: 'payment_voucher', entityId: 'PV-OUT-2026-001', performedBy: ACTOR, timestamp: stamp('2026-11-21', '09:05:00'), details: 'سداد جزء من مستحقات إيديتا' },
-  { id: 'LOG-005', action: 'create', entity: 'return', entityId: 'RET-C-01', performedBy: ACTOR, timestamp: stamp('2026-11-19', '10:35:00'), details: 'تسجيل مرتجع عميل صالح لإعادة البيع' },
+  { id: 'LOG-005', action: 'create', entity: 'return', entityId: 'RET-C-01', performedBy: ACTOR, timestamp: stamp('2026-11-14', '10:35:00'), details: 'تسجيل مرتجع عميل صالح لإعادة البيع' },
   { id: 'LOG-006', action: 'create', entity: 'inventory_audit', entityId: 'AUD-2026-001', performedBy: ACTOR, timestamp: stamp('2026-11-28', '18:05:00'), details: 'إنشاء محضر جرد شهري (مسودة)' },
 ];
 

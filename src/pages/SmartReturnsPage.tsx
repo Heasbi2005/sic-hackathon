@@ -10,6 +10,8 @@ import { SearchableProductSelect } from '../components/common/SearchableProductS
 import { InvoiceOptionItem, SearchableInvoiceSelect } from '../components/common/SearchableInvoiceSelect';
 import { Button, DataGrid, DataGridColumn, PageContainer, PageHeader, StatusDot } from '../components/ui';
 import { useInventory } from '../context/InventoryContext';
+import { useLocale } from '../context/LocaleContext';
+import { salesCopy } from '../i18n/salesPagesCopy';
 import type { InventoryReturn, PurchaseInvoice, PurchaseInvoiceItem } from '../types/inventory';
 import {
   calculateDiscountLockedCustomerReturn,
@@ -18,6 +20,8 @@ import {
 import { calculateInvoiceReturnEligibility } from '../utils/invoice';
 
 export const SmartReturnsPage: React.FC = () => {
+  const { locale, t } = useLocale();
+  const c = useMemo(() => salesCopy(locale), [locale]);
   const {
     products,
     stockOutInvoices,
@@ -39,8 +43,8 @@ export const SmartReturnsPage: React.FC = () => {
   const [customerReturnCartons, setCustomerReturnCartons] = useState<number>(0);
   const [customerReturnLoosePieces, setCustomerReturnLoosePieces] = useState<number>(0);
   const [customerDisposition, setCustomerDisposition] = useState<'GOOD_RESTOCK' | 'DAMAGED_LOSS'>('GOOD_RESTOCK');
-  const [customerReturnReason, setCustomerReturnReason] = useState('إرجاع بمعرفة العميل');
-  const [customerPartyName, setCustomerPartyName] = useState('عميل نقدي');
+  const [customerReturnReason, setCustomerReturnReason] = useState(() => salesCopy(locale).defaultCustomerReason);
+  const [customerPartyName, setCustomerPartyName] = useState(() => salesCopy(locale).defaultCashCustomerShort);
   const [editingCustomerParty, setEditingCustomerParty] = useState(false);
   const [customerSettlementMode, setCustomerSettlementMode] = useState<'credit' | 'cash'>('credit');
   const [customerNotes, setCustomerNotes] = useState('');
@@ -53,7 +57,7 @@ export const SmartReturnsPage: React.FC = () => {
   const [supplierReturnLoosePieces, setSupplierReturnLoosePieces] = useState<number>(0);
   const [supplierPartyName, setSupplierPartyName] = useState('');
   const [editingSupplierParty, setEditingSupplierParty] = useState(false);
-  const [supplierReturnReason, setSupplierReturnReason] = useState('إرجاع للشركة الموردة');
+  const [supplierReturnReason, setSupplierReturnReason] = useState(() => salesCopy(locale).defaultSupplierReason);
   const [fromDamagedQuarantine, setFromDamagedQuarantine] = useState(false);
   const [supplierSettlementMode, setSupplierSettlementMode] = useState<'credit' | 'cash'>('credit');
   const [supplierNotes, setSupplierNotes] = useState('');
@@ -402,7 +406,7 @@ export const SmartReturnsPage: React.FC = () => {
 
   const handleSubmitCustomerReturn = async () => {
     if (!selectedProductId || customerReturnQty <= 0) {
-      showToast('يرجى اختيار الصنف وتحديد كمية أكبر من الصفر', 'error');
+      showToast(c.pickProductError, 'error');
       return;
     }
 
@@ -412,7 +416,7 @@ export const SmartReturnsPage: React.FC = () => {
       selectedInvoiceId
     ) {
       showToast(
-        `الكمية المرتجعة (${customerReturnQty}) تتجاوز المتبقي في الفاتورة (${customerHistoricalSnapshot.maxReturnable})`,
+        c.returnQtyExceeds(customerReturnQty, customerHistoricalSnapshot.maxReturnable),
         'error'
       );
       return;
@@ -423,7 +427,7 @@ export const SmartReturnsPage: React.FC = () => {
       const res = await recordCustomerReturn({
         productId: selectedProductId,
         quantity: customerReturnQty,
-        party: customerPartyName.trim() || 'عميل نقدي',
+        party: customerPartyName.trim() || c.defaultCashCustomerShort,
         reason: customerReturnReason.trim(),
         notes: customerNotes.trim() || undefined,
         disposition: customerDisposition === 'GOOD_RESTOCK' ? 'resaleable' : 'damaged',
@@ -436,7 +440,7 @@ export const SmartReturnsPage: React.FC = () => {
       });
 
       if (res.success) {
-        showToast('تم تسجيل مرتجع العميل وتثبيت الخصم التاريخي بنجاح لمنع أي خسارة!', 'success');
+        showToast(c.customerReturnSuccess, 'success');
         setCustomerNotes('');
         await refreshData();
 
@@ -477,18 +481,18 @@ export const SmartReturnsPage: React.FC = () => {
           }
         }
       } else {
-        showToast(res.error || 'فشل تسجيل المرتجع', 'error');
+        showToast(res.error || c.returnFailed, 'error');
       }
     } catch (err: any) {
-      showToast(err.message || 'حدث خطأ', 'error');
-    } finally {
+      showToast(err.message || c.genericError, 'error');
+      } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleSubmitSupplierReturn = async () => {
     if (!supplierProductId || supplierReturnQty <= 0) {
-      showToast('يرجى اختيار الصنف وتحديد الكمية', 'error');
+      showToast(c.supplierQtyError, 'error');
       return;
     }
     if (
@@ -496,7 +500,7 @@ export const SmartReturnsPage: React.FC = () => {
       supplierReturnQty > supplierHistoricalSnapshot.maxReturnable
     ) {
       showToast(
-        `الكمية المرتجعة (${supplierReturnQty}) تتجاوز المتاح للإرجاع (${supplierHistoricalSnapshot.maxReturnable})`,
+        c.supplierReturnQtyExceeds(supplierReturnQty, supplierHistoricalSnapshot.maxReturnable),
         'error'
       );
       return;
@@ -506,7 +510,7 @@ export const SmartReturnsPage: React.FC = () => {
     try {
       const prod = products.find(p => p.id === supplierProductId);
       const supplierName =
-        supplierPartyName.trim() || prod?.supplierName || prod?.brand || 'المورد الرئيسي';
+        supplierPartyName.trim() || prod?.supplierName || prod?.brand || c.defaultSupplier;
 
       const res = await recordSupplierReturn({
         productId: supplierProductId,
@@ -524,7 +528,7 @@ export const SmartReturnsPage: React.FC = () => {
       });
 
       if (res.success) {
-        showToast('تم تسجيل مرتجع الشركة وإعادة خصم المورد بدقة تامة!', 'success');
+        showToast(c.supplierReturnSuccess, 'success');
         setSupplierNotes('');
         await refreshData();
 
@@ -565,10 +569,10 @@ export const SmartReturnsPage: React.FC = () => {
           }
         }
       } else {
-        showToast(res.error || 'فشل تسجيل المرتجع للشركة', 'error');
+        showToast(res.error || c.supplierReturnFailed, 'error');
       }
     } catch (err: any) {
-      showToast(err.message || 'حدث خطأ', 'error');
+      showToast(err.message || c.genericError, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -582,10 +586,10 @@ export const SmartReturnsPage: React.FC = () => {
       setCustomerReturnCartons(0);
       setCustomerReturnLoosePieces(0);
       setCustomerDisposition('GOOD_RESTOCK');
-      setCustomerPartyName('عميل نقدي');
+      setCustomerPartyName(c.defaultCashCustomerShort);
       setEditingCustomerParty(false);
       setCustomerSettlementMode('credit');
-      setCustomerReturnReason('إرجاع بمعرفة العميل');
+      setCustomerReturnReason(c.defaultCustomerReason);
       setCustomerNotes('');
     } else {
       setSelectedSupplierInvoiceId('');
@@ -597,7 +601,7 @@ export const SmartReturnsPage: React.FC = () => {
       setSupplierPartyName('');
       setEditingSupplierParty(false);
       setSupplierSettlementMode('credit');
-      setSupplierReturnReason('إرجاع للشركة الموردة');
+      setSupplierReturnReason(c.defaultSupplierReason);
       setSupplierNotes('');
     }
     setShowOptionalDetails(false);
@@ -632,23 +636,23 @@ export const SmartReturnsPage: React.FC = () => {
       );
 
   const partyDisplayName = isSales
-    ? customerPartyName.trim() || 'عميل نقدي'
-    : supplierPartyName.trim() || 'المورد الرئيسي';
+    ? customerPartyName.trim() || c.defaultCashCustomerShort
+    : supplierPartyName.trim() || c.defaultSupplier;
 
   return (
     <PageContainer className="min-h-[calc(100dvh-8.5rem)] gap-6 pb-8">
       <PageHeader
-        title="المرتجعات"
+        title={t('nav.returns')}
         actions={
           <div
             role="radiogroup"
-            aria-label="نوع المرتجع"
+            aria-label={c.returnTypeAria}
             className="inline-flex rounded-lg border border-border-default bg-surface-muted p-1"
           >
             {(
               [
-                ['customer', 'مبيعات'],
-                ['supplier', 'مشتريات'],
+                ['customer', c.modeSales],
+                ['supplier', c.modePurchases],
               ] as const
             ).map(([dirKey, label]) => {
               const active = returnDirection === dirKey;
@@ -679,8 +683,8 @@ export const SmartReturnsPage: React.FC = () => {
           {/* a. الفاتورة الأصلية (اختياري) */}
           <div className="space-y-2">
             <label className="flex items-baseline gap-2 text-base font-medium text-text-heading">
-              <span>الفاتورة الأصلية</span>
-              <span className="text-sm font-normal text-text-muted">اختياري</span>
+              <span>{c.originalInvoice}</span>
+              <span className="text-sm font-normal text-text-muted">{c.optional}</span>
             </label>
             {isSales ? (
               <SearchableInvoiceSelect
@@ -688,8 +692,8 @@ export const SmartReturnsPage: React.FC = () => {
                 allInvoices={allCustomerInvoiceOptions}
                 selectedInvoiceId={selectedInvoiceId}
                 direction="customer"
-                placeholder="ابحث برقم الفاتورة أو اسم العميل..."
-                emptyLabel="— إرجاع بدون تحديد فاتورة —"
+                placeholder={c.searchCustomerInvoice}
+                emptyLabel={c.returnWithoutInvoice}
                 onSelectInvoice={invId => {
                   setSelectedInvoiceId(invId);
                   setEditingCustomerParty(false);
@@ -717,8 +721,8 @@ export const SmartReturnsPage: React.FC = () => {
                 allInvoices={allSupplierInvoiceOptions}
                 selectedInvoiceId={selectedSupplierInvoiceId}
                 direction="supplier"
-                placeholder="ابحث برقم الفاتورة أو اسم المورد..."
-                emptyLabel="— اختيار حر للصنف —"
+                placeholder={c.searchSupplierInvoice}
+                emptyLabel={c.freeItemPick}
                 onSelectInvoice={invId => {
                   setSelectedSupplierInvoiceId(invId);
                   setEditingSupplierParty(false);
@@ -746,7 +750,7 @@ export const SmartReturnsPage: React.FC = () => {
 
           {/* b. الصنف * */}
           <div className="space-y-2">
-            <label className="block text-base font-medium text-text-heading">الصنف *</label>
+            <label className="block text-base font-medium text-text-heading">{c.itemRequired}</label>
             {isSales ? (
               <SearchableProductSelect
                 includeArchived
@@ -758,7 +762,7 @@ export const SmartReturnsPage: React.FC = () => {
                   setCustomerReturnLoosePieces(0);
                   setCustomerReturnQty(0);
                 }}
-                placeholder="ابحث بالاسم أو الباركود..."
+                placeholder={c.searchProduct}
                 showStockInfo={true}
                 showPriceInfo={true}
               />
@@ -776,7 +780,7 @@ export const SmartReturnsPage: React.FC = () => {
                   setSupplierReturnLoosePieces(0);
                   setSupplierReturnQty(0);
                 }}
-                placeholder="ابحث بالاسم أو الباركود..."
+                placeholder={c.searchProduct}
                 showStockInfo={true}
                 showPriceInfo={true}
               />
@@ -785,11 +789,11 @@ export const SmartReturnsPage: React.FC = () => {
 
           {/* c. الكمية */}
           <div className="space-y-2">
-            <span className="block text-base font-medium text-text-heading">الكمية</span>
+            <span className="block text-base font-medium text-text-heading">{c.quantity}</span>
             <div className="flex flex-wrap items-center gap-4">
               <div className="grid flex-1 min-w-[220px] grid-cols-2 gap-3">
                 <label className="space-y-1">
-                  <span className="block text-sm text-text-muted">كراتين</span>
+                  <span className="block text-sm text-text-muted">{c.cartons}</span>
                   <input
                     type="number"
                     min="0"
@@ -813,7 +817,7 @@ export const SmartReturnsPage: React.FC = () => {
                 </label>
 
                 <label className="space-y-1">
-                  <span className="block text-sm text-text-muted">قطع</span>
+                  <span className="block text-sm text-text-muted">{c.pieces}</span>
                   <input
                     type="number"
                     min="0"
@@ -838,8 +842,8 @@ export const SmartReturnsPage: React.FC = () => {
               </div>
 
               <div className="space-y-0.5 text-sm text-text-muted tabular-nums">
-                <div>الإجمالي: {currentQty} قطعة</div>
-                <div>الكرتونة = {packSize} قطعة</div>
+                <div>{c.totalPieces(currentQty)}</div>
+                <div>{c.cartonEquals(packSize)}</div>
               </div>
             </div>
           </div>
@@ -848,7 +852,7 @@ export const SmartReturnsPage: React.FC = () => {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-3 text-base text-text-body">
               <span>
-                {isSales ? 'العميل:' : 'المورد:'}{' '}
+                {isSales ? c.customerLabel : c.supplierLabel}{' '}
                 <strong className="font-semibold text-text-heading">{partyDisplayName}</strong>
               </span>
               {!currentInvoiceId && (
@@ -861,7 +865,7 @@ export const SmartReturnsPage: React.FC = () => {
                   }
                   className="cursor-pointer text-sm font-medium text-text-muted underline transition-colors duration-150 hover:text-text-heading"
                 >
-                  {(isSales ? editingCustomerParty : editingSupplierParty) ? 'تم' : 'تغيير'}
+                  {(isSales ? editingCustomerParty : editingSupplierParty) ? c.done : c.change}
                 </button>
               )}
             </div>
@@ -869,14 +873,14 @@ export const SmartReturnsPage: React.FC = () => {
             {!currentInvoiceId && (isSales ? editingCustomerParty : editingSupplierParty) && (
               <input
                 type="text"
-                aria-label={isSales ? 'اسم العميل' : 'اسم المورد'}
+                aria-label={isSales ? c.customerNameLabel : c.supplierNameLabel}
                 value={isSales ? customerPartyName : supplierPartyName}
                 onChange={e =>
                   isSales
                     ? setCustomerPartyName(e.target.value)
                     : setSupplierPartyName(e.target.value)
                 }
-                placeholder={isSales ? 'اسم العميل' : 'اسم المورد'}
+                placeholder={isSales ? c.customerNameLabel : c.supplierNameLabel}
                 className="h-12 w-full rounded-xl border border-border-input bg-surface-card px-3.5 text-base text-text-heading focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 focus:outline-none"
               />
             )}
@@ -884,16 +888,16 @@ export const SmartReturnsPage: React.FC = () => {
 
           {/* e. حالة البضاعة */}
           <div className="space-y-2">
-            <span className="block text-base font-medium text-text-heading">حالة البضاعة</span>
+            <span className="block text-base font-medium text-text-heading">{c.goodsCondition}</span>
             <div
               role="radiogroup"
-              aria-label="حالة البضاعة"
+              aria-label={c.goodsConditionAria}
               className="grid grid-cols-2 rounded-xl border border-border-default bg-surface-muted p-1"
             >
               {(
                 [
-                  ['good', 'سليمة'],
-                  ['damaged', 'تالفة'],
+                  ['good', c.good],
+                  ['damaged', c.damaged],
                 ] as const
               ).map(([optKey, label]) => {
                 const active = isSales
@@ -928,30 +932,30 @@ export const SmartReturnsPage: React.FC = () => {
             <p className="text-sm text-text-muted">
               {isSales
                 ? customerDisposition === 'GOOD_RESTOCK'
-                  ? 'ترجع للمخزون'
-                  : 'تتحول لتوالف'
+                  ? c.customerGoodHint
+                  : c.customerDamagedHint
                 : fromDamagedQuarantine
-                  ? 'تُسحب من رصيد التوالف'
-                  : 'تُسحب من المخزون السليم'}
+                  ? c.supplierDamagedHint
+                  : c.supplierGoodHint}
             </p>
           </div>
 
           {/* f. تسوية الرصيد */}
           <div className="space-y-2">
-            <span className="block text-base font-medium text-text-heading">تسوية الرصيد</span>
+            <span className="block text-base font-medium text-text-heading">{c.settlement}</span>
             <div
               role="radiogroup"
-              aria-label="تسوية الرصيد"
+              aria-label={c.settlementAria}
               className="grid grid-cols-2 rounded-xl border border-border-default bg-surface-muted p-1"
             >
               {(isSales
                 ? ([
-                    ['credit', 'رصيد للعميل'],
-                    ['cash', 'صرف الفائض نقداً'],
+                    ['credit', c.customerCredit],
+                    ['cash', c.customerCash],
                   ] as const)
                 : ([
-                    ['credit', 'خصم من رصيد المورد'],
-                    ['cash', 'استرداد نقدي'],
+                    ['credit', c.supplierCredit],
+                    ['cash', c.supplierCash],
                   ] as const)
               ).map(([mode, label]) => {
                 const active = isSales
@@ -982,11 +986,11 @@ export const SmartReturnsPage: React.FC = () => {
             <p className="text-sm text-text-muted">
               {isSales
                 ? customerSettlementMode === 'credit'
-                  ? 'يُخصم من مديونية العميل أو يُضاف كرصيد له'
-                  : 'يُصرف الفائض للعميل نقداً من الخزينة'
+                  ? c.customerCreditHint
+                  : c.customerCashHint
                 : supplierSettlementMode === 'credit'
-                  ? 'تُخصم القيمة من مستحقات المورد'
-                  : 'يُسترد المبلغ نقداً من المورد إلى الخزينة'}
+                  ? c.supplierCreditHint
+                  : c.supplierCashHint}
             </p>
           </div>
 
@@ -997,18 +1001,18 @@ export const SmartReturnsPage: React.FC = () => {
               onClick={() => setShowOptionalDetails(prev => !prev)}
               className="cursor-pointer text-sm text-text-muted transition-colors duration-150 hover:text-text-heading"
             >
-              {showOptionalDetails ? 'إخفاء السبب والملاحظات' : 'إضافة سبب أو ملاحظة'}
+              {showOptionalDetails ? c.hideReasonNotes : c.addReasonNote}
             </button>
 
             {showOptionalDetails && (
               <div className="mt-3 space-y-3">
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-text-body">
-                    سبب الإرجاع
+                    {c.returnReason}
                   </label>
                   <input
                     type="text"
-                    placeholder="سبب الإرجاع..."
+                    placeholder={c.returnReasonPlaceholder}
                     value={isSales ? customerReturnReason : supplierReturnReason}
                     onChange={e =>
                       isSales
@@ -1028,7 +1032,7 @@ export const SmartReturnsPage: React.FC = () => {
 
           {currentInvoiceId && currentProductId && activeSnapshot?.maxReturnable === 0 && (
             <p className="rounded-lg border border-danger/30 bg-danger-bg p-3 text-center text-sm font-medium text-danger-text">
-              تم إرجاع كامل كمية هذا الصنف من هذه الفاتورة مسبقاً
+              {c.fullyReturnedWarning}
             </p>
           )}
         </div>
@@ -1037,31 +1041,31 @@ export const SmartReturnsPage: React.FC = () => {
         {activeSnapshot && (
           <aside className="w-full shrink-0 rounded-xl border border-border-default bg-surface-card p-6 lg:sticky lg:top-6 lg:w-80">
             <h3 className="border-b border-border-default pb-3 text-base font-semibold text-text-heading">
-              {isSales ? 'ملخص السعر المعتمد' : 'ملخص التكلفة المعتمدة'}
+              {isSales ? c.priceSummary : c.costSummary}
             </h3>
 
             <div className="mt-4 space-y-3 text-base">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-text-muted">الصنف</span>
+                <span className="text-text-muted">{c.colItem}</span>
                 <span className="truncate font-semibold text-text-heading">
                   {activeSnapshot.product.name}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-text-muted">
-                  {isSales ? 'السعر الأساسي' : 'سعر الشراء الأساسي'}
+                  {isSales ? c.baseSellPrice : c.baseBuyPrice}
                 </span>
                 <span className="tabular-nums text-text-heading">
                   {(isSales
                     ? customerHistoricalSnapshot!.baseSell
                     : supplierHistoricalSnapshot!.baseBuy
                   ).toFixed(2)}{' '}
-                  ج.م
+                  {c.currencyShort}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-text-muted">
-                  {isSales ? 'الخصم التاريخي' : 'خصم المورد المستبعد'}
+                  {isSales ? c.historicalDiscount : c.supplierDiscountExcluded}
                 </span>
                 <span className="tabular-nums text-success-text">
                   {(isSales
@@ -1073,21 +1077,21 @@ export const SmartReturnsPage: React.FC = () => {
               </div>
               <div className="flex items-center justify-between gap-2 border-t border-border-default pt-3">
                 <span className="font-semibold text-text-heading">
-                  {isSales ? 'صافي سعر القطعة' : 'صافي تكلفة القطعة'}
+                  {isSales ? c.netSellUnit : c.netCostUnit}
                 </span>
                 <span className="font-semibold tabular-nums text-text-heading">
                   {(isSales
                     ? customerHistoricalSnapshot!.lockedNetUnitPrice
                     : supplierHistoricalSnapshot!.lockedNetUnitCost
                   ).toFixed(2)}{' '}
-                  ج.م
+                  {c.currencyShort}
                 </span>
               </div>
               {currentInvoiceId && (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-text-muted">الحد الأقصى للإرجاع</span>
+                  <span className="text-text-muted">{c.maxReturn}</span>
                   <span className="font-semibold tabular-nums">
-                    {activeSnapshot.maxReturnable} قطعة
+                    {activeSnapshot.maxReturnable} {c.pieceUnit}
                   </span>
                 </div>
               )}
@@ -1095,14 +1099,14 @@ export const SmartReturnsPage: React.FC = () => {
 
             <div className="mt-4 border-t border-border-default pt-4">
               <span className="block text-sm text-text-muted">
-                {isSales ? 'المبلغ المسترد للعميل' : 'المبلغ المخصوم من حساب المورد'}
+                {isSales ? c.customerRefund : c.supplierCreditAmount}
               </span>
               <span className="mt-1 block text-[32px] font-semibold leading-tight text-text-heading tabular-nums ltr-isolate">
                 {(isSales
                   ? customerHistoricalSnapshot!.totalRefundAmount
                   : supplierHistoricalSnapshot!.totalSupplierCredit
                 ).toLocaleString('en-US')}{' '}
-                ج.م
+                {c.currencyShort}
               </span>
             </div>
           </aside>
@@ -1111,7 +1115,7 @@ export const SmartReturnsPage: React.FC = () => {
 
       {/* Returns History Table */}
       <section className="space-y-3 pt-2">
-        <h3 className="text-lg font-semibold text-text-heading">سجل المرتجعات</h3>
+        <h3 className="text-lg font-semibold text-text-heading">{c.returnsHistory}</h3>
         <DataGrid
           gridId="sales-returns"
           rows={returns}
@@ -1119,7 +1123,7 @@ export const SmartReturnsPage: React.FC = () => {
             [
               {
                 id: 'id',
-                header: 'رقم المرتجع',
+                header: c.returnId,
                 width: 145,
                 stickyStart: true,
                 accessorFn: r => r.id,
@@ -1129,31 +1133,31 @@ export const SmartReturnsPage: React.FC = () => {
               },
               {
                 id: 'direction',
-                header: 'النوع',
+                header: c.returnType,
                 width: 140,
-                accessorFn: r => (r.direction === 'customer' ? 'مرتجع عميل' : 'مرتجع لمورد'),
+                accessorFn: r => (r.direction === 'customer' ? c.customerReturn : c.supplierReturn),
                 cell: r =>
                   r.direction === 'customer' ? (
-                    <StatusDot tone="success" label="مرتجع عميل" />
+                    <StatusDot tone="success" label={c.customerReturn} />
                   ) : (
-                    <StatusDot tone="neutral" label="مرتجع لمورد" />
+                    <StatusDot tone="neutral" label={c.supplierReturn} />
                   ),
               },
               {
                 id: 'party',
-                header: 'الجهة',
+                header: c.party,
                 width: 165,
                 accessorFn: r => r.party,
               },
               {
                 id: 'productName',
-                header: 'الصنف',
+                header: c.colItem,
                 width: 200,
                 accessorFn: r => r.productName,
               },
               {
                 id: 'quantity',
-                header: 'الكمية',
+                header: c.colQty,
                 width: 90,
                 numeric: true,
                 defaultHidden: true,
@@ -1162,7 +1166,7 @@ export const SmartReturnsPage: React.FC = () => {
               },
               {
                 id: 'rate',
-                header: 'سعر الوحدة · ج.م',
+                header: c.unitPriceCol,
                 width: 120,
                 numeric: true,
                 defaultHidden: true,
@@ -1171,7 +1175,7 @@ export const SmartReturnsPage: React.FC = () => {
               },
               {
                 id: 'total',
-                header: 'الإجمالي · ج.م',
+                header: c.totalCol,
                 width: 120,
                 numeric: true,
                 accessorFn: r => r.totalRefundAmount || 0,
@@ -1184,28 +1188,28 @@ export const SmartReturnsPage: React.FC = () => {
               },
               {
                 id: 'disposition',
-                header: 'الحالة',
+                header: c.colStatus,
                 width: 95,
-                accessorFn: r => (r.disposition === 'damaged' ? 'تالف' : 'سليم'),
+                accessorFn: r => (r.disposition === 'damaged' ? c.conditionBad : c.conditionOk),
                 cell: r =>
                   r.disposition === 'damaged' ? (
-                    <StatusDot tone="danger" label="تالف" />
+                    <StatusDot tone="danger" label={c.conditionBad} />
                   ) : (
-                    <StatusDot tone="success" label="سليم" />
+                    <StatusDot tone="success" label={c.conditionOk} />
                   ),
               },
             ] as Array<DataGridColumn<(typeof returns)[number]>>
           }
           getRowId={r => r.id}
           onRowClick={r => setViewReturn(r)}
-          summaryText={`${returns.length.toLocaleString('en-US')} مرتجع`}
+          summaryText={c.returnsSummary(returns.length.toLocaleString('en-US'))}
         />
       </section>
 
       {/* Sticky Bottom Actions Bar */}
       <footer className="sticky bottom-16 z-30 mt-auto flex items-center justify-end gap-3 rounded-xl border border-border-default bg-surface-card p-6 shadow-top md:bottom-2">
         <Button type="button" variant="ghost" size="md" onClick={handleCancelForm}>
-          إلغاء
+          {t('common.cancel')}
         </Button>
         <Button
           type="button"
@@ -1215,7 +1219,7 @@ export const SmartReturnsPage: React.FC = () => {
           isLoading={isSubmitting}
           disabled={isPrimaryDisabled}
         >
-          {isSales ? 'تأكيد وحفظ المرتجع' : 'تأكيد وحفظ مرتجع المورد'}
+          {isSales ? c.confirmCustomerReturn : c.confirmSupplierReturn}
         </Button>
       </footer>
 

@@ -6,6 +6,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Search, ChevronDown, Check, Building2, Plus, X } from 'lucide-react';
 import { CompanyRecord } from '../../types/inventory';
+import { useLocale } from '../../context/LocaleContext';
+import { companyComponentsCopy } from '../../i18n/companyComponentsCopy';
 
 interface SearchableCompanySelectProps {
   companies: CompanyRecord[];
@@ -23,11 +25,14 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
   selectedCompanyId,
   onSelectCompany,
   onAddNewCompany,
-  placeholder = 'ابحث باسم الشركة أو اختر من القائمة...',
+  placeholder,
   disabled = false,
   className = '',
   required = false,
 }) => {
+  const { locale } = useLocale();
+  const cc = companyComponentsCopy(locale);
+  const resolvedPlaceholder = placeholder ?? cc.selectPlaceholder;
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -181,7 +186,7 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
           type="text"
           disabled={disabled}
           value={displayValue}
-          placeholder={selectedCompany ? selectedCompany.name : placeholder}
+          placeholder={selectedCompany ? selectedCompany.name : resolvedPlaceholder}
           onFocus={() => {
             setIsOpen(true);
             setSearchQuery('');
@@ -204,7 +209,7 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
               type="button"
               onClick={handleClear}
               className="p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer transition-colors"
-              title="مسح البحث"
+              title={cc.clearSearchTitle}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -239,8 +244,8 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
           <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
             <span className="font-bold">
               {searchQuery.trim()
-                ? `نتائج البحث (${filteredCompanies.length})`
-                : `جميع الشركات المسجلة (${companies.length})`}
+                ? cc.searchResults(filteredCompanies.length)
+                : cc.allCompanies(companies.length)}
             </span>
             {onAddNewCompany && (
               <button
@@ -252,7 +257,7 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
                 className="text-indigo-600 hover:text-indigo-700 font-bold flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>إضافة شركة جديدة</span>
+                <span>{cc.addNewCompany}</span>
               </button>
             )}
           </div>
@@ -317,7 +322,7 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
               })
             ) : (
               <li className="px-4 py-6 text-center text-xs text-text-muted space-y-2">
-                <p>لا توجد شركة مطابقة لـ «{searchQuery}»</p>
+                <p>{cc.noMatch(searchQuery)}</p>
                 {onAddNewCompany && (
                   <button
                     type="button"
@@ -328,7 +333,7 @@ export const SearchableCompanySelect: React.FC<SearchableCompanySelectProps> = (
                     className="inline-flex items-center gap-1 px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-text-on-brand text-xs font-bold rounded-md cursor-pointer transition-colors shadow-xs"
                   >
                     <Plus className="size-3.5" />
-                    <span>إضافة «{searchQuery}» كشركة جديدة</span>
+                    <span>{cc.addAsNew(searchQuery)}</span>
                   </button>
                 )}
               </li>

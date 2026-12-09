@@ -40,6 +40,8 @@ import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { QuickAddCompanyCard } from '../components/common/QuickAddCompanyCard';
 import { normalizeRole } from '../config/navigation';
+import { useLocale } from '../context/LocaleContext';
+import { financePagesCopy } from '../i18n/financePagesCopy';
 
 export const SuppliersPage: React.FC = () => {
   const { currentUser } = useAuth();
@@ -57,6 +59,8 @@ export const SuppliersPage: React.FC = () => {
     showToast,
   } = useInventory();
   const { navigate, search } = useRouter();
+  const { t, locale } = useLocale();
+  const copy = useMemo(() => financePagesCopy(locale), [locale]);
 
   // Active Tab: 'delegates' (المناديب) or 'companies' (الشركات والمصانع)
   const [activeTab, setActiveTab] = useState<'delegates' | 'companies'>(() => {
@@ -93,11 +97,11 @@ export const SuppliersPage: React.FC = () => {
   // Add Company / Supplier Modal
   const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
   const [companyName, setCompanyName] = useState('');
-  const [companyType, setCompanyType] = useState('مصنع وموزع رئيسي');
+  const [companyType, setCompanyType] = useState('');
   const [companyPhone, setCompanyPhone] = useState('');
-  const [companyCity, setCompanyCity] = useState('القاهرة (المنطقة الصناعية)');
-  const [companyCategory, setCompanyCategory] = useState('سلع استهلاكية ومقرمشات');
-  const [companyNotes, setCompanyNotes] = useState('شركة معتمدة لتوريد المنتجات الغذائية');
+  const [companyCity, setCompanyCity] = useState('');
+  const [companyCategory, setCompanyCategory] = useState('');
+  const [companyNotes, setCompanyNotes] = useState('');
   const [isSubmittingCompany, setIsSubmittingCompany] = useState(false);
 
   // Open Delegate Add Modal
@@ -105,8 +109,10 @@ export const SuppliersPage: React.FC = () => {
     setEditingDelegateId(null);
     setDelName('');
     setDelPhone('');
-    setDelCompanyName(companies[0]?.name || suppliers[0]?.name || 'شركة إيديتا للصناعات الغذائية');
-    setDelRoute('خط توزيع مخازن التجزئة والجملة');
+    setDelCompanyName(
+      companies[0]?.name || suppliers[0]?.name || copy.suppliers.defaultDelegateCompany
+    );
+    setDelRoute(copy.suppliers.defaultDelegateRoute);
     setDelVehicle('');
     setDelNotes('');
     setDelegateError('');
@@ -132,11 +138,11 @@ export const SuppliersPage: React.FC = () => {
     setDelegateError('');
 
     if (!delName.trim()) {
-      setDelegateError('اسم المندوب مطلوب');
+      setDelegateError(copy.suppliers.errNameRequired);
       return;
     }
     if (!delPhone.trim()) {
-      setDelegateError('رقم هاتف المندوب مطلوب للتواصل');
+      setDelegateError(copy.suppliers.errPhoneRequired);
       return;
     }
 
@@ -154,7 +160,7 @@ export const SuppliersPage: React.FC = () => {
         if (res.success) {
           setIsDelegateModalOpen(false);
         } else {
-          setDelegateError(res.error || 'فشل تحديث بيانات المندوب');
+          setDelegateError(res.error || copy.suppliers.errUpdateFailed);
         }
       } else {
         const res = await addDelegate({
@@ -169,7 +175,7 @@ export const SuppliersPage: React.FC = () => {
         if (res.success) {
           setIsDelegateModalOpen(false);
         } else {
-          setDelegateError(res.error || 'فشل تسجيل المندوب');
+          setDelegateError(res.error || copy.suppliers.errRegisterFailed);
         }
       }
     } finally {
@@ -233,9 +239,9 @@ export const SuppliersPage: React.FC = () => {
       list.push({
         id: c.id,
         name: c.name,
-        type: c.type || 'ماركة مسجلة',
-        phone: 'المركز الرئيسي',
-        city: c.country || 'مصر',
+        type: c.type || copy.suppliers.fallbackRegisteredBrand,
+        phone: copy.suppliers.fallbackHeadOffice,
+        city: c.country || copy.suppliers.fallbackCountry,
         notes: c.notes,
         isSupplierOnly: false,
       });
@@ -245,7 +251,7 @@ export const SuppliersPage: React.FC = () => {
         list.push({
           id: s.id,
           name: s.name,
-          type: 'مورد معتمد',
+          type: copy.suppliers.fallbackApprovedSupplier,
           phone: s.phone,
           city: s.city,
           notes: s.notes,
@@ -256,11 +262,11 @@ export const SuppliersPage: React.FC = () => {
     if (!searchTerm.trim()) return list;
     const term = searchTerm.toLowerCase();
     return list.filter(l => l.name.toLowerCase().includes(term) || l.city.toLowerCase().includes(term));
-  }, [companies, suppliers, searchTerm]);
+  }, [companies, suppliers, searchTerm, copy]);
 
   // Export Delegates CSV
   const handleExportDelegatesCSV = () => {
-    const headers = ['معرف المندوب', 'اسم المندوب', 'رقم الهاتف', 'الشركة التابع لها', 'خط السير / المنطقة', 'رقم السيارة', 'ملاحظات'];
+    const headers = copy.suppliers.csvHeaders;
     const rows = delegates.map(d => [
       `"${d.id}"`,
       `"${d.name.replace(/"/g, '""')}"`,
@@ -275,11 +281,14 @@ export const SuppliersPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `دليل_المناديب_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute(
+      'download',
+      copy.suppliers.csvFilename(new Date().toISOString().slice(0, 10))
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    showToast('تم تصدير دليل المناديب بنجاح');
+    showToast(copy.suppliers.exportDelegatesOk);
   };
 
   const canWrite = normalizeRole(currentUser?.role) !== 'viewer';
@@ -289,7 +298,7 @@ export const SuppliersPage: React.FC = () => {
     () => [
       {
         id: 'name',
-        header: 'المندوب',
+        header: copy.suppliers.colDelegate,
         width: 170,
         stickyStart: true,
         accessorFn: d => d.name,
@@ -297,40 +306,40 @@ export const SuppliersPage: React.FC = () => {
       },
       {
         id: 'company',
-        header: 'الشركة',
+        header: copy.suppliers.colCompany,
         width: 150,
         accessorFn: d => d.companyName,
       },
       {
         id: 'phone',
-        header: 'الهاتف',
+        header: copy.suppliers.colPhone,
         width: 130,
         accessorFn: d => d.phone,
         cell: d => <span className="ltr-isolate">{d.phone}</span>,
       },
       {
         id: 'route',
-        header: 'خط السير',
+        header: copy.suppliers.colRoute,
         width: 150,
         accessorFn: d => d.route || '—',
       },
       {
         id: 'vehicle',
-        header: 'السيارة',
+        header: copy.suppliers.colVehicle,
         width: 115,
         accessorFn: d => d.vehiclePlate || '—',
         cell: d => <span className="ltr-isolate">{d.vehiclePlate || '—'}</span>,
       },
       {
         id: 'notes',
-        header: 'ملاحظات',
+        header: copy.suppliers.colNotes,
         width: 180,
         defaultHidden: true,
         accessorFn: d => d.notes || '—',
         cell: d => <span className="truncate text-text-muted">{d.notes || '—'}</span>,
       },
     ],
-    []
+    [copy]
   );
 
   const companyColumns = useMemo<
@@ -349,7 +358,7 @@ export const SuppliersPage: React.FC = () => {
     () => [
       {
         id: 'name',
-        header: 'الشركة / المورد',
+        header: copy.suppliers.colCompanySupplier,
         width: 200,
         stickyStart: true,
         accessorFn: c => c.name,
@@ -357,41 +366,41 @@ export const SuppliersPage: React.FC = () => {
       },
       {
         id: 'type',
-        header: 'النوع',
+        header: copy.suppliers.colType,
         width: 130,
         accessorFn: c => c.type,
       },
       {
         id: 'city',
-        header: 'المدينة',
+        header: copy.suppliers.colCity,
         width: 140,
         accessorFn: c => c.city,
       },
       {
         id: 'phone',
-        header: 'الهاتف',
+        header: copy.suppliers.colPhone,
         width: 130,
         accessorFn: c => c.phone,
         cell: c => <span className="ltr-isolate">{c.phone}</span>,
       },
       {
         id: 'notes',
-        header: 'ملاحظات',
+        header: copy.suppliers.colNotes,
         width: 200,
         accessorFn: c => c.notes || '—',
         cell: c => <span className="truncate text-text-muted">{c.notes || '—'}</span>,
       },
     ],
-    []
+    [copy]
   );
 
   return (
     <PageContainer>
       <PageHeader
-        title="الموردين والمناديب"
+        title={t('nav.suppliersAndReps')}
         tabs={[
-          { id: 'delegates', label: 'المناديب', count: delegates.length },
-          { id: 'companies', label: 'الشركات والمصانع', count: allCompaniesList.length },
+          { id: 'delegates', label: t('suppliers.tabReps'), count: delegates.length },
+          { id: 'companies', label: t('suppliers.tabCompanies'), count: allCompaniesList.length },
         ]}
         activeTab={activeTab}
         onTabChange={next => setActiveTab(next === 'companies' ? 'companies' : 'delegates')}
@@ -404,7 +413,7 @@ export const SuppliersPage: React.FC = () => {
                 onClick={handleOpenAddDelegate}
                 icon={<Plus className="size-4" />}
               >
-                مندوب جديد
+                {copy.suppliers.newDelegate}
               </Button>
             ) : (
               <Button
@@ -413,7 +422,7 @@ export const SuppliersPage: React.FC = () => {
                 onClick={() => setIsCompanyModalOpen(prev => !prev)}
                 icon={<Plus className="size-4" />}
               >
-                شركة / مورد جديد
+                {copy.suppliers.newCompany}
               </Button>
             )
           ) : undefined
@@ -431,7 +440,7 @@ export const SuppliersPage: React.FC = () => {
       <QuickAddCompanyCard
         isOpen={isCompanyModalOpen}
         onClose={() => setIsCompanyModalOpen(false)}
-        title="إضافة شركة توريد أو مصنع جديد"
+        title={copy.suppliers.addCompanyTitle}
       />
 
       {activeTab === 'delegates' ? (
@@ -442,16 +451,18 @@ export const SuppliersPage: React.FC = () => {
           getRowId={d => d.id}
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
-          searchPlaceholder="ابحث باسم المندوب، الشركة، الهاتف..."
-          summaryText={`${filteredDelegates.length.toLocaleString('en-US')} مندوب`}
+          searchPlaceholder={copy.suppliers.searchDelegates}
+          summaryText={copy.suppliers.delegateCount(
+            filteredDelegates.length.toLocaleString('en-US')
+          )}
           rowActions={del => (
             <RowActionsMenu
               actions={[
-                { label: 'اتصال', icon: <Phone />, onSelect: () => { window.location.href = `tel:${del.phone}`; } },
-                { label: 'واتساب', icon: <MessageCircle />, onSelect: () => { window.open(`https://wa.me/2${del.phone.replace(/[^0-9]/g, '')}`, '_blank', 'noopener'); } },
-                { label: 'استلام بضاعة', icon: <ArrowDownLeft />, onSelect: () => navigate('/purchases/new'), hidden: !canWrite },
-                { label: 'تعديل البيانات', icon: <Edit2 />, onSelect: () => handleOpenEditDelegate(del), hidden: !isAdmin },
-                { label: 'حذف المندوب', icon: <Trash2 />, onSelect: () => setDelegateToDelete(del), danger: true, hidden: !isAdmin },
+                { label: copy.suppliers.actionCall, icon: <Phone />, onSelect: () => { window.location.href = `tel:${del.phone}`; } },
+                { label: copy.suppliers.actionWhatsApp, icon: <MessageCircle />, onSelect: () => { window.open(`https://wa.me/2${del.phone.replace(/[^0-9]/g, '')}`, '_blank', 'noopener'); } },
+                { label: copy.suppliers.actionReceiveGoods, icon: <ArrowDownLeft />, onSelect: () => navigate('/purchases/new'), hidden: !canWrite },
+                { label: copy.suppliers.actionEdit, icon: <Edit2 />, onSelect: () => handleOpenEditDelegate(del), hidden: !isAdmin },
+                { label: copy.suppliers.actionDeleteDelegate, icon: <Trash2 />, onSelect: () => setDelegateToDelete(del), danger: true, hidden: !isAdmin },
               ]}
             />
           )}
@@ -464,14 +475,14 @@ export const SuppliersPage: React.FC = () => {
           getRowId={(c, i) => c.id || String(i)}
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
-          searchPlaceholder="ابحث باسم الشركة أو المدينة..."
-          summaryText={`${allCompaniesList.length.toLocaleString('en-US')} شركة / مورد`}
+          searchPlaceholder={copy.suppliers.searchCompanies}
+          summaryText={copy.suppliers.companyCount(allCompaniesList.length.toLocaleString('en-US'))}
           rowActions={comp => (
             <RowActionsMenu
               actions={[
-                { label: 'كشف حساب', icon: <FileText />, onSelect: () => setStatementTarget({ partyKind: 'supplier', partyId: comp.id, partyName: comp.name }) },
-                { label: 'استلام بضاعة', icon: <ArrowDownLeft />, onSelect: () => navigate(`/purchases/new?supplier=${encodeURIComponent(comp.id)}`), hidden: !canWrite },
-                { label: 'حذف', icon: <Trash2 />, onSelect: () => setCompanyToDelete({ id: comp.id, name: comp.name, isSupplierOnly: comp.isSupplierOnly }), danger: true, hidden: !isAdmin },
+                { label: t('treasury.statement'), icon: <FileText />, onSelect: () => setStatementTarget({ partyKind: 'supplier', partyId: comp.id, partyName: comp.name }) },
+                { label: copy.suppliers.actionReceiveGoods, icon: <ArrowDownLeft />, onSelect: () => navigate(`/purchases/new?supplier=${encodeURIComponent(comp.id)}`), hidden: !canWrite },
+                { label: copy.suppliers.actionDelete, icon: <Trash2 />, onSelect: () => setCompanyToDelete({ id: comp.id, name: comp.name, isSupplierOnly: comp.isSupplierOnly }), danger: true, hidden: !isAdmin },
               ]}
             />
           )}
@@ -482,7 +493,7 @@ export const SuppliersPage: React.FC = () => {
       <Dialog
         isOpen={isDelegateModalOpen}
         onClose={() => setIsDelegateModalOpen(false)}
-        title={editingDelegateId ? 'تعديل بيانات المندوب' : 'تسجيل مندوب جديد'}
+        title={editingDelegateId ? copy.suppliers.editDelegate : copy.suppliers.registerDelegate}
         size="md"
       >
         <form onSubmit={handleSaveDelegate} className="space-y-4">
@@ -494,7 +505,7 @@ export const SuppliersPage: React.FC = () => {
           )}
 
           <Input
-            label="اسم المندوب"
+            label={copy.suppliers.labelDelegateName}
             type="text"
             required
             value={delName}
@@ -502,7 +513,7 @@ export const SuppliersPage: React.FC = () => {
           />
 
           <Input
-            label="رقم الهاتف"
+            label={copy.suppliers.labelPhone}
             type="text"
             required
             value={delPhone}
@@ -512,7 +523,7 @@ export const SuppliersPage: React.FC = () => {
 
           <div>
             <Input
-              label="الشركة التابع لها"
+              label={copy.suppliers.labelCompany}
               type="text"
               required
               list="companies-datalist"
@@ -531,13 +542,13 @@ export const SuppliersPage: React.FC = () => {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input
-              label="خط السير"
+              label={copy.suppliers.labelRoute}
               type="text"
               value={delRoute}
               onChange={e => setDelRoute(e.target.value)}
             />
             <Input
-              label="رقم السيارة"
+              label={copy.suppliers.labelVehicle}
               type="text"
               value={delVehicle}
               onChange={e => setDelVehicle(e.target.value)}
@@ -545,7 +556,7 @@ export const SuppliersPage: React.FC = () => {
           </div>
 
           <Input
-            label="ملاحظات"
+            label={copy.suppliers.colNotes}
             type="text"
             value={delNotes}
             onChange={e => setDelNotes(e.target.value)}
@@ -553,10 +564,10 @@ export const SuppliersPage: React.FC = () => {
 
           <div className="flex flex-col-reverse items-stretch justify-end gap-2 border-t border-border-default pt-4 sm:flex-row sm:items-center">
             <Button type="button" variant="ghost" size="md" onClick={() => setIsDelegateModalOpen(false)}>
-              إلغاء
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" size="md" isLoading={isSubmittingDelegate} icon={<Save className="size-4" />}>
-              {isSubmittingDelegate ? 'جارٍ الحفظ...' : 'حفظ'}
+              {isSubmittingDelegate ? copy.suppliers.saving : t('common.save')}
             </Button>
           </div>
         </form>
@@ -568,10 +579,13 @@ export const SuppliersPage: React.FC = () => {
           isOpen={Boolean(delegateToDelete)}
           onClose={() => setDelegateToDelete(null)}
           onConfirm={handleConfirmDeleteDelegate}
-          title="تأكيد حذف المندوب"
+          title={copy.suppliers.confirmDeleteDelegate}
           itemName={`${delegateToDelete.name} (${delegateToDelete.companyName})`}
-          itemTypeLabel="المندوب"
-          description={`هل أنت متأكد من حذف المندوب «${delegateToDelete.name}» التابع لـ «${delegateToDelete.companyName}» نهائياً من سجلات الموزعين؟`}
+          itemTypeLabel={copy.suppliers.delegateTypeLabel}
+          description={copy.suppliers.deleteDelegateDesc(
+            delegateToDelete.name,
+            delegateToDelete.companyName
+          )}
           isLoading={isDeletingDelegate}
         />
       )}
@@ -582,10 +596,10 @@ export const SuppliersPage: React.FC = () => {
           isOpen={Boolean(companyToDelete)}
           onClose={() => setCompanyToDelete(null)}
           onConfirm={handleConfirmDeleteCompany}
-          title="تأكيد حذف الشركة / المورد"
+          title={copy.suppliers.confirmDeleteCompany}
           itemName={companyToDelete.name}
-          itemTypeLabel="الشركة"
-          description={`هل أنت متأكد من حذف «${companyToDelete.name}» نهائياً من قائمة الشركات والموردين؟`}
+          itemTypeLabel={copy.suppliers.companyTypeLabel}
+          description={copy.suppliers.deleteCompanyDesc(companyToDelete.name)}
           isLoading={isDeletingCompany}
         />
       )}

@@ -26,24 +26,19 @@ import {
   Select,
   StatusDot,
 } from '../components/ui';
+import { financePagesCopy } from '../i18n/financePagesCopy';
 
-interface ReportMeta {
-  id: ReportId;
-  title: string;
-  purpose: string;
-}
-
-const REPORTS: ReportMeta[] = [
-  { id: 'sales-by-item', title: 'المبيعات حسب الصنف', purpose: 'إجمالي الكميات وصافي المبيعات لكل صنف' },
-  { id: 'sales-by-customer', title: 'المبيعات حسب العميل', purpose: 'قيمة الفواتير والمدفوع والمتبقي لكل عميل' },
-  { id: 'purchases-by-supplier', title: 'المشتريات حسب المورد', purpose: 'إجمالي التوريدات والمدفوعات لكل مورد' },
-  { id: 'profit-by-item', title: 'الربح حسب الصنف', purpose: 'صافي المبيعات والتكلفة ومجمل الربح والهامش' },
-  { id: 'sales-by-payment-status', title: 'المبيعات حسب حالة السداد', purpose: 'توزيع الفواتير بين مسدد وجزئي وآجل' },
-  { id: 'inventory-valuation', title: 'تقييم المخزون', purpose: 'قيمة البضاعة المتاحة بالتكلفة وسعر البيع' },
-  { id: 'low-stock-reorder', title: 'أصناف تحت حد الطلب', purpose: 'الأصناف النافدة أو القريبة من النفاد واقتراح الشراء' },
-  { id: 'expiry-report', title: 'تقرير الصلاحية', purpose: 'التشغيلات المنتهية وقريبة الانتهاء' },
-  { id: 'item-card', title: 'كارت الصنف', purpose: 'حركة صنف واحد بالتفصيل مع الرصيد التراكمي' },
-  { id: 'daily-summary', title: 'ملخص اليوم', purpose: 'مبيعات ومقبوضات ومدفوعات ومصروفات اليوم' },
+const REPORT_IDS: ReportId[] = [
+  'sales-by-item',
+  'sales-by-customer',
+  'purchases-by-supplier',
+  'profit-by-item',
+  'sales-by-payment-status',
+  'inventory-valuation',
+  'low-stock-reorder',
+  'expiry-report',
+  'item-card',
+  'daily-summary',
 ];
 
 const fmt = (value: number) =>
@@ -69,12 +64,14 @@ export const ReportsPage: React.FC = () => {
     storeName,
     showToast,
   } = useInventory();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const copy = useMemo(() => financePagesCopy(locale), [locale]);
+  const reportsCatalog = useMemo(() => copy.reports.catalog(), [copy]);
   const { search, navigate } = useRouter();
 
   const readReportId = (): ReportId | null => {
     const id = new URLSearchParams(search).get('report') as ReportId | null;
-    return REPORTS.some(r => r.id === id) ? id : null;
+    return id && REPORT_IDS.includes(id) ? id : null;
   };
 
   const [selectedId, setSelectedId] = useState<ReportId | null>(readReportId);
@@ -102,7 +99,7 @@ export const ReportsPage: React.FC = () => {
     }
   }, [products, selectedProductId]);
 
-  const activeMeta = REPORTS.find(r => r.id === selectedId) || null;
+  const activeMeta = reportsCatalog.find(r => r.id === selectedId) || null;
 
   const openReport = (id: ReportId | null) => {
     setSelectedId(id);
@@ -126,12 +123,12 @@ export const ReportsPage: React.FC = () => {
           ['productName', 'productCode']
         );
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'code', header: 'الكود', width: 110, accessorFn: r => r.productCode },
-          { id: 'name', header: 'الصنف', width: 210, stickyStart: true, accessorFn: r => r.productName },
-          { id: 'sold', header: 'المباع', width: 100, numeric: true, accessorFn: r => r.soldPieces, footerAggregate: 'sum', cell: r => fmtInt(r.soldPieces) },
-          { id: 'returned', header: 'المرتجع', width: 100, numeric: true, accessorFn: r => r.returnedPieces, footerAggregate: 'sum', cell: r => fmtInt(r.returnedPieces) },
-          { id: 'netPieces', header: 'الصافي', width: 100, numeric: true, accessorFn: r => r.netPieces, footerAggregate: 'sum', cell: r => fmtInt(r.netPieces) },
-          { id: 'netSales', header: `صافي المبيعات · ${currency}`, width: 140, numeric: true, accessorFn: r => r.netSales, footerAggregate: 'sum', cell: r => fmt(r.netSales) },
+          { id: 'code', header: copy.reports.colCode, width: 110, accessorFn: r => r.productCode },
+          { id: 'name', header: copy.reports.colItem, width: 210, stickyStart: true, accessorFn: r => r.productName },
+          { id: 'sold', header: copy.reports.colSold, width: 100, numeric: true, accessorFn: r => r.soldPieces, footerAggregate: 'sum', cell: r => fmtInt(r.soldPieces) },
+          { id: 'returned', header: copy.reports.colReturned, width: 100, numeric: true, accessorFn: r => r.returnedPieces, footerAggregate: 'sum', cell: r => fmtInt(r.returnedPieces) },
+          { id: 'netPieces', header: copy.reports.colNet, width: 100, numeric: true, accessorFn: r => r.netPieces, footerAggregate: 'sum', cell: r => fmtInt(r.netPieces) },
+          { id: 'netSales', header: copy.reports.colNetSales(currency), width: 140, numeric: true, accessorFn: r => r.netSales, footerAggregate: 'sum', cell: r => fmt(r.netSales) },
         ];
         return { rows, columns };
       }
@@ -142,12 +139,12 @@ export const ReportsPage: React.FC = () => {
           ['productName', 'productCode']
         );
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'name', header: 'الصنف', width: 210, stickyStart: true, accessorFn: r => r.productName },
-          { id: 'netPieces', header: 'القطع', width: 95, numeric: true, accessorFn: r => r.netPieces, footerAggregate: 'sum', cell: r => fmtInt(r.netPieces) },
-          { id: 'netSales', header: `صافي المبيعات · ${currency}`, width: 130, numeric: true, accessorFn: r => r.netSales, footerAggregate: 'sum', cell: r => fmt(r.netSales) },
-          { id: 'cogs', header: `التكلفة · ${currency}`, width: 130, numeric: true, accessorFn: r => r.cogs, footerAggregate: 'sum', cell: r => fmt(r.cogs) },
-          { id: 'grossProfit', header: `مجمل الربح · ${currency}`, width: 130, numeric: true, accessorFn: r => r.grossProfit, footerAggregate: 'sum', cell: r => <span className={r.grossProfit >= 0 ? 'font-semibold text-success-text' : 'font-semibold text-danger-text'}>{fmt(r.grossProfit)}</span> },
-          { id: 'marginPct', header: 'الهامش %', width: 95, numeric: true, accessorFn: r => r.marginPct, cell: r => `${r.marginPct}%` },
+          { id: 'name', header: copy.reports.colItem, width: 210, stickyStart: true, accessorFn: r => r.productName },
+          { id: 'netPieces', header: copy.reports.colPieces, width: 95, numeric: true, accessorFn: r => r.netPieces, footerAggregate: 'sum', cell: r => fmtInt(r.netPieces) },
+          { id: 'netSales', header: copy.reports.colNetSales(currency), width: 130, numeric: true, accessorFn: r => r.netSales, footerAggregate: 'sum', cell: r => fmt(r.netSales) },
+          { id: 'cogs', header: copy.reports.colCost(currency), width: 130, numeric: true, accessorFn: r => r.cogs, footerAggregate: 'sum', cell: r => fmt(r.cogs) },
+          { id: 'grossProfit', header: copy.reports.colGrossProfit(currency), width: 130, numeric: true, accessorFn: r => r.grossProfit, footerAggregate: 'sum', cell: r => <span className={r.grossProfit >= 0 ? 'font-semibold text-success-text' : 'font-semibold text-danger-text'}>{fmt(r.grossProfit)}</span> },
+          { id: 'marginPct', header: copy.reports.colMarginPct, width: 95, numeric: true, accessorFn: r => r.marginPct, cell: r => `${r.marginPct}%` },
         ];
         return { rows, columns };
       }
@@ -158,12 +155,12 @@ export const ReportsPage: React.FC = () => {
           ['customerName']
         );
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'customerName', header: 'العميل', width: 210, stickyStart: true, accessorFn: r => r.customerName },
-          { id: 'invoicesCount', header: 'الفواتير', width: 95, numeric: true, accessorFn: r => r.invoicesCount, footerAggregate: 'sum', cell: r => fmtInt(r.invoicesCount) },
-          { id: 'totalPieces', header: 'القطع', width: 95, numeric: true, accessorFn: r => r.totalPieces, footerAggregate: 'sum', cell: r => fmtInt(r.totalPieces) },
-          { id: 'netSales', header: `صافي المبيعات · ${currency}`, width: 135, numeric: true, accessorFn: r => r.netSales, footerAggregate: 'sum', cell: r => fmt(r.netSales) },
-          { id: 'paid', header: `المدفوع · ${currency}`, width: 130, numeric: true, accessorFn: r => r.paid, footerAggregate: 'sum', cell: r => fmt(r.paid) },
-          { id: 'remaining', header: `المتبقي · ${currency}`, width: 130, numeric: true, accessorFn: r => r.remaining, footerAggregate: 'sum', cell: r => fmt(r.remaining) },
+          { id: 'customerName', header: copy.reports.colCustomer, width: 210, stickyStart: true, accessorFn: r => r.customerName },
+          { id: 'invoicesCount', header: copy.reports.colInvoices, width: 95, numeric: true, accessorFn: r => r.invoicesCount, footerAggregate: 'sum', cell: r => fmtInt(r.invoicesCount) },
+          { id: 'totalPieces', header: copy.reports.colPieces, width: 95, numeric: true, accessorFn: r => r.totalPieces, footerAggregate: 'sum', cell: r => fmtInt(r.totalPieces) },
+          { id: 'netSales', header: copy.reports.colNetSales(currency), width: 135, numeric: true, accessorFn: r => r.netSales, footerAggregate: 'sum', cell: r => fmt(r.netSales) },
+          { id: 'paid', header: copy.reports.colPaid(currency), width: 130, numeric: true, accessorFn: r => r.paid, footerAggregate: 'sum', cell: r => fmt(r.paid) },
+          { id: 'remaining', header: copy.reports.colRemaining(currency), width: 130, numeric: true, accessorFn: r => r.remaining, footerAggregate: 'sum', cell: r => fmt(r.remaining) },
         ];
         return { rows, columns };
       }
@@ -174,12 +171,12 @@ export const ReportsPage: React.FC = () => {
           ['supplierName']
         );
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'supplierName', header: 'المورد', width: 210, stickyStart: true, accessorFn: r => r.supplierName },
-          { id: 'invoicesCount', header: 'الفواتير', width: 95, numeric: true, accessorFn: r => r.invoicesCount, footerAggregate: 'sum', cell: r => fmtInt(r.invoicesCount) },
-          { id: 'totalPieces', header: 'القطع', width: 95, numeric: true, accessorFn: r => r.totalPieces, footerAggregate: 'sum', cell: r => fmtInt(r.totalPieces) },
-          { id: 'netPurchases', header: `صافي المشتريات · ${currency}`, width: 135, numeric: true, accessorFn: r => r.netPurchases, footerAggregate: 'sum', cell: r => fmt(r.netPurchases) },
-          { id: 'paid', header: `المدفوع · ${currency}`, width: 130, numeric: true, accessorFn: r => r.paid, footerAggregate: 'sum', cell: r => fmt(r.paid) },
-          { id: 'remaining', header: `المتبقي · ${currency}`, width: 130, numeric: true, accessorFn: r => r.remaining, footerAggregate: 'sum', cell: r => fmt(r.remaining) },
+          { id: 'supplierName', header: copy.reports.colSupplier, width: 210, stickyStart: true, accessorFn: r => r.supplierName },
+          { id: 'invoicesCount', header: copy.reports.colInvoices, width: 95, numeric: true, accessorFn: r => r.invoicesCount, footerAggregate: 'sum', cell: r => fmtInt(r.invoicesCount) },
+          { id: 'totalPieces', header: copy.reports.colPieces, width: 95, numeric: true, accessorFn: r => r.totalPieces, footerAggregate: 'sum', cell: r => fmtInt(r.totalPieces) },
+          { id: 'netPurchases', header: copy.reports.colNetPurchases(currency), width: 135, numeric: true, accessorFn: r => r.netPurchases, footerAggregate: 'sum', cell: r => fmt(r.netPurchases) },
+          { id: 'paid', header: copy.reports.colPaid(currency), width: 130, numeric: true, accessorFn: r => r.paid, footerAggregate: 'sum', cell: r => fmt(r.paid) },
+          { id: 'remaining', header: copy.reports.colRemaining(currency), width: 130, numeric: true, accessorFn: r => r.remaining, footerAggregate: 'sum', cell: r => fmt(r.remaining) },
         ];
         return { rows, columns };
       }
@@ -187,11 +184,17 @@ export const ReportsPage: React.FC = () => {
       case 'sales-by-payment-status': {
         const rows = buildSalesByPaymentStatusReport({ stockOutInvoices, from: fromDate, to: toDate });
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'statusLabel', header: 'حالة السداد', width: 170, stickyStart: true, accessorFn: r => r.statusLabel },
-          { id: 'count', header: 'عدد الفواتير', width: 110, numeric: true, accessorFn: r => r.count, footerAggregate: 'sum', cell: r => fmtInt(r.count) },
-          { id: 'netValue', header: `الصافي · ${currency}`, width: 140, numeric: true, accessorFn: r => r.netValue, footerAggregate: 'sum', cell: r => fmt(r.netValue) },
-          { id: 'collected', header: `المحصّل · ${currency}`, width: 140, numeric: true, accessorFn: r => r.collected, footerAggregate: 'sum', cell: r => fmt(r.collected) },
-          { id: 'outstanding', header: `المتبقي · ${currency}`, width: 140, numeric: true, accessorFn: r => r.outstanding, footerAggregate: 'sum', cell: r => fmt(r.outstanding) },
+          {
+            id: 'statusLabel',
+            header: copy.reports.colPaymentStatus,
+            width: 170,
+            stickyStart: true,
+            accessorFn: r => copy.reports.paymentStatus(r.id),
+          },
+          { id: 'count', header: copy.reports.colInvoiceCount, width: 110, numeric: true, accessorFn: r => r.count, footerAggregate: 'sum', cell: r => fmtInt(r.count) },
+          { id: 'netValue', header: copy.reports.colNetValue(currency), width: 140, numeric: true, accessorFn: r => r.netValue, footerAggregate: 'sum', cell: r => fmt(r.netValue) },
+          { id: 'collected', header: copy.reports.colCollected(currency), width: 140, numeric: true, accessorFn: r => r.collected, footerAggregate: 'sum', cell: r => fmt(r.collected) },
+          { id: 'outstanding', header: copy.reports.colOutstanding(currency), width: 140, numeric: true, accessorFn: r => r.outstanding, footerAggregate: 'sum', cell: r => fmt(r.outstanding) },
         ];
         return { rows, columns };
       }
@@ -199,14 +202,14 @@ export const ReportsPage: React.FC = () => {
       case 'inventory-valuation': {
         const rows = filterByText(buildInventoryValuationReport(products), ['name', 'code', 'category']);
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'code', header: 'الكود', width: 105, defaultHidden: true, accessorFn: r => r.code },
-          { id: 'name', header: 'الصنف', width: 200, stickyStart: true, accessorFn: r => r.name },
-          { id: 'category', header: 'التصنيف', width: 120, defaultHidden: true, accessorFn: r => r.category },
-          { id: 'quantity', header: 'الرصيد', width: 95, numeric: true, accessorFn: r => r.quantity, footerAggregate: 'sum', cell: r => fmtInt(r.quantity) },
-          { id: 'unitCost', header: `التكلفة · ${currency}`, width: 110, numeric: true, accessorFn: r => r.unitCost, cell: r => fmt(r.unitCost) },
-          { id: 'costValue', header: `قيمة التكلفة · ${currency}`, width: 135, numeric: true, accessorFn: r => r.costValue, footerAggregate: 'sum', cell: r => fmt(r.costValue) },
-          { id: 'retailValue', header: `قيمة البيع · ${currency}`, width: 135, numeric: true, accessorFn: r => r.retailValue, footerAggregate: 'sum', cell: r => fmt(r.retailValue) },
-          { id: 'potentialProfit', header: `ربح متوقع · ${currency}`, width: 130, numeric: true, accessorFn: r => r.potentialProfit, footerAggregate: 'sum', cell: r => fmt(r.potentialProfit) },
+          { id: 'code', header: copy.reports.colCode, width: 105, defaultHidden: true, accessorFn: r => r.code },
+          { id: 'name', header: copy.reports.colItem, width: 200, stickyStart: true, accessorFn: r => r.name },
+          { id: 'category', header: copy.reports.colCategory, width: 120, defaultHidden: true, accessorFn: r => r.category },
+          { id: 'quantity', header: copy.reports.colStock, width: 95, numeric: true, accessorFn: r => r.quantity, footerAggregate: 'sum', cell: r => fmtInt(r.quantity) },
+          { id: 'unitCost', header: copy.reports.colCost(currency), width: 110, numeric: true, accessorFn: r => r.unitCost, cell: r => fmt(r.unitCost) },
+          { id: 'costValue', header: copy.reports.colCostValue(currency), width: 135, numeric: true, accessorFn: r => r.costValue, footerAggregate: 'sum', cell: r => fmt(r.costValue) },
+          { id: 'retailValue', header: copy.reports.colRetailValue(currency), width: 135, numeric: true, accessorFn: r => r.retailValue, footerAggregate: 'sum', cell: r => fmt(r.retailValue) },
+          { id: 'potentialProfit', header: copy.reports.colPotentialProfit(currency), width: 130, numeric: true, accessorFn: r => r.potentialProfit, footerAggregate: 'sum', cell: r => fmt(r.potentialProfit) },
         ];
         return { rows, columns };
       }
@@ -214,13 +217,13 @@ export const ReportsPage: React.FC = () => {
       case 'low-stock-reorder': {
         const rows = filterByText(buildLowStockReport(products), ['name', 'code', 'category']);
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'code', header: 'الكود', width: 105, defaultHidden: true, accessorFn: r => r.code },
-          { id: 'name', header: 'الصنف', width: 200, stickyStart: true, accessorFn: r => r.name },
-          { id: 'available', header: 'المتاح', width: 95, numeric: true, accessorFn: r => r.available, footerAggregate: 'sum', cell: r => fmtInt(r.available) },
-          { id: 'reorderLevel', header: 'حد الطلب', width: 95, numeric: true, accessorFn: r => r.reorderLevel, cell: r => fmtInt(r.reorderLevel) },
-          { id: 'deficit', header: 'العجز', width: 95, numeric: true, accessorFn: r => r.deficit, footerAggregate: 'sum', cell: r => <span className="font-semibold text-danger-text">{fmtInt(r.deficit)}</span> },
-          { id: 'suggestedOrder', header: 'مقترح الشراء', width: 110, numeric: true, accessorFn: r => r.suggestedOrder, footerAggregate: 'sum', cell: r => fmtInt(r.suggestedOrder) },
-          { id: 'estimatedCost', header: `تكلفة متوقعة · ${currency}`, width: 135, numeric: true, accessorFn: r => r.estimatedCost, footerAggregate: 'sum', cell: r => fmt(r.estimatedCost) },
+          { id: 'code', header: copy.reports.colCode, width: 105, defaultHidden: true, accessorFn: r => r.code },
+          { id: 'name', header: copy.reports.colItem, width: 200, stickyStart: true, accessorFn: r => r.name },
+          { id: 'available', header: copy.reports.colAvailable, width: 95, numeric: true, accessorFn: r => r.available, footerAggregate: 'sum', cell: r => fmtInt(r.available) },
+          { id: 'reorderLevel', header: copy.reports.colReorderLevel, width: 95, numeric: true, accessorFn: r => r.reorderLevel, cell: r => fmtInt(r.reorderLevel) },
+          { id: 'deficit', header: copy.reports.colDeficit, width: 95, numeric: true, accessorFn: r => r.deficit, footerAggregate: 'sum', cell: r => <span className="font-semibold text-danger-text">{fmtInt(r.deficit)}</span> },
+          { id: 'suggestedOrder', header: copy.reports.colSuggestedOrder, width: 110, numeric: true, accessorFn: r => r.suggestedOrder, footerAggregate: 'sum', cell: r => fmtInt(r.suggestedOrder) },
+          { id: 'estimatedCost', header: copy.reports.colEstimatedCost(currency), width: 135, numeric: true, accessorFn: r => r.estimatedCost, footerAggregate: 'sum', cell: r => fmt(r.estimatedCost) },
         ];
         return { rows, columns };
       }
@@ -228,12 +231,23 @@ export const ReportsPage: React.FC = () => {
       case 'expiry-report': {
         const rows = filterByText(buildExpiryReport(products, expiryAlertDays), ['productName', 'batchNumber']);
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'productName', header: 'الصنف', width: 210, stickyStart: true, accessorFn: r => r.productName },
-          { id: 'batchNumber', header: 'التشغيلة', width: 120, accessorFn: r => r.batchNumber },
-          { id: 'expiryDate', header: 'تاريخ الصلاحية', width: 120, accessorFn: r => r.expiryDate, cell: r => <span className="ltr-isolate">{r.expiryDate}</span> },
-          { id: 'daysRemaining', header: 'المتبقي (يوم)', width: 110, numeric: true, accessorFn: r => r.daysRemaining, cell: r => <span className={r.daysRemaining < 0 ? 'font-semibold text-danger-text' : 'text-warning-text'}>{fmtInt(r.daysRemaining)}</span> },
-          { id: 'quantity', header: 'الكمية', width: 100, numeric: true, accessorFn: r => r.quantity, footerAggregate: 'sum', cell: r => fmtInt(r.quantity) },
-          { id: 'status', header: 'الحالة', width: 115, accessorFn: r => (r.status === 'expired' ? 'منتهي' : 'قريب الانتهاء'), cell: r => <StatusDot tone={r.status === 'expired' ? 'danger' : 'warning'} label={r.status === 'expired' ? 'منتهي' : 'قريب الانتهاء'} /> },
+          { id: 'productName', header: copy.reports.colItem, width: 210, stickyStart: true, accessorFn: r => r.productName },
+          { id: 'batchNumber', header: copy.reports.colBatch, width: 120, accessorFn: r => r.batchNumber },
+          { id: 'expiryDate', header: copy.reports.colExpiryDate, width: 120, accessorFn: r => r.expiryDate, cell: r => <span className="ltr-isolate">{r.expiryDate}</span> },
+          { id: 'daysRemaining', header: copy.reports.colDaysRemaining, width: 110, numeric: true, accessorFn: r => r.daysRemaining, cell: r => <span className={r.daysRemaining < 0 ? 'font-semibold text-danger-text' : 'text-warning-text'}>{fmtInt(r.daysRemaining)}</span> },
+          { id: 'quantity', header: copy.reports.colQuantity, width: 100, numeric: true, accessorFn: r => r.quantity, footerAggregate: 'sum', cell: r => fmtInt(r.quantity) },
+          {
+            id: 'status',
+            header: copy.reports.colStatus,
+            width: 115,
+            accessorFn: r => (r.status === 'expired' ? copy.reports.expiryExpired : copy.reports.expirySoon),
+            cell: r => (
+              <StatusDot
+                tone={r.status === 'expired' ? 'danger' : 'warning'}
+                label={r.status === 'expired' ? copy.reports.expiryExpired : copy.reports.expirySoon}
+              />
+            ),
+          },
         ];
         return { rows, columns };
       }
@@ -243,14 +257,14 @@ export const ReportsPage: React.FC = () => {
           ? filterByText(buildItemCardReport(movements, selectedProductId, fromDate, toDate), ['reference', 'party', 'type'])
           : [];
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'date', header: 'التاريخ', width: 120, accessorFn: r => r.date, cell: r => <span className="ltr-isolate">{new Date(r.date).toLocaleDateString('ar-EG-u-nu-latn')}</span> },
-          { id: 'type', header: 'الحركة', width: 120, accessorFn: r => r.type },
-          { id: 'reference', header: 'المرجع', width: 140, defaultHidden: true, stickyStart: true, accessorFn: r => r.reference },
-          { id: 'party', header: 'الطرف', width: 170, accessorFn: r => r.party },
-          { id: 'qtyIn', header: 'وارد', width: 90, numeric: true, accessorFn: r => r.qtyIn, footerAggregate: 'sum', cell: r => fmtInt(r.qtyIn) },
-          { id: 'qtyOut', header: 'منصرف', width: 90, numeric: true, accessorFn: r => r.qtyOut, footerAggregate: 'sum', cell: r => fmtInt(r.qtyOut) },
-          { id: 'balanceAfter', header: 'الرصيد بعد', width: 100, numeric: true, accessorFn: r => r.balanceAfter, cell: r => fmtInt(r.balanceAfter) },
-          { id: 'unitCost', header: `التكلفة · ${currency}`, width: 110, numeric: true, defaultHidden: true, accessorFn: r => r.unitCost, cell: r => fmt(r.unitCost) },
+          { id: 'date', header: copy.reports.colDate, width: 120, accessorFn: r => r.date, cell: r => <span className="ltr-isolate">{new Date(r.date).toLocaleDateString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US')}</span> },
+          { id: 'type', header: copy.reports.colMovement, width: 120, accessorFn: r => r.type },
+          { id: 'reference', header: copy.reports.colReference, width: 140, defaultHidden: true, stickyStart: true, accessorFn: r => r.reference },
+          { id: 'party', header: copy.reports.colParty, width: 170, accessorFn: r => r.party },
+          { id: 'qtyIn', header: copy.reports.colQtyIn, width: 90, numeric: true, accessorFn: r => r.qtyIn, footerAggregate: 'sum', cell: r => fmtInt(r.qtyIn) },
+          { id: 'qtyOut', header: copy.reports.colQtyOut, width: 90, numeric: true, accessorFn: r => r.qtyOut, footerAggregate: 'sum', cell: r => fmtInt(r.qtyOut) },
+          { id: 'balanceAfter', header: copy.reports.colBalanceAfter, width: 100, numeric: true, accessorFn: r => r.balanceAfter, cell: r => fmtInt(r.balanceAfter) },
+          { id: 'unitCost', header: copy.reports.colCost(currency), width: 110, numeric: true, defaultHidden: true, accessorFn: r => r.unitCost, cell: r => fmt(r.unitCost) },
         ];
         return { rows, columns };
       }
@@ -268,12 +282,18 @@ export const ReportsPage: React.FC = () => {
           ['section', 'docNumber', 'party', 'note']
         );
         const columns: Array<DataGridColumn<any>> = [
-          { id: 'section', header: 'القسم', width: 150, stickyStart: true, accessorFn: r => r.section },
-          { id: 'docNumber', header: 'المستند', width: 135, accessorFn: r => r.docNumber },
-          { id: 'party', header: 'الطرف / البند', width: 180, accessorFn: r => r.party },
-          { id: 'amountIn', header: `مقبوض · ${currency}`, width: 125, numeric: true, accessorFn: r => r.amountIn, footerAggregate: 'sum', cell: r => (r.amountIn > 0 ? fmt(r.amountIn) : '—') },
-          { id: 'amountOut', header: `مدفوع / مصروف · ${currency}`, width: 140, numeric: true, accessorFn: r => r.amountOut, footerAggregate: 'sum', cell: r => (r.amountOut > 0 ? fmt(r.amountOut) : '—') },
-          { id: 'note', header: 'ملاحظات', width: 200, accessorFn: r => r.note },
+          {
+            id: 'section',
+            header: copy.reports.colSection,
+            width: 150,
+            stickyStart: true,
+            accessorFn: r => copy.reports.dailySection(r.section),
+          },
+          { id: 'docNumber', header: copy.reports.colDocument, width: 135, accessorFn: r => r.docNumber },
+          { id: 'party', header: copy.reports.colPartyItem, width: 180, accessorFn: r => r.party },
+          { id: 'amountIn', header: copy.reports.colReceived(currency), width: 125, numeric: true, accessorFn: r => r.amountIn, footerAggregate: 'sum', cell: r => (r.amountIn > 0 ? fmt(r.amountIn) : '—') },
+          { id: 'amountOut', header: copy.reports.colPaidExpense(currency), width: 140, numeric: true, accessorFn: r => r.amountOut, footerAggregate: 'sum', cell: r => (r.amountOut > 0 ? fmt(r.amountOut) : '—') },
+          { id: 'note', header: copy.reports.colNotes, width: 200, accessorFn: r => r.note },
         ];
         return { rows, columns };
       }
@@ -295,11 +315,13 @@ export const ReportsPage: React.FC = () => {
     dailyDate,
     selectedProductId,
     currency,
+    copy,
+    locale,
   ]);
 
   const handleExportExcel = () => {
     if (!activeMeta || reportPayload.rows.length === 0) {
-      showToast('لا توجد بيانات للتصدير', 'info');
+      showToast(copy.reports.noExportData, 'info');
       return;
     }
     const sheetRows = reportPayload.rows.map(row => {
@@ -324,7 +346,7 @@ export const ReportsPage: React.FC = () => {
             ? today
             : `${fromDate} — ${toDate}`,
       storeName,
-      badge: 'تقرير',
+      badge: copy.reports.badge,
       documentNumber: `RPT-${today}`,
       profile: 'A4',
       columns: reportPayload.columns.map(c => ({
@@ -343,7 +365,7 @@ export const ReportsPage: React.FC = () => {
     };
     try {
       await exportReportPdf(config, `${activeMeta.title}_${today}.pdf`);
-      showToast('تم تصدير التقرير بنجاح');
+      showToast(copy.reports.exportOk);
     } catch {
       printCustomReportPdf(config);
     } finally {
@@ -393,7 +415,7 @@ export const ReportsPage: React.FC = () => {
 
       {!activeMeta ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {REPORTS.map((r, idx) => (
+          {reportsCatalog.map((r, idx) => (
             <button
               key={r.id}
               type="button"
@@ -409,7 +431,7 @@ export const ReportsPage: React.FC = () => {
                 </div>
                 <p className="mt-1 truncate text-sm text-text-muted">{r.purpose}</p>
               </div>
-              <span className="shrink-0 text-sm font-semibold text-brand-600">فتح</span>
+              <span className="shrink-0 text-sm font-semibold text-brand-600">{copy.reports.open}</span>
             </button>
           ))}
         </div>
@@ -421,12 +443,12 @@ export const ReportsPage: React.FC = () => {
           getRowId={(r, i) => String(r.id ?? i)}
           searchValue={query}
           onSearchChange={setQuery}
-          searchPlaceholder="تصفية النتائج..."
+          searchPlaceholder={copy.reports.filterResults}
           toolbarExtra={
             <div className="flex flex-wrap items-center gap-2">
               {selectedId === 'item-card' && (
                 <Select
-                  aria-label="الصنف"
+                  aria-label={copy.reports.productAria}
                   value={selectedProductId}
                   onChange={e => setSelectedProductId(e.target.value)}
                   className="w-56"
@@ -441,7 +463,7 @@ export const ReportsPage: React.FC = () => {
               {selectedId === 'daily-summary' && (
                 <input
                   type="date"
-                  aria-label="اليوم"
+                  aria-label={copy.reports.dayAria}
                   value={dailyDate}
                   onChange={e => setDailyDate(e.target.value)}
                   className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
@@ -451,7 +473,7 @@ export const ReportsPage: React.FC = () => {
                 <>
                   <input
                     type="date"
-                    aria-label="من تاريخ"
+                    aria-label={copy.reports.fromDateAria}
                     value={fromDate}
                     onChange={e => setFromDate(e.target.value)}
                     className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"
@@ -459,7 +481,7 @@ export const ReportsPage: React.FC = () => {
                   <span className="text-sm text-text-muted">—</span>
                   <input
                     type="date"
-                    aria-label="إلى تاريخ"
+                    aria-label={copy.reports.toDateAria}
                     value={toDate}
                     onChange={e => setToDate(e.target.value)}
                     className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base ltr-isolate"

@@ -280,24 +280,24 @@ export function formatNumber(
 /**
  * تنسيق المبالغ بالجنيه المصري بالأرقام الإنجليزية
  */
-export function formatEGP(amount: number): string {
+export function formatEGP(amount: number, locale: 'ar' | 'en' = 'ar'): string {
   const formatted = new Intl.NumberFormat('en-US', {
     maximumFractionDigits: 2,
     minimumFractionDigits: 0,
   }).format(amount);
-  return `${formatted} ج.م`;
+  return locale === 'en' ? `EGP ${formatted}` : `${formatted} ج.م`;
 }
 
 /**
  * تنسيق التاريخ والوقت بالعربية
  */
-export function formatDateArabic(isoString?: string): string {
+export function formatDateArabic(isoString?: string, locale: 'ar' | 'en' = 'ar'): string {
   if (!isoString) return '—';
   try {
     const date = new Date(isoString);
     if (isNaN(date.getTime())) return isoString;
 
-    return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+    return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -312,53 +312,54 @@ export function formatDateArabic(isoString?: string): string {
 /**
  * ترجمة اسم نوع الحركة إلى العربية
  */
-export function getMovementLabel(type: StockMovement['type']): {
+export function getMovementLabel(type: StockMovement['type'], locale: 'ar' | 'en' = 'ar'): {
   title: string;
   badgeClass: string;
   sign: string;
 } {
+  const en = locale === 'en';
   switch (type) {
     case 'stock_in':
     case 'purchase':
       return {
-        title: 'استلام بضاعة',
+        title: en ? 'Goods received' : 'استلام بضاعة',
         badgeClass: 'text-emerald-700 bg-emerald-50 border-emerald-200',
         sign: '+',
       };
     case 'stock_out':
     case 'sale':
       return {
-        title: 'صرف بضاعة',
+        title: en ? 'Goods issued' : 'صرف بضاعة',
         badgeClass: 'text-rose-700 bg-rose-50 border-rose-200',
         sign: '-',
       };
     case 'customer_return':
       return {
-        title: 'مرتجع عميل',
+        title: en ? 'Customer return' : 'مرتجع عميل',
         badgeClass: 'text-blue-700 bg-blue-50 border-blue-200',
         sign: '+',
       };
     case 'supplier_return':
       return {
-        title: 'مرتجع لمورد',
+        title: en ? 'Supplier return' : 'مرتجع لمورد',
         badgeClass: 'text-purple-700 bg-purple-50 border-purple-200',
         sign: '-',
       };
     case 'initial':
       return {
-        title: 'رصيد افتتاحي',
+        title: en ? 'Opening balance' : 'رصيد افتتاحي',
         badgeClass: 'text-indigo-700 bg-indigo-50 border-indigo-200',
         sign: '+',
       };
     case 'adjustment':
       return {
-        title: 'تسوية جردية',
+        title: en ? 'Stocktake adjustment' : 'تسوية جردية',
         badgeClass: 'text-amber-700 bg-amber-50 border-amber-200',
         sign: '±',
       };
     default:
       return {
-        title: 'حركة مخزون',
+        title: en ? 'Stock movement' : 'حركة مخزون',
         badgeClass: 'text-slate-700 bg-slate-50 border-slate-200',
         sign: '',
       };

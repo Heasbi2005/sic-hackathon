@@ -18,6 +18,7 @@ import {
   RowActionsMenu,
   StatusDot,
 } from '../components/ui';
+import { financePagesCopy } from '../i18n/financePagesCopy';
 
 type ClassificationFilter = 'all' | 'owed_to_us' | 'owed_by_us' | 'settled';
 
@@ -31,8 +32,10 @@ export const CustomersPage: React.FC = () => {
     stockOutInvoices,
     returns,
     paymentVouchers,
+    currency,
   } = useInventory();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const copy = useMemo(() => financePagesCopy(locale), [locale]);
   const { navigate, search } = useRouter();
 
   const [query, setQuery] = useState(
@@ -88,7 +91,7 @@ export const CustomersPage: React.FC = () => {
     () => [
       {
         id: 'name',
-        header: 'العميل / المندوب',
+        header: copy.customers.colParty,
         width: 220,
         stickyStart: true,
         accessorFn: a => a.partyName,
@@ -96,13 +99,14 @@ export const CustomersPage: React.FC = () => {
       },
       {
         id: 'type',
-        header: 'النوع',
+        header: copy.customers.colType,
         width: 110,
-        accessorFn: a => (a.partyType === 'delegate' ? 'مندوب' : 'عميل'),
+        accessorFn: a =>
+          a.partyType === 'delegate' ? copy.customers.typeDelegate : copy.customers.typeCustomer,
       },
       {
         id: 'openInvoices',
-        header: 'الفواتير المفتوحة',
+        header: copy.customers.colOpenInvoices,
         width: 120,
         numeric: true,
         accessorFn: a => a.openInvoicesCount,
@@ -110,14 +114,14 @@ export const CustomersPage: React.FC = () => {
       },
       {
         id: 'balance',
-        header: 'صافي الرصيد · ج.م',
+        header: copy.customers.colNetBalance(currency),
         width: 145,
         numeric: true,
         accessorFn: a => (a.paymentDataIncomplete ? 0 : a.netBalance),
         footerAggregate: 'sum',
         cell: a =>
           a.paymentDataIncomplete ? (
-            <span className="text-text-muted">غير متاح</span>
+            <span className="text-text-muted">{copy.customers.notAvailable}</span>
           ) : (
             <span
               className={`font-semibold ${
@@ -137,25 +141,29 @@ export const CustomersPage: React.FC = () => {
       },
       {
         id: 'status',
-        header: 'الحالة',
+        header: copy.customers.colStatus,
         width: 130,
         accessorFn: a =>
-          a.netBalance > 0 ? 'مدين (لنا)' : a.netBalance < 0 ? 'دائن (له)' : 'خالص',
+          a.netBalance > 0
+            ? copy.customers.debtorUs
+            : a.netBalance < 0
+              ? copy.customers.creditorThem
+              : copy.customers.settled,
         cell: a => {
-          if (a.netBalance > 0) return <StatusDot tone="warning" label="مدين (لنا)" />;
-          if (a.netBalance < 0) return <StatusDot tone="info" label="دائن (له)" />;
-          return <StatusDot tone="success" label="خالص" />;
+          if (a.netBalance > 0) return <StatusDot tone="warning" label={copy.customers.debtorUs} />;
+          if (a.netBalance < 0) return <StatusDot tone="info" label={copy.customers.creditorThem} />;
+          return <StatusDot tone="success" label={copy.customers.settled} />;
         },
       },
     ],
-    []
+    [copy, currency]
   );
 
   const tabs: Array<{ id: ClassificationFilter; label: string; count: number }> = [
-    { id: 'all', label: 'الكل', count: counts.all },
-    { id: 'owed_to_us', label: 'لنا عنده', count: counts.owed_to_us },
-    { id: 'owed_by_us', label: 'له عندنا', count: counts.owed_by_us },
-    { id: 'settled', label: 'خالص', count: counts.settled },
+    { id: 'all', label: copy.customers.tabAll, count: counts.all },
+    { id: 'owed_to_us', label: copy.customers.tabOwedToUs, count: counts.owed_to_us },
+    { id: 'owed_by_us', label: copy.customers.tabOwedByUs, count: counts.owed_by_us },
+    { id: 'settled', label: copy.customers.settled, count: counts.settled },
   ];
 
   const totalReceivables = useMemo(
@@ -176,8 +184,12 @@ export const CustomersPage: React.FC = () => {
         getRowId={a => a.key}
         searchValue={query}
         onSearchChange={setQuery}
-        searchPlaceholder="ابحث باسم العميل أو المندوب..."
-        summaryText={`${filtered.length.toLocaleString('en-US')} حساب · مستحقات ${totalReceivables.toLocaleString('en-US', { maximumFractionDigits: 2 })} ج.م`}
+        searchPlaceholder={copy.customers.searchPlaceholder}
+        summaryText={copy.customers.summary(
+          filtered.length.toLocaleString('en-US'),
+          totalReceivables.toLocaleString('en-US', { maximumFractionDigits: 2 }),
+          currency
+        )}
         toolbarTabs={
           <>
             {tabs.map(tab => (
@@ -211,7 +223,7 @@ export const CustomersPage: React.FC = () => {
                   }),
               },
               {
-                label: getDocumentLabel('payment_receipt'),
+                label: getDocumentLabel('payment_receipt', locale),
                 icon: <Receipt />,
                 hidden: !canWrite,
                 onSelect: () =>

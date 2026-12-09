@@ -1,4 +1,6 @@
 import React from 'react';
+import { useLocale } from '../../context/LocaleContext';
+import { sharedComponentsCopy } from '../../i18n/assistantPagesCopy';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 interface ConfirmDeleteModalProps {
@@ -18,17 +20,40 @@ interface ConfirmDeleteModalProps {
 }
 
 export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
-  itemName, entityName, itemTypeLabel = 'العنصر', description, warningMessage,
-  title = 'تأكيد الحذف النهائي', confirmText = 'حذف نهائي', loadingText = 'جارٍ الحذف...', ...props
-}) => (
-  <ConfirmDialog
-    {...props}
-    title={title}
-    confirmText={confirmText}
-    loadingText={loadingText}
-    description={<>
-      <p>{description || `هل تريد حذف ${itemTypeLabel}${itemName || entityName ? ` «${itemName || entityName}»` : ''}؟ لا يمكن التراجع عن هذا الإجراء.`}</p>
-      {warningMessage && <p className="mt-3 rounded-md border border-warning/40 bg-warning-bg p-3 text-warning-text">{warningMessage}</p>}
-    </>}
-  />
-);
+  itemName,
+  entityName,
+  itemTypeLabel,
+  description,
+  warningMessage,
+  title,
+  confirmText,
+  loadingText,
+  ...props
+}) => {
+  const { locale } = useLocale();
+  const copy = sharedComponentsCopy(locale).confirmDelete;
+  const typeLabel = itemTypeLabel ?? copy.itemTypeDefault;
+  const resolvedTitle = title ?? copy.titleDefault;
+  const resolvedConfirm = confirmText ?? copy.confirmDefault;
+  const resolvedLoading = loadingText ?? copy.loadingDefault;
+  const name = itemName || entityName;
+
+  return (
+    <ConfirmDialog
+      {...props}
+      title={resolvedTitle}
+      confirmText={resolvedConfirm}
+      loadingText={resolvedLoading}
+      description={
+        <>
+          <p>{description || copy.fallbackDescription(typeLabel, name)}</p>
+          {warningMessage && (
+            <p className="mt-3 rounded-md border border-warning/40 bg-warning-bg p-3 text-warning-text">
+              {warningMessage}
+            </p>
+          )}
+        </>
+      }
+    />
+  );
+};

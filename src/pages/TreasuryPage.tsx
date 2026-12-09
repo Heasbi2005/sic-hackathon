@@ -46,6 +46,7 @@ import {
   type VoucherDrawerPreset,
 } from '../components/payments/VoucherDrawer';
 import type { PaymentVoucher } from '../types/inventory';
+import { financePagesCopy } from '../i18n/financePagesCopy';
 
 type TreasuryTab = 'ledger' | 'receivables' | 'payables';
 
@@ -54,17 +55,6 @@ const fmt = (value: number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-
-const ledgerTypeLabel: Record<TreasuryLedgerType, string> = {
-  opening_balance: 'رصيد افتتاحي',
-  sale_cash: 'تحصيل بيع',
-  purchase_cash: 'سداد شراء',
-  voucher_in: 'سند قبض',
-  voucher_out: 'سند صرف',
-  return_refund: 'تسوية مرتجع',
-  expense: 'مصروف',
-  manual_entry: 'قيد نقدي',
-};
 
 export const TreasuryPage: React.FC = () => {
   const { currentUser } = useAuth();
@@ -85,7 +75,8 @@ export const TreasuryPage: React.FC = () => {
     appSettings,
     cancelPaymentVoucher,
   } = useInventory();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const copy = useMemo(() => financePagesCopy(locale), [locale]);
   const { search, navigate } = useRouter();
 
   const readTab = (): TreasuryTab => {
@@ -223,7 +214,7 @@ export const TreasuryPage: React.FC = () => {
     if (!voidTarget || voiding) return;
     setVoiding(true);
     try {
-      await cancelPaymentVoucher(voidTarget.id, 'إلغاء من شاشة الخزينة');
+      await cancelPaymentVoucher(voidTarget.id, copy.treasury.voidReason);
       setVoidTarget(null);
     } finally {
       setVoiding(false);
@@ -234,7 +225,7 @@ export const TreasuryPage: React.FC = () => {
     () => [
       {
         id: 'date',
-        header: 'التاريخ',
+        header: copy.treasury.colDate,
         width: 110,
         accessorFn: r => r.date,
         cell: r => (
@@ -245,7 +236,7 @@ export const TreasuryPage: React.FC = () => {
       },
       {
         id: 'docNumber',
-        header: 'رقم المستند',
+        header: copy.treasury.colDocNumber,
         width: 130,
         stickyStart: true,
         accessorFn: r => r.docNumber,
@@ -253,20 +244,20 @@ export const TreasuryPage: React.FC = () => {
       },
       {
         id: 'partyName',
-        header: 'الطرف / البند',
+        header: copy.treasury.colParty,
         width: 180,
         accessorFn: r => r.partyName,
       },
       {
         id: 'type',
-        header: 'النوع',
+        header: copy.treasury.colType,
         width: 115,
         defaultHidden: true,
-        accessorFn: r => ledgerTypeLabel[r.type],
+        accessorFn: r => copy.treasury.ledgerType(r.type),
       },
       {
         id: 'amountIn',
-        header: `وارد · ${currency}`,
+        header: copy.treasury.colIn(currency),
         width: 120,
         numeric: true,
         accessorFn: r => r.amountIn,
@@ -280,7 +271,7 @@ export const TreasuryPage: React.FC = () => {
       },
       {
         id: 'amountOut',
-        header: `صادر · ${currency}`,
+        header: copy.treasury.colOut(currency),
         width: 120,
         numeric: true,
         accessorFn: r => r.amountOut,
@@ -294,7 +285,7 @@ export const TreasuryPage: React.FC = () => {
       },
       {
         id: 'runningBalance',
-        header: `الرصيد · ${currency}`,
+        header: copy.treasury.colBalance(currency),
         width: 130,
         numeric: true,
         accessorFn: r => r.runningBalance,
@@ -305,13 +296,13 @@ export const TreasuryPage: React.FC = () => {
         ),
       },
     ],
-    [currency]
+    [currency, copy]
   );
 
   const agingColumns = (partyKind: 'customer' | 'supplier'): Array<DataGridColumn<PartyAgingRow>> => [
     {
       id: 'partyName',
-      header: partyKind === 'customer' ? 'العميل' : 'المورد',
+      header: partyKind === 'customer' ? copy.treasury.colCustomer : copy.treasury.colSupplier,
       width: 190,
       stickyStart: true,
       accessorFn: r => r.partyName,
@@ -319,7 +310,7 @@ export const TreasuryPage: React.FC = () => {
     },
     {
       id: 'totalBilled',
-      header: `الإجمالي · ${currency}`,
+      header: copy.treasury.colTotal(currency),
       width: 115,
       numeric: true,
       accessorFn: r => r.totalBilled,
@@ -328,7 +319,7 @@ export const TreasuryPage: React.FC = () => {
     },
     {
       id: 'totalPaid',
-      header: `المدفوع · ${currency}`,
+      header: copy.treasury.colPaid(currency),
       width: 115,
       numeric: true,
       accessorFn: r => r.totalPaid,
@@ -337,7 +328,7 @@ export const TreasuryPage: React.FC = () => {
     },
     {
       id: 'remaining',
-      header: `المتبقي · ${currency}`,
+      header: copy.treasury.colRemaining(currency),
       width: 120,
       numeric: true,
       accessorFn: r => r.remaining,
@@ -350,7 +341,7 @@ export const TreasuryPage: React.FC = () => {
     },
     {
       id: 'b0to30',
-      header: '0–30 يوم',
+      header: copy.treasury.bucket0to30,
       width: 100,
       numeric: true,
       defaultHidden: true,
@@ -360,7 +351,7 @@ export const TreasuryPage: React.FC = () => {
     },
     {
       id: 'b31to60',
-      header: '31–60 يوم',
+      header: copy.treasury.bucket31to60,
       width: 100,
       numeric: true,
       defaultHidden: true,
@@ -370,7 +361,7 @@ export const TreasuryPage: React.FC = () => {
     },
     {
       id: 'b61Plus',
-      header: '61+ يوم',
+      header: copy.treasury.bucket61Plus,
       width: 100,
       numeric: true,
       accessorFn: r => r.bucket61Plus,
@@ -383,21 +374,21 @@ export const TreasuryPage: React.FC = () => {
     },
     {
       id: 'oldestAge',
-      header: 'أقدم فاتورة',
+      header: copy.treasury.oldestInvoice,
       width: 95,
       numeric: true,
       defaultHidden: true,
       accessorFn: r => r.oldestInvoiceAgeDays,
       cell: r => (
         <span className="text-text-muted">
-          {r.oldestInvoiceAgeDays > 0 ? `${r.oldestInvoiceAgeDays} يوم` : '—'}
+          {r.oldestInvoiceAgeDays > 0 ? copy.treasury.days(r.oldestInvoiceAgeDays) : '—'}
         </span>
       ),
     },
   ];
 
-  const receivableColumns = useMemo(() => agingColumns('customer'), [currency]);
-  const payableColumns = useMemo(() => agingColumns('supplier'), [currency]);
+  const receivableColumns = useMemo(() => agingColumns('customer'), [currency, copy]);
+  const payableColumns = useMemo(() => agingColumns('supplier'), [currency, copy]);
 
   const showOpeningNotice = summary.cashInBox < 0 || !hasOpening;
 
@@ -481,29 +472,40 @@ export const TreasuryPage: React.FC = () => {
           getRowId={r => r.id}
           searchValue={query}
           onSearchChange={setQuery}
-          searchPlaceholder="ابحث برقم المستند أو الطرف..."
+          searchPlaceholder={copy.treasury.searchLedger}
           toolbarExtra={
             <select
-              aria-label="نوع الحركة"
+              aria-label={copy.treasury.movementTypeAria}
               value={typeFilter}
               onChange={e => setTypeFilter(e.target.value as typeof typeFilter)}
               className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-base text-text-heading"
             >
-              <option value="all">كل الحركات</option>
-              {Object.entries(ledgerTypeLabel).map(([key, label]) => (
+              <option value="all">{copy.treasury.allMovements}</option>
+              {(
+                [
+                  'opening_balance',
+                  'sale_cash',
+                  'purchase_cash',
+                  'voucher_in',
+                  'voucher_out',
+                  'return_refund',
+                  'expense',
+                  'manual_entry',
+                ] as TreasuryLedgerType[]
+              ).map(key => (
                 <option key={key} value={key}>
-                  {label}
+                  {copy.treasury.ledgerType(key)}
                 </option>
               ))}
             </select>
           }
-          emptyMessage="لا توجد حركات مسجلة في الخزينة بعد."
+          emptyMessage={copy.treasury.emptyLedger}
           rowActions={row =>
             row.voucher ? (
               <RowActionsMenu
                 actions={[
                   {
-                    label: 'طباعة السند',
+                    label: copy.treasury.printVoucher,
                     icon: <Printer />,
                     onSelect: () =>
                       printCustomReportPdf(
@@ -511,7 +513,7 @@ export const TreasuryPage: React.FC = () => {
                       ),
                   },
                   {
-                    label: 'تصدير PDF',
+                    label: copy.treasury.exportPdf,
                     icon: <Download />,
                     onSelect: () =>
                       void exportReportPdf(
@@ -520,7 +522,7 @@ export const TreasuryPage: React.FC = () => {
                       ),
                   },
                   {
-                    label: 'إلغاء السند',
+                    label: copy.treasury.voidVoucher,
                     icon: <XCircle />,
                     danger: true,
                     hidden: !(isAdmin && row.voucher!.status === 'confirmed'),
@@ -541,8 +543,8 @@ export const TreasuryPage: React.FC = () => {
           getRowId={r => r.key}
           searchValue={query}
           onSearchChange={setQuery}
-          searchPlaceholder="ابحث عن عميل..."
-          emptyMessage="لا توجد أرصدة عملاء مفتوحة."
+          searchPlaceholder={copy.treasury.searchCustomer}
+          emptyMessage={copy.treasury.emptyReceivables}
           rowActions={row => (
             <div className="flex items-center gap-1.5">
               <Button
@@ -595,8 +597,8 @@ export const TreasuryPage: React.FC = () => {
           getRowId={r => r.key}
           searchValue={query}
           onSearchChange={setQuery}
-          searchPlaceholder="ابحث عن مورد..."
-          emptyMessage="لا توجد التزامات موردين مفتوحة."
+          searchPlaceholder={copy.treasury.searchSupplier}
+          emptyMessage={copy.treasury.emptyPayables}
           rowActions={row => (
             <div className="flex items-center gap-1.5">
               <Button
@@ -654,13 +656,11 @@ export const TreasuryPage: React.FC = () => {
 
       <ConfirmDialog
         isOpen={Boolean(voidTarget)}
-        title="إلغاء سند السداد"
+        title={copy.treasury.voidTitle}
         description={
-          voidTarget
-            ? `سيتم إلغاء السند ${voidTarget.voucherNumber} وعكس أثره على الخزينة والفواتير المرتبطة.`
-            : ''
+          voidTarget ? copy.treasury.voidDesc(voidTarget.voucherNumber) : ''
         }
-        confirmText="تأكيد الإلغاء"
+        confirmText={copy.treasury.voidConfirm}
         tone="danger"
         isLoading={voiding}
         onConfirm={() => void handleConfirmVoid()}

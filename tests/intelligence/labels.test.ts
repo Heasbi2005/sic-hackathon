@@ -76,6 +76,9 @@ describe('plan evidence labels', () => {
     assert.equal(formatEvidenceValue('-420.00'), '-420.00', 'a signed amount keeps its sign');
     // The pluralisation rewrite must not corrupt a unit that merely contains "day".
     assert.equal(formatEvidenceValue('3 days'), '3 يوم');
+    assert.equal(formatEvidenceValue('22 day(s)'), '22 يوم');
+    assert.equal(formatEvidenceValue('30 day(s)'), '30 يوم');
+    assert.ok(!formatEvidenceValue('22 day(s)').includes('(s)'));
   });
 
   test('every action type can explain itself in Arabic', () => {
