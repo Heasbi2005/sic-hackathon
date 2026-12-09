@@ -663,8 +663,9 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
             e.preventDefault();
             void send();
           }}
+          className="flex flex-col gap-2"
         >
-          <div className="rounded-md border border-border-input bg-surface-card focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
+          <div className="flex items-end gap-2 rounded-lg border border-border-input bg-surface-card p-2 focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
             <textarea
               ref={taRef}
               value={input}
@@ -679,22 +680,33 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void }> = ({ onPropo
               placeholder={t('agent.placeholder')}
               aria-label={t('agent.placeholder')}
               disabled={sending}
-              className="max-h-40 min-h-12 w-full resize-none bg-transparent px-3.5 py-3 text-[15px] leading-6 text-text-heading outline-none placeholder:text-text-muted disabled:opacity-60"
+              dir={input.trim() ? 'auto' : undefined}
+              className="max-h-40 min-h-11 w-full flex-1 resize-none bg-transparent px-2 py-2.5 text-start text-[15px] leading-6 text-text-heading outline-none placeholder:text-text-muted disabled:opacity-60"
             />
-            <div className="flex items-center justify-between gap-3 px-2.5 pb-2.5">
-              <span className="text-xs text-text-subtle">{t('agent.newLineHint')}</span>
-              <Button
-                type="submit"
-                variant="dark"
-                size="md"
-                icon={<Send className="size-4 rtl-flip" />}
-                disabled={sending || input.trim().length === 0}
-                aria-label={t('agent.sendAria')}
-              >
-                {t('agent.send')}
-              </Button>
-            </div>
+            <Button
+              type="submit"
+              variant="dark"
+              size="md"
+              icon={<Send className="size-4 rtl-flip" />}
+              disabled={sending || input.trim().length === 0}
+              aria-label={t('agent.sendAria')}
+              className="shrink-0"
+            >
+              {t('agent.send')}
+            </Button>
           </div>
+          <p className="px-1 text-start text-xs leading-5 text-text-subtle">
+            {locale === 'ar' ? (
+              <>
+                <span className="ltr-isolate">Enter</span>
+                {' للإرسال · '}
+                <span className="ltr-isolate">Shift+Enter</span>
+                {' لسطر جديد'}
+              </>
+            ) : (
+              t('agent.newLineHint')
+            )}
+          </p>
         </form>
       </div>
     </div>

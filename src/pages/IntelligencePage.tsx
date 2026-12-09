@@ -580,9 +580,9 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const requestedTab = new URLSearchParams(search).get('tab') as IntelTab | null;
   const routedTab: IntelTab = /^\/intelligence\/approvals\/?$/.test(path)
     ? 'approvals'
-    : requestedTab === 'assistant' || requestedTab === 'approvals'
+    : requestedTab === 'plan' || requestedTab === 'approvals'
       ? requestedTab
-      : 'plan';
+      : 'assistant';
   const activeTab: IntelTab = embedded ? (panelTab ?? embeddedTab) : routedTab;
 
   const changeTab = (tab: IntelTab) => {
@@ -592,7 +592,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       setEmbeddedTab(tab);
       return;
     }
-    navigate(tab === 'plan' ? '/intelligence' : `/intelligence?tab=${tab}`);
+    navigate(tab === 'assistant' ? '/intelligence' : `/intelligence?tab=${tab}`);
   };
 
   useEffect(() => {
@@ -603,7 +603,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       return;
     }
     if (routedTab !== 'assistant') {
-      navigate('/intelligence?tab=assistant');
+      navigate('/intelligence');
     }
   }, [embedded, mention?.assistantOpenNonce, onPanelTabChange, routedTab, navigate]);
 
@@ -1114,7 +1114,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         {!isCollapsed && (
           <>
             {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto rounded-lg border border-border-default bg-surface-card">
+            <div className={`${embedded ? 'hidden' : 'hidden md:block'} overflow-x-auto rounded-lg border border-border-default bg-surface-card`}>
               <table className="w-full border-collapse text-start">
                 <thead className="border-b border-border-default text-sm font-medium text-text-muted">
                   <tr>
@@ -1138,7 +1138,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                           // the exact row it is talking about.
                           id={`action-${action.id}`}
                           onClick={() => setExpandedId(isOpen ? null : action.id)}
-                          className="group h-[72px] min-h-[72px] cursor-pointer scroll-mt-24 transition-colors duration-150 hover:bg-surface-muted/40"
+                          className="group min-h-[72px] cursor-pointer scroll-mt-24 transition-colors duration-150 hover:bg-surface-muted/40"
                         >
                           <td className="px-4 py-3 align-middle">
                             <div className="flex items-start gap-2.5">
@@ -1177,7 +1177,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                             </div>
                           </td>
 
-                          <td className="px-4 py-3 align-middle">
+                          <td className="max-w-md px-4 py-3 align-middle">
                             {/*
                               Problem, action and result are three separate
                               sentences. The old cell concatenated the action
@@ -1185,8 +1185,8 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                               string, which told the reader nothing about what
                               would change.
                             */}
-                            <div className="text-sm text-text-muted">{copy.problemAr}</div>
-                            <div className="mt-1 text-base font-medium text-text-heading">
+                            <div className="whitespace-normal break-words text-sm leading-6 text-text-muted">{copy.problemAr}</div>
+                            <div className="mt-1 whitespace-normal break-words text-[15px] font-medium leading-6 text-text-heading">
                               {copy.titleAr}
                             </div>
                             {copy.resultAr && (
@@ -1249,7 +1249,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             </div>
 
             {/* Mobile Cards */}
-            <div className="space-y-3 md:hidden">
+            <div className={embedded ? 'space-y-3' : 'space-y-3 md:hidden'}>
               {items.map(action => {
                 const isOpen = expandedId === action.id;
                 const copy = buildRecommendationCopy(action);
@@ -1292,8 +1292,8 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                       </div>
                     </div>
 
-                    <p className="mt-3 text-sm leading-6 text-text-muted">{copy.problemAr}</p>
-                    <p className="mt-1 text-base font-medium leading-snug text-text-heading">
+                    <p className="mt-3 break-words text-sm leading-6 text-text-muted">{copy.problemAr}</p>
+                    <p className="mt-1 break-words text-[15px] font-medium leading-6 text-text-heading">
                       {copy.titleAr}
                     </p>
                     {copy.resultAr && (
@@ -1362,24 +1362,30 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     </div>
   );
 
+  const workspaceTabs = [
+    { id: 'assistant', label: t('intel.tabAssistant') },
+    { id: 'plan', label: t('intel.tabPlan') },
+    {
+      id: 'approvals',
+      label: t('intel.tabApprovals'),
+      count: pendingApprovals > 0 ? pendingApprovals : undefined,
+    },
+  ];
+
   return (
-    <PageContainer flush={embedded} className={embedded ? '' : 'gap-4'}>
-      {embedded ? (
-        activeTab === 'plan' ? planActions : null
-      ) : (
+    <PageContainer flush={embedded} className={embedded ? 'h-full min-h-0' : 'gap-4'}>
+      {embedded ? null : (
         <PageHeader
-          title={t('nav.smartInventory')}
-          subtitle={planMetaSubtitle}
+          title={t('nav.agent')}
+          subtitle={
+            activeTab === 'plan'
+              ? planMetaSubtitle
+              : activeTab === 'assistant'
+                ? t('intel.launcherHint')
+                : undefined
+          }
           tabVariant="underline"
-          tabs={[
-            { id: 'plan', label: t('intel.tabPlan') },
-            { id: 'assistant', label: t('intel.tabAssistant') },
-            {
-              id: 'approvals',
-              label: t('intel.tabApprovals'),
-              count: pendingApprovals > 0 ? pendingApprovals : undefined,
-            },
-          ]}
+          tabs={workspaceTabs}
           activeTab={activeTab}
           onTabChange={next => changeTab(next as IntelTab)}
           primaryAction={activeTab === 'plan' ? planActions : undefined}
@@ -1401,8 +1407,8 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       <div
         className={
           activeTab === 'assistant'
-            ? `flex-1 overflow-hidden bg-surface-card ${
-                embedded ? 'min-h-0 rounded-md border border-border-default' : 'min-h-[540px] rounded-lg border border-border-default'
+            ? `flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-card ${
+                embedded ? 'rounded-md border border-border-default' : 'min-h-[540px] rounded-lg border border-border-default'
               }`
             : 'hidden'
         }
@@ -1410,9 +1416,29 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         <AgentChat onProposalChange={() => setInboxKey(k => k + 1)} />
       </div>
 
-      {activeTab === 'assistant' ? null : activeTab === 'approvals' ? (
-        <ApprovalsInbox refreshKey={inboxKey} />
-      ) : error ? (
+      <div
+        className={
+          activeTab === 'approvals'
+            ? embedded
+              ? 'min-h-0 flex-1 overflow-y-auto'
+              : 'min-h-0'
+            : 'hidden'
+        }
+      >
+        <ApprovalsInbox refreshKey={inboxKey} layout={embedded ? 'panel' : 'page'} />
+      </div>
+
+      <div
+        className={
+          activeTab === 'plan'
+            ? embedded
+              ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto'
+              : 'flex flex-col gap-4'
+            : 'hidden'
+        }
+      >
+      {embedded && activeTab === 'plan' ? <div className="shrink-0">{planActions}</div> : null}
+      {error ? (
         <div
           role="alert"
           className="flex items-center justify-between rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger-text"
@@ -1617,7 +1643,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <div className={`flex items-center gap-2 overflow-x-auto pb-1 ${embedded ? 'sticky top-0 z-10 bg-surface-page' : ''}`}>
             <button
               type="button"
               onClick={() => setFilter('all')}
@@ -1971,6 +1997,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
           )}
         </>
       )}
+      </div>
 
       <ConfirmDialog
         isOpen={Boolean(executeTarget)}

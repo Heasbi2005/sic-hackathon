@@ -41,7 +41,10 @@ const STATUS_KEYS: Record<string, string> = {
   reversed: 'agent.status.reversed',
 };
 
-export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }) => {
+export const ApprovalsInbox: React.FC<{ refreshKey?: number; layout?: 'page' | 'panel' }> = ({
+  refreshKey,
+  layout = 'page',
+}) => {
   const { locale, t } = useLocale();
   const { navigate } = useRouter();
   const [items, setItems] = useState<ProposalItem[]>([]);
@@ -190,6 +193,121 @@ export const ApprovalsInbox: React.FC<{ refreshKey?: number }> = ({ refreshKey }
   );
 
   const pendingCount = items.filter(i => i.status === 'pending_approval').length;
+
+  if (layout === 'panel') {
+    return (
+      <div className="flex flex-col gap-3">
+        {error && (
+          <div className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger-text" role="alert">
+            {error}
+          </div>
+        )}
+
+        {undoFor && (
+          <div className="flex flex-col gap-2 rounded-lg border border-warning/35 bg-warning-bg px-3 py-3 sm:flex-row sm:items-center">
+            <input
+              value={undoReason}
+              onChange={e => setUndoReason(e.target.value)}
+              placeholder={t('agent.undoReasonPh')}
+              maxLength={500}
+              aria-label={t('agent.undoReasonAria')}
+              className="min-h-11 flex-1 rounded-md border border-border-input bg-surface-card px-3 text-sm outline-none"
+            />
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="primary" disabled={!undoReason.trim() || undoBusy} onClick={() => void doUndo(undoFor)}>
+                {t('agent.undoConfirm')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setUndoFor(null); setUndoReason(''); }}>
+                {t('agent.undoCancel')}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder={t('agent.filterResults')}
+            aria-label={t('agent.filterResultsAria')}
+            className="min-h-11 min-w-0 flex-1 rounded-md border border-border-input bg-surface-card px-3 text-sm text-text-heading outline-none placeholder:text-text-muted"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="md"
+            icon={<RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />}
+            onClick={() => void reload()}
+            aria-label={t('agent.refreshAria')}
+          >
+            {t('agent.refresh')}
+          </Button>
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('agent.filtersAria')}>
+          {FILTERS.map(f => (
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-3.5 text-sm transition-colors duration-150 ${
+                filter === f.id
+                  ? 'border-surface-dark bg-surface-dark font-semibold text-text-on-dark'
+                  : 'border-border-default bg-surface-card font-medium text-text-body hover:border-border-strong hover:text-text-heading'
+              }`}
+            >
+              <span>{t(f.labelKey)}</span>
+              {f.id === 'pending_approval' && pendingCount > 0 && (
+                <span className={`tabular-nums ltr-isolate ${filter === f.id ? 'text-text-on-dark/75' : 'text-text-muted'}`}>
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {loading && items.length === 0 ? (
+          <p className="py-8 text-center text-sm text-text-muted" role="status">{t('agent.loading')}</p>
+        ) : filteredItems.length === 0 ? (
+          <div className="rounded-lg border border-border-default bg-surface-card px-4 py-10 text-center">
+            <p className="text-[15px] font-semibold text-text-heading">{t('agent.inboxEmpty')}</p>
+            <p className="mt-1 text-sm leading-6 text-text-muted">{t('agent.inboxEmptyDesc')}</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredItems.map((item, index) => {
+              const id = String(item.id ?? item.proposal_id ?? index);
+              const canUndo =
+                item.status === 'executed' && (item.risk_tier ?? 0) <= 1 && !item.reverses_proposal_id;
+              return (
+                <div key={id} className="space-y-2">
+                  <ApprovalCard
+                    item={item}
+                    onDecided={() => {
+                      void reload();
+                    }}
+                  />
+                  {canUndo && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon={<RotateCcw className="size-3.5" />}
+                      onClick={() => setUndoFor(id)}
+                    >
+                      {t('agent.undoBtn')}
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">

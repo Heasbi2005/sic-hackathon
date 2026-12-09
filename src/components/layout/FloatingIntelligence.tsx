@@ -33,7 +33,7 @@ export const FloatingIntelligence: React.FC = () => {
     if (!mention || mention.assistantOpenNonce === 0) return;
     setPanelTab('assistant');
     if (path.startsWith('/intelligence')) {
-      navigate('/intelligence?tab=assistant');
+      navigate('/intelligence');
       mention.setAssistantOpen(false);
       return;
     }
