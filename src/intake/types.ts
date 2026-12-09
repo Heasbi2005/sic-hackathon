@@ -390,6 +390,22 @@ export interface IntakeDocument {
     pages: ExtractedPage[];
     fields: Record<string, unknown>;
     warnings: string[];
+    /**
+     * How each page was read. Present on documents read since Phase 6; absent (not
+     * empty) on older ones, so the review screen must treat `undefined` as "unknown
+     * method" rather than "read as a receipt".
+     */
+    readReport?: Array<{
+      page: number;
+      tableReport: {
+        roles: string[];
+        unknownHeaders: string[];
+        unplacedRows: string[];
+        merges: number;
+      } | null;
+      skippedRows: string[];
+      labelsWithNoValue: string[];
+    }> | null;
   } | null;
   candidate: Candidate | null;
   review: { blockers: ValidationIssue[]; warnings: ValidationIssue[]; corrections: Correction[] };

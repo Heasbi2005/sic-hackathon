@@ -34,7 +34,9 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Receipt as ReceiptIcon,
   ShieldAlert,
+  Table as TableIcon,
   Upload,
   X,
 } from 'lucide-react';
@@ -157,6 +159,25 @@ type IntakeDoc = {
     draftHash?: string;
   } | null;
   receipt: { invoiceNumber: string; invoiceId: string; postedAt: string } | null;
+  /**
+   * Which reader ran on each page and what it could not place. Absent on documents
+   * read before this was recorded — absent means UNKNOWN, not "read as a receipt".
+   */
+  extraction?: {
+    readReport?:
+      | Array<{
+          page: number;
+          tableReport: {
+            roles: string[];
+            unknownHeaders: string[];
+            unplacedRows: string[];
+            merges: number;
+          } | null;
+          skippedRows: string[];
+          labelsWithNoValue: string[];
+        }>
+      | null;
+  } | null;
   originalUrl?: string;
   /** Extra pages appended to the same invoice, in page order (page 2 onwards). */
   pageUrls?: Array<{ fileName: string; page: number; url: string | null }>;
@@ -352,6 +373,94 @@ function ImageQualityPanel({ quality }: { quality: NonNullable<IntakeDoc['imageQ
   );
 }
 
+/**
+ * How the page was read, and what the reader could not use.
+ *
+ * This is the honest half of the review screen. The line table above says what the
+ * software believes; this panel says how it arrived there — whether a column header
+ * was found, which columns it recognised, which printed rows produced no item, and
+ * which numbers fitted no column at all.
+ *
+ * The alternative, showing only the extracted lines, makes an inference look like a
+ * transcription. A reviewer who can see «14 سطر لم تُستخدم» knows to look at the image;
+ * one who cannot has no reason to.
+ */
+const ReadMethodPanel: React.FC<{ pages: NonNullable<IntakeDoc['extraction']>['readReport'] | null }> = ({ pages }) => {
+  const { locale } = useLocale();
+  const c = intakeCopy(locale);
+
+  if (!pages) {
+    return (
+      <div className="border-t border-border-default p-4">
+        <CardTitle className="mb-2">{c.readMethod}</CardTitle>
+        <p className="text-sm text-text-muted">{c.readMethodUnknown}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-t border-border-default p-4">
+      <CardTitle className="mb-2">{c.readMethod}</CardTitle>
+      <ul className="flex flex-col gap-3 text-sm">
+        {pages.map(report => (
+          <li key={report.page} className="flex flex-col gap-1">
+            <span className="flex items-center gap-2 font-medium">
+              {report.tableReport ? (
+                <>
+                  <TableIcon size={14} className="text-info-text" />
+                  {c.readAsTable}
+                </>
+              ) : (
+                <>
+                  <ReceiptIcon size={14} className="text-text-muted" />
+                  {c.readAsReceipt}
+                </>
+              )}
+              {pages.length > 1 && <span className="text-xs text-text-muted">{report.page}</span>}
+            </span>
+
+            {report.tableReport && (
+              <>
+                <span className="text-xs text-text-muted">{c.readColumns(report.tableReport.roles.join(' · '))}</span>
+                {report.tableReport.unknownHeaders.length > 0 && (
+                  <span className="text-xs text-warning-text">
+                    {c.readUnknownColumns(report.tableReport.unknownHeaders.join(' · '))}
+                  </span>
+                )}
+                {report.tableReport.merges > 0 && (
+                  <span className="text-xs text-text-muted">{c.readWrapped(report.tableReport.merges)}</span>
+                )}
+                {/*
+                  A number that fitted no column is the single most important thing this
+                  panel can say: it means a printed value exists that is in none of the
+                  totals, so the lines below are incomplete even though they look fine.
+                */}
+                {report.tableReport.unplacedRows.length > 0 && (
+                  <span className="text-xs text-danger-text">
+                    {c.readUnplaced(report.tableReport.unplacedRows.join(' · '))}
+                  </span>
+                )}
+              </>
+            )}
+
+            {report.skippedRows.length > 0 ? (
+              <span className="text-xs text-warning-text">{c.readSkipped(report.skippedRows.join(' · '))}</span>
+            ) : (
+              <span className="text-xs text-text-muted">{c.readNothingSkipped}</span>
+            )}
+
+            {report.labelsWithNoValue.length > 0 && (
+              <span className="text-xs text-warning-text">
+                {c.readLabelsWithoutValue(report.labelsWithNoValue.join(' · '))}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
 const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'error' | 'neutral' | 'info'> = {
   needs_review: 'warning',
   reviewed: 'info',
@@ -514,6 +623,19 @@ export const InvoiceIntakePage: React.FC = () => {
   const [productChoices, setProductChoices] = useState<Array<{ id: string; name: string }>>([]);
   const [lineProduct, setLineProduct] = useState<Record<number, string>>({});
   const [lineQuantity, setLineQuantity] = useState<Record<number, string>>({});
+  /**
+   * Header corrections, kept separate from the line drafts.
+   *
+   * An empty string means "not edited", not "clear it". The server treats an explicit
+   * null as a real clear, and blanking a field by accident would erase a supplier the
+   * engine read correctly with no undo — so this form only ever ADDS a value the
+   * reviewer typed.
+   */
+  const [headerDraft, setHeaderDraft] = useState<{ supplierName: string; invoiceNumber: string; date: string }>({
+    supplierName: '',
+    invoiceNumber: '',
+    date: '',
+  });
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -541,6 +663,7 @@ export const InvoiceIntakePage: React.FC = () => {
       setSelected(body.document as IntakeDoc);
       setLineProduct({});
       setLineQuantity({});
+      setHeaderDraft({ supplierName: '', invoiceNumber: '', date: '' });
     },
     [authFetch, c.loadDocFailed],
   );
@@ -679,6 +802,20 @@ export const InvoiceIntakePage: React.FC = () => {
   const applyCorrections = async () => {
     if (!selected) return;
     const corrections: Array<Record<string, unknown>> = [];
+    /**
+     * Header first: the server re-matches the supplier and re-validates the date
+     * through the same path as upload, and a corrected supplier can change which
+     * catalog the lines are matched against.
+     *
+     * A value identical to what is already stored is skipped rather than logged, so
+     * the audit trail records real human changes and not tab-throughs.
+     */
+    for (const field of ['supplierName', 'invoiceNumber', 'date'] as const) {
+      const value = headerDraft[field].trim();
+      if (!value) continue;
+      if (value === (selected.candidate?.[field] ?? '')) continue;
+      corrections.push({ field, value });
+    }
     for (const [index, productId] of Object.entries(lineProduct)) {
       if (productId) corrections.push({ field: 'line.productId', lineIndex: Number(index), value: productId });
     }
@@ -704,6 +841,7 @@ export const InvoiceIntakePage: React.FC = () => {
       setSelected(body.document as IntakeDoc);
       setLineProduct({});
       setLineQuantity({});
+      setHeaderDraft({ supplierName: '', invoiceNumber: '', date: '' });
       // A correction invalidates the previous draft, and the server says so.
       // Claiming only "saved" would leave the reviewer believing a stale draft is
       // still current.
@@ -969,16 +1107,61 @@ export const InvoiceIntakePage: React.FC = () => {
                 <div className="flex flex-col gap-3 p-4">
                   <CardTitle>{c.extracted}</CardTitle>
                   {candidate ? (
-                    <dl className="grid grid-cols-[minmax(7rem,10rem)_1fr] gap-2 text-sm">
-                      <dt className="text-text-muted">{c.supplier}</dt>
-                      <dd>{candidate.supplierName || <span className="text-danger-text">{c.unread}</span>}</dd>
-                      <dt className="text-text-muted">{c.invoiceNumber}</dt>
-                      <dd className="font-mono">{candidate.invoiceNumber || <span className="text-warning-text">{c.unread}</span>}</dd>
-                      <dt className="text-text-muted">{c.date}</dt>
-                      <dd>{candidate.date || <span className="text-warning-text">{c.unread}</span>}</dd>
-                      <dt className="text-text-muted">{c.provider}</dt>
-                      <dd className="font-mono text-xs">{candidate.provider}</dd>
-                    </dl>
+                    <>
+                    <div className="grid gap-3 text-sm sm:grid-cols-2">
+                      {/*
+                        Editable, not a read-only list. A header value that failed to
+                        read used to dead-end the reviewer: the server accepted
+                        `supplierName`/`invoiceNumber`/`date` corrections all along, but
+                        the screen offered no field, so an unreadable invoice number
+                        meant re-uploading the photo.
+                      */}
+                      <label className="flex flex-col gap-1">
+                        <span className="text-text-muted">{c.editHeader.supplier}</span>
+                        <Input
+                          aria-label={c.editHeader.supplier}
+                          defaultValue={candidate.supplierName ?? ''}
+                          placeholder={candidate.supplierName ? undefined : c.unread}
+                          onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                            setHeaderDraft(prev => ({ ...prev, supplierName: event.target.value }))
+                          }
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-text-muted">{c.editHeader.invoiceNumber}</span>
+                        <Input
+                          aria-label={c.editHeader.invoiceNumber}
+                          className="font-mono"
+                          defaultValue={candidate.invoiceNumber ?? ''}
+                          placeholder={candidate.invoiceNumber ? undefined : c.unread}
+                          onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                            setHeaderDraft(prev => ({ ...prev, invoiceNumber: event.target.value }))
+                          }
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-text-muted">{c.editHeader.date}</span>
+                        <Input
+                          aria-label={c.editHeader.date}
+                          className="font-mono"
+                          defaultValue={candidate.date ?? ''}
+                          placeholder="2026-12-01"
+                          onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                            setHeaderDraft(prev => ({ ...prev, date: event.target.value }))
+                          }
+                        />
+                      </label>
+                      <div className="flex flex-col gap-1">
+                        <span className="text-text-muted">{c.provider}</span>
+                        <span className="font-mono text-xs">{candidate.provider}</span>
+                      </div>
+                    </div>
+                    {Object.values(headerDraft).some(value => value.trim()) && (
+                      <p className="mt-2 text-xs text-text-muted">
+                        {c.saveCorrections}
+                      </p>
+                    )}
+                    </>
                   ) : (
                     <p className="text-sm text-danger-text">{c.nothingExtracted}</p>
                   )}
@@ -1002,6 +1185,7 @@ export const InvoiceIntakePage: React.FC = () => {
                           <th className="p-2 text-start">{c.quantityPieces}</th>
                           <th className="p-2 text-start">{c.unitPrice}</th>
                           <th className="p-2 text-start">{c.printedTotal}</th>
+                          <th className="p-2 text-start">{c.lineBasis}</th>
                           <th className="p-2 text-start">{c.correction}</th>
                         </tr>
                       </thead>
@@ -1055,6 +1239,50 @@ export const InvoiceIntakePage: React.FC = () => {
                                 {line.unitPriceCents === null ? '—' : money(line.unitPriceCents)}
                               </td>
                               <td className="p-2 font-mono">{money(line.printedLineTotalCents)}</td>
+                              {/*
+                                WHY the printed total differs from quantity × price, when
+                                the reader could tell. Without this a VAT-inclusive line
+                                looks like a mis-addition to anyone doing the maths by eye,
+                                which is exactly the doubt that stops a reviewer approving.
+                              */}
+                              <td className="p-2 text-xs">
+                                {(() => {
+                                  const basis = line as unknown as {
+                                    totalBasis?: string | null;
+                                    taxRatePercent?: number | null;
+                                    discountRatePercent?: number | null;
+                                  };
+                                  const label = (() => {
+                                    switch (basis.totalBasis) {
+                                      case 'net':
+                                        return c.basisNet;
+                                      case 'plus_tax':
+                                        return c.basisPlusTax;
+                                      case 'less_discount':
+                                        return c.basisLessDiscount;
+                                      case 'less_discount_plus_tax':
+                                        return c.basisLessDiscountPlusTax;
+                                      default:
+                                        return c.basisUnresolved;
+                                    }
+                                  })();
+                                  return (
+                                    <span className="flex flex-col gap-0.5 text-text-muted">
+                                      <span>{label}</span>
+                                      {typeof basis.taxRatePercent === 'number' && (
+                                        <span className="font-mono">
+                                          {c.taxRate} {basis.taxRatePercent}
+                                        </span>
+                                      )}
+                                      {typeof basis.discountRatePercent === 'number' && (
+                                        <span className="font-mono">
+                                          {c.discountRate} {basis.discountRatePercent}
+                                        </span>
+                                      )}
+                                    </span>
+                                  );
+                                })()}
+                              </td>
                               <td className="p-2">
                                 <Input
                                   type="number"
@@ -1156,6 +1384,11 @@ export const InvoiceIntakePage: React.FC = () => {
                   </div>
                 );
               })()}
+
+              {/* how the page was read — which columns, and what was NOT used */}
+              {selected.candidate && (
+                <ReadMethodPanel pages={selected.extraction?.readReport ?? null} />
+              )}
 
               {/* where each value came from — before the numbers are acted on */}
               {selected.provenance && selected.provenance.fields.length > 0 && (

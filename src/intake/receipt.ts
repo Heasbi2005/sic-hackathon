@@ -42,6 +42,27 @@ export interface ReceiptExtractionOptions {
   notes?: string[];
 }
 
+/**
+ * How one page was read, in terms a reviewer can act on.
+ *
+ * `tableReport` null = the receipt parser read this page. Non-null = a column header
+ * was found and the page was read positionally, with the columns it recognised and the
+ * cells it could not place.
+ */
+export interface ReadReport {
+  page: number;
+  tableReport: {
+    roles: string[];
+    unknownHeaders: string[];
+    unplacedRows: string[];
+    merges: number;
+  } | null;
+  /** Rows that produced no item, as printed. */
+  skippedRows: string[];
+  /** Labels found with no readable value beside them. */
+  labelsWithNoValue: string[];
+}
+
 export interface ReceiptExtraction extends ExtractionResult {
   /** The rules output, kept for diagnostics and for the review UI. */
   diagnostics: {
@@ -50,6 +71,8 @@ export interface ReceiptExtraction extends ExtractionResult {
     ambiguousLines: number;
     unreadableLines: number;
     charsRecovered: number;
+    /** Per-page record of which reader ran and what it could not place. */
+    pages: ReadReport[];
   };
 }
 
@@ -245,6 +268,21 @@ export function extractFromOcr(pages: OcrPageResult[], options: ReceiptExtractio
       ambiguousLines,
       unreadableLines,
       charsRecovered: sorted.reduce((sum, page) => sum + page.charCount, 0),
+      /**
+       * HOW the pages were read, for the review screen.
+       *
+       * `null` on a page means the receipt parser read it (one item per row). A report
+       * means a column header was found and the page was read positionally, and it
+       * carries what that read could not place. Without this the reviewer is told the
+       * lines but never the rule that produced them, which is the difference between
+       * "the software read this table" and "the software guessed at this table".
+       */
+      pages: pageExtractions.map(entry => ({
+        page: entry.page.pageIndex + 1,
+        tableReport: entry.fields.tableReport,
+        skippedRows: entry.fields.skippedRows,
+        labelsWithNoValue: entry.fields.labelsWithNoValue,
+      })),
     },
   };
 }

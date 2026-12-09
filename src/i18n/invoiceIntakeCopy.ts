@@ -193,5 +193,55 @@ export function intakeCopy(locale: Locale) {
       ? 'Receiving is available to the owner and admin only. You can still review and save a draft.'
       : 'الاستلام متاح للمالك والمدير فقط. يمكنك المراجعة وحفظ المسودة.',
     working: en ? 'Working…' : 'جارٍ التنفيذ…',
+
+    // ---- header corrections (Phase 6) -------------------------------------
+    editHeader: {
+      supplier: en ? 'Supplier name' : 'اسم المورد',
+      invoiceNumber: en ? 'Invoice number' : 'رقم الفاتورة',
+      date: en ? 'Date (yyyy-mm-dd)' : 'التاريخ (سنة-شهر-يوم)',
+    },
+    saveHeader: en ? 'Save header corrections' : 'حفظ تصحيحات البيانات',
+    headerSaved: en ? 'Header corrections saved.' : 'تم حفظ تصحيحات البيانات.',
+    headerInvalidDate: en
+      ? 'That date is not valid. Use yyyy-mm-dd, for example 2026-12-01.'
+      : 'التاريخ غير صالح. استخدم صيغة سنة-شهر-يوم مثل 2026-12-01.',
+
+    // ---- how the page was read (Phase 6) ----------------------------------
+    readMethod: en ? 'How this page was read' : 'طريقة قراءة الصفحة',
+    readAsTable: en ? 'As a column table' : 'كجدول أعمدة',
+    readAsReceipt: en ? 'As a single-column receipt' : 'كإيصال بعمود واحد',
+    readColumns: (roles: string) => (en ? `Columns recognised: ${roles}` : `الأعمدة التي تم التعرف عليها: ${roles}`),
+    readUnknownColumns: (names: string) =>
+      en ? `Columns not recognised: ${names}` : `أعمدة لم يتم التعرف عليها: ${names}`,
+    readWrapped: (count: number) =>
+      en
+        ? `${count} wrapped line${count === 1 ? '' : 's'} attached to the item above`
+        : `${count} سطر ملتف تم ضمه للصنف الذي فوقه`,
+    readUnplaced: (rows: string) =>
+      en
+        ? `Values that fitted no column and were NOT used: ${rows}`
+        : `قيم لم تناسب أي عمود ولم تُستخدم: ${rows}`,
+    readSkipped: (rows: string) => (en ? `Rows read but not used as items: ${rows}` : `سطور تمت قراءتها ولم تُستخدم كبنود: ${rows}`),
+    readNothingSkipped: en ? 'Every row produced an item.' : 'كل سطر أنتج بنداً.',
+    readLabelsWithoutValue: (names: string) =>
+      en ? `Fields printed with no readable value: ${names}` : `حقول مطبوعة بدون قيمة مقروءة: ${names}`,
+    readMethodUnknown: en
+      ? 'This document was read before read reports were recorded, so the method is not known.'
+      : 'هذا المستند قُرئ قبل تسجيل طريقة القراءة، لذا الطريقة غير معروفة.',
+
+    // ---- what the document printed, next to what will be posted (Phase 6) --
+    printedTax: en ? 'VAT printed on the paper' : 'الضريبة المطبوعة على الورق',
+    lineBasis: en ? 'Total basis' : 'أساس الإجمالي',
+    basisNet: en ? 'as printed, no VAT' : 'كما هو، بدون ضريبة',
+    basisPlusTax: en ? 'plus VAT' : 'زائد الضريبة',
+    basisLessDiscount: en ? 'after discount' : 'بعد الخصم',
+    basisLessDiscountPlusTax: en ? 'after discount, plus VAT' : 'بعد الخصم، زائد الضريبة',
+    basisUnresolved: en ? 'not determined' : 'غير محدد',
+    discountRate: en ? 'Discount %' : 'نسبة الخصم',
+    taxRate: en ? 'VAT %' : 'نسبة الضريبة',
+    viewOriginal: en ? 'View original' : 'عرض الأصل',
+    viewOriginalHint: en
+      ? 'Compare the image with the numbers before approving.'
+      : 'قارن الصورة بالأرقام قبل الموافقة.',
   };
 }
