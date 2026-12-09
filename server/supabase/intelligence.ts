@@ -36,6 +36,8 @@ import {
   sealPlan,
   runScenario,
   setActionStatus,
+  carryForwardDecisions,
+  type CarryForwardResult,
   SYSTEM_CONFIG,
   type PlanBuildInput,
   type ScenarioRequest,
@@ -64,6 +66,30 @@ function buildInput(
   analysisDate: string,
 ): PlanBuildInput {
   return toPlanInput(data, { tenantId, createdBy: actor, planId, analysisDate });
+}
+
+/**
+ * Earlier plans for this tenant, newest first. Review decisions live inside plan
+ * records, so a newly generated plan needs this history to avoid re-asking work
+ * that was already accepted, rejected or executed.
+ */
+async function recentPlans(ctx: AuthedCtx, limit = 30): Promise<InventoryPlan[]> {
+  const records = (await listRecords(ctx.db, ctx.tenant.id, PLANS)) as InventoryPlan[];
+  return records
+    .filter(record => record && record.tenantId === ctx.tenant.id)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, limit);
+}
+
+/**
+ * Stamps the carry-forward outcome onto the plan itself. The API response also
+ * returns it, but the response is gone after a reload — and the whole point is
+ * that a dropped decision must never disappear without a trace.
+ */
+function withReviewCarry(carried: CarryForwardResult): InventoryPlan {
+  const plan = carried.plan;
+  if (carried.carried.length === 0 && carried.notCarried.length === 0) return plan;
+  return { ...plan, reviewCarry: { carried: carried.carried, notCarried: carried.notCarried } };
 }
 
 async function loadPlan(ctx: AuthedCtx, planId: string): Promise<InventoryPlan | null> {
@@ -151,12 +177,18 @@ export async function handleIntelligence(
   if (segments[0] === 'plans' && !segments[1] && method === 'POST') {
     if (!canWrite(ctx.role)) return json({ success: false, error: 'غير مصرح بإنشاء خطة.' }, 403);
     const loaded = await loadStore(ctx.db, ctx.tenant);
-    // sealPlan attaches the auditable SHA-256 identities before persistence.
-    const plan = await sealPlan(generatePlan(
+    const fresh = generatePlan(
       buildInput(loaded.data, ctx.tenant.id, actorOf(ctx), crypto.randomUUID(), planDate()),
-    ));
+    );
+    // A regenerated action is the SAME recommendation, so an earlier accept /
+    // reject / execute must travel with it. Re-asking settled work read as
+    // "the plan forgot what I did".
+    const carried = carryForwardDecisions(fresh, await recentPlans(ctx));
+    // sealPlan attaches the auditable SHA-256 identities before persistence, so
+    // the carried statuses are part of the sealed artifact.
+    const plan = await sealPlan(withReviewCarry(carried));
     await putRecord(ctx.db, ctx.tenant.id, PLANS, plan.id, plan);
-    return json({ success: true, plan }, 201);
+    return json({ success: true, plan, carriedDecisions: carried.carried, notCarriedDecisions: carried.notCarried }, 201);
   }
 
   if (segments[0] === 'plans' && segments[1] && !segments[2] && method === 'GET') {
@@ -169,14 +201,16 @@ export async function handleIntelligence(
     const previous = await loadPlan(ctx, segments[1]);
     if (!previous) return json({ success: false, error: 'الخطة غير موجودة.' }, 404);
     const loaded = await loadStore(ctx.db, ctx.tenant);
-    const plan = await sealPlan(generatePlan(
+    const fresh = generatePlan(
       buildInput(loaded.data, ctx.tenant.id, actorOf(ctx), crypto.randomUUID(), planDate()),
-    ));
+    );
+    const carried = carryForwardDecisions(fresh, await recentPlans(ctx));
+    const plan = await sealPlan(withReviewCarry(carried));
     plan.supersedesPlanId = previous.id;
     const superseded = markPlanSuperseded(previous, plan.id);
     await putRecord(ctx.db, ctx.tenant.id, PLANS, superseded.id, superseded);
     await putRecord(ctx.db, ctx.tenant.id, PLANS, plan.id, plan);
-    return json({ success: true, plan, supersededPlanId: previous.id });
+    return json({ success: true, plan, supersededPlanId: previous.id, carriedDecisions: carried.carried, notCarriedDecisions: carried.notCarried });
   }
 
   const actionPath = planActionPath(path);

@@ -95,6 +95,25 @@ Replace the default Supabase email bodies with the bilingual HTML templates gene
 | `APP_URL` | Recommended in Prod | Public origin (e.g. `https://app.vinventory.com`) used to build email & OAuth redirect URLs; falls back to request origin in dev |
 | `AUTH_GOOGLE_ENABLED` | Optional | Set to `true` to enable Google PKCE OAuth (`GET /api/auth/google`) and show the Google button |
 
+`SUPABASE_JWKS_URL` is **not** read by this codebase. Session verification goes
+through Supabase's `/auth/v1/user` endpoint (`server/supabase/auth.ts`) and the
+`supabase-js` client, so adding the JWKS URL to `.env.local` changes nothing.
+
+### 7.1 Key handling — `sb_secret_...` is a service-role credential
+
+The secret key bypasses Row Level Security for the entire project. Treat it like
+the database password.
+
+- Put it in Vercel → Project → Settings → Environment Variables and in
+  `.env.local`. Never in chat, a ticket, a screenshot, a commit, or a test
+  fixture — `.env*` is gitignored, `.env.example` holds empty values on purpose.
+- The test suite only ever uses the literal placeholder `sb_secret_test`.
+- **If a secret key is ever pasted anywhere that persists** (chat is included),
+  consider it compromised: rotate it in Supabase → Settings → API Keys, then
+  update Vercel and `.env.local`. Rotation is cheap; a leaked service key is not.
+- The publishable key (`sb_publishable_...`) is designed for client exposure and
+  needs no rotation.
+
 ---
 
 ## 8. Live DB Verification & Security Advisor (Manual Check)
