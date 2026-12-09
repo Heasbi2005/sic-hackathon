@@ -11,9 +11,12 @@
  *
  * So before anything is sent to a provider:
  *
- *  1. **Downscale** long edge to ~2000 px. A receipt's text is large relative to
- *     the frame; beyond ~2000 px the provider gains nothing and the payload
- *     grows. This is the single biggest latency win.
+ *  1. **Downscale** — but only as far as the text stays readable. The old fixed
+ *     ~2000 px cap was applied unconditionally, and on a narrow receipt photo it
+ *     pushed the glyphs below the legible threshold BEFORE any engine saw them;
+ *     that is one of the ways a readable photo became `SOURCE_UNREADABLE`. The cap
+ *     is now a *budget*: `planLongEdge` raises it whenever honouring it would cost
+ *     legibility (`src/intake/degradation.ts`).
  *  2. **Normalise rotation** from the EXIF orientation tag. Phone cameras record
  *     the sensor's raw orientation; a provider that ignores EXIF reads an
  *     upside-down invoice. We bake it in.
@@ -38,6 +41,8 @@
  * whether the image was actually improved.
  */
 
+import { planLongEdge, type ResolutionReport } from '../degradation';
+
 export interface PrepOptions {
   /** Long-edge cap in pixels. */
   maxEdge?: number;
@@ -54,6 +59,11 @@ export interface PrepResult {
   height: number | null;
   /** True when a real transformation happened. */
   enhanced: boolean;
+  /**
+   * The resolution verdict for the ORIGINAL image, when its size was known.
+   * `null` when the dimensions could not be sniffed — never a fabricated report.
+   */
+  resolution: ResolutionReport | null;
   /** Which engine did it: 'sharp' or 'passthrough'. */
   engine: 'sharp' | 'passthrough';
   /** Human-readable notes for the review screen. */
@@ -131,6 +141,21 @@ export async function prepareImageForVision(
   const originalBytes = bytes.length;
   const sniffed = readImageSize(bytes, mimeType);
 
+  /**
+   * The effective long edge. `maxEdge` is a budget, not a rule: if trimming to it
+   * would leave the glyphs unreadable, the image keeps the resolution it needs.
+   * Computed BEFORE any work so the passthrough path reports the same verdict.
+   */
+  const resolution: ResolutionReport | null = sniffed
+    ? planLongEdge({ width: sniffed.width, height: sniffed.height, mimeType }, maxEdge)
+    : null;
+  const effectiveMaxEdge = resolution ? Math.max(maxEdge, resolution.targetLongEdge) : maxEdge;
+  // Only a verdict worth reading belongs on the screen; the ordinary "we reduced
+  // it safely" case is noise next to the real warnings.
+  if (resolution && (resolution.sourceTooSmall || resolution.budgetWouldDestroyText)) {
+    notes.push(resolution.reasonAr);
+  }
+
   const sharp = await loadSharp();
   if (!sharp) {
     return {
@@ -140,6 +165,7 @@ export async function prepareImageForVision(
       height: sniffed?.height ?? null,
       enhanced: false,
       engine: 'passthrough',
+      resolution,
       notes: ['لم يتم تحسين الصورة على الخادم (مكتبة المعالجة غير مثبّتة). أُرسلت كما هي.'],
       originalBytes,
     };
@@ -150,7 +176,7 @@ export async function prepareImageForVision(
       // Bake EXIF rotation in: a provider that ignores orientation would read an
       // upside-down invoice and return confident nonsense.
       .rotate()
-      .resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true });
+      .resize({ width: effectiveMaxEdge, height: effectiveMaxEdge, fit: 'inside', withoutEnlargement: true });
 
     if (!options.keepColor) {
       // Grayscale + normalise lifts shadowed paper and washed-out thermal print
@@ -169,16 +195,17 @@ export async function prepareImageForVision(
       height: output.info?.height ?? null,
       enhanced: true,
       engine: 'sharp',
+      resolution,
       notes,
       originalBytes,
     };
 
     if (sniffed) {
-      const scaleWanted = Math.max(sniffed.width, sniffed.height) > maxEdge;
+      const scaleWanted = Math.max(sniffed.width, sniffed.height) > effectiveMaxEdge;
       if (scaleWanted) {
-        notes.push(`صُغّرت الصورة من ${sniffed.width}×${sniffed.height} إلى ${after.width}×${after.height}.`);
+        notes.push(`صُغّرت الصورة من ${sniffed.width}×${sniffed.height} إلى ${after.width}×${after.height} للحفاظ على حجم الحروف.`);
       }
-      if (sniffed.width < 700 || sniffed.height < 700) {
+      if (resolution?.sourceTooSmall) {
         notes.push(
           'دقة الصورة منخفضة — قد تحتاج مراجعة أدق للبنود. إن ظهرت أرقام غير مقروءة، أعد التصوير من قريب وبإضاءة أقوى.',
         );
@@ -200,6 +227,7 @@ export async function prepareImageForVision(
       height: sniffed?.height ?? null,
       enhanced: false,
       engine: 'passthrough',
+      resolution,
       notes: ['تعذر تحسين الصورة — أُرسلت كما هي.'],
       originalBytes,
     };

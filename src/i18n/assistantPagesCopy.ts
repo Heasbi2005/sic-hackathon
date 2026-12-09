@@ -211,7 +211,28 @@ export function sharedComponentsCopy(locale: Locale) {
         ? 'Photo or PDF: not available in this environment (document reading service not connected).'
         : 'تصوير الفاتورة أو رفع PDF: غير متاح في هذا التشغيل (خدمة قراءة المستندات غير مربّطة).',
       cameraTitleReady: en ? 'Photograph the invoice with the camera' : 'صوّر الفاتورة بالكاميرا',
-      cameraTitleOff: en ? 'Image reading service not connected' : 'خدمة قراءة الصور غير مربّطة',
+      cameraTitleOff: en ? 'No reading engine is configured' : 'مفيش محرك قراءة مُعدّ',
+      /**
+       * A photo is readable when EITHER a server-side OCR engine or the vision
+       * provider exists, so the "unavailable" message names both pieces instead of
+       * calling only vision "not connected" — which became false and misleading once
+       * a local engine could also read a photo.
+       */
+      visionUnavailableBoth: en
+        ? 'Reading photos and PDFs needs an OCR engine on the server OR a document-reading service key, and neither is configured here. You can still upload Excel or CSV, or paste the invoice text below.'
+        : 'قراءة الصور وملفات PDF محتاجة محرك قراءة على الخادم أو مفتاح خدمة قراءة مستندات، ومفيش أي منهم مُعدّ في هذا التشغيل. تقدر تكمّل الشغل برفع ملف Excel أو CSV، أو لصق نص الفاتورة بالأسفل.',
+      visionReadyBoth: en
+        ? 'Photo or PDF upload is available two ways — a local OCR read first, then the model if that is not enough. The image is straightened and evenly lit before reading.'
+        : 'تصوير الفاتورة أو رفع PDF متاح بطريقتين — قراءة محلية بالقراءة الآلية، وقراءة بالنموذج لو الأولى ما كفتش. الصورة تُعدّل تلقائياً قبل القراءة.',
+      visionReadyOcrOnly: en
+        ? 'Photo or PDF upload is available through a local OCR engine — the image is straightened and evenly lit before reading.'
+        : 'تصوير الفاتورة أو رفع PDF متاح عبر محرك قراءة محلي — الصورة تُعدّل تلقائياً (استقامة الميل وتسوية الإضاءة) قبل القراءة.',
+      visionReadyVisionOnly: en
+        ? 'Photo or PDF upload is available through the document-reading service — the image is enhanced before reading, and uncertain lines are flagged for review.'
+        : 'تصوير الفاتورة أو رفع PDF متاح عبر خدمة قراءة المستندات — تُحسَّن الصورة تلقائياً قبل القراءة، وتُعلَّم السطور غير المؤكدة للمراجعة.',
+      visionOffNoEngine: en
+        ? 'Photo or PDF: not available in this environment (no OCR engine and no document-reading service configured).'
+        : 'تصوير الفاتورة أو رفع PDF: غير متاح في هذا التشغيل (مفيش محرك قراءة ولا خدمة قراءة مستندات مربّطة).',
       imagePdf: en ? 'Image / PDF' : 'صورة / PDF',
       pasteHelp: en
         ? 'Paste the invoice text as-is. Works with text copied from a PDF reader or from a chat message.'

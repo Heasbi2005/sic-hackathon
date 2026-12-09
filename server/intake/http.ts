@@ -17,6 +17,8 @@
  */
 
 import { createInventoryRepository } from '../inventoryRepository';
+import { describeOcrEngines, resolveOcrEngines } from './ocrEngine';
+import { enhanceImage, toStoredQuality } from './imageEnhance';
 import type { AuthedCtx } from '../supabase/auth';
 import { canManage, canWrite, json, readBody } from '../supabase/auth';
 import { FILES, commitStore, diffStore, fingerprintOf, getRecord, listRecords, loadStore, putRecord } from '../supabase/store';
@@ -32,6 +34,12 @@ import {
   validateCandidate,
   extractSpreadsheet,
   extractText,
+  extractFromOcr,
+  diagnoseFailure,
+  runOcrCascade,
+  buildProvenance,
+  type ProvenanceRecord,
+  type OcrLine as ExtractionLine,
   resolveVisionProvider,
   prepareImageForVision,
   buildVisionExpectations,
@@ -294,6 +302,197 @@ interface UploadInput {
  * With no key configured the behaviour is unchanged and honest: `NOT_CONFIGURED`,
  * never a guess.
  */
+
+/**
+ * Turn an enhancement failure into review copy rather than a silent no-op.
+ *
+ * A photo whose corrections could not be produced is still readable by a person, so
+ * this is a warning, not a blocker — and it names the reason in the record so
+ * support can tell a missing codec from a corrupt upload.
+ */
+function enhancementIssues(
+  outcome: Awaited<ReturnType<typeof enhanceImage>>,
+): ValidationIssue[] {
+  if (!outcome.degraded) return [];
+  const reasonAr =
+    outcome.degradedReason === 'no_image_codec'
+      ? 'مكتبة معالجة الصور غير مثبّتة على الخادم، فما قدرناش نعدّل الصورة (استقامة الميل / تسوية الإضاءة). القراءة تمت على الصورة الأصلية.'
+      : outcome.degradedReason === 'variant_encode_failed'
+        ? 'تعذر تجهيز النسخة المعدّلة من الصورة. القراءة تمت على الصورة الأصلية.'
+        : 'تعذر تحليل الصورة على الخادم. القراءة تمت على الصورة الأصلية.';
+  return [
+    {
+      code: 'SOURCE_UNREADABLE',
+      severity: 'warning',
+      message: reasonAr,
+      field: 'source',
+      details: { failureCode: 'PREPROCESSING_ERASED_TEXT', enhancement: outcome.degradedReason },
+    } as ValidationIssue,
+  ];
+}
+
+/**
+ * The deterministic reader, used when the model is unavailable or unhelpful.
+ *
+ * This is the "second reader" the spec requires: OCR engines produce geometry, the
+ * pure rules in `src/intake/receipt.ts` turn that geometry into lines and header
+ * fields, and the SAME `ExtractionResult` contract comes out — so validation,
+ * drafting, review and posting downstream cannot tell the two readers apart.
+ *
+ * Returns null when no engine produced usable text, and leaves a diagnosis-shaped
+ * issue behind so the caller can explain what actually went wrong.
+ */
+async function extractByOcrRules(
+  input: UploadInput,
+  prepared: { bytes: Uint8Array; mimeType: string; width: number | null; height: number | null },
+  issues: ValidationIssue[],
+  /**
+   * Every image variant worth trying, original first. The cascade stops as soon as
+   * one variant gives a good read, so the extra variants only cost anything when the
+   * first one failed — which is exactly when they are worth paying for.
+   */
+  variants?: Array<{ variant: 'original' | 'enhanced' | 'binarized'; bytes: Uint8Array; mimeType: string }>,
+): Promise<ExtractionResult | null> {
+  const configured = resolveOcrEngines(process.env);
+  /**
+   * Drop engines that are not installed for THIS run before treating their absence as
+   * a document failure. The local engine is listed unconditionally by `auto` so the
+   * cascade can diagnose a missing module — but if nothing usable remains, the honest
+   * answer is "this deployment cannot read pixels", which is `NOT_CONFIGURED`, not a
+   * verdict about the photo.
+   */
+  const availability = await Promise.all(
+    configured.map(async engine => {
+      try {
+        return { engine, available: await engine.isAvailable() };
+      } catch {
+        return { engine, available: false };
+      }
+    }),
+  );
+  const engines = availability.filter(entry => entry.available).map(entry => entry.engine);
+  const unavailable = availability.filter(entry => !entry.available).map(entry => entry.engine.name);
+  if (!engines.length) {
+    // Not a document problem: nothing on this deployment can read pixels yet.
+    issues.push({
+      code: 'NOT_CONFIGURED',
+      severity: 'warning',
+      message:
+        'خدمة القراءة الآلية للصور مش مُعدّة في هذا التشغيل. تقدر تكمّل المراجعة بإدخال البنود يدوياً أو رفع ملف Excel أو لصق نص الفاتورة.',
+      field: 'source',
+      details: {
+        failureCode: 'PROCESSING_FAILED',
+        reason: 'no_ocr_engine_configured',
+        // Named so support can see WHICH engine is missing, not just that none worked.
+        triedEngines: unavailable.join(',') || 'none',
+      },
+    } as ValidationIssue);
+    return null;
+  }
+
+  const outcome = await runOcrCascade(engines, {
+    variants: variants?.length
+      ? variants
+      : [{ variant: 'original', bytes: prepared.bytes, mimeType: prepared.mimeType }],
+  });
+
+  const pages = outcome.winner ? outcome.pages : [];
+  if (!outcome.winner || !pages.length) {
+    const codes = outcome.attempts.map(attempt => attempt.code).filter(Boolean) as string[];
+    const diagnosis = diagnoseFailure({
+      mimeType: input.mimeType,
+      pixels: prepared.width && prepared.height ? { width: prepared.width, height: prepared.height } : null,
+      providerCodes: codes,
+      providerUnavailable: codes.some(code => /TIMEOUT|RATE_LIMITED|PROVIDER_ERROR|ENGINE_UNAVAILABLE/.test(code)),
+      recoveredChars: 0,
+      enginesAttempted: engines.length,
+    });
+    issues.push({
+      code: 'SOURCE_UNREADABLE',
+      severity: 'blocker',
+      message: diagnosis.messageAr,
+      field: 'source',
+      details: { failureCode: diagnosis.code, engineCodes: codes.join(','), actionAr: diagnosis.actionAr },
+    });
+    return null;
+  }
+
+  const extraction = extractFromOcr(pages);
+  const readable = extraction.lines.length > 0 || extraction.fields.invoiceNumber || extraction.fields.netTotal;
+
+  // A read that recovered nothing usable is reported, not passed on as an empty
+  // document — that would look like an invoice with no items.
+  if (!readable) {
+    const diagnosis = diagnoseFailure({
+      mimeType: input.mimeType,
+      pixels: prepared.width && prepared.height ? { width: prepared.width, height: prepared.height } : null,
+      recoveredChars: pages.reduce((sum: number, page) => sum + page.charCount, 0),
+      enginesAttempted: engines.length,
+    });
+    issues.push({
+      code: 'SOURCE_UNREADABLE',
+      severity: 'blocker',
+      message: diagnosis.messageAr,
+      field: 'source',
+      details: { failureCode: diagnosis.code, actionAr: diagnosis.actionAr },
+    });
+    return null;
+  }
+
+  extraction.warnings = [...(extraction.warnings || []), 'قُرئت الفاتورة بمحرك قراءة بديل (بدون نموذج لغوي). راجع الأرقام قبل الاعتماد.'];
+
+  /**
+   * Record WHICH image produced the winning read. If the corrected copy was the one
+   * that worked, that is the single most useful fact for the next photo: it says the
+   * problem was capture conditions, not the reader.
+   */
+  const winner = outcome.winner;
+  if (winner && winner.variant !== 'original') {
+    extraction.warnings.push('النسخة المعدّلة من الصورة هي التي قُرئت بنجاح بعد فشل النسخة الأصلية — ده معناه إن المشكلة كانت في التصوير (ميل/إضاءة)، مش في الفاتورة.');
+  }
+  /**
+   * Provenance, built from what the cascade actually did — not from what it was asked
+   * to do. The winning engine and variant are recorded per field, and a value with no
+   * supporting line is marked as such rather than borrowing a neighbour's box.
+   */
+  const linesByPage: Record<number, ExtractionLine[]> = {};
+  for (const page of pages) linesByPage[page.pageIndex + 1] = page.lines ?? [];
+  const provenance: ProvenanceRecord = buildProvenance({
+    source: { engine: winner?.engine ?? null, variant: winner?.variant ?? null, provider: 'rules' },
+    attempts: outcome.attempts.map(attempt => ({
+      engine: attempt.engine,
+      variant: attempt.variant,
+      ok: attempt.ok,
+      code: attempt.code,
+      chars: attempt.chars,
+      durationMs: attempt.durationMs,
+    })),
+    fields: {
+      supplierName: extraction.fields.supplierName,
+      invoiceNumber: extraction.fields.invoiceNumber,
+      date: extraction.fields.date,
+      subtotal: extraction.fields.subtotal,
+      discountTotal: extraction.fields.discountTotal,
+      netTotal: extraction.fields.netTotal,
+      totalPieces: extraction.fields.totalPieces,
+      letterhead: extraction.fields.letterhead,
+    },
+    linesByPage,
+    lineReadings: extraction.lines.map((line, index) => ({
+      index: index + 1,
+      description: line.description,
+      text: null,
+    })),
+  });
+  (extraction as unknown as Record<string, unknown>).provenance = provenance;
+  (extraction as unknown as Record<string, unknown>).ocr = {
+    engine: winner?.engine ?? null,
+    variant: winner?.variant ?? null,
+    attempts: outcome.attempts.length,
+    chars: pages.reduce((sum: number, page) => sum + page.charCount, 0),
+  };
+  return extraction;
+}
 export async function extractForUpload(
   input: UploadInput & { catalog?: Catalog },
   /**
@@ -315,11 +514,19 @@ export async function extractForUpload(
       const extraction = extractSpreadsheet(input.bytes);
       return { extraction, issues, status: 'needs_review' };
     } catch (error: any) {
+      // A spreadsheet we cannot parse is a corrupt/unsupported product, and the
+      // user's next action is different from a blurred photo's.
+      const diagnosis = diagnoseFailure({ mimeType: input.mimeType, undecodable: true });
       issues.push({
         code: 'SOURCE_UNREADABLE',
         severity: 'blocker',
-        message: 'تعذر قراءة ملف Excel. تأكد أنه ملف .xlsx أو .csv صالح.',
-        details: { reason: String(error?.message || 'parse_error').slice(0, 200) },
+        message: diagnosis.messageAr,
+        field: 'source',
+        details: {
+          reason: String(error?.message || 'parse_error').slice(0, 200),
+          failureCode: diagnosis.code,
+          actionAr: diagnosis.actionAr,
+        },
       });
       return { extraction: null, issues, status: 'failed' };
     }
@@ -392,6 +599,25 @@ export async function extractForUpload(
       maxVocabulary: Number(process.env.INTAKE_VISION_VOCAB || '') || undefined,
     });
 
+    /**
+     * Measure the photo once, before reading it.
+     *
+     * Assessment is cheap (a downscaled plane and four statistics); building the
+     * corrected copies is not, and the vision provider reads its own copy anyway. So
+     * the default here is `assessOnly`, and the failure path below re-runs with
+     * variants enabled only when a corrected copy might actually save the document.
+     *
+     * The measurements are not decoration: they distinguish "the photo is soft"
+     * (re-shoot) from "the service is down" (retry), which are the two failures the
+     * old single message could not tell apart.
+     */
+    const assessment = isImage
+      ? await enhanceImage(input.bytes, input.mimeType, {
+          maxEdge: Number(process.env.INTAKE_VISION_MAX_EDGE || '') || undefined,
+          assessOnly: true,
+        })
+      : null;
+
     const outcome = await vision.extract({
       bytes: prepared.bytes,
       mimeType: prepared.mimeType,
@@ -402,12 +628,47 @@ export async function extractForUpload(
     });
 
     if (!outcome.ok) {
+      /**
+       * The model could not read it — but it is NOT the only reader. Run whatever
+       * OCR engines this deployment has and extract with the deterministic rules
+       * instead. Partial success beats a hard failure, and when there are no
+       * engines either, the diagnosis says which of the two problems it was.
+       */
+      const enhanced = isImage
+        ? await enhanceImage(input.bytes, input.mimeType, {
+            maxEdge: Number(process.env.INTAKE_VISION_MAX_EDGE || '') || undefined,
+          })
+        : null;
+      if (enhanced) issues.push(...enhancementIssues(enhanced));
+      const fallback = await extractByOcrRules(
+        input,
+        prepared,
+        issues,
+        enhanced ? enhanced.variants : undefined,
+      );
+      if (fallback) return { extraction: fallback, issues, status: 'needs_review' };
+
+      const impossible = /^(TIMEOUT|RATE_LIMITED|PROVIDER_ERROR|ENGINE_UNAVAILABLE|NOT_CONFIGURED)$/i.test(outcome.code);
+      const diagnosis = diagnoseFailure({
+        mimeType: input.mimeType,
+        pixels: prepared.width && prepared.height ? { width: prepared.width, height: prepared.height } : null,
+        providerCodes: [outcome.code],
+        providerUnavailable: impossible,
+        recoveredChars: 0,
+        enginesAttempted: 1,
+      });
       issues.push({
         code: 'SOURCE_UNREADABLE',
         severity: 'blocker',
-        message: outcome.message,
+        message: diagnosis.messageAr,
         field: 'source',
-        details: { visionCode: outcome.code },
+        details: {
+          // The raw provider code is for support, never the headline.
+          failureCode: diagnosis.code,
+          visionCode: outcome.code,
+          actionAr: diagnosis.actionAr,
+          retryable: diagnosis.retryable,
+        },
       });
       return { extraction: null, issues, status: 'failed' };
     }
@@ -433,10 +694,16 @@ export async function extractForUpload(
     }
 
     // What the pipeline did to the image is part of the record: a reviewer looking
-    // at a poor scan should know it was enhanced, and that a low-resolution source
-    // was flagged.
+    // at a poor scan should know it was enhanced, that a low-resolution source was
+    // flagged, and what the measurements said.
     for (const note of prepared.notes) {
       (outcome.result.warnings ||= []).push(note);
+    }
+    if (assessment) {
+      for (const warning of assessment.warningsAr) {
+        if (!prepared.notes.includes(warning)) (outcome.result.warnings ||= []).push(warning);
+      }
+      (outcome.result as unknown as Record<string, unknown>).imageQuality = toStoredQuality(assessment);
     }
     if (prepared.width && prepared.height) {
       (outcome.result.fields as any).sourcePixels = `${prepared.width}x${prepared.height}`;
@@ -449,11 +716,13 @@ export async function extractForUpload(
     return { extraction: extractText(new TextDecoder().decode(input.bytes)), issues, status: 'needs_review' };
   }
 
+  const diagnosis = diagnoseFailure({ mimeType: input.mimeType, sizeBytes: input.bytes.length });
   issues.push({
     code: 'SOURCE_UNREADABLE',
     severity: 'blocker',
-    message: 'نوع الملف غير مدعوم. المسموح: صور، PDF بمساعدة، Excel، CSV أو نص.',
+    message: diagnosis.messageAr,
     field: 'source',
+    details: { failureCode: diagnosis.code, actionAr: diagnosis.actionAr },
   });
   return { extraction: null, issues, status: 'failed' };
 }
@@ -562,6 +831,17 @@ async function createDocument(ctx: AuthedCtx, body: any): Promise<Response> {
       fileId: stored.id,
     },
     sourceHash,
+    /**
+     * The measurements behind the review screen's advice: how sharp, how contrasty,
+     * how tilted, whether a shadow was corrected and which variants were read.
+     * Numbers only — the image itself stays in storage under its own key.
+     */
+    imageQuality: (extraction as unknown as { imageQuality?: unknown })?.imageQuality ?? null,
+    /**
+     * Where every value came from. Stored, not recomputed: re-deriving it on read
+     * would require the OCR geometry, which is deliberately not kept on the document.
+     */
+    provenance: (extraction as unknown as { provenance?: unknown })?.provenance ?? null,
     supplierHint: duplicate ? { duplicateOf: duplicate.id } : null,
     extraction: extraction
       ? {
@@ -1394,11 +1674,26 @@ export async function handleIntake(ctx: AuthedCtx, body: any): Promise<Response 
         '',
       modelId: process.env.INTAKE_VISION_MODEL_ID,
     });
+    /**
+     * The OCR engines, probed rather than asserted.
+     *
+     * `describeOcrEngines` asks each configured engine whether it can actually run,
+     * so an operator can tell "no engine is installed" from "an engine is installed
+     * but its language data is missing" without uploading a photo. The reading modes
+     * the client offers are derived from the probe: offering a camera button that
+     * ends in `NOT_CONFIGURED` is the behaviour this endpoint exists to prevent.
+     */
+    const ocr = await describeOcrEngines(process.env);
+    const readingModes = ['spreadsheet', 'text'];
+    if (ocr.anyAvailable) readingModes.push('ocr');
+    if (vision) readingModes.push('vision');
     return json({
       success: true,
       visionConfigured: Boolean(vision),
       visionProvider: vision?.name || null,
-      readingModes: vision ? ['spreadsheet', 'text', 'vision'] : ['spreadsheet', 'text'],
+      ocrConfigured: ocr.anyAvailable,
+      ocrEngines: ocr.engines,
+      readingModes,
       maxBytes: MAX_BYTES,
       allowedTypes: [...ALLOWED_TYPES],
     });

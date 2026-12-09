@@ -73,6 +73,15 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
    * capability, and hardcoding it on would offer a broken one.
    */
   const [visionReady, setVisionReady] = useState(false);
+  /**
+   * A photo can be read two ways now: a configured OCR engine (cheap, local, rules
+   * based) or the vision provider (precise, paid, network). Offering the camera only
+   * when the PAID path is configured would hide a working capability; checking both
+   * is what the server's `/config` probe is for.
+   */
+  const [ocrReady, setOcrReady] = useState(false);
+  /** Why neither path is available, phrased for an operator rather than a user. */
+  const [readingHint, setReadingHint] = useState<string | null>(null);
 
   useEffect(() => {
     if (!showPaste) return;
@@ -85,7 +94,18 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       try {
         const res = await apiFetch('/api/intake/config', undefined, userId);
         const body = await res.json().catch(() => ({}));
-        if (!cancelled && res.ok) setVisionReady(Boolean(body?.visionConfigured));
+        if (!cancelled && res.ok) {
+          setVisionReady(Boolean(body?.visionConfigured));
+          setOcrReady(Boolean(body?.ocrConfigured));
+          const modes: string[] = Array.isArray(body?.readingModes) ? body.readingModes : [];
+          setReadingHint(
+            Boolean(body?.visionConfigured) || Boolean(body?.ocrConfigured)
+              ? null
+              : modes.includes('spreadsheet')
+                ? 'محرك قراءة الصور غير مُثبّت على الخادم، ومفتاح القراءة بالنموذج غير مُعدّ.'
+                : null,
+          );
+        }
       } catch {
         // Keep the honest default: no vision.
       }
@@ -183,9 +203,13 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       file.type === 'application/pdf' ||
       file.type.startsWith('image/');
     if (isVisionOnly) {
-      if (!visionReady) {
+      // Either reader is enough. Only when BOTH are missing is the file unreadable,
+      // and then the message says which piece is missing instead of "unavailable".
+      if (!visionReady && !ocrReady) {
         setResult(null);
-        setError(copy.visionUnavailable);
+        // The reason "neither reader exists" differs from "vision is not connected",
+        // so the message does too. Both are bilingual copy, not inline strings.
+        setError([copy.visionUnavailableBoth, readingHint].filter(Boolean).join(' '));
         return;
       }
       void upload(file);
@@ -268,13 +292,19 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       */}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-default bg-surface-muted/40 px-2.5 py-1.5">
         <span className="text-[11px] leading-4 text-text-muted">
-          {visionReady ? copy.visionReadyHint : copy.visionOffHint}
+          {visionReady || ocrReady
+            ? visionReady && ocrReady
+              ? copy.visionReadyBoth
+              : visionReady
+                ? copy.visionReadyVisionOnly
+                : copy.visionReadyOcrOnly
+            : copy.visionOffNoEngine}
         </span>
         <button
           type="button"
-          disabled={!visionReady || busy}
+          disabled={(!visionReady && !ocrReady) || busy}
           onClick={() => cameraRef.current?.click()}
-          title={visionReady ? copy.cameraTitleReady : copy.cameraTitleOff}
+          title={visionReady || ocrReady ? copy.cameraTitleReady : copy.cameraTitleOff}
           className={
             visionReady
               ? 'inline-flex cursor-pointer items-center gap-1 rounded border border-brand-600 bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-100'
@@ -289,7 +319,7 @@ export const InvoiceUploadCard: React.FC<InvoiceUploadCardProps> = ({ userId }) 
       <input
         ref={fileRef}
         type="file"
-        accept={visionReady ? '.xlsx,.xls,.csv,.txt,.pdf,image/*' : '.xlsx,.xls,.csv,.txt'}
+        accept={visionReady || ocrReady ? '.xlsx,.xls,.csv,.txt,.pdf,image/*' : '.xlsx,.xls,.csv,.txt'}
         className="hidden"
         onChange={event => {
           onPicked(event.target.files?.[0]);
