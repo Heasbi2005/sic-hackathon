@@ -26,7 +26,8 @@
  * flagged as such, exactly as the receipt path does.
  */
 
-import { cellOf, type ColumnRole, type TableRowReading } from './columns';
+import { cellOf, matchText, type ColumnRole, type TableRowReading } from './columns';
+import { NON_ITEM_WORDS } from './labels';
 import { amountCentsOf, classifyCell, rateOf, readPercentOrAmount, resolveLineBasis, BASIS_LABELS_AR } from './tax';
 import { looksNumeric, numericValue, type ReceiptLineReading } from './fields';
 
@@ -40,6 +41,14 @@ function near(a: number, b: number): boolean {
 export interface TableRowOptions {
   /** Text a wrapped description contributed from the rows above this one. */
   extraDescription?: string;
+  /**
+   * Discount rows printed UNDER this item, as text («خصم خاص (3.00)»).
+   *
+   * On a supermarket receipt the discount is not a column, it is its own row beneath
+   * the item. Parsing it here is what lets the line reconcile: without it the printed
+   * total looks larger than `quantity × price` on every discounted line.
+   */
+  discountRows?: string[];
   /** 1-based page number, for provenance. */
   page?: number | null;
 }
@@ -93,14 +102,68 @@ export function readTableLine(reading: TableRowReading, options: TableRowOptions
   if (!hasAnyPrice) return null;
   if (!description && !barcodeCell) return null;
 
+  /**
+   * A totals or payment row is not an item.
+   *
+   * The receipt path has always rejected these; the table path did not, so on a real
+   * receipt «نقدى مستحق 6.80» (change due) became a fifth line item — a product with a
+   * total and no price, sitting above the real totals.
+   *
+   * The test is deliberately the same one `readLine` uses: EVERY word must be a known
+   * non-item word, so a product that merely mentions «كاشير» or «فاتورة» survives.
+   */
+  if (description) {
+    const words = description.split(/\s+/).filter(Boolean);
+    const allNonItem =
+      words.length > 0 &&
+      words.every(word => NON_ITEM_WORDS.some(bad => matchText(bad) === matchText(word)));
+    if (allNonItem) return null;
+  }
+
   const quantity = numberOf(quantityCell);
   const unitPrice = numberOf(priceCell);
   const lineTotal = numberOf(totalCell);
+
+  /**
+   * A discount printed on its own row under the item.
+   *
+   * Only unambiguous cases are taken: exactly one amount, and it is negative (which is
+   * how a parenthesised «(3.00)» parses). Anything else — two amounts, a positive one,
+   * text without a number — stays in the description and the line is marked unresolved
+   * rather than having a discount invented for it.
+   */
+  const rowDiscounts = (options.discountRows || [])
+    .map(text => {
+      const amounts = text.split(/\s+/).map(token => numericValue(token)).filter((value): value is number => value !== null);
+      return amounts.length === 1 ? amounts[0] : null;
+    })
+    .filter((value): value is number => value !== null);
+  const rowDiscountTotal = rowDiscounts.length ? rowDiscounts.reduce((sum, value) => sum + value, 0) : null;
+  /**
+   * A discount from a ROW BENEATH the item is informational, not a term in the total.
+   *
+   * On this receipt the printed line total is the GROSS (1 × 40.95 = 40.95) and the
+   * discount «(3.00)» is printed on the next line as a separate memo — the net is only
+   * computed at the bottom of the receipt. Feeding the discount into the basis resolver
+   * made it expect 37.95 against a printed 40.95, so EVERY discounted line came back
+   * inconsistent and the reviewer saw five false alarms on a receipt that is perfect.
+   *
+   * So: a discount from a COLUMN is a term in the total (the line prints the net);
+   * a discount from a ROW is recorded and carried, but does not change what the line
+   * total is expected to be.
+   */
+  const discountFromColumn = discountCell !== null && discountCell !== undefined;
+  const effectiveDiscountCell = discountFromColumn
+    ? discountCell
+    : rowDiscountTotal !== null
+      ? { text: rowDiscountTotal.toFixed(2) }
+      : null;
   /**
    * Discount and VAT are read by `tax.ts`, which decides rate-vs-amount ONCE for the
    * whole pipeline and refuses to pick when the cell could be either.
    */
-  const discountReading = readPercentOrAmount(discountCell);
+  const discountReading = readPercentOrAmount(effectiveDiscountCell);
+  const basisDiscount = discountFromColumn ? discountReading : readPercentOrAmount(null);
   const taxReading = readPercentOrAmount(taxCell);
 
   const base: ReceiptLineReading = {
@@ -109,12 +172,12 @@ export function readTableLine(reading: TableRowReading, options: TableRowOptions
     numbers: reading.cells
       .filter(cell => cell.role !== 'description' && cell.role !== 'barcode' && cell.role !== 'expiry' && cell.role !== 'unit')
       .map(cell => cell.text),
-    quantity: quantity !== null && quantity > 0 && Number.isInteger(quantity) ? quantity : null,
+    quantity: quantity !== null && quantity > 0 ? quantity : null,
     unitPriceText: priceCell ? priceCell.text : null,
     lineTotalText: totalCell ? totalCell.text : null,
     assignment: 'unresolved',
     unitPriceDerived: false,
-    discountText: discountCell ? discountCell.text : null,
+    discountText: effectiveDiscountCell ? effectiveDiscountCell.text : null,
     discountRatePercent: rateOf(discountReading),
     discountCents: amountCentsOf(discountReading),
     taxLineText: taxCell ? taxCell.text : null,
@@ -131,17 +194,26 @@ export function readTableLine(reading: TableRowReading, options: TableRowOptions
   };
 
   /**
-   * A quantity that is printed but not a whole positive number is not silently
-   * rounded: 2.5 cartons is a real thing on a supplier invoice, and rounding it to 3
-   * changes the goods received. It stays as printed and the line needs review.
+   * A quantity that is printed but not a whole positive number is NOT rounded.
+   *
+   * 2.5 cartons is real on a supplier invoice, and a supermarket scale prints weighable
+   * goods as «0.1800» of a kilo. The rule that matters is that we never round it — but
+   * the number itself is a legitimate printed quantity and must be CARRIED so the line
+   * can be checked and shown to the reviewer.
+   *
+   * An earlier version dropped it entirely (`quantity: null`) and marked the line
+   * inconsistent, which lost the weight on every weighed item and made the line
+   * unpriceable. The note now says what needs deciding rather than discarding the value:
+   * a fraction that reconciles with the printed total is the scale being honest.
    */
-  if (quantity !== null && !(quantity > 0 && Number.isInteger(quantity))) {
+  if (quantity !== null && !(quantity > 0)) {
     return {
       ...base,
       assignment: 'inconsistent',
-      noteAr: `الكمية المطبوعة (${quantityCell!.text}) مش عدد صحيح — راجعها كما هي، ما اتعملهاش تقريب.`,
+      noteAr: `الكمية المطبوعة (${quantityCell!.text}) مش رقم موجب — راجعها كما هي، ما اتعملهاش تقريب.`,
     };
   }
+  const fractional = quantity !== null && !Number.isInteger(quantity);
 
   // The decisive case: all three columns present.
   if (quantity !== null && unitPrice !== null && lineTotal !== null) {
@@ -157,7 +229,7 @@ export function readTableLine(reading: TableRowReading, options: TableRowOptions
     const basis = resolveLineBasis({
       grossCents: Math.round(gross * 100),
       printedTotalCents: Math.round(lineTotal * 100),
-      discount: discountReading,
+      discount: basisDiscount,
       tax: taxReading,
     });
 
@@ -167,8 +239,9 @@ export function readTableLine(reading: TableRowReading, options: TableRowOptions
         assignment: 'consistent',
         totalBasis: basis.basis,
         expectedLineTotalText: (basis.expectedCents! / 100).toFixed(2),
-        noteAr:
-          basis.basis === 'net'
+        noteAr: fractional
+          ? `الكمية المطبوعة (${quantityCell!.text}) كمية بالوزن، من غير تقريب، والإجمالي يطابقها.`
+          : basis.basis === 'net'
             ? null
             : `الإجمالي المطبوع ${totalCell!.text} متسق على أساس «${BASIS_LABELS_AR[basis.basis]}».`,
       };

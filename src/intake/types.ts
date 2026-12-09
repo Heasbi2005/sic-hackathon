@@ -52,6 +52,12 @@ export type IssueCode =
   | 'SOURCE_UNREADABLE'
   | 'LINE_TAX_UNRESOLVED'
   | 'LINE_TAX_RATE_INVALID'
+  /**
+   * The reader was reachable-but-failing, or timed out. NOT the document's fault, and
+   * deliberately its own code: reporting it as `SOURCE_UNREADABLE` told the reviewer to
+   * re-shoot a photo that was fine.
+   */
+  | 'PROVIDER_UNAVAILABLE'
   | 'NO_LINES'
   | 'MISSING_SUPPLIER'
   | 'SUPPLIER_AMBIGUOUS'
