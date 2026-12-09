@@ -40,6 +40,19 @@ function printedCents(value: unknown): number | null {
 }
 
 /**
+ * A VAT rate is only a rate between 0 and 100.
+ *
+ * A printed «114%» is a misread or an amount; either way it must not scale every total
+ * on the invoice, so an implausible rate becomes null and validation reports it.
+ */
+function normaliseRate(value: unknown): number | null {
+  const rate =
+    typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value.replace(/[%٪\s]/g, '')) : NaN;
+  if (!Number.isFinite(rate)) return null;
+  return rate >= 0 && rate <= 100 ? rate : null;
+}
+
+/**
  * Infer the printed quantity unit when the document does not say.
  *
  * Evidence, strongest first. The printed LINE TOTAL is real evidence: an invoice
@@ -137,7 +150,27 @@ export function normalizeLine(
   const piecePrice = parseAmountCents(line.unitPrice);
   const cartonPrice = parseAmountCents(line.cartonPrice);
   const lineTotal = parseAmountCents(line.lineTotal);
-  const discount = parseAmountCents(line.discount);
+
+  /**
+   * Discount: a money amount OR a percentage, never silently converted.
+   *
+   * `line.discount` arrives as «10%» or «10.00». A rate is stored as a rate — turning
+   * it into an amount here would put a number on the record that the paper never
+   * printed, and the reviewer would have no way to tell.
+   */
+  const discountPercentMatch = typeof line.discount === 'string' ? /([%٪])\s*$/.test(line.discount.trim()) : false;
+  const discountAmount = discountPercentMatch ? { cents: null } : parseAmountCents(line.discount);
+  const discountRateRaw = discountPercentMatch
+    ? parseAmountCents(String(line.discount).replace(/[%٪]/g, '').trim()).cents
+    : null;
+  const discountRatePercent = discountRateRaw === null ? null : discountRateRaw / 100;
+
+  // VAT arrives already classified by the reader: `taxRatePercent` and `taxCents` are
+  // mutually exclusive, and both being null means the cell could not be read as either.
+  const taxRatePercent = normaliseRate(line.taxRatePercent);
+  const taxCents = typeof line.taxCents === 'number' && Number.isFinite(line.taxCents) ? Math.round(line.taxCents) : null;
+
+  const expectedLineTotal = parseAmountCents(line.expectedLineTotal);
 
   return {
     index,
@@ -150,7 +183,13 @@ export function normalizeLine(
     unitPriceCents: piecePrice.cents,
     cartonPriceCents: cartonPrice.cents,
     printedLineTotalCents: lineTotal.cents,
-    discountCents: discount.cents,
+    discountCents: discountAmount.cents,
+    discountRatePercent,
+    taxText: line.taxText ?? null,
+    taxRatePercent,
+    taxCents,
+    totalBasis: line.totalBasis ?? null,
+    expectedLineTotalCents: expectedLineTotal.cents,
     expiryDate: parseDocumentDate(line.expiryDate),
     unit: cleanText(line.unit, 20),
     productId: match.id,
@@ -202,6 +241,7 @@ export function buildCandidate(
   const totals: CandidateTotals = {
     subtotalCents: printedCents(extraction.fields.subtotal),
     discountCents: printedCents(extraction.fields.discountTotal),
+    taxCents: printedCents(extraction.fields.taxTotal),
     netTotalCents: printedCents(extraction.fields.netTotal),
     totalPieces: parseQuantity(extraction.fields.totalPieces).value,
   };

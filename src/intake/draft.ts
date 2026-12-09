@@ -174,21 +174,85 @@ export function validateCandidate(
     }
 
     // ---- printed line total vs computed ---------------------------------
+    /**
+     * Two ways a printed line total can be legitimate:
+     *
+     *  - it equals `quantity × unit price` (minus any discount), or
+     *  - the reader STATED the basis it was built on — «+ 14% VAT» — and the total
+     *    equals that recomputation.
+     *
+     * The second case is not a relaxation of the check: `expectedLineTotalCents` is
+     * only present when exactly one basis reproduced the printed number, and that
+     * basis is recorded. What it replaces is a false alarm: without it, every
+     * VAT-inclusive line on an A4 invoice was reported as a mismatch, because the
+     * comparison ignored the VAT column entirely.
+     *
+     * When the basis is unknown the comparison stays strict, and the issue says so.
+     */
     if (lineHasNumber(line.printedLineTotalCents) && line.quantityPieces !== null) {
       const unitCents = effectiveUnitPriceCents(line);
       if (unitCents !== null) {
         anyLineTotalPrinted = true;
         const computed = Math.round(unitCents * line.quantityPieces);
-        const discount = lineHasNumber(line.discountCents) ? line.discountCents : 0;
-        const expected = computed - discount;
-        if (Math.abs(expected - line.printedLineTotalCents) > CENT_TOLERANCE) {
+        const discountCents = lineHasNumber(line.discountCents) ? line.discountCents : 0;
+        const discountRate = lineHasNumber(line.discountRatePercent) ? line.discountRatePercent : null;
+        const discounted =
+          discountRate !== null ? Math.round(computed * (1 - discountRate / 100)) : computed - discountCents;
+
+        const taxRate = lineHasNumber(line.taxRatePercent) ? line.taxRatePercent : null;
+        const taxCents = lineHasNumber(line.taxCents) ? line.taxCents : null;
+        const withTax =
+          taxRate !== null
+            ? Math.round(discounted * (1 + taxRate / 100))
+            : taxCents !== null
+              ? discounted + taxCents
+              : discounted;
+
+        /**
+         * The set of totals this line can legitimately print. A basis is only accepted
+         * when the READER stated it (`totalBasis`), so an incidental match — a discount
+         * rate that happens to land on the printed number — cannot excuse a bad total.
+         */
+        const stated = line.totalBasis;
+        const printedCents = line.printedLineTotalCents;
+        /**
+         * The stated basis decides which recomputation must hold — not a list of
+         * everything that could match. Adding the VAT figure to the acceptable set
+         * "just in case" would let a genuinely wrong total pass whenever a VAT rate
+         * happened to be present.
+         */
+        const expected =
+          stated === 'plus_tax' || stated === 'less_discount_plus_tax'
+            ? withTax
+            : discounted;
+
+        if (Math.abs(expected - printedCents) > CENT_TOLERANCE) {
+          /**
+           * ONE code for this finding, whatever the basis was. «Unstated basis» and
+           * «wrong total» are the same fact to the reviewer — the printed total does
+           * not match the arithmetic — and `details.statedBasis` says which flavour
+           * without splitting the contract.
+           */
           issues.push(issueOf('LINE_TOTAL_MISMATCH', {
             ...at('lineTotal'),
             details: {
-              printedCents: line.printedLineTotalCents,
-              computedCents: expected,
-              deltaCents: line.printedLineTotalCents - expected,
+              printedCents,
+              computedCents: discounted,
+              withTaxCents: withTax,
+              taxRatePercent: taxRate,
+              discountRatePercent: discountRate,
+              statedBasis: stated,
+              deltaCents: printedCents - expected,
             },
+          }));
+        }
+
+        // A rate outside 0..100 never reaches the maths above (it is normalised to
+        // null), so its presence is itself the finding.
+        if (line.taxRatePercent === null && line.taxText && /[%٪]/.test(line.taxText)) {
+          issues.push(issueOf('LINE_TAX_RATE_INVALID', {
+            ...at('taxRatePercent'),
+            details: { printed: line.taxText },
           }));
         }
       }
@@ -205,7 +269,23 @@ export function validateCandidate(
       computedAllPieces += line.quantityPieces;
       const unitCents = effectiveUnitPriceCents(line);
       if (unitCents !== null) {
-        computedLineSum += Math.round(unitCents * line.quantityPieces) - (lineHasNumber(line.discountCents) ? line.discountCents : 0);
+        const gross = Math.round(unitCents * line.quantityPieces);
+        const afterDiscount = lineHasNumber(line.discountRatePercent)
+          ? Math.round(gross * (1 - line.discountRatePercent / 100))
+          : gross - (lineHasNumber(line.discountCents) ? line.discountCents : 0);
+        /**
+         * The sum this feeds is compared to a printed SUBTOTAL, which is normally
+         * pre-tax. A line whose stated basis INCLUDES tax is therefore added net of
+         * that tax — but only when the rate is known. When it is not, the line is added
+         * as-is and any resulting discrepancy is reported against the subtotal, which
+         * is the honest outcome: we did not know the number, so we did not invent one.
+         */
+        const includesTax = line.totalBasis === 'plus_tax' || line.totalBasis === 'less_discount_plus_tax';
+        const netOfTax =
+          includesTax && lineHasNumber(line.taxRatePercent)
+            ? Math.round(afterDiscount / (1 + line.taxRatePercent / 100))
+            : afterDiscount;
+        computedLineSum += netOfTax;
       }
     }
   }
@@ -213,32 +293,101 @@ export function validateCandidate(
   // ---- document totals vs printed ---------------------------------------
   const printedSubtotal = candidate.printed.subtotalCents;
   if (printedSubtotal !== null && anyLineTotalPrinted) {
-    // Compare against the PRINTED line totals (not the computed ones) so that a
-    // single mis-read line is reported once, on its own line.
-    const printedLinesSum = candidate.lines.reduce(
-      (sum, line) => sum + (lineHasNumber(line.printedLineTotalCents) ? line.printedLineTotalCents : 0),
-      0,
+    /**
+     * Compare against the PRINTED line totals (not the computed ones) so that a single
+     * mis-read line is reported once, on its own line.
+     *
+     * On a VAT invoice the printed subtotal is usually PRE-tax while the line totals
+     * include it, so the printed line totals are not directly summable. When every
+     * line's basis includes tax and states a rate, the lines are summed net of that
+     * tax and the subtotal is compared to that. When any line is missing a rate the
+     * comparison uses the printed totals unchanged — the discrepancy is then reported
+     * rather than hidden behind a guess.
+     */
+    const linesAllIncludeTax = candidate.lines.every(
+      line =>
+        !lineHasNumber(line.printedLineTotalCents) ||
+        ((line.totalBasis === 'plus_tax' || line.totalBasis === 'less_discount_plus_tax') &&
+          lineHasNumber(line.taxRatePercent)),
     );
-    if (Math.abs(printedSubtotal - printedLinesSum) > CENT_TOLERANCE) {
+    const printedLinesSum = candidate.lines.reduce((sum, line) => {
+      if (!lineHasNumber(line.printedLineTotalCents)) return sum;
+      if (linesAllIncludeTax && lineHasNumber(line.taxRatePercent)) {
+        return sum + Math.round(line.printedLineTotalCents / (1 + line.taxRatePercent / 100));
+      }
+      return sum + line.printedLineTotalCents;
+    }, 0);
+    const subtotalDelta = printedSubtotal - printedLinesSum;
+    if (Math.abs(subtotalDelta) > CENT_TOLERANCE) {
       issues.push(issueOf('SUBTOTAL_MISMATCH', {
         field: 'subtotal',
-        details: { printedCents: printedSubtotal, linesSumCents: printedLinesSum, deltaCents: printedSubtotal - printedLinesSum },
+        details: {
+          printedCents: printedSubtotal,
+          linesSumCents: printedLinesSum,
+          deltaCents: subtotalDelta,
+          linesNetOfTax: linesAllIncludeTax,
+        },
       }));
     }
   }
 
   const printedNet = candidate.printed.netTotalCents;
   const printedDiscount = candidate.printed.discountCents;
+
+  /**
+   * Document-level VAT: when the invoice prints a subtotal AND a VAT figure, the net
+   * total must be their sum.
+   *
+   * Checked separately from the discount-bearing `TOTAL_MISMATCH` because the two tell
+   * the reviewer different things: «the discount is wrong» vs «the VAT line does not
+   * add up». `printed.taxCents` is a CANDIDATE field only — it is never written to a
+   * draft, and the draft's own totals are still recomputed by `buildDraft`.
+   */
+  const printedTax = candidate.printed.taxCents;
+  if (printedSubtotal !== null && candidate.printed.netTotalCents !== null && printedTax !== null) {
+    const expectedNet = printedSubtotal + printedTax - (printedDiscount ?? 0);
+    if (Math.abs(expectedNet - candidate.printed.netTotalCents) > CENT_TOLERANCE) {
+      issues.push(issueOf('TOTAL_MISMATCH', {
+        field: 'taxTotal',
+        details: {
+          printedNetCents: candidate.printed.netTotalCents,
+          printedSubtotalCents: printedSubtotal,
+          printedDiscountCents: printedDiscount,
+          printedTaxCents: printedTax,
+          expectedNetCents: expectedNet,
+          reason: 'subtotal_plus_tax',
+        },
+      }));
+    }
+  }
+
   if (printedNet !== null && printedSubtotal !== null) {
-    const expectedNet = printedSubtotal - (printedDiscount ?? 0);
-    if (Math.abs(expectedNet - printedNet) > CENT_TOLERANCE) {
+    /**
+     * The net total must be reachable from the subtotal, and on a VAT invoice that
+     * includes the VAT line. Both routes are computed and the check passes when the
+     * printed figure equals either one — but WHICH route matched is recorded, so the
+     * reviewer can see whether VAT was part of the total.
+     *
+     * Before this, a correct 864.50 + 121.03 = 985.53 invoice was reported as
+     * `TOTAL_MISMATCH` purely because the validator only knew how to subtract a
+     * discount.
+     */
+    const afterDiscount = printedSubtotal - (printedDiscount ?? 0);
+    const candidates: Array<{ reason: string; cents: number }> = [{ reason: 'subtotal_minus_discount', cents: afterDiscount }];
+    if (printedTax !== null) {
+      candidates.push({ reason: 'subtotal_plus_tax', cents: afterDiscount + printedTax });
+    }
+    const matched = candidates.find(candidate => Math.abs(candidate.cents - printedNet) <= CENT_TOLERANCE);
+    if (!matched) {
       issues.push(issueOf('TOTAL_MISMATCH', {
         field: 'netTotal',
         details: {
           printedNetCents: printedNet,
           printedSubtotalCents: printedSubtotal,
           printedDiscountCents: printedDiscount,
-          deltaCents: printedNet - expectedNet,
+          printedTaxCents: printedTax,
+          expectedNetCents: afterDiscount,
+          deltaCents: printedNet - afterDiscount,
         },
       }));
     }

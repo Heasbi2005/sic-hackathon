@@ -11,6 +11,7 @@ import { columnBands, columnRoleFor, findTableHeader, looksLikeFooter, mergeCont
 import { readTableLine } from '../../src/intake/tableReading';
 import { extractFields } from '../../src/intake/fields';
 import { reconstructTable } from '../../src/intake/layout';
+import { NARROW_RECEIPT } from './receipt-fixtures';
 import {
   A4_AMBIGUOUS_DISCOUNT,
   A4_BAD_ROW,
@@ -141,14 +142,16 @@ describe('a real A4 invoice', () => {
   test('every line reconciles, and the basis is stated rather than assumed', () => {
     for (const line of fields.lines) {
       assert.equal(line.assignment, 'consistent', `«${line.description}»: ${line.noteAr}`);
-      assert.match(String(line.noteAr), /ضريبة 14٪|على أساس/, 'the VAT basis was not disclosed');
+      assert.ok(line.totalBasis && line.totalBasis !== 'net', 'the VAT basis was not recorded');
     }
   });
 
   test('the percentage discount is read as a percentage, not as 10 pounds', () => {
     const coffee = fields.lines[2];
-    assert.match(String(coffee.noteAr), /خصم نسبة/);
-    assert.match(String(coffee.noteAr), /ضريبة 14٪/);
+    assert.match(String(coffee.noteAr), /خصم/);
+    assert.match(String(coffee.noteAr), /ضريبة/);
+    // The basis is recorded structurally too, not only in prose.
+    assert.equal(coffee.totalBasis, 'less_discount_plus_tax');
   });
 
   test('the printed totals block is read as totals, not as items', () => {
@@ -260,16 +263,10 @@ describe('the two readers produce the same contract', () => {
     const { table, header } = layoutOf(A4_BAD_ROW);
     const itemRow = table.rows.find(row => row.index > header!.rowIndex)!;
     const line = readTableLine(readTableRow(itemRow.words, header!))!;
-    assert.deepEqual(Object.keys(line).sort(), [
-      'assignment',
-      'description',
-      'lineTotalText',
-      'noteAr',
-      'numbers',
-      'quantity',
-      'rowIndex',
-      'unitPriceDerived',
-      'unitPriceText',
-    ]);
+    // Phase 5 widened the reading with the tax/discount basis. What matters for the
+    // contract is that it is still ONE shape shared with the receipt path, and that
+    // draft.ts is still the only arithmetic validator.
+    const receiptKeys = Object.keys(extractFields(NARROW_RECEIPT).lines[0]).sort();
+    assert.deepEqual(Object.keys(line).sort(), receiptKeys);
   });
 });

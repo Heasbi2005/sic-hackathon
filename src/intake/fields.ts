@@ -29,6 +29,7 @@
 
 import { reconstructTable, type LayoutRow, type ReconstructedTable } from './layout';
 import { findTableHeader, mergeContinuations, readTableRow, type TableHeader } from './columns';
+import type { TotalBasis } from './types';
 import { readTableLine } from './tableReading';
 import { FIELD_LABELS, LABEL_PRECEDENCE, NON_ITEM_WORDS, type LabelField } from './labels';
 import { normalizeArabic, normalizeDigits, normalizeWords } from './normalize';
@@ -66,6 +67,34 @@ export interface ReceiptLineReading {
    * as if it were printed, so this flag travels with the line.
    */
   unitPriceDerived: boolean;
+  /**
+   * Discount cells as PRINTED and what they could mean.
+   *
+   * `discountText` is the paper's text. `discountRatePercent` and `discountCents` are
+   * the two readings, and at most one is set: a printed «10%» sets the rate, a printed
+   * «10.00» sets the amount (a plain «10» leaves BOTH null and the note says why).
+   */
+  discountText?: string | null;
+  discountRatePercent?: number | null;
+  discountCents?: number | null;
+  /** Tax cells as printed and the one reading of them, same rules as the discount. */
+  taxLineText?: string | null;
+  taxRatePercent?: number | null;
+  taxCents?: number | null;
+  /**
+   * How the printed total was built, and what it would be under that basis.
+   *
+   * Only set when EXACTLY ONE basis produces the printed total. `null` with a note
+   * means the row is internally inconsistent. This is what lets validation tell
+   * "the invoice includes VAT" apart from "the OCR misread the total".
+   */
+  totalBasis?: TotalBasis | null;
+  expectedLineTotalText?: string | null;
+  /** Unit and expiry as printed on this row, when the table had those columns. */
+  unitText?: string | null;
+  expiryText?: string | null;
+  /** Barcode as printed on this row, when the table had a barcode column. */
+  barcodeText?: string | null;
   /** Human-facing note when the numbers do not settle it. */
   noteAr: string | null;
 }
@@ -310,6 +339,25 @@ export function readLine(row: LayoutRow): ReceiptLineReading | null {
     lineTotalText: null,
     assignment: 'unresolved',
     unitPriceDerived: false,
+    /**
+     * Present on BOTH readers with the same keys, explicitly null.
+     *
+     * The receipt path has no discount or VAT columns, so these are always null here —
+     * but they are set rather than omitted so the two readers emit one shape. Leaving
+     * them undefined made `Object.keys` differ between a receipt line and a table line,
+     * which is exactly the kind of drift that makes a downstream consumer branch.
+     */
+    discountText: null,
+    discountRatePercent: null,
+    discountCents: null,
+    taxLineText: null,
+    taxRatePercent: null,
+    taxCents: null,
+    totalBasis: null,
+    expectedLineTotalText: null,
+    unitText: null,
+    expiryText: null,
+    barcodeText: null,
     noteAr: null,
   };
 

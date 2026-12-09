@@ -61,6 +61,31 @@ export function toRawLine(reading: ReceiptLineReading, page: number): RawLine {
     quantityMode: 'pieces',
     unitPrice: reading.unitPriceText,
     lineTotal: reading.lineTotalText,
+    /**
+     * Discount and VAT travel with the line, in the form the paper used.
+     *
+     * These were dropped here in Phases 1–4: the reader worked out that a line had a
+     * 10% discount and 14% VAT, and then handed downstream only the total. The
+     * validator then compared `quantity × price` to a VAT-inclusive total and flagged
+     * every line on the invoice as a mismatch — a false alarm produced by our own loss
+     * of information, which is worse than not reading the columns at all.
+     *
+     * Only RATE or AMOUNT is passed for each, never a guess between them.
+     */
+    discount:
+      reading.discountCents !== null && reading.discountCents !== undefined
+        ? (reading.discountCents / 100).toFixed(2)
+        : reading.discountRatePercent !== null && reading.discountRatePercent !== undefined
+          ? `${reading.discountRatePercent}%`
+          : null,
+    taxText: reading.taxLineText ?? null,
+    taxRatePercent: reading.taxRatePercent ?? null,
+    taxCents: reading.taxCents ?? null,
+    totalBasis: reading.totalBasis ?? null,
+    expectedLineTotal: reading.expectedLineTotalText ?? null,
+    barcode: reading.barcodeText ?? null,
+    unit: reading.unitText ?? null,
+    expiryDate: reading.expiryText ?? null,
     page,
   };
 }
@@ -157,6 +182,13 @@ export function extractFromOcr(pages: OcrPageResult[], options: ReceiptExtractio
   if (subtotal) fields.subtotal = subtotal;
   const discount = pick(fields => fields.discountText);
   if (discount) fields.discountTotal = discount;
+  /**
+   * The document-level VAT figure. Without this the subtotal + VAT = net check in
+   * `draft.ts` has nothing to check against, so a printed VAT total was read and then
+   * silently dropped.
+   */
+  const taxTotal = pick(fields => fields.taxText);
+  if (taxTotal) fields.taxTotal = taxTotal;
   const netTotal = pick(fields => fields.netTotalText);
   if (netTotal) fields.netTotal = netTotal;
   // The remaining/paid columns are not part of the shared header contract, so they

@@ -27,6 +27,7 @@
  */
 
 import { cellOf, type ColumnRole, type TableRowReading } from './columns';
+import { amountCentsOf, classifyCell, rateOf, readPercentOrAmount, resolveLineBasis, BASIS_LABELS_AR } from './tax';
 import { looksNumeric, numericValue, type ReceiptLineReading } from './fields';
 
 /** Arithmetic agreement tolerance, in currency units. Same rule as the receipt path. */
@@ -92,16 +93,15 @@ export function readTableLine(reading: TableRowReading, options: TableRowOptions
   if (!hasAnyPrice) return null;
   if (!description && !barcodeCell) return null;
 
-  /**
-   * A percentage sign is part of the cell's meaning, not noise. «14%» is not a VAT
-   * amount of 14 pounds, and «10%» is not a discount of 10 pounds — treating them as
-   * money is how a 985.53 invoice reads as inconsistent on every line.
-   */
   const quantity = numberOf(quantityCell);
   const unitPrice = numberOf(priceCell);
   const lineTotal = numberOf(totalCell);
-  const discount = numberOf(discountCell);
-  const tax = numberOf(taxCell);
+  /**
+   * Discount and VAT are read by `tax.ts`, which decides rate-vs-amount ONCE for the
+   * whole pipeline and refuses to pick when the cell could be either.
+   */
+  const discountReading = readPercentOrAmount(discountCell);
+  const taxReading = readPercentOrAmount(taxCell);
 
   const base: ReceiptLineReading = {
     rowIndex: reading.rowIndex,
@@ -114,6 +114,19 @@ export function readTableLine(reading: TableRowReading, options: TableRowOptions
     lineTotalText: totalCell ? totalCell.text : null,
     assignment: 'unresolved',
     unitPriceDerived: false,
+    discountText: discountCell ? discountCell.text : null,
+    discountRatePercent: rateOf(discountReading),
+    discountCents: amountCentsOf(discountReading),
+    taxLineText: taxCell ? taxCell.text : null,
+    taxRatePercent: rateOf(taxReading),
+    taxCents: amountCentsOf(taxReading),
+    unitText: unitCell ? unitCell.text : null,
+    expiryText: cellOf(reading, 'expiry')?.text ?? null,
+    barcodeText: barcodeCell ? barcodeCell.text : null,
+    // Explicit nulls, not omissions: a line whose total could not be explained and a
+    // line that was never checkable must still emit the same key set as any other.
+    totalBasis: null,
+    expectedLineTotalText: null,
     noteAr: null,
   };
 
@@ -130,75 +143,63 @@ export function readTableLine(reading: TableRowReading, options: TableRowOptions
     };
   }
 
-  // The decisive case: all three columns present. There is exactly one assignment to
-  // check, and it either holds or it does not.
+  // The decisive case: all three columns present.
   if (quantity !== null && unitPrice !== null && lineTotal !== null) {
     const gross = quantity * unitPrice;
     /**
-     * What the printed total can legitimately be, given the discount and tax columns:
+     * Ask `tax.ts` which basis, if any, reproduces the printed total.
      *
-     *   preTaxMoney   gross − discount(money)
-     *   preTaxPercent gross × (1 − discount%/100)
-     *   withVat       preTax × (1 + tax%/100)
-     *
-     * A VAT column whose cell carries a `%` is a RATE, so it says how the total was
-     * built, not what it should equal. A VAT column holding a money amount is treated
-     * as informational only: the amount could be per line or for the whole invoice, and
-     * deciding which would be inventing a business rule.
+     * It returns `stated` only when exactly one basis fits. When two fit — a bare
+     * discount «10» on a 100.00 line reads as 10 pounds or 10 percent — the result is
+     * `ambiguous` and no basis is recorded. Nothing here chooses the explanation that
+     * happens to work.
      */
-    const taxRate = isPercent(taxCell) && tax !== null && tax > 0 && tax <= 100 ? tax : null;
+    const basis = resolveLineBasis({
+      grossCents: Math.round(gross * 100),
+      printedTotalCents: Math.round(lineTotal * 100),
+      discount: discountReading,
+      tax: taxReading,
+    });
 
-    const candidates: Array<{ label: string; value: number }> = [];
-    if (discount === null) {
-      candidates.push({ label: 'الإجمالي كما هو', value: gross });
-    } else if (isPercent(discountCell)) {
-      // An explicit `%` settles it: this is a rate.
-      candidates.push({ label: 'بعد خصم نسبة', value: gross * (1 - discount / 100) });
-    } else {
-      /**
-       * A bare number could be money OR a percentage — the same printed «10» on a
-       * 100.00 line gives 90.00 either way. Both readings are therefore counted, and
-       * if both reconcile the line is `unresolved`. An earlier version asked only
-       * "does it have a % sign" and picked money, which turned a genuine ambiguity
-       * into a claim.
-       */
-      candidates.push({ label: 'بعد خصم مبلغ', value: gross - discount });
-      if (discount > 0 && discount <= 100) {
-        candidates.push({ label: 'بعد خصم نسبة', value: gross * (1 - discount / 100) });
-      }
-    }
-    // The VAT-inclusive reading is only offered when the VAT column is a RATE. Adding
-    // it unconditionally would let a document with an unexplained 14% column "fit"
-    // whichever total it printed.
-    const withTax = taxRate !== null
-      ? candidates.map(candidate => ({ label: `${candidate.label} + ضريبة ${taxRate}٪`, value: candidate.value * (1 + taxRate / 100) }))
-      : [];
-    const all = [...candidates, ...withTax];
-
-    const fitting = all.filter(candidate => near(candidate.value, lineTotal));
-    if (fitting.length === 1) {
+    if (basis.status === 'stated' && basis.basis) {
       return {
         ...base,
         assignment: 'consistent',
+        totalBasis: basis.basis,
+        expectedLineTotalText: (basis.expectedCents! / 100).toFixed(2),
         noteAr:
-          fitting[0].label === 'الإجمالي كما هو'
+          basis.basis === 'net'
             ? null
-            : `الإجمالي المطبوع ${totalCell!.text} متسق على أساس «${fitting[0].label}».`,
+            : `الإجمالي المطبوع ${totalCell!.text} متسق على أساس «${BASIS_LABELS_AR[basis.basis]}».`,
       };
     }
-    if (fitting.length > 1) {
-      // Two readings fit the same printed number: the column cannot be resolved, and
-      // picking one would be a preference rather than a fact.
+
+    if (basis.status === 'ambiguous') {
       return {
         ...base,
         assignment: 'unresolved',
-        noteAr: `أرقام السطر تنفع بأكتر من تفسير (${fitting.map(candidate => candidate.label).join(' / ')}). ما اخترناش واحد؛ راجع نوع الخصم والضريبة.`,
+        noteAr: `أرقام السطر تنفع بأكتر من تفسير (${basis.matches
+          .map(match => BASIS_LABELS_AR[match.basis])
+          .join(' / ')}). ما اخترناش واحد؛ راجع نوع الخصم والضريبة.`,
       };
     }
+
+    // A VAT cell that could be a rate OR an amount blocks the whole line: the same
+    // printed total is reachable two ways and the paper does not say which.
+    if (classifyCell(taxReading) === 'both') {
+      return {
+        ...base,
+        assignment: 'unresolved',
+        noteAr: `خانة الضريبة «${taxReading.text}» تنفع نسبة أو مبلغ، وما فيش حاجة في السطر تحدد أي واحد. راجعها قبل الحفظ.`,
+      };
+    }
+
     return {
       ...base,
       assignment: 'inconsistent',
-      noteAr: `الكمية × سعر الوحدة مش مطابقة لإجمالي السطر المطبوع${taxRate !== null ? ' حتى بعد حساب الضريبة' : ''}. راجع الأرقام قبل الحفظ.`,
+      noteAr: `الكمية × سعر الوحدة مش مطابقة لإجمالي السطر المطبوع${
+        rateOf(taxReading) !== null ? ' حتى بعد حساب الضريبة' : ''
+      }. راجع الأرقام قبل الحفظ.`,
     };
   }
 

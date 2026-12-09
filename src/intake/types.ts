@@ -42,8 +42,16 @@ export interface ValidationIssue {
   details?: Record<string, unknown>;
 }
 
+/**
+ * How a printed line total was built, when the reader could state it.
+ * Kept in its own union so the validator can branch without string matching.
+ */
+export type TotalBasis = 'net' | 'plus_tax' | 'less_discount' | 'less_discount_plus_tax';
+
 export type IssueCode =
   | 'SOURCE_UNREADABLE'
+  | 'LINE_TAX_UNRESOLVED'
+  | 'LINE_TAX_RATE_INVALID'
   | 'NO_LINES'
   | 'MISSING_SUPPLIER'
   | 'SUPPLIER_AMBIGUOUS'
@@ -104,6 +112,31 @@ export interface RawLine {
   cartonPrice?: string | number | null;
   lineTotal?: string | number | null;
   discount?: string | number | null;
+  /**
+   * VAT as printed on the LINE, and whether it is a rate or an amount.
+   *
+   * `taxText` keeps the printed form («14%», «14.00») so the reviewer sees what the
+   * paper said; `taxRatePercent` and `taxCents` are the two ways it can be read, and
+   * at most one of them is set. A line where BOTH readings are possible carries
+   * neither — the ambiguity is reported instead of resolved.
+   */
+  taxText?: string | null;
+  taxRatePercent?: number | null;
+  taxCents?: number | null;
+  /**
+   * How the printed line total was built, when the reader could determine it.
+   * `null` means "not stated", which the validator treats as "do not accept any
+   * total that does not equal quantity × unit price".
+   */
+  totalBasis?: 'net' | 'plus_tax' | 'less_discount' | 'less_discount_plus_tax' | null;
+  /**
+   * The line total as RECOMPUTED from the stated basis, printed form unchanged.
+   *
+   * Omitted when the reader could not state the basis, or when two bases produced the
+   * same printed number. The validator compares this to `lineTotal` and treats a
+   * difference as a finding, never as a correction.
+   */
+  expectedLineTotal?: string | number | null;
   expiryDate?: string | null;
   unit?: string | null;
   page?: number | null;
@@ -125,7 +158,25 @@ export interface CandidateLine {
   cartonPriceCents: number | null;
   /** Line total as PRINTED, for comparison only. */
   printedLineTotalCents: number | null;
+  /**
+   * Discount as a MONEY amount, or null when the document printed a percentage.
+   *
+   * A percentage is NOT converted to money here. `unitPriceCents × quantityPieces`
+   * is the gross, and a rate can be applied to it at validation time — but converting
+   * it into a stored amount would mean the record contains a number the paper never
+   * printed.
+   */
   discountCents: number | null;
+  /** Discount as a printed percentage, when the document stated one. */
+  discountRatePercent: number | null;
+  /** VAT as printed, and the at-most-one interpretation of it. */
+  taxText: string | null;
+  taxRatePercent: number | null;
+  taxCents: number | null;
+  /** Basis for the printed line total, when the reader could state it. */
+  totalBasis: TotalBasis | null;
+  /** Line total recomputed from `totalBasis`; null when no basis was stated. */
+  expectedLineTotalCents: number | null;
   expiryDate: string | null;
   unit: string | null;
   productId: string | null;
@@ -138,6 +189,8 @@ export interface CandidateLine {
 export interface CandidateTotals {
   subtotalCents: number | null;
   discountCents: number | null;
+  /** VAT printed at document level, when the invoice states one. */
+  taxCents: number | null;
   netTotalCents: number | null;
   totalPieces: number | null;
 }
@@ -176,6 +229,7 @@ export interface ExtractionResult {
     currency?: string | null;
     subtotal?: string | number | null;
     discountTotal?: string | number | null;
+    taxTotal?: string | number | null;
     netTotal?: string | number | null;
     totalPieces?: string | number | null;
     notes?: string | null;
