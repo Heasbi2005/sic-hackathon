@@ -167,7 +167,7 @@ export function buildCalculationSteps(action: InventoryPlanAction): {
         current && proposed ? `السعر الجديد ${proposed} بدل ${current}.` : '',
         qty ? `الكمية المشمولة: ${qty} وحدة.` : '',
       ].filter(Boolean),
-      result: qty && proposed ? `النتيجة: ${qty} وحدة بالسعر ${proposed}.` : action.calculationTrace.result,
+      result: qty && proposed ? `النتيجة: ${qty} وحدة بالسعر ${proposed}.` : traceResult(action),
     };
   }
 
@@ -178,10 +178,23 @@ export function buildCalculationSteps(action: InventoryPlanAction): {
       atRisk ? `قيمة المخزون المعرّض: ${atRisk}.` : '',
       cost ? `تكلفة الوحدة: ${cost}.` : '',
     ].filter(Boolean),
-    result: action.calculationTrace.result
+    result: traceResult(action)
       .replace(/\bproposed at\b/gi, 'بسعر مقترح')
       .replace(/\boff\b/gi, 'خصم من'),
   };
+}
+
+/**
+ * The trace result, or a plain fallback.
+ *
+ * A stored action can legitimately carry no `result` — older records, or a
+ * candidate that produced no summary sentence. Reading it directly threw inside
+ * the render tree and blanked the entire plan tab, so one malformed action hid
+ * every other recommendation. Explanations degrade; they do not crash.
+ */
+function traceResult(action: InventoryPlanAction): string {
+  const raw = (action.calculationTrace as { result?: unknown } | undefined)?.result;
+  return typeof raw === 'string' && raw.trim() ? raw : 'لا يوجد وصف محفوظ لهذا الحساب.';
 }
 
 /**

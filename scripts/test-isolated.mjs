@@ -5,7 +5,10 @@ import path from 'node:path';
 const root=await mkdtemp(path.join(tmpdir(),'v-inventory-tests-'));
 const project=process.cwd();
 try {
- for(const name of ['server','src','tests','scripts','supabase']) await cp(path.join(project,name),path.join(root,name),{recursive:true});
+ // `docs` is copied too: tests assert on repository artifacts (the presentation
+ // deck, the setup checklist), and a test that cannot see the file it guards is
+ // worse than no test. It is markdown and HTML only.
+ for(const name of ['server','src','tests','scripts','supabase','docs']) await cp(path.join(project,name),path.join(root,name),{recursive:true});
  for(const name of ['package.json','tsconfig.json','vite.config.ts']) await cp(path.join(project,name),path.join(root,name));
  await mkdir(path.join(root,'data'));
  await symlink(path.join(project,'node_modules'),path.join(root,'node_modules'),process.platform==='win32'?'junction':'dir');

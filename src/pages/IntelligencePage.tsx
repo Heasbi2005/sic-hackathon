@@ -42,6 +42,12 @@ import type {
   PriorityClass,
 } from '../intelligence/types';
 import { explainEmptyPlan } from '../intelligence/planEmptyState';
+import { buildDecisionBrief } from '../intelligence/decisionBrief';
+import { summarizeWarnings } from '../intelligence/warningGuide';
+import { groupFixesByProduct, type ProductFixGroup } from '../intelligence/warningFix';
+import { DataFixDialog } from '../components/intelligence/DataFixDialog';
+import { BulkFixDialog } from '../components/intelligence/BulkFixDialog';
+import { buildAuditBundle, auditBundleFilename } from '../intelligence/auditBundle';
 import {
   buildCalculationSteps,
   buildWhyExplanation,
@@ -507,6 +513,9 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const [archiveExpanded, setArchiveExpanded] = useState(false);
   const [showPlanInfo, setShowPlanInfo] = useState(false);
   /** What the last run reused from earlier reviews, and what it could not. */
+  const [warningsCollapsed, setWarningsCollapsed] = useState(false);
+  const [fixTarget, setFixTarget] = useState<ProductFixGroup | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [carryInfo, setCarryInfo] = useState<{
     carried: Array<{ actionId: string; status: string; fromPlanId: string; reviewedBy?: string }>;
     notCarried: Array<{ actionId: string; previousStatus: string; reason: string }>;
@@ -691,6 +700,33 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     }
   };
 
+  /**
+   * Re-run the plan after a data fix, without the manual button's busy state (the
+   * dialog is already closed). The data is saved either way, so a failed
+   * recalculation must not read as a failed save.
+   */
+  const recalculateQuietly = async () => {
+    if (!plan) return;
+    try {
+      const res = await apiFetch(
+        `/api/intelligence/plans/${encodeURIComponent(plan.id)}/recalculate`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) },
+        currentUser?.id,
+      );
+      const payload = await res.json().catch(() => ({}));
+      if (res.ok && payload?.plan) {
+        setPlan(payload.plan as InventoryPlan);
+        setSelectedIds(new Set());
+        await load();
+        showToast('تم حفظ البيانات وتحديث الخطة', 'success');
+      } else {
+        showToast('تم حفظ البيانات. تعذر تحديث الخطة — اضغط «إعادة حساب».', 'info');
+      }
+    } catch {
+      showToast('تم حفظ البيانات. تعذر تحديث الخطة — اضغط «إعادة حساب».', 'info');
+    }
+  };
+
   const recalculate = async () => {
     if (!plan) return;
     setBusyAction('recalculate');
@@ -721,15 +757,26 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     }
   };
 
+  /**
+   * The export is the audit record, so it carries more than the plan object: the
+   * versions needed to reproduce the numbers, and the capability notes that are
+   * deliberately kept OFF the screen. "No reservations" is true of every tenant on
+   * every plan; leaving it under a warning icon on every plan teaches the reader
+   * to skip the warning area, which is where the one fixable problem appears. It
+   * must not be deleted, though — an auditor reviewing a price recommendation
+   * needs to know the engine could not see reserved stock when it made it.
+   */
   const exportPlan = () => {
     if (!plan) return;
-    const blob = new Blob([JSON.stringify(plan, null, 2)], { type: 'application/json' });
+    const bundle = buildAuditBundle(plan, new Date().toISOString());
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `inventory-plan-${plan.analysisDate}-${plan.planHash.slice(0, 8)}.json`;
+    anchor.download = auditBundleFilename(plan);
     anchor.click();
     URL.revokeObjectURL(url);
+    showToast('تم تصدير الخطة للسجلات', 'success');
   };
 
   const filterChips = useMemo(() => {
@@ -780,6 +827,27 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
 
     return { needsDecision, readyToExecute, archive };
   }, [sortedVisibleActions]);
+
+  // The synthesis the screen never did: what to do first, how much of the money
+  // is actually actionable, and what is blocking the rest.
+  const brief = useMemo(() => buildDecisionBrief(plan, 4), [plan]);
+  // "7 تحذيرات" was 5 design notes and 2 fixable data gaps. Split them.
+  const warningSummary = useMemo(() => summarizeWarnings(plan?.dataQuality), [plan?.dataQuality]);
+
+  /**
+   * The products whose missing price/cost is blocking pricing decisions.
+   *
+   * Names come from the plan's own actions, so the dialog says "كيك شوكولاتة"
+   * rather than a product id — the plan already knows the name it used when it
+   * decided to block.
+   */
+  const fixGroups = useMemo(() => {
+    const names: Record<string, string> = {};
+    for (const action of plan?.actions ?? []) {
+      if (action.productId && action.productName) names[action.productId] = action.productName;
+    }
+    return groupFixesByProduct(warningSummary.data, names);
+  }, [warningSummary.data, plan?.actions]);
 
   const openExpectedRecoveryCents = useMemo(() => {
     if (!plan) return 0;
@@ -919,8 +987,11 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                     return (
                       <React.Fragment key={action.id}>
                         <tr
+                          // Stable id so the brief's "افتح القرار" can scroll to
+                          // the exact row it is talking about.
+                          id={`action-${action.id}`}
                           onClick={() => setExpandedId(isOpen ? null : action.id)}
-                          className="group h-[72px] min-h-[72px] cursor-pointer transition-colors duration-150 hover:bg-surface-muted/40"
+                          className="group h-[72px] min-h-[72px] cursor-pointer scroll-mt-24 transition-colors duration-150 hover:bg-surface-muted/40"
                         >
                           <td className="px-4 py-3 align-middle">
                             <div className="flex items-start gap-2.5">
@@ -1269,8 +1340,132 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             </div>
           )}
 
-          {/* Filter Chips (single row) */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {/*
+            The warnings, split by what the reader can do about them. Before this
+            the page listed raw codes flat, so five permanent design notes looked
+            like five faults in the tenant's own inventory and buried the two real
+            data gaps. Fixable items get a route to the screen that fixes them.
+          */}
+          {warningSummary.totalCount > 0 && !warningsCollapsed && (
+            <div className="rounded-lg border border-border-default bg-surface-card p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {warningSummary.actionableCount > 0 ? (
+                    <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
+                  )}
+                  <span className="text-sm font-medium text-text-heading">{warningSummary.headline}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  {fixGroups.length > 0 && isAdmin && !isViewer && (
+                    <button
+                      type="button"
+                      // One product is not a batch: open the focused dialog rather
+                      // than a one-row table dressed up as bulk editing.
+                      onClick={() => (fixGroups.length === 1 ? setFixTarget(fixGroups[0]) : setBulkOpen(true))}
+                      className="cursor-pointer rounded-md border border-brand-600 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
+                    >
+                      {fixGroups.length === 1 ? 'استكمل البيانات' : `استكمل ${fixGroups.length} أصناف مرة واحدة`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setWarningsCollapsed(true)}
+                    className="cursor-pointer text-xs text-text-muted underline-offset-2 hover:text-text-heading hover:underline"
+                  >
+                    إخفاء
+                  </button>
+                </div>
+              </div>
+
+              {warningSummary.dataGroups.length > 0 && (
+                <ul className="mt-2.5 space-y-1.5">
+                  {warningSummary.dataGroups.map(group => (
+                    <li
+                      key={group.code}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/30 bg-warning-bg px-2.5 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-warning-text">
+                          {group.title}
+                          {group.productIds.length > 0 && (
+                            <span className="ms-1.5 text-xs font-normal tabular-nums ltr-isolate">
+                              ({group.productIds.length})
+                            </span>
+                          )}
+                        </div>
+                        {group.fix && (
+                          <div className="mt-0.5 text-xs leading-5 text-warning-text/90">{group.fix}</div>
+                        )}
+                      </div>
+                      {(() => {
+                        // Fix it here when we know how, rather than sending the
+                        // owner hunting for one product in the inventory screen.
+                        const target = fixGroups.find(
+                          candidate => candidate.codes.includes(group.code) && candidate.productId === group.productIds[0],
+                        ) ?? fixGroups.find(candidate => candidate.codes.includes(group.code));
+                        if (target && isAdmin && !isViewer) {
+                          return (
+                            <Button variant="outline" size="md" onClick={() => setFixTarget(target)}>
+                              استكمل البيانات
+                            </Button>
+                          );
+                        }
+                        if (!group.route) return null;
+                        return (
+                          <Button variant="outline" size="md" onClick={() => navigate(group.route!.href)}>
+                            {group.route.label}
+                          </Button>
+                        );
+                      })()}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {/*
+                Capability notes are NOT listed here. "No reservations", "no
+                warehouse dimension", "no price elasticity" are true of every
+                tenant on every plan, so showing them under a warning icon every
+                single time teaches the reader to skip the warning area — which is
+                exactly where the one fixable problem appears. They still reach the
+                audit trail through «تصدير».
+              */}
+              {warningSummary.design.length + warningSummary.info.length > 0 && warningSummary.data.length === 0 && (
+                <p className="mt-2 text-xs leading-5 text-text-muted">
+                  {warningSummary.design.length + warningSummary.info.length} ملاحظات على قدرات النظام مسجّلة في ملف
+                  التصدير — لا شيء يحتاج إجراءً منك.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/*
+            Filter Chips (single row).
+            They look like tabs and act like filters, but nothing said so: a click
+            narrowed the list with no announcement. Now the state is written out
+            above them, and picking a category with no matches says "filtered"
+            rather than showing the empty-plan screen.
+          */}
+          <div id="plan-actions" className="scroll-mt-24">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-text-muted">
+                {filter === 'all'
+                  ? `كل التوصيات (${plan.actions.length}) — اضغط على تصنيف للتصفية`
+                  : `معروض ${sortedVisibleActions.length} من ${plan.actions.length} — ${CONDITION_LABELS[filter] || filter}`}
+              </span>
+              {filter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setFilter('all')}
+                  className="cursor-pointer text-xs font-medium text-brand-600 underline-offset-2 hover:underline"
+                >
+                  إلغاء التصفية
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => setFilter('all')}
@@ -1314,32 +1509,195 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 </button>
               );
             })}
+            </div>
           </div>
 
           {/*
-            What the analysis actually covered. The plan already carried these
-            numbers in `summary` and the page never showed them, so "the result
-            is not what we did" was a fair complaint: the only evidence on screen
-            was a one-line subtitle.
+            The brief. A plan with 15 recommendations, all equally prominent,
+            never answered the three questions a shop owner actually has on
+            opening it: what do I do first, how much of this money can I act on,
+            and why can't I act on the rest. `buildDecisionBrief` derives that
+            from facts already in the plan; this only presents it.
           */}
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              { label: 'أصناف تم تحليلها', value: plan.summary?.productsAnalyzed },
-              { label: 'تحتاج إجراء', value: plan.summary?.actionsProposed },
-              { label: 'حرجة', value: plan.summary?.criticalIssues },
-              { label: 'تحذيرات بيانات', value: plan.summary?.dataQualityWarnings },
-            ].map(stat => (
-              <div
-                key={stat.label}
-                className="rounded-md border border-border-default bg-surface-card px-3 py-2"
-              >
-                <dt className="text-xs text-text-muted">{stat.label}</dt>
-                <dd className="mt-0.5 text-lg font-bold tabular-nums text-text-heading ltr-isolate">
-                  {typeof stat.value === 'number' ? stat.value.toLocaleString('en-US') : '—'}
-                </dd>
+          {brief && (
+            <div className="rounded-lg border border-border-default bg-surface-card p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-base font-semibold text-text-heading">{brief.headline}</h2>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {/*
+                    People try to click these counts. They now filter the list and
+                    scroll to it, so the number and the rows it describes are never
+                    out of sight of each other.
+                  */}
+                  {brief.byCondition.slice(0, 5).map(entry => {
+                    const isActive = filter === entry.condition;
+                    const label = CONDITION_LABELS[entry.condition as ConditionType] || entry.condition;
+                    return (
+                      <button
+                        key={entry.condition}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          setFilter(isActive ? 'all' : (entry.condition as ConditionType));
+                          document.getElementById('plan-actions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        title={isActive ? 'إلغاء التصفية' : `اعرض ${entry.count} ${label} فقط`}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors duration-150 ${
+                          isActive
+                            ? 'border-surface-dark bg-surface-dark font-semibold text-text-on-dark'
+                            : 'border-transparent bg-surface-muted text-text-body hover:border-border-strong hover:text-text-heading'
+                        }`}
+                      >
+                        {label}
+                        <span className="font-semibold tabular-nums ltr-isolate">{entry.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            ))}
-          </dl>
+
+              <div className="mt-3 grid gap-2 md:grid-cols-3">
+                {/* 1. what to do first */}
+                <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
+                  <div className="text-xs font-medium text-text-muted">ابدأ بهذا</div>
+                  {brief.topAction ? (
+                    <>
+                      <div className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-text-heading">
+                        {brief.topAction.productName}
+                      </div>
+                      <div className="mt-0.5 text-xs text-text-muted">
+                        {ACTION_LABELS[brief.topAction.actionType as ActionType] || brief.topAction.actionType}
+                        {' · '}
+                        {CONDITION_LABELS[brief.topAction.condition as ConditionType] || brief.topAction.condition}
+                      </div>
+                      <div className="mt-1.5 text-sm font-semibold tabular-nums text-text-heading ltr-isolate">
+                        {formatMoneyEgp(brief.topAction.recoveredCents)}
+                        <span className="ms-1 text-xs font-normal text-text-muted">استرداد متوقع</span>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="md"
+                        className="mt-2 w-full"
+                        onClick={() => {
+                          setFilter('all');
+                          setExpandedId(brief.topAction!.actionId);
+                          document.getElementById(`action-${brief.topAction!.actionId}`)?.scrollIntoView({
+                            block: 'center',
+                          });
+                        }}
+                      >
+                        افتح القرار
+                      </Button>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-sm text-text-muted">لا شيء ينتظر قرارك الآن.</p>
+                  )}
+                </div>
+
+                {/* 2. the money, split honestly */}
+                <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
+                  <div className="text-xs font-medium text-text-muted">المال على الطاولة</div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-lg font-bold tabular-nums text-success-text ltr-isolate">
+                      {formatMoneyEgp(brief.actionableRecoveryCents)}
+                    </span>
+                    <span className="text-xs text-text-muted">قابل للتنفيذ الآن</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-sm font-semibold tabular-nums text-warning-text ltr-isolate">
+                      {formatMoneyEgp(brief.stuckRecoveryCents)}
+                    </span>
+                    <span className="text-xs text-text-muted">معلّق — يحتاج بيانات أو تنفيذاً يدوياً</span>
+                  </div>
+                  <div className="mt-1.5 border-t border-border-default pt-1.5 text-xs text-text-muted">
+                    الإجمالي على كل الإجراءات المفتوحة:{' '}
+                    <span className="font-semibold tabular-nums text-text-body ltr-isolate">
+                      {formatMoneyEgp(brief.openRecoveryCents)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 3. why the rest is stuck */}
+                <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
+                  <div className="text-xs font-medium text-text-muted">ما الذي يمنع تنفيذ الباقي</div>
+                  {brief.blocked.length === 0 && brief.dataBlockers.length === 0 ? (
+                    <p className="mt-1 text-sm text-success-text">لا يوجد مانع — كل الإجراءات قابلة للتنفيذ.</p>
+                  ) : (
+                    <>
+                      {brief.blocked.length > 0 && (
+                        <div className="mt-1 text-sm text-text-body">
+                          <span className="font-semibold tabular-nums ltr-isolate">{brief.blocked.length}</span>{' '}
+                          إجراء بلا مسار تنفيذ آلي — يُنفَّذ يدوياً بعد موافقتك.
+                        </div>
+                      )}
+                      {warningSummary.dataGroups.length > 0 && (
+                        <ul className="mt-1.5 space-y-1">
+                          {warningSummary.dataGroups.slice(0, 3).map(group => (
+                            <li key={group.code} className="text-xs leading-5 text-warning-text">
+                              <span className="font-semibold">
+                                {group.productIds.length > 0
+                                  ? `${group.productIds.length} × ${group.title}`
+                                  : group.title}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {brief.nextActions.length > 0 && (
+                <div className="mt-3">
+                  <div className="mb-1.5 text-xs font-medium text-text-muted">ثم بالترتيب</div>
+                  <ol className="divide-y divide-border-default rounded-md border border-border-default">
+                    {brief.nextActions.map(entry => (
+                      <li key={entry.actionId}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilter('all');
+                            setExpandedId(entry.actionId);
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-start transition-colors duration-150 hover:bg-surface-muted/50"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-text-heading">
+                              {entry.productName}
+                            </span>
+                            <span className="block truncate text-xs text-text-muted">
+                              {ACTION_LABELS[entry.actionType as ActionType] || entry.actionType}
+                              {entry.blockedReason ? ` · ${entry.blockedReason}` : ''}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-sm font-semibold tabular-nums text-text-body ltr-isolate">
+                            {formatMoneyEgp(entry.recoveredCents)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: 'أصناف تم تحليلها', value: plan.summary?.productsAnalyzed },
+                  { label: 'إجراءات مقترحة', value: plan.summary?.actionsProposed },
+                  { label: 'حرجة', value: plan.summary?.criticalIssues },
+                  { label: 'تحذيرات بيانات', value: plan.summary?.dataQualityWarnings },
+                ].map(stat => (
+                  <div key={stat.label} className="rounded-md border border-border-default px-2.5 py-1.5">
+                    <div className="text-[11px] text-text-muted">{stat.label}</div>
+                    <div className="text-base font-bold tabular-nums text-text-heading ltr-isolate">
+                      {typeof stat.value === 'number' ? stat.value.toLocaleString('en-US') : '—'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {sortedVisibleActions.length === 0 ? (
             /*
@@ -1510,6 +1868,31 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
           </div>
         )}
       </Dialog>
+
+      {/*
+        Inline fix for a blocked product field. On save we re-run the plan, because
+        the whole point of filling the field is that the recommendations it blocked
+        should now appear — leaving the plan stale would look like nothing happened.
+      */}
+      <BulkFixDialog
+        isOpen={bulkOpen}
+        groups={fixGroups}
+        onClose={() => setBulkOpen(false)}
+        userId={currentUser?.id}
+        onSaved={async () => {
+          setBulkOpen(false);
+          await recalculateQuietly();
+        }}
+      />
+
+      <DataFixDialog
+        group={fixTarget}
+        onClose={() => setFixTarget(null)}
+        userId={currentUser?.id}
+        onSaved={async () => {
+          await recalculateQuietly();
+        }}
+      />
     </PageContainer>
   );
 };
