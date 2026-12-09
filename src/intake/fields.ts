@@ -28,6 +28,8 @@
  */
 
 import { reconstructTable, type LayoutRow, type ReconstructedTable } from './layout';
+import { findTableHeader, mergeContinuations, readTableRow, type TableHeader } from './columns';
+import { readTableLine } from './tableReading';
 import { FIELD_LABELS, LABEL_PRECEDENCE, NON_ITEM_WORDS, type LabelField } from './labels';
 import { normalizeArabic, normalizeDigits, normalizeWords } from './normalize';
 import type { OcrLine } from './ocr/types';
@@ -68,6 +70,24 @@ export interface ReceiptLineReading {
   noteAr: string | null;
 }
 
+/**
+ * What a positional (tabular) read found, when the page had a real header row.
+ *
+ * `null` means the page was read as a receipt — one item per row, numbers in reading
+ * order. Keeping the distinction on the record lets the review screen say which rule
+ * produced the lines the reviewer is about to approve.
+ */
+export interface TableReport {
+  /** Column roles found in the header, left to right. */
+  roles: string[];
+  /** Header cells that matched no known column, for the ops log. */
+  unknownHeaders: string[];
+  /** Rows whose numbers could not be placed in a column, as printed. */
+  unplacedRows: string[];
+  /** How many wrapped-description rows were folded into the item above. */
+  merges: number;
+}
+
 export interface ExtractedFields {
   supplierName: string | null;
   /**
@@ -94,6 +114,8 @@ export interface ExtractedFields {
   /** Which labels were found but had no readable value. */
   labelsWithNoValue: LabelField[];
   table: ReconstructedTable;
+  /** Non-null when the page was read positionally from a column header. */
+  tableReport: TableReport | null;
 }
 
 /**
@@ -168,9 +190,33 @@ export function matchLabel(row: LayoutRow): { field: LabelField; value: string }
     const after = row.text.slice(Math.min(row.text.length, at + entry.normalized.length)).trim();
     const value = after.replace(/^[:：\-.،]\s*/, '').trim();
     if (!value) continue;
+    /**
+     * Strip label words that belong to the SAME label phrase but were not part of the
+     * matched entry, then take the amount.
+     *
+     * A totals row on an A4 invoice reads «المجموع قبل الضريبة 864.50». The match is on
+     * «المجموع», so the remainder starts with «قبل الضريبة 864.50» — and storing that
+     * as a subtotal would put words where the rest of the pipeline expects an amount.
+     * Only labels already in this row are removed, so a genuine description is never
+     * touched.
+     */
+    const cleanedValue = (() => {
+      let rest = value;
+      // Remove any other known label appearing before the first digit.
+      const firstDigit = rest.search(/\d|[٠-٩]/);
+      if (firstDigit <= 0) return rest;
+      const head = rest.slice(0, firstDigit);
+      const tail = rest.slice(firstDigit);
+      const headIsOnlyLabels = head
+        .split(/\s+/)
+        .filter(Boolean)
+        .every(word => matchLabelText(normalizeArabic(word)) || /^(قبل|بعد|غير|شامل|الصافي|صافي)$/.test(normalizeArabic(word)));
+      return headIsOnlyLabels ? tail.trim() : rest;
+    })();
+    if (!cleanedValue) continue;
     // A short generic label must be followed by something with a digit in it.
-    if (entry.normalized.length <= 4 && !/\d|[٠-٩]/.test(normalizeDigits(value))) continue;
-    return { field: entry.field, value };
+    if (entry.normalized.length <= 4 && !/\d|[٠-٩]/.test(normalizeDigits(cleanedValue))) continue;
+    return { field: entry.field, value: cleanedValue };
   }
   return null;
 }
@@ -404,15 +450,74 @@ export function extractFields(lines: OcrLine[]): ExtractedFields {
    * which is noise on a screen that has to be trusted.
    */
   const headerRowIndex = table.rows.find(row => isColumnHeader(row.text))?.index ?? -1;
-  const itemRows = table.rows.filter(row => row.index > headerRowIndex);
 
   const linesOut: ReceiptLineReading[] = [];
   const skippedRows: string[] = [];
-  for (const row of itemRows) {
-    if (consumed.has(row.index)) continue;
-    const reading = readLine(row);
-    if (reading) linesOut.push(reading);
-    else if (row.text) skippedRows.push(row.text);
+  let tableReport: TableReport | null = null;
+
+  /**
+   * Two readers, chosen by the document rather than by configuration.
+   *
+   * A page with a real COLUMN HEADER that declares at least two numeric columns is a
+   * table: the header says where the quantity, price and total live, so the row is
+   * read positionally and no assignment has to be guessed. Everything else — the
+   * thermal receipt this pipeline was built for — keeps the reading-order parser,
+   * which is better suited to «شيبسي 2 9.50 19.00» where nothing is declared.
+   *
+   * Reading order matters: the header vocabulary is checked first, and only rows with
+   * a header are affected, so this cannot change how a receipt is read.
+   */
+  /**
+   * The header is searched BELOW the totals-free region only in the sense that the
+   * first matching row wins, so a totals block printed above the table cannot be
+   * mistaken for it — but a totals ROW printed after the table must still be excluded
+   * from the item region. Those rows were already consumed by `matchLabel` above when
+   * the label matched a totals concept; a row like «المجموع قبل الضريبة 864.50» has
+   * two words in the label so it is caught, and the leftovers are reported below.
+   */
+  const header: TableHeader | null = findTableHeader(table.rows.map(row => row.words));
+
+  if (header) {
+    const itemRows = table.rows.filter(row => row.index > header.rowIndex && !consumed.has(row.index));
+    const readings = itemRows.map(row => ({ ...readTableRow(row.words, header), rowIndex: row.index }));
+    const { merged, forwardMerges, footers } = mergeContinuations(readings);
+    // Footers are reported as skipped, exactly like the receipt path does, so the two
+    // readers keep the same contract for what the reviewer is told was not used.
+    skippedRows.push(...footers);
+    let merges = forwardMerges;
+    for (const entry of merged) {
+      if (entry.extraDescription && !forwardMerges) merges += 1;
+      const line = readTableLine(entry.reading, { extraDescription: entry.extraDescription });
+      if (line) linesOut.push(line);
+      // Report the WHOLE row when it yielded no item. A full-width greeting or address
+      // spans every column band, so its description cell alone would be half a
+      // sentence — which reads as data loss to the person reviewing it.
+      else if (entry.reading.fullText) skippedRows.push(entry.reading.fullText);
+    }
+    tableReport = {
+      roles: header.columns.map(column => column.role),
+      unknownHeaders: header.unknownHeaders,
+      /**
+       * Every word the positional read could not place, from the WHOLE page.
+       *
+       * Reported over all rows, not just the item rows: a number the engine returned
+       * without geometry is a fact about the read, and restricting the scan to the
+       * item region hid exactly that case — the stray word was grouped into a
+       * geometry-less row above the header and disappeared without a trace.
+       */
+      unplacedRows: table.rows
+        .map(row => readTableRow(row.words, header).unplaced.map(word => word.text).join(' ').trim())
+        .filter(Boolean),
+      merges,
+    };
+  } else {
+    const itemRows = table.rows.filter(row => row.index > headerRowIndex);
+    for (const row of itemRows) {
+      if (consumed.has(row.index)) continue;
+      const reading = readLine(row);
+      if (reading) linesOut.push(reading);
+      else if (row.text) skippedRows.push(row.text);
+    }
   }
   linesOut.sort((a, b) => a.rowIndex - b.rowIndex);
 
@@ -444,5 +549,6 @@ export function extractFields(lines: OcrLine[]): ExtractedFields {
     skippedRows,
     labelsWithNoValue,
     table,
+    tableReport,
   };
 }
