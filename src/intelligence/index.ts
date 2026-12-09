@@ -14,6 +14,7 @@ export * from './actions';
 export * from './plan';
 export * from './lifecycle';
 export * from './supersede';
+export * from './decisionBrief';
 export * from './scenario';
 export * from './backtest';
 export * from './robust';

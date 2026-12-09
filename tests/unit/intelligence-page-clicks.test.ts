@@ -484,3 +484,117 @@ describe('plan screen: a regenerated plan says which decisions it kept', () => {
     await page.cleanup();
   });
 });
+
+describe('plan screen: a new plan tells you what to do first', () => {
+  const planWithWork = {
+    ...PLAN_EMPTY,
+    id: 'plan-work',
+    summary: { ...PLAN_EMPTY.summary, productsAnalyzed: 13, actionsProposed: 2, criticalIssues: 1, dataQualityWarnings: 7 },
+    dataQuality: [
+      { code: 'NO_SALES_HISTORY', message: 'لا يوجد تاريخ بيع', severity: 'blocking', productId: 'PRD-1' },
+    ],
+    actions: [
+      {
+        id: 'act-critical',
+        planId: 'plan-work',
+        productId: 'PRD-9',
+        productName: 'شيبسي منتهي',
+        sku: 'SKU-9',
+        category: 'مقرمشات',
+        batchId: 'B1',
+        batchNumber: 'B-1',
+        condition: 'expired_stock',
+        actionType: 'quarantine_disposal',
+        priority: { class: 'critical', score: 0.9, rule: 'EXPIRED_STOCK', expiryRisk: 1, shortageImpact: 0, financialExposure: 0.8, operationalUrgency: 1 },
+        status: 'proposed',
+        proposedQuantityMilli: 1000,
+        proposedPriceCents: null,
+        financial: { inventoryValueAtRiskCents: 50000, potentialRecoveryCents: 12000, netBenefitCents: 0 },
+        evidence: [],
+        calculationTrace: {},
+        assumptions: [],
+        dataQuality: 'validated',
+        approvalRequired: false,
+        executionSupported: false,
+        executionNote: 'لا يوجد مسار تنفيذ آلي',
+        sourceState: { productAvailableMilli: 1000, productPriceCents: null, productCostCents: 500, batchRemainingMilli: 1000, batchExpiryDate: '2026-12-01' },
+      },
+      {
+        id: 'act-price',
+        planId: 'plan-work',
+        productId: 'PRD-1',
+        productName: 'هوهوز كيك',
+        sku: 'ED-HOH-24',
+        category: 'كيك',
+        batchId: null,
+        batchNumber: null,
+        condition: 'overstock',
+        actionType: 'price_reduction',
+        priority: { class: 'high', score: 0.15, rule: 'OVERSTOCK', expiryRisk: 0, shortageImpact: 0, financialExposure: 0.39, operationalUrgency: 0.35 },
+        status: 'proposed',
+        proposedQuantityMilli: 126000,
+        proposedPriceCents: 695,
+        financial: { inventoryValueAtRiskCents: 78750, potentialRecoveryCents: 25984, netBenefitCents: 2617 },
+        evidence: [],
+        calculationTrace: {},
+        assumptions: [],
+        dataQuality: 'validated',
+        approvalRequired: false,
+        executionSupported: true,
+        executionNote: '',
+        sourceState: { productAvailableMilli: 174000, productPriceCents: 800, productCostCents: 625, batchRemainingMilli: null, batchExpiryDate: null },
+      },
+    ],
+  };
+
+  function stubWork() {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-work', analysisDate: '2026-12-08', status: 'proposed' }] } };
+      }
+      if (url.includes('/api/intelligence/plans/')) {
+        return { status: 200, body: { success: true, plan: planWithWork } };
+      }
+      return { status: 404, body: {} };
+    });
+  }
+
+  test('the brief names the first decision and the money split', async () => {
+    stubWork();
+    const page = await renderPage('admin');
+    await settle(4);
+
+    const text = page.container.textContent || '';
+    assert.match(text, /ابدأ بهذا/, 'no "start with this" panel');
+    // The critical action is the one to start with, not the richer price action.
+    assert.match(text, /شيبسي منتهي/, 'the critical action was not named as the first decision');
+    assert.match(text, /المال على الطاولة/, 'no money panel');
+    // Honest split: 259.84 executable, 120.00 stuck behind a manual step.
+    assert.match(text, /259\.84/, 'actionable money missing');
+    assert.match(text, /120\.00/, 'stuck money missing');
+    assert.match(text, /بلا مسار تنفيذ آلي/, 'the blocked count is not explained');
+    assert.match(text, /NO_SALES_HISTORY/, 'the data blocker is not surfaced');
+    await page.cleanup();
+  });
+
+  test('"افتح القرار" expands that exact row', async () => {
+    stubWork();
+    const page = await renderPage('admin');
+    await settle(4);
+
+    const open = buttonsWithText(page.container, 'افتح القرار');
+    assert.equal(open.length, 1, 'the open-decision button is missing');
+    await act(async () => {
+      open[0].dispatchEvent(new (globalThis as any).window.MouseEvent('click', { bubbles: true }));
+    });
+    await settle(3);
+
+    // The row must exist with its stable id, and the detail panel must be open.
+    const row = page.container.querySelector('#action-act-critical');
+    assert.ok(row, 'the action row lost its stable id, so the brief cannot target it');
+    const text = page.container.textContent || '';
+    assert.match(text, /طريقة الحساب|لماذا هذه التوصية/, 'clicking did not open the decision detail');
+    await page.cleanup();
+  });
+});

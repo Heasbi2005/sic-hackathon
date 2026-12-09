@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   EVIDENCE_GROUP_ORDER,
+  buildCalculationSteps,
   buildWhyExplanation,
   evidenceGroup,
   formatEvidenceValue,
@@ -146,5 +147,49 @@ describe('plan tab presentation', () => {
     assert.equal(actionCountLabel(10), '10 توصيات');
     assert.equal(actionCountLabel(11), '11 توصية');
     assert.equal(actionCountLabel(120), '120 توصية');
+  });
+});
+
+/**
+ * A stored action can carry no `calculationTrace.result` — older records, or a
+ * candidate that produced no summary sentence. Reading it directly threw inside
+ * the render tree and blanked the whole plan tab, so one malformed action hid
+ * every other recommendation.
+ */
+describe('explanations degrade instead of crashing', () => {
+  const bare = {
+    id: 'act-bare',
+    actionType: 'hold_review' as const,
+    condition: 'overstock' as const,
+    priority: { class: 'medium' as const, rule: 'OVERSTOCK' },
+    proposedQuantityMilli: 1000,
+    proposedPriceCents: null,
+    executionSupported: false,
+    executionNote: '',
+    evidence: [],
+    assumptions: [],
+    calculationTrace: {} as any,
+    financial: {} as any,
+    sourceState: {},
+  } as any;
+
+  test('an action with no trace result still explains itself', () => {
+    const steps = buildCalculationSteps(bare);
+    assert.equal(typeof steps.result, 'string');
+    assert.ok(steps.result.length > 0, 'a blank result is what crashed the page');
+  });
+
+  test('a non-string trace result is not trusted', () => {
+    const steps = buildCalculationSteps({ ...bare, calculationTrace: { result: 42 } as any });
+    assert.equal(typeof steps.result, 'string');
+  });
+
+  test('the price-reduction path is equally safe', () => {
+    const steps = buildCalculationSteps({
+      ...bare,
+      actionType: 'price_reduction',
+      financial: {} as any,
+    });
+    assert.equal(typeof steps.result, 'string');
   });
 });

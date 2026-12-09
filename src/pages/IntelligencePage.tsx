@@ -42,6 +42,7 @@ import type {
   PriorityClass,
 } from '../intelligence/types';
 import { explainEmptyPlan } from '../intelligence/planEmptyState';
+import { buildDecisionBrief } from '../intelligence/decisionBrief';
 import {
   buildCalculationSteps,
   buildWhyExplanation,
@@ -781,6 +782,10 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     return { needsDecision, readyToExecute, archive };
   }, [sortedVisibleActions]);
 
+  // The synthesis the screen never did: what to do first, how much of the money
+  // is actually actionable, and what is blocking the rest.
+  const brief = useMemo(() => buildDecisionBrief(plan, 4), [plan]);
+
   const openExpectedRecoveryCents = useMemo(() => {
     if (!plan) return 0;
     return plan.actions
@@ -919,8 +924,11 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                     return (
                       <React.Fragment key={action.id}>
                         <tr
+                          // Stable id so the brief's "افتح القرار" can scroll to
+                          // the exact row it is talking about.
+                          id={`action-${action.id}`}
                           onClick={() => setExpandedId(isOpen ? null : action.id)}
-                          className="group h-[72px] min-h-[72px] cursor-pointer transition-colors duration-150 hover:bg-surface-muted/40"
+                          className="group h-[72px] min-h-[72px] cursor-pointer scroll-mt-24 transition-colors duration-150 hover:bg-surface-muted/40"
                         >
                           <td className="px-4 py-3 align-middle">
                             <div className="flex items-start gap-2.5">
@@ -1317,29 +1325,167 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
           </div>
 
           {/*
-            What the analysis actually covered. The plan already carried these
-            numbers in `summary` and the page never showed them, so "the result
-            is not what we did" was a fair complaint: the only evidence on screen
-            was a one-line subtitle.
+            The brief. A plan with 15 recommendations, all equally prominent,
+            never answered the three questions a shop owner actually has on
+            opening it: what do I do first, how much of this money can I act on,
+            and why can't I act on the rest. `buildDecisionBrief` derives that
+            from facts already in the plan; this only presents it.
           */}
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              { label: 'أصناف تم تحليلها', value: plan.summary?.productsAnalyzed },
-              { label: 'تحتاج إجراء', value: plan.summary?.actionsProposed },
-              { label: 'حرجة', value: plan.summary?.criticalIssues },
-              { label: 'تحذيرات بيانات', value: plan.summary?.dataQualityWarnings },
-            ].map(stat => (
-              <div
-                key={stat.label}
-                className="rounded-md border border-border-default bg-surface-card px-3 py-2"
-              >
-                <dt className="text-xs text-text-muted">{stat.label}</dt>
-                <dd className="mt-0.5 text-lg font-bold tabular-nums text-text-heading ltr-isolate">
-                  {typeof stat.value === 'number' ? stat.value.toLocaleString('en-US') : '—'}
-                </dd>
+          {brief && (
+            <div className="rounded-lg border border-border-default bg-surface-card p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-base font-semibold text-text-heading">{brief.headline}</h2>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {brief.byCondition.slice(0, 5).map(entry => (
+                    <span
+                      key={entry.condition}
+                      className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-xs text-text-body"
+                    >
+                      {CONDITION_LABELS[entry.condition as ConditionType] || entry.condition}
+                      <span className="font-semibold tabular-nums ltr-isolate">{entry.count}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
-            ))}
-          </dl>
+
+              <div className="mt-3 grid gap-2 md:grid-cols-3">
+                {/* 1. what to do first */}
+                <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
+                  <div className="text-xs font-medium text-text-muted">ابدأ بهذا</div>
+                  {brief.topAction ? (
+                    <>
+                      <div className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-text-heading">
+                        {brief.topAction.productName}
+                      </div>
+                      <div className="mt-0.5 text-xs text-text-muted">
+                        {ACTION_LABELS[brief.topAction.actionType as ActionType] || brief.topAction.actionType}
+                        {' · '}
+                        {CONDITION_LABELS[brief.topAction.condition as ConditionType] || brief.topAction.condition}
+                      </div>
+                      <div className="mt-1.5 text-sm font-semibold tabular-nums text-text-heading ltr-isolate">
+                        {formatMoneyEgp(brief.topAction.recoveredCents)}
+                        <span className="ms-1 text-xs font-normal text-text-muted">استرداد متوقع</span>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="md"
+                        className="mt-2 w-full"
+                        onClick={() => {
+                          setFilter('all');
+                          setExpandedId(brief.topAction!.actionId);
+                          document.getElementById(`action-${brief.topAction!.actionId}`)?.scrollIntoView({
+                            block: 'center',
+                          });
+                        }}
+                      >
+                        افتح القرار
+                      </Button>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-sm text-text-muted">لا شيء ينتظر قرارك الآن.</p>
+                  )}
+                </div>
+
+                {/* 2. the money, split honestly */}
+                <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
+                  <div className="text-xs font-medium text-text-muted">المال على الطاولة</div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-lg font-bold tabular-nums text-success-text ltr-isolate">
+                      {formatMoneyEgp(brief.actionableRecoveryCents)}
+                    </span>
+                    <span className="text-xs text-text-muted">قابل للتنفيذ الآن</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-sm font-semibold tabular-nums text-warning-text ltr-isolate">
+                      {formatMoneyEgp(brief.stuckRecoveryCents)}
+                    </span>
+                    <span className="text-xs text-text-muted">معلّق — يحتاج بيانات أو تنفيذاً يدوياً</span>
+                  </div>
+                  <div className="mt-1.5 border-t border-border-default pt-1.5 text-xs text-text-muted">
+                    الإجمالي على كل الإجراءات المفتوحة:{' '}
+                    <span className="font-semibold tabular-nums text-text-body ltr-isolate">
+                      {formatMoneyEgp(brief.openRecoveryCents)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 3. why the rest is stuck */}
+                <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
+                  <div className="text-xs font-medium text-text-muted">ما الذي يمنع تنفيذ الباقي</div>
+                  {brief.blocked.length === 0 && brief.dataBlockers.length === 0 ? (
+                    <p className="mt-1 text-sm text-success-text">لا يوجد مانع — كل الإجراءات قابلة للتنفيذ.</p>
+                  ) : (
+                    <>
+                      {brief.blocked.length > 0 && (
+                        <div className="mt-1 text-sm text-text-body">
+                          <span className="font-semibold tabular-nums ltr-isolate">{brief.blocked.length}</span>{' '}
+                          إجراء بلا مسار تنفيذ آلي — يُنفَّذ يدوياً بعد موافقتك.
+                        </div>
+                      )}
+                      {brief.dataBlockers.length > 0 && (
+                        <ul className="mt-1.5 space-y-1">
+                          {brief.dataBlockers.slice(0, 3).map(blocker => (
+                            <li key={blocker.code} className="flex gap-1.5 text-xs leading-5 text-warning-text">
+                              <span className="font-mono ltr-isolate opacity-80">{blocker.code}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {brief.nextActions.length > 0 && (
+                <div className="mt-3">
+                  <div className="mb-1.5 text-xs font-medium text-text-muted">ثم بالترتيب</div>
+                  <ol className="divide-y divide-border-default rounded-md border border-border-default">
+                    {brief.nextActions.map(entry => (
+                      <li key={entry.actionId}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilter('all');
+                            setExpandedId(entry.actionId);
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-start transition-colors duration-150 hover:bg-surface-muted/50"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-text-heading">
+                              {entry.productName}
+                            </span>
+                            <span className="block truncate text-xs text-text-muted">
+                              {ACTION_LABELS[entry.actionType as ActionType] || entry.actionType}
+                              {entry.blockedReason ? ` · ${entry.blockedReason}` : ''}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-sm font-semibold tabular-nums text-text-body ltr-isolate">
+                            {formatMoneyEgp(entry.recoveredCents)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: 'أصناف تم تحليلها', value: plan.summary?.productsAnalyzed },
+                  { label: 'إجراءات مقترحة', value: plan.summary?.actionsProposed },
+                  { label: 'حرجة', value: plan.summary?.criticalIssues },
+                  { label: 'تحذيرات بيانات', value: plan.summary?.dataQualityWarnings },
+                ].map(stat => (
+                  <div key={stat.label} className="rounded-md border border-border-default px-2.5 py-1.5">
+                    <div className="text-[11px] text-text-muted">{stat.label}</div>
+                    <div className="text-base font-bold tabular-nums text-text-heading ltr-isolate">
+                      {typeof stat.value === 'number' ? stat.value.toLocaleString('en-US') : '—'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {sortedVisibleActions.length === 0 ? (
             /*
