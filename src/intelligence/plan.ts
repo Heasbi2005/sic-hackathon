@@ -18,6 +18,7 @@ import {
 import { canonicalJson, compareIds, formatQty, moneyForQuantity, stableHash } from './decimal';
 import { stableHashStrong } from './hashing';
 import { computeProductMetrics } from './metrics';
+import { summarizeMoney } from './metricDictionary';
 import {
   allocateFindingQuantities,
   generateCandidates,
@@ -191,10 +192,8 @@ function summarize(actions: InventoryPlanAction[], snapshot: InventorySnapshot, 
       (sum, action) => sum + action.financial.inventoryValueAtRiskCents,
       0,
     ),
-    totalPotentialRecoveryCents: actions.reduce(
-      (sum, action) => sum + action.financial.potentialRecoveryCents,
-      0,
-    ),
+    // Money is grouped by what it measures, never summed across kinds.
+    money: summarizeMoney(actions),
     totalNetBenefitCents: actions.reduce((sum, action) => sum + action.financial.netBenefitCents, 0),
     dataQualityWarnings: warnings.length,
     expiredBatchCount,

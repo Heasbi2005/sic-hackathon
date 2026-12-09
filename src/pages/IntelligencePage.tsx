@@ -43,6 +43,10 @@ import type {
 } from '../intelligence/types';
 import { explainEmptyPlan } from '../intelligence/planEmptyState';
 import { buildDecisionBrief } from '../intelligence/decisionBrief';
+import { metricForAction, PRIMARY_METRIC_FOR_ACTION, summarizePlanMoney } from '../intelligence/metricDictionary';
+import type { MetricKind, MoneySummary } from '../intelligence/metricDictionary';
+import { buildRecommendationCopy } from '../intelligence/recommendationCopy';
+import type { RecommendationCopy } from '../intelligence/recommendationCopy';
 import { summarizeWarnings } from '../intelligence/warningGuide';
 import { groupFixesByProduct, type ProductFixGroup } from '../intelligence/warningFix';
 import { DataFixDialog } from '../components/intelligence/DataFixDialog';
@@ -59,15 +63,22 @@ import {
 } from '../intelligence/explain';
 import { useOptionalAiMention } from '../context/AiMentionContext';
 
+/**
+ * Condition names are FILTER/CHIP labels only — a problem statement, never a
+ * status. The bare noun «تكدس مخزون» was the spec's complaint: it names a
+ * category, not what is wrong or what it costs. The card states the problem in
+ * a sentence (`problemAr` from buildRecommendationCopy); these shortened forms
+ * exist so the filter chips fit on one line.
+ */
 const CONDITION_LABELS: Record<ConditionType, string> = {
   expired_stock: 'منتهي الصلاحية',
   expiry_risk: 'قرب انتهاء الصلاحية',
-  overstock: 'تكدس مخزون',
-  slow_moving: 'حركة بطيئة',
-  dead_stock: 'مخزون راكد',
-  replenishment_shortage: 'نقص توريد',
-  warehouse_imbalance: 'اختلال مخازن',
-  margin_floor_breach: 'هامش ربح منخفض',
+  overstock: 'مخزون أعلى من المستهدف',
+  slow_moving: 'حركة بيع أبطأ من المعتاد',
+  dead_stock: 'مخزون بلا حركة',
+  replenishment_shortage: 'مخزون أقل من حد الطلب',
+  warehouse_imbalance: 'توزيع غير متوازن بين المخازن',
+  margin_floor_breach: 'هامش ربح تحت الحد',
 };
 
 const PRIMARY_FILTER_CONDITIONS: ConditionType[] = [
@@ -86,20 +97,35 @@ const ACTION_LABELS: Record<ActionType, string> = {
   quarantine_disposal: 'حجر / إتلاف',
   promotion_review: 'مراجعة عرض ترويجي',
   margin_review: 'مراجعة تسعير',
-  hold_review: 'مراجعة بدون إجراء',
+  hold_review: 'مراجعة يدوية للصنف',
 };
 
+/**
+ * The DECISION side of an action's lifecycle. Executed/failed live in
+ * EXECUTION_STATUS_LABELS below: «مقبول» means the person approved it, which is
+ * not the same as the system having done it.
+ */
 const STATUS_LABELS: Record<PlanActionStatus, string> = {
-  proposed: 'مقترح',
-  accepted: 'مقبول',
-  rejected: 'مرفوض',
-  awaiting_approval: 'مقترح',
-  approved: 'مقبول',
+  proposed: 'ينتظر قرارك',
+  awaiting_approval: 'ينتظر موافقة',
+  accepted: 'وافقت عليه',
+  approved: 'معتمد',
+  rejected: 'رفضته',
   executed: 'تم التنفيذ',
   failed: 'فشل التنفيذ',
-  expired: 'منتهي',
+  expired: 'انتهت صلاحيته',
   stale: 'يحتاج إعادة حساب',
 };
+
+const EXECUTION_STATUS_LABELS: Partial<Record<PlanActionStatus, string>> = {
+  executed: 'نُفِّذ على المخزون',
+  failed: 'لم يُنفَّذ — يمكنك إعادة المحاولة',
+};
+
+/** The action's execution state, or null when it is still a decision. */
+function executionStateLabel(status: PlanActionStatus, executionSupported: boolean): string | null {
+  return EXECUTION_STATUS_LABELS[status] ?? (executionSupported ? null : 'يُنفَّذ يدوياً');
+}
 
 const PRIORITY_LABELS: Record<PriorityClass, string> = {
   critical: 'حرج',
@@ -172,6 +198,87 @@ function formatMoneyEgp(cents: number | null): string {
   if (cents === null) return '—';
   return `${formatAmountNumber(cents)} ج.م`;
 }
+
+/** What a money figure MEASURES, spelled out under the number. */
+const KIND_LABELS: Record<MetricKind, string> = {
+  revenue: 'إيراد متوقع',
+  cost: 'تكلفة',
+  profit: 'ربح إجمالي',
+  cash: 'نقدي',
+  book_value: 'قيمة دفترية',
+};
+
+/**
+ * The money cell for one action.
+ *
+ * It used to render `financial.potentialRecoveryCents` under the fixed heading
+ * «استرداد متوقع» — so a purchase cost and a supplier refund appeared under the
+ * same word. The metric dictionary names the figure; if it cannot be computed,
+ * the cell says what is missing instead of showing zero.
+ */
+const ActionMoneyCell: React.FC<{ action: InventoryPlanAction; align?: 'start' | 'end' }> = ({
+  action,
+  align = 'end',
+}) => {
+  const metric = metricForAction(action, PRIMARY_METRIC_FOR_ACTION[action.actionType]);
+  const alignClass = align === 'end' ? 'text-end items-end' : 'text-start items-start';
+
+  if (metric.cents === null) {
+    return (
+      <div className={`flex flex-col gap-0.5 ${alignClass}`}>
+        <span className="text-sm font-medium text-text-muted">غير متاح</span>
+        <span className="max-w-[22ch] text-[11px] leading-4 text-text-muted">
+          {metric.unavailableReasonAr}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`flex flex-col gap-0.5 ${alignClass}`}>
+      <span className="text-lg font-bold leading-tight tabular-nums text-text-heading ltr-isolate">
+        {formatAmountNumber(metric.cents)}
+        <span className="ms-1 text-sm font-normal text-text-muted">ج.م</span>
+      </span>
+      <span className="text-xs font-medium text-text-body">{metric.labelAr}</span>
+      <span className="text-[11px] text-text-muted">{KIND_LABELS[metric.kind]}</span>
+    </div>
+  );
+};
+
+/**
+ * Money for a set of actions, shown as one group per kind.
+ *
+ * There is no grand total by construction: `summarizeMoney` returns tallies, so
+ * this component cannot print the mixed sum the old banner did.
+ */
+const MoneyGroups: React.FC<{ summary: MoneySummary; tone?: 'neutral' | 'success' | 'warning' }> = ({
+  summary,
+  tone = 'neutral',
+}) => {
+  const valueClass =
+    tone === 'success' ? 'text-success-text' : tone === 'warning' ? 'text-warning-text' : 'text-text-heading';
+  if (summary.tallies.length === 0 && summary.unavailable.length === 0) {
+    return <p className="text-xs text-text-muted">لا يوجد مبلغ يمكن تقديره.</p>;
+  }
+  return (
+    <div className="space-y-1">
+      {summary.tallies.map(tally => (
+        <div key={tally.metricKey} className="flex items-baseline justify-between gap-2">
+          <span className="text-xs text-text-muted">{tally.labelAr}</span>
+          <span className={`shrink-0 text-sm font-semibold tabular-nums ltr-isolate ${valueClass}`}>
+            {formatMoneyEgp(tally.cents)}
+          </span>
+        </div>
+      ))}
+      {summary.unavailable.length > 0 && (
+        <div className="border-t border-border-default pt-1 text-[11px] leading-4 text-text-muted">
+          {summary.unavailable.length} إجراء لا يمكن تقدير مبلغه — السبب ظاهر في صفّه.
+        </div>
+      )}
+    </div>
+  );
+};
 
 function qty(milli: number | null): string {
   if (milli === null) return '—';
@@ -312,12 +419,38 @@ interface ActionDetailsPanelProps {
 const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
   const calc = buildCalculationSteps(action);
   const why = buildWhyExplanation(action);
+  const copy = buildRecommendationCopy(action);
   const visibleEvidence = action.evidence.filter(
     ev => ev.label !== 'Allocated quantity after overlap check' || action.evidence.length <= 4
   );
 
   return (
     <div className="space-y-5 text-sm">
+      {/*
+        The four questions the screen never answered in one place: what is the
+        action, what will change, can the system do it, and what happens next.
+        Decision status and execution status are deliberately separate — being
+        «مقبول» is not the same as having been executed.
+      */}
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="rounded-md border border-border-default bg-surface-card p-3">
+          <div className="text-xs font-medium text-text-muted">ما الذي سيتغيّر</div>
+          <p className="mt-1 leading-6 text-text-body">{copy.resultAr || '—'}</p>
+        </div>
+        <div className="rounded-md border border-border-default bg-surface-card p-3">
+          <div className="text-xs font-medium text-text-muted">التنفيذ</div>
+          <p className="mt-1 leading-6 text-text-body">{copy.executionAr}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="rounded-full border border-border-default px-2 py-0.5 text-text-muted">
+              قرار: {STATUS_LABELS[action.status]}
+            </span>
+            <span className="rounded-full border border-border-default px-2 py-0.5 text-text-muted">
+              {action.executionSupported ? 'مسار آلي متاح' : 'تنفيذ يدوي'}
+            </span>
+          </div>
+        </div>
+      </div>
+
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-3">
           <div className="text-sm font-semibold text-text-heading">لماذا هذه التوصية؟</div>
@@ -849,17 +982,32 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     return groupFixesByProduct(warningSummary.data, names);
   }, [warningSummary.data, plan?.actions]);
 
-  const openExpectedRecoveryCents = useMemo(() => {
-    if (!plan) return 0;
-    return plan.actions
-      .filter(action => OPEN_STATUSES.has(action.status))
-      .reduce((sum, action) => sum + action.financial.potentialRecoveryCents, 0);
-  }, [plan]);
+  /**
+   * Money for the open actions, grouped by metric.
+   *
+   * The subtitle used to end with «استرداد متوقع {total}», where `total` added
+   * sales revenue to gross profit to a supplier refund. There is no such total
+   * any more; the per-kind groups are shown in the brief below instead.
+   */
+  const planMoney = useMemo(() => summarizePlanMoney(plan?.actions ?? []), [plan?.actions]);
+
+  /** The full action behind the brief's top entry, so its copy can be built. */
+  const topActionSource = useMemo(() => {
+    if (!plan || !brief?.topAction) return null;
+    const id = brief.topAction.actionId;
+    return plan.actions.find(action => action.id === id) ?? null;
+  }, [plan, brief]);
 
   const planMetaSubtitle = useMemo(() => {
     if (activeTab !== 'plan' || !plan) return undefined;
-    return `خطة ${formatArabicDate(plan.analysisDate)} · ${actionCountLabel(plan.actions.length)} · استرداد متوقع ${formatMoneyEgp(openExpectedRecoveryCents)}`;
-  }, [activeTab, plan, openExpectedRecoveryCents]);
+    const awaiting = plan.actions.filter(action => NEEDS_DECISION_STATUSES.has(action.status)).length;
+    const count = awaiting === 0
+      ? 'لا شيء ينتظر قرارك'
+      : awaiting === 1
+        ? 'قرار واحد ينتظرك'
+        : `${awaiting} قرارات تنتظرك`;
+    return `خطة ${formatArabicDate(plan.analysisDate)} · ${actionCountLabel(plan.actions.length)} · ${count}`;
+  }, [activeTab, plan]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
@@ -981,8 +1129,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                   {items.map(action => {
                     const isOpen = expandedId === action.id;
                     const isChecked = selectedIds.has(action.id);
-                    const recovery = action.financial.potentialRecoveryCents;
-                    const hasRecovery = recovery > 0;
+                    const copy = buildRecommendationCopy(action);
 
                     return (
                       <React.Fragment key={action.id}>
@@ -1015,43 +1162,47 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                                 <div className="line-clamp-2 text-[17px] font-semibold leading-snug text-text-heading">
                                   {action.productName}
                                 </div>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 truncate text-sm text-text-muted">
-                                  {/* The action type is the actual instruction; it used
-                                      to appear only after expanding the row. */}
-                                  <span className="font-medium text-text-body">
-                                    {ACTION_LABELS[action.actionType]}
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>{CONDITION_LABELS[action.condition]}</span>
-                                  <span aria-hidden="true" className="ltr-isolate">
-                                    {action.sku}
-                                  </span>
+                                {/*
+                                  Only the SKU. The row used to open with
+                                  «تخفيض سعر · تكدس مخزون» — two engine category
+                                  labels stacked on one line, which is exactly the
+                                  "label instead of a sentence" problem. The
+                                  problem and the action are now two separate
+                                  sentences in the next cell.
+                                */}
+                                <div className="mt-0.5 text-xs text-text-muted ltr-isolate">
+                                  {action.sku}
                                 </div>
                               </div>
                             </div>
                           </td>
 
                           <td className="px-4 py-3 align-middle">
-                            <div className="text-base text-text-heading">
-                              {formatRecommendationSentence(action)}
+                            {/*
+                              Problem, action and result are three separate
+                              sentences. The old cell concatenated the action
+                              label, the condition label and «مقترح» into one
+                              string, which told the reader nothing about what
+                              would change.
+                            */}
+                            <div className="text-sm text-text-muted">{copy.problemAr}</div>
+                            <div className="mt-1 text-base font-medium text-text-heading">
+                              {copy.titleAr}
                             </div>
-                          </td>
-
-                          <td className="px-4 py-3 text-end align-middle tabular-nums">
-                            {hasRecovery ? (
-                              <div>
-                                <div className="text-lg font-bold leading-tight text-text-heading ltr-isolate">
-                                  {formatAmountNumber(recovery)}{' '}
-                                  <span className="text-sm font-normal text-text-muted">ج.م</span>
-                                </div>
-                                <div className="text-xs text-text-muted">استرداد متوقع</div>
+                            {copy.resultAr && (
+                              <div className="mt-0.5 text-xs leading-5 text-text-body">
+                                {copy.resultAr}
                               </div>
-                            ) : (
-                              <span className="text-lg font-bold text-text-muted">—</span>
                             )}
                           </td>
 
+                          <td className="px-4 py-3 align-middle">
+                            <ActionMoneyCell action={action} />
+                          </td>
+
                           <td className="px-4 py-3 align-middle whitespace-nowrap">
+                            {/* Decision state on top, execution state beneath:
+                                two different facts, never one badge. */}
                             <span
                               className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${getStatusBadgeClasses(
                                 action.status
@@ -1059,6 +1210,11 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                             >
                               {STATUS_LABELS[action.status]}
                             </span>
+                            {executionStateLabel(action.status, action.executionSupported) && (
+                              <div className="mt-1 text-[11px] text-text-muted">
+                                {executionStateLabel(action.status, action.executionSupported)}
+                              </div>
+                            )}
                           </td>
 
                           <td className="px-4 py-3 text-end align-middle whitespace-nowrap">
@@ -1096,8 +1252,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             <div className="space-y-3 md:hidden">
               {items.map(action => {
                 const isOpen = expandedId === action.id;
-                const recovery = action.financial.potentialRecoveryCents;
-                const hasRecovery = recovery > 0;
+                const copy = buildRecommendationCopy(action);
 
                 return (
                   <div
@@ -1110,47 +1265,44 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                         <div className="line-clamp-2 text-[17px] font-semibold leading-snug text-text-heading">
                           {action.productName}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-text-muted">
-                          <span className="font-medium text-text-body">
-                            {ACTION_LABELS[action.actionType]}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{CONDITION_LABELS[action.condition]}</span>
-                          <span aria-hidden="true" className="ltr-isolate">
-                            {action.sku}
-                          </span>
+                        <div className="mt-0.5 text-xs text-text-muted">
+                          <span className="ltr-isolate">{action.sku}</span>
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span
-                          className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${getStatusBadgeClasses(
-                            action.status
-                          )}`}
-                        >
-                          {STATUS_LABELS[action.status]}
-                        </span>
-                        {isOpen ? (
-                          <ChevronUp className="size-4 text-text-muted" />
-                        ) : (
-                          <ChevronDown className="size-4 text-text-muted" />
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${getStatusBadgeClasses(
+                              action.status
+                            )}`}
+                          >
+                            {STATUS_LABELS[action.status]}
+                          </span>
+                          {isOpen ? (
+                            <ChevronUp className="size-4 text-text-muted" />
+                          ) : (
+                            <ChevronDown className="size-4 text-text-muted" />
+                          )}
+                        </div>
+                        {executionStateLabel(action.status, action.executionSupported) && (
+                          <span className="text-[11px] text-text-muted">
+                            {executionStateLabel(action.status, action.executionSupported)}
+                          </span>
                         )}
                       </div>
                     </div>
 
-                    <p className="mt-3 text-base text-text-heading">
-                      {formatRecommendationSentence(action)}
+                    <p className="mt-3 text-sm leading-6 text-text-muted">{copy.problemAr}</p>
+                    <p className="mt-1 text-base font-medium leading-snug text-text-heading">
+                      {copy.titleAr}
                     </p>
+                    {copy.resultAr && (
+                      <p className="mt-1 text-xs leading-5 text-text-body">{copy.resultAr}</p>
+                    )}
 
-                    <div className="mt-3 flex items-baseline justify-between border-t border-border-default pt-3">
-                      <span className="text-xs text-text-muted">استرداد متوقع</span>
-                      {hasRecovery ? (
-                        <div className="text-lg font-bold tabular-nums text-text-heading ltr-isolate">
-                          {formatAmountNumber(recovery)}{' '}
-                          <span className="text-sm font-normal text-text-muted">ج.م</span>
-                        </div>
-                      ) : (
-                        <span className="text-lg font-bold tabular-nums text-text-muted">—</span>
-                      )}
+                    <div className="mt-3 flex items-start justify-between gap-3 border-t border-border-default pt-3">
+                      <span className="text-xs text-text-muted">الأثر المالي</span>
+                      <ActionMoneyCell action={action} />
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -1560,19 +1712,21 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 {/* 1. what to do first */}
                 <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
                   <div className="text-xs font-medium text-text-muted">ابدأ بهذا</div>
-                  {brief.topAction ? (
+                  {brief.topAction && topActionSource ? (
                     <>
-                      <div className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-text-heading">
+                      <div className="mt-1 line-clamp-2 text-xs leading-5 text-text-muted">
                         {brief.topAction.productName}
                       </div>
-                      <div className="mt-0.5 text-xs text-text-muted">
-                        {ACTION_LABELS[brief.topAction.actionType as ActionType] || brief.topAction.actionType}
-                        {' · '}
-                        {CONDITION_LABELS[brief.topAction.condition as ConditionType] || brief.topAction.condition}
+                      <div className="mt-1 line-clamp-3 text-sm font-semibold leading-snug text-text-heading">
+                        {buildRecommendationCopy(topActionSource).titleAr}
                       </div>
-                      <div className="mt-1.5 text-sm font-semibold tabular-nums text-text-heading ltr-isolate">
-                        {formatMoneyEgp(brief.topAction.recoveredCents)}
-                        <span className="ms-1 text-xs font-normal text-text-muted">استرداد متوقع</span>
+                      <div className="mt-1.5 flex items-baseline gap-1.5">
+                        <span className="text-sm font-semibold tabular-nums text-text-heading ltr-isolate">
+                          {brief.topAction.amountCents === null
+                            ? 'غير متاح'
+                            : formatMoneyEgp(brief.topAction.amountCents)}
+                        </span>
+                        <span className="text-xs text-text-muted">{brief.topAction.amountLabelAr}</span>
                       </div>
                       <Button
                         variant="outline"
@@ -1594,27 +1748,35 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                   )}
                 </div>
 
-                {/* 2. the money, split honestly */}
+                {/*
+                  2. The money, one group per metric.
+                  This panel used to be headed «المال على الطاولة» and held a
+                  single figure plus a split by actionability — three sums of a
+                  field that means revenue for a markdown, cash for a supplier
+                  return and profit for a replenishment. Numbers of different
+                  kinds are not added here, and there is no total.
+                */}
                 <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
-                  <div className="text-xs font-medium text-text-muted">المال على الطاولة</div>
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-lg font-bold tabular-nums text-success-text ltr-isolate">
-                      {formatMoneyEgp(brief.actionableRecoveryCents)}
-                    </span>
-                    <span className="text-xs text-text-muted">قابل للتنفيذ الآن</span>
+                  <div className="text-xs font-medium text-text-muted">الأرقام المالية، كل نوع على حدة</div>
+                  <div className="mt-1.5">
+                    <MoneyGroups summary={brief.money} />
+                    <p className="mt-1.5 text-[11px] leading-4 text-text-muted">
+                      لا يوجد «إجمالي»: الإيراد المتوقع والربح الإجمالي والتكلفة النقدية وقيمة المخزون
+                      الدفترية أرقام مختلفة، وجمعها يعطي رقماً لا معنى له.
+                    </p>
                   </div>
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-sm font-semibold tabular-nums text-warning-text ltr-isolate">
-                      {formatMoneyEgp(brief.stuckRecoveryCents)}
-                    </span>
-                    <span className="text-xs text-text-muted">معلّق — يحتاج بيانات أو تنفيذاً يدوياً</span>
+                  <div className="mt-2 border-t border-border-default pt-1.5">
+                    <div className="text-[11px] text-text-muted">منها قابل للتنفيذ عبر النظام الآن</div>
+                    <MoneyGroups summary={brief.actionableMoney} tone="success" />
                   </div>
-                  <div className="mt-1.5 border-t border-border-default pt-1.5 text-xs text-text-muted">
-                    الإجمالي على كل الإجراءات المفتوحة:{' '}
-                    <span className="font-semibold tabular-nums text-text-body ltr-isolate">
-                      {formatMoneyEgp(brief.openRecoveryCents)}
-                    </span>
-                  </div>
+                  {brief.stuckMoney.tallies.length > 0 && (
+                    <div className="mt-2 border-t border-border-default pt-1.5">
+                      <div className="text-[11px] text-text-muted">
+                        ومنها معلّق — يحتاج بيانات أو تنفيذاً يدوياً
+                      </div>
+                      <MoneyGroups summary={brief.stuckMoney} tone="warning" />
+                    </div>
+                  )}
                 </div>
 
                 {/* 3. why the rest is stuck */}
@@ -1671,8 +1833,11 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                               {entry.blockedReason ? ` · ${entry.blockedReason}` : ''}
                             </span>
                           </span>
-                          <span className="shrink-0 text-sm font-semibold tabular-nums text-text-body ltr-isolate">
-                            {formatMoneyEgp(entry.recoveredCents)}
+                          <span className="shrink-0 text-end">
+                            <span className="block text-sm font-semibold tabular-nums text-text-body ltr-isolate">
+                              {entry.amountCents === null ? 'غير متاح' : formatMoneyEgp(entry.amountCents)}
+                            </span>
+                            <span className="block text-[11px] text-text-muted">{entry.amountLabelAr}</span>
                           </span>
                         </button>
                       </li>
@@ -1857,6 +2022,14 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
               <span className="text-text-muted">بصمة الخطة (Plan Hash)</span>
               <span className="break-all font-mono text-xs text-text-heading ltr-isolate">
                 {plan.planHash}
+              </span>
+            </div>
+            <div className="flex flex-col gap-1 border-b border-border-default pb-2">
+              <span className="text-text-muted">الأرقام المالية للخطة — كل نوع على حدة</span>
+              <MoneyGroups summary={planMoney.all} />
+              <span className="mt-1 text-[11px] leading-4 text-text-muted">
+                لا يوجد «إجمالي» هنا: الإيراد المتوقع والربح الإجمالي والتكلفة النقدية وقيمة المخزون
+                الدفترية أرقام مختلفة الطبيعة، وجمعها في رقم واحد يعطي رقماً لا معنى له.
               </span>
             </div>
             <div className="flex flex-col gap-1">

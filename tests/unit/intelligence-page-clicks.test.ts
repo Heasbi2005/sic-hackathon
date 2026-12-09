@@ -84,7 +84,7 @@ const PLAN_EMPTY = {
     actionsProposed: 0,
     actionsByCondition: {},
     totalInventoryValueAtRiskCents: 0,
-    totalPotentialRecoveryCents: 0,
+    money: { tallies: [], unavailable: [], incomplete: false },
     totalNetBenefitCents: 0,
     dataQualityWarnings: 1,
     expiredBatchCount: 0,
@@ -570,10 +570,23 @@ describe('plan screen: a new plan tells you what to do first', () => {
     assert.match(text, /ابدأ بهذا/, 'no "start with this" panel');
     // The critical action is the one to start with, not the richer price action.
     assert.match(text, /شيبسي منتهي/, 'the critical action was not named as the first decision');
-    assert.match(text, /المال على الطاولة/, 'no money panel');
-    // Honest split: 259.84 executable, 120.00 stuck behind a manual step.
-    assert.match(text, /259\.84/, 'actionable money missing');
-    assert.match(text, /120\.00/, 'stuck money missing');
+    // Money is grouped by what it MEASURES. The plan no longer shows a single
+    // «المال على الطاولة» figure, because that figure added sales revenue
+    // (259.84 for the markdown) to the book value of the disposed stock
+    // (120.00) — two kinds of number that cannot be summed.
+    assert.ok(!/المال على الطاولة/.test(text), 'the mixed-total money panel is back');
+    assert.ok(!/استرداد متوقع/.test(text), '«استرداد متوقع» is back on the plan screen');
+    assert.match(text, /الأرقام المالية، كل نوع على حدة/, 'no per-kind money panel');
+    // The markdown's figure is labelled as revenue, not as cash recovered.
+    assert.match(text, /259\.84/, 'the markdown revenue is missing');
+    assert.match(text, /الإيراد المتوقع من الكمية/, 'the markdown figure is not labelled as revenue');
+    // The disposal's figure is labelled as book value of the stock.
+    // The disposal's old figure was 120.00 — its `potentialRecoveryCents`, i.e.
+    // "the stock is worth 120 if sold", which is exactly what a disposal does
+    // NOT do. The dictionary reports the book value of the affected stock
+    // instead (500.00 at 500c/unit), and says so.
+    assert.match(text, /500\.00/, 'the disposal book value is missing');
+    assert.match(text, /تكلفة المخزون المتأثر/, 'the disposal figure is not labelled as book value');
     assert.match(text, /بلا مسار تنفيذ آلي/, 'the blocked count is not explained');
     // The blocker is surfaced in words with a fix, not as a bare engine code —
     // NO_SALES_HISTORY is a per-product marker, and bare codes were unreadable.
@@ -954,7 +967,7 @@ describe('plan screen: filtering and bulk fixes', () => {
     assert.match(page.container.textContent || '', /كل التوصيات \(3\)/, 'the unfiltered state is not stated');
     assert.match(page.container.textContent || '', /اضغط على تصنيف للتصفية/, 'nothing tells the user the chips filter');
 
-    const overstock = buttonsWithText(page.container, 'تكدس مخزون');
+    const overstock = buttonsWithText(page.container, 'مخزون أعلى من المستهدف');
     assert.ok(overstock.length >= 1, 'no overstock chip');
     await act(async () => { overstock[0].click(); });
     await settle(2);

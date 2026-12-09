@@ -4,6 +4,7 @@
  */
 
 import { compareIds, roundHalfUp, toCents } from './decimal';
+import { summarizeMoney } from './metricDictionary';
 import { computePlanHash, generatePlan, type PlanBuildInput } from './plan';
 import { comparePriority } from './priority';
 import type { InventoryPlan, ScenarioRequest, ScenarioResult } from './types';
@@ -65,7 +66,7 @@ export function runScenario(
       productsRequiringAttention: new Set(scenarioPlan.actions.map(action => action.productId)).size,
       criticalIssues: scenarioPlan.actions.filter(action => action.priority.class === 'critical').length,
       totalInventoryValueAtRiskCents: scenarioPlan.actions.reduce((sum, action) => sum + action.financial.inventoryValueAtRiskCents, 0),
-      totalPotentialRecoveryCents: scenarioPlan.actions.reduce((sum, action) => sum + action.financial.potentialRecoveryCents, 0),
+      money: summarizeMoney(scenarioPlan.actions),
       totalNetBenefitCents: scenarioPlan.actions.reduce((sum, action) => sum + action.financial.netBenefitCents, 0),
     };
     scenarioPlan.planHash = computePlanHash(scenarioPlan);
@@ -79,8 +80,12 @@ export function runScenario(
       actionsProposed: scenarioPlan.summary.actionsProposed - (basePlan?.summary.actionsProposed || 0),
       inventoryValueAtRiskCents:
         scenarioPlan.summary.totalInventoryValueAtRiskCents - (basePlan?.summary.totalInventoryValueAtRiskCents || 0),
-      potentialRecoveryCents:
-        scenarioPlan.summary.totalPotentialRecoveryCents - (basePlan?.summary.totalPotentialRecoveryCents || 0),
+      // Durations of money deltas per kind are reported as counts of affected
+      // actions rather than as a mixed total; the previous single delta added
+      // revenue to profit. See metricDictionary.ts.
+      pricedActions:
+        scenarioPlan.summary.money.tallies.reduce((sum, tally) => sum + tally.actionIds.length, 0) -
+        (basePlan?.summary.money.tallies.reduce((sum, tally) => sum + tally.actionIds.length, 0) || 0),
       netBenefitCents:
         scenarioPlan.summary.totalNetBenefitCents - (basePlan?.summary.totalNetBenefitCents || 0),
     },

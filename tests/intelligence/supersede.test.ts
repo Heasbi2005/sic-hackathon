@@ -94,7 +94,7 @@ function plan(overrides: Partial<InventoryPlan> = {}): InventoryPlan {
       actionsProposed: 1,
       actionsByCondition: { overstock: 1 },
       totalInventoryValueAtRiskCents: 0,
-      totalPotentialRecoveryCents: 0,
+      money: { tallies: [], unavailable: [], incomplete: false },
       totalNetBenefitCents: 0,
       dataQualityWarnings: 7,
       expiredBatchCount: 0,

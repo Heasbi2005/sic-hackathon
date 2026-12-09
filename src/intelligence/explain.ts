@@ -46,16 +46,53 @@ const EVIDENCE_LABELS: Record<string, string> = {
   'Replenishment policy': 'سياسة التموين',
 };
 
+/**
+ * How a condition reads INSIDE a sentence: «الصنف {condition}». The old values
+ * were bare status nouns («تكدس مخزون», «نقص توريد») which, dropped after «عليه»,
+ * produced "الصنف عليه تكدس مخزون" — a label stapled to a preposition instead of
+ * a statement about the stock. These are the grammatical predicate forms.
+ */
 const CONDITION_AR: Record<string, string> = {
   expired_stock: 'منتهي الصلاحية',
-  expiry_risk: 'قرب انتهاء الصلاحية',
-  overstock: 'تكدس مخزون',
-  slow_moving: 'حركة بطيئة',
-  dead_stock: 'مخزون راكد',
-  replenishment_shortage: 'نقص توريد',
-  warehouse_imbalance: 'اختلال مخازن',
-  margin_floor_breach: 'هامش ربح منخفض',
+  expiry_risk: 'قريب من انتهاء الصلاحية',
+  overstock: 'مخزونه أعلى من المستوى المستهدف',
+  slow_moving: 'بيعه أبطأ من المعتاد',
+  dead_stock: 'مخزونه بلا حركة بيع',
+  replenishment_shortage: 'رصيده أقل من حد إعادة الطلب',
+  warehouse_imbalance: 'توزيعه غير متوازن بين المخازن',
+  margin_floor_breach: 'هامش ربحه تحت الحد المعتمد',
+  no_history: 'لا يوجد سجل مبيعات كافٍ عنه',
 };
+
+/**
+ * A condition as a complete problem sentence — subject included, so it can be
+ * dropped anywhere without the caller stitching a preposition around it. The
+ * spec requires the problem to be its own field, never concatenated into the
+ * action label, and this is what that field says.
+ */
+export function conditionProblemSentence(action: InventoryPlanAction): string {
+  const name = action.productName;
+  switch (action.condition) {
+    case 'overstock':
+      return `${name}: الكمية الموجودة أكبر مما يستطيع البيع تصريفه قبل أن يقترب انتهاء الصلاحية.`;
+    case 'expiry_risk':
+      return `${name}: دفعة قاربت انتهاء الصلاحية وما زالت في المخزون.`;
+    case 'expired_stock':
+      return `${name}: الكمية الموجودة انتهت صلاحيتها ولا يجوز بيعها.`;
+    case 'slow_moving':
+      return `${name}: معدل البيع أبطأ من المعتاد، فالمخزون يتراكم.`;
+    case 'dead_stock':
+      return `${name}: لا توجد مبيعات مسجلة، والمخزون محتجز بلا فائدة.`;
+    case 'replenishment_shortage':
+      return `${name}: الرصيد أقل من حد إعادة الطلب، وقد ينفد قبل وصول توريد جديد.`;
+    case 'warehouse_imbalance':
+      return `${name}: الكمية موزعة بشكل غير متوازن بين المخازن.`;
+    case 'margin_floor_breach':
+      return `${name}: سعر البيع الحالي لا يحقق الحد الأدنى للهامش.`;
+    default:
+      return `${name}: يحتاج مراجعة بناءً على أرقام المخزون الحالية.`;
+  }
+}
 
 function qtyLabel(milli: number | null): string | null {
   if (milli === null) return null;
@@ -111,7 +148,7 @@ export function buildWhyExplanation(action: InventoryPlanAction): string {
 
   switch (action.actionType) {
     case 'price_reduction': {
-      const parts = [`${action.productName} عليه ${condition}.`];
+      const parts = [`${action.productName} مخزونه أعلى من المستوى المستهدف.`];
       if (cover) parts.push(`المخزون الحالي يكفي حوالي ${cover} يوم.`);
       if (maxStock) parts.push(`حد التغطية المعتمد عندكم ${maxStock}.`);
       if (excess || qty) parts.push(`الفائض المطلوب تحريكه حوالي ${excess || qty} وحدة.`);
@@ -123,7 +160,7 @@ export function buildWhyExplanation(action: InventoryPlanAction): string {
       return parts.join(' ');
     }
     case 'supplier_return':
-      return `${action.productName} عليه ${condition}. الأوضح إرجاع ${qty || 'الكمية الفائضة'} للمورد بدل تجميد رأس المال.`;
+      return `${action.productName}: ${condition}. الأوضح إرجاع ${qty || 'الكمية الفائضة'} للمورد بدل تجميد رأس المال.`;
     case 'warehouse_transfer':
       return `${action.productName} موزع بشكل غير متوازن بين المخازن. تحويل ${qty || 'الكمية'} يعيد التوازن بدون شراء جديد.`;
     case 'replenish':
@@ -139,7 +176,7 @@ export function buildWhyExplanation(action: InventoryPlanAction): string {
     case 'hold_review':
       return `${action.productName} يحتاج مراجعة يدوية. لا يوجد إجراء تلقائي آمن حالياً${remaining ? `، والعمر المتبقي ${remaining}` : ''}.`;
     default:
-      return `${action.productName} عليه ${condition}. راجع الكمية المقترحة قبل التنفيذ.`;
+      return `${action.productName}: ${condition}. راجع الكمية المقترحة قبل التنفيذ.`;
   }
 }
 

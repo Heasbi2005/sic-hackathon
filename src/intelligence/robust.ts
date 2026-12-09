@@ -38,6 +38,7 @@
 import { SYSTEM_CONFIG } from './config';
 import { quantileNearestRank, roundHalfUp } from './decimal';
 import { generatePlan } from './plan';
+import type { MoneySummary } from './metricDictionary';
 import { buildSnapshot, type SnapshotInput } from './snapshot';
 import type { InventoryPlan, InventoryPlanAction, ResolvedRuleConfig } from './types';
 
@@ -66,7 +67,7 @@ export interface RegimeResult {
   planHash: string;
   actionsProposed: number;
   inventoryValueAtRiskCents: number;
-  potentialRecoveryCents: number;
+  money: MoneySummary;
   /** Signed positioning value; see `assumptions[3]`. */
   scenarioValueCents: number;
   actionsAdded: string[];
@@ -186,7 +187,9 @@ function summarise(plan: InventoryPlan): Omit<RegimeResult, 'regime' | 'actionsA
     planHash: plan.planHash,
     actionsProposed: plan.summary.actionsProposed,
     inventoryValueAtRiskCents: plan.summary.totalInventoryValueAtRiskCents,
-    potentialRecoveryCents: plan.summary.totalPotentialRecoveryCents,
+    // Grouped by kind: this used to be one number mixing revenue, profit,
+    // cash back and book value. See metricDictionary.ts.
+    money: plan.summary.money,
     scenarioValueCents: plan.actions.reduce((sum, action) => sum + actionValueCents(action), 0),
   };
 }

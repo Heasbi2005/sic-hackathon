@@ -94,7 +94,7 @@ function plan(actions: InventoryPlanAction[], overrides: Partial<InventoryPlan> 
       actionsProposed: actions.length,
       actionsByCondition: {},
       totalInventoryValueAtRiskCents: 0,
-      totalPotentialRecoveryCents: 0,
+      money: { tallies: [], unavailable: [], incomplete: false },
       totalNetBenefitCents: 0,
       dataQualityWarnings: 0,
       expiredBatchCount: 0,
@@ -161,8 +161,10 @@ describe('decision brief: what to do first', () => {
   });
 });
 
-describe('decision brief: the money is not oversold', () => {
-  test('actionable recovery excludes work the engine cannot execute', () => {
+describe('decision brief: money is grouped, never mixed', () => {
+  test('a markdown and a supplier return stay in separate groups', () => {
+    // A price reduction produces REVENUE; a supplier return produces CASH.
+    // The old brief added the two into one "recovery" total.
     const executable = action({ id: 'a1', financial: { ...action().financial, potentialRecoveryCents: 25000 } as any });
     const noWorkflow = action({
       id: 'a2',
@@ -173,9 +175,20 @@ describe('decision brief: the money is not oversold', () => {
     });
     const brief = buildDecisionBrief(plan([executable, noWorkflow]))!;
 
-    assert.equal(brief.openRecoveryCents, 65000, 'everything on the table is still reported');
-    assert.equal(brief.actionableRecoveryCents, 25000, 'only executable money counts as actionable');
-    assert.equal(brief.stuckRecoveryCents, 40000);
+    const openByKey = Object.fromEntries(brief.money.tallies.map(t => [t.metricKey, t.cents]));
+    assert.deepEqual(openByKey, { expectedSalesRevenue: 25000, supplierRefund: 40000 });
+    assert.ok(!('total' in brief.money), 'there must be no merged total on the summary');
+
+    // Actionability still splits the same way, and still per kind.
+    assert.deepEqual(
+      brief.actionableMoney.tallies.map(t => [t.metricKey, t.cents]),
+      [['expectedSalesRevenue', 25000]],
+      'only the executable action counts as actionable',
+    );
+    assert.deepEqual(
+      brief.stuckMoney.tallies.map(t => [t.metricKey, t.cents]),
+      [['supplierRefund', 40000]],
+    );
   });
 
   test('money computed from blocked data is never actionable', () => {
@@ -187,8 +200,8 @@ describe('decision brief: the money is not oversold', () => {
     const brief = buildDecisionBrief(plan([blocked], {
       dataQuality: [{ code: 'NO_SALES_HISTORY', message: 'لا يوجد تاريخ بيع', severity: 'blocking', productId: 'PRD-1' } as any],
     }))!;
-    assert.equal(brief.actionableRecoveryCents, 0);
-    assert.equal(brief.stuckRecoveryCents, 90000);
+    assert.equal(brief.actionableMoney.tallies.length, 0);
+    assert.deepEqual(brief.stuckMoney.tallies.map(t => [t.metricKey, t.cents]), [['expectedSalesRevenue', 90000]]);
     assert.equal(brief.blocked.length, 1);
     assert.match(String(brief.blocked[0].blockedReason), /NO_SALES_HISTORY/);
   });

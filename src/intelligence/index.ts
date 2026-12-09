@@ -15,6 +15,8 @@ export * from './plan';
 export * from './lifecycle';
 export * from './supersede';
 export * from './decisionBrief';
+export * from './metricDictionary';
+export * from './recommendationCopy';
 export * from './warningGuide';
 export * from './warningFix';
 export * from './auditBundle';
