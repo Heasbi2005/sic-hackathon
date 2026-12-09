@@ -33,9 +33,7 @@ import {
 import {
   NAV_GROUPS,
   getBreadcrumbsForPath,
-  isNavItemActiveForPath,
   isRouteAllowedForRole,
-  navItemHref,
   navItemHrefForRoute,
   resolveLegacyRedirect,
 } from '../../src/config/navigation';
@@ -131,45 +129,31 @@ describe('route table', () => {
 });
 
 describe('assistant navigation placement', () => {
-  test('assistant + planning has its own nav group with bilingual labels', () => {
-    const group = NAV_GROUPS.find(g => g.id === 'intelligence');
-    assert.ok(group, 'the assistant is not in the navigation at all');
-    assert.ok(messages.ar[group!.titleKey], `missing Arabic label for ${group!.titleKey}`);
-    assert.ok(messages.en[group!.titleKey], `missing English label for ${group!.titleKey}`);
-
-    const routes = group!.items.map(i => i.route);
-    assert.deepEqual(routes, ['/intelligence', '/intelligence/approvals']);
-    for (const item of group!.items) {
-      assert.ok(messages.ar[item.labelKey], `missing Arabic label for ${item.labelKey}`);
-      assert.ok(messages.en[item.labelKey], `missing English label for ${item.labelKey}`);
-    }
+  test('planning and pending approvals are not sidebar entries', () => {
+    assert.equal(NAV_GROUPS.find(g => g.id === 'intelligence'), undefined);
+    const routes = NAV_GROUPS.flatMap(group => group.items.map(item => item.route));
+    assert.ok(!routes.includes('/intelligence'), 'inventory planning is still in the sidebar');
+    assert.ok(!routes.includes('/intelligence/approvals'), 'pending approvals are still in the sidebar');
+    assert.ok(messages.ar['nav.agent']);
+    assert.ok(messages.en['nav.agent']);
   });
 
-  test('the approvals entry navigates to the approvals tab and is highlighted only there', () => {
-    const group = NAV_GROUPS.find(g => g.id === 'intelligence')!;
-    const [plan, approvals] = group.items;
-
-    assert.equal(navItemHref(plan), '/intelligence');
-    assert.equal(navItemHref(approvals), APPROVALS_ROUTE);
-
-    assert.equal(isNavItemActiveForPath('/intelligence', plan, ''), true);
-    assert.equal(isNavItemActiveForPath('/intelligence', approvals, ''), false);
-    assert.equal(isNavItemActiveForPath('/intelligence', approvals, '?tab=approvals'), true);
-    assert.equal(isNavItemActiveForPath('/intelligence', plan, '?tab=approvals'), false);
-    assert.equal(isNavItemActiveForPath('/intelligence', approvals, '?tab=assistant'), false);
-  });
-
-  test('approvals has a real breadcrumb instead of falling back to Dashboard', () => {
-    const crumbs = getBreadcrumbsForPath('/intelligence/approvals');
+  test('the assistant page has a breadcrumb instead of falling back to Dashboard', () => {
     assert.deepEqual(
-      crumbs.map(c => c.labelKey),
-      ['nav.groupIntelligence', 'nav.smartInventory', 'nav.approvals']
+      getBreadcrumbsForPath('/intelligence').map(c => c.labelKey),
+      ['nav.agent']
+    );
+    assert.deepEqual(
+      getBreadcrumbsForPath('/intelligence/approvals').map(c => c.labelKey),
+      ['nav.agent']
     );
   });
 
   test('the friendly approvals URL redirects to the tab it means', () => {
     assert.equal(resolveLegacyRedirect('/intelligence/approvals'), '/intelligence?tab=approvals');
+    assert.equal(navItemHrefForRoute('/intelligence/approvals'), APPROVALS_ROUTE);
     assert.equal(resolveLegacyRedirect('/agent'), '/intelligence?tab=assistant');
+    assert.equal(navItemHrefForRoute('/agent'), '/intelligence?tab=assistant');
     assert.equal(resolveLegacyRedirect('/agent/approvals'), '/intelligence?tab=approvals');
   });
 });
@@ -203,13 +187,9 @@ describe('read-result rendering', () => {
 });
 
 describe('ways to reach the assistant', () => {
-  test('every advertised shortcut is reachable through the nav registry', () => {
-    const group = NAV_GROUPS.find(g => g.id === 'intelligence')!;
-    const plan = group.items[0];
-    // The shortcut shown in the command palette and help dialog must resolve to
-    // a real destination: "G A" sent the user nowhere until it was wired.
-    assert.equal(plan.shortcut, 'G A');
-    assert.equal(navItemHrefForRoute(plan.route), '/intelligence');
+  test('the assistant route stays canonical after leaving the sidebar', () => {
+    // G A is wired in the shell header, not as a second sidebar destination.
+    assert.equal(navItemHrefForRoute('/intelligence'), '/intelligence');
   });
 
   test('the command palette resolves aliases to the page they mean', () => {

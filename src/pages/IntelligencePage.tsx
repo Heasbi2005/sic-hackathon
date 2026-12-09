@@ -216,32 +216,61 @@ const KIND_LABELS: Record<MetricKind, string> = {
  * same word. The metric dictionary names the figure; if it cannot be computed,
  * the cell says what is missing instead of showing zero.
  */
-const ActionMoneyCell: React.FC<{ action: InventoryPlanAction; align?: 'start' | 'end' }> = ({
-  action,
-  align = 'end',
-}) => {
-  const metric = metricForAction(action, PRIMARY_METRIC_FOR_ACTION[action.actionType]);
-  const alignClass = align === 'end' ? 'text-end items-end' : 'text-start items-start';
+const PRICE_ACTION_TYPES = new Set<ActionType>(['price_reduction', 'margin_review']);
 
-  if (metric.cents === null) {
+/**
+ * Unit price sits in its own column, always two lines, so a markdown and a
+ * replenishment line up. Currency lives in the column header, not on the figure.
+ */
+const ActionPriceCell: React.FC<{ action: InventoryPlanAction }> = ({ action }) => {
+  const current = action.financial.currentPriceCents;
+  const proposed = action.proposedPriceCents ?? action.financial.proposedPriceCents;
+  const discount = action.financial.proposedDiscountPct;
+  const showPair = PRICE_ACTION_TYPES.has(action.actionType) && (current !== null || proposed !== null);
+
+  if (!showPair) {
     return (
-      <div className={`flex flex-col gap-0.5 ${alignClass}`}>
-        <span className="text-sm font-medium text-text-muted">غير متاح</span>
-        <span className="max-w-[22ch] text-[11px] leading-4 text-text-muted">
-          {metric.unavailableReasonAr}
-        </span>
+      <div className="text-end">
+        <div className="text-sm leading-5 tabular-nums text-text-muted">—</div>
+        <div className="text-[11px] leading-4 text-transparent" aria-hidden="true">—</div>
       </div>
     );
   }
 
   return (
-    <div className={`flex flex-col gap-0.5 ${alignClass}`}>
-      <span className="text-lg font-bold leading-tight tabular-nums text-text-heading ltr-isolate">
+    <div className="text-end">
+      <div className="flex items-baseline justify-end gap-1 text-sm leading-5 tabular-nums ltr-isolate">
+        <span className="text-text-muted">{current === null ? '—' : formatAmountNumber(current)}</span>
+        <span className="text-[11px] text-text-muted" aria-hidden="true">→</span>
+        <span className="font-semibold text-text-heading">
+          {proposed === null ? '—' : formatAmountNumber(proposed)}
+        </span>
+      </div>
+      <div className="text-[11px] leading-4 tabular-nums text-text-muted ltr-isolate">
+        {discount != null ? `−${discount}%` : 'للوحدة'}
+      </div>
+    </div>
+  );
+};
+
+const ActionMoneyCell: React.FC<{ action: InventoryPlanAction }> = ({ action }) => {
+  const metric = metricForAction(action, PRIMARY_METRIC_FOR_ACTION[action.actionType]);
+
+  if (metric.cents === null) {
+    return (
+      <div className="text-end" title={metric.unavailableReasonAr ?? undefined}>
+        <div className="text-sm leading-5 tabular-nums text-text-muted">—</div>
+        <div className="truncate text-[11px] leading-4 text-text-muted">غير متاح</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-end" title={metric.labelAr}>
+      <div className="text-sm font-semibold leading-5 tabular-nums text-text-heading ltr-isolate">
         {formatAmountNumber(metric.cents)}
-        <span className="ms-1 text-sm font-normal text-text-muted">ج.م</span>
-      </span>
-      <span className="text-xs font-medium text-text-body">{metric.labelAr}</span>
-      <span className="text-[11px] text-text-muted">{KIND_LABELS[metric.kind]}</span>
+      </div>
+      <div className="truncate text-[11px] leading-4 text-text-muted">{KIND_LABELS[metric.kind]}</div>
     </div>
   );
 };
@@ -639,11 +668,11 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | ConditionType>('all');
+  const [queue, setQueue] = useState<'decision' | 'ready' | 'archive'>('decision');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [executeTarget, setExecuteTarget] = useState<InventoryPlanAction | null>(null);
-  const [archiveExpanded, setArchiveExpanded] = useState(false);
   const [showPlanInfo, setShowPlanInfo] = useState(false);
   /** What the last run reused from earlier reviews, and what it could not. */
   const [warningsCollapsed, setWarningsCollapsed] = useState(false);
@@ -1074,260 +1103,101 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   };
 
   const renderSection = (
-    title: string,
     items: InventoryPlanAction[],
-    options: { collapsible?: boolean; isNeedsDecision?: boolean } = {}
+    options: { isNeedsDecision?: boolean } = {}
   ) => {
     if (items.length === 0 || !plan) return null;
-    const isCollapsed = options.collapsible ? !archiveExpanded : false;
 
     return (
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          {options.collapsible ? (
-            <button
-              type="button"
-              onClick={() => setArchiveExpanded(prev => !prev)}
-              aria-expanded={archiveExpanded}
-              className="inline-flex cursor-pointer items-center gap-2 text-base font-semibold text-text-heading hover:text-text-body"
-            >
-              <span>{title}</span>
-              <span className="text-sm font-medium tabular-nums text-text-muted ltr-isolate">
-                ({items.length})
-              </span>
-              {archiveExpanded ? (
-                <ChevronUp className="size-4 text-text-muted" />
-              ) : (
-                <ChevronDown className="size-4 text-text-muted" />
-              )}
-            </button>
-          ) : (
-            <h2 className="flex items-center gap-2 text-base font-semibold text-text-heading">
-              <span>{title}</span>
-              <span className="text-sm font-medium tabular-nums text-text-muted ltr-isolate">
-                ({items.length})
-              </span>
-            </h2>
-          )}
-        </div>
-
-        {!isCollapsed && (
-          <>
-            {/* Desktop Table */}
-            <div className={`${embedded ? 'hidden' : 'hidden md:block'} overflow-x-auto rounded-lg border border-border-default bg-surface-card`}>
-              <table className="w-full border-collapse text-start">
-                <thead className="border-b border-border-default text-sm font-medium text-text-muted">
-                  <tr>
-                    <th className="px-4 py-3 text-start font-medium">الصنف</th>
-                    <th className="px-4 py-3 text-start font-medium">التوصية</th>
-                    <th className="px-4 py-3 text-end font-medium">الأثر المالي</th>
-                    <th className="px-4 py-3 text-start font-medium">الحالة</th>
-                    <th className="px-4 py-3 text-end font-medium">الإجراء</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-default">
-                  {items.map(action => {
-                    const isOpen = expandedId === action.id;
-                    const isChecked = selectedIds.has(action.id);
-                    const copy = buildRecommendationCopy(action);
-
-                    return (
-                      <React.Fragment key={action.id}>
-                        <tr
-                          // Stable id so the brief's "افتح القرار" can scroll to
-                          // the exact row it is talking about.
-                          id={`action-${action.id}`}
-                          onClick={() => setExpandedId(isOpen ? null : action.id)}
-                          className="group min-h-[72px] cursor-pointer scroll-mt-24 transition-colors duration-150 hover:bg-surface-muted/40"
-                        >
-                          <td className="px-4 py-3 align-middle">
-                            <div className="flex items-start gap-2.5">
-                              {options.isNeedsDecision && !isViewer && (
-                                <div
-                                  onClick={e => e.stopPropagation()}
-                                  className={`pt-0.5 transition-opacity duration-150 ${
-                                    isChecked
-                                      ? 'opacity-100'
-                                      : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
-                                  }`}
-                                >
-                                  <Checkbox
-                                    aria-label={action.productName}
-                                    checked={isChecked}
-                                    onChange={() => toggleSelect(action.id)}
-                                  />
-                                </div>
-                              )}
-                              <div className="min-w-0">
-                                <div className="line-clamp-2 text-[17px] font-semibold leading-snug text-text-heading">
-                                  {action.productName}
-                                </div>
-                                {/*
-                                  Only the SKU. The row used to open with
-                                  «تخفيض سعر · تكدس مخزون» — two engine category
-                                  labels stacked on one line, which is exactly the
-                                  "label instead of a sentence" problem. The
-                                  problem and the action are now two separate
-                                  sentences in the next cell.
-                                */}
-                                <div className="mt-0.5 text-xs text-text-muted ltr-isolate">
-                                  {action.sku}
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-
-                          <td className="max-w-md px-4 py-3 align-middle">
-                            {/*
-                              Problem, action and result are three separate
-                              sentences. The old cell concatenated the action
-                              label, the condition label and «مقترح» into one
-                              string, which told the reader nothing about what
-                              would change.
-                            */}
-                            <div className="whitespace-normal break-words text-sm leading-6 text-text-muted">{copy.problemAr}</div>
-                            <div className="mt-1 whitespace-normal break-words text-[15px] font-medium leading-6 text-text-heading">
-                              {copy.titleAr}
-                            </div>
-                            {copy.resultAr && (
-                              <div className="mt-0.5 text-xs leading-5 text-text-body">
-                                {copy.resultAr}
-                              </div>
-                            )}
-                          </td>
-
-                          <td className="px-4 py-3 align-middle">
-                            <ActionMoneyCell action={action} />
-                          </td>
-
-                          <td className="px-4 py-3 align-middle whitespace-nowrap">
-                            {/* Decision state on top, execution state beneath:
-                                two different facts, never one badge. */}
-                            <span
-                              className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${getStatusBadgeClasses(
-                                action.status
-                              )}`}
-                            >
-                              {STATUS_LABELS[action.status]}
-                            </span>
-                            {executionStateLabel(action.status, action.executionSupported) && (
-                              <div className="mt-1 text-[11px] text-text-muted">
-                                {executionStateLabel(action.status, action.executionSupported)}
-                              </div>
-                            )}
-                          </td>
-
-                          <td className="px-4 py-3 text-end align-middle whitespace-nowrap">
-                            <div className="inline-flex items-center gap-2">
-                              <AskAboutRecommendation action={action} compact />
-                              {renderActionButtons(action)}
-                              <span
-                                aria-hidden="true"
-                                className="inline-flex size-7 items-center justify-center text-text-muted"
-                              >
-                                {isOpen ? (
-                                  <ChevronUp className="size-4" />
-                                ) : (
-                                  <ChevronDown className="size-4" />
-                                )}
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                        {isOpen && (
-                          <tr className="bg-surface-muted/25">
-                            <td colSpan={5} className="px-6 py-4">
-                              <ActionDetailsPanel action={action} />
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Cards */}
-            <div className={embedded ? 'space-y-3' : 'space-y-3 md:hidden'}>
-              {items.map(action => {
-                const isOpen = expandedId === action.id;
-                const copy = buildRecommendationCopy(action);
-
-                return (
+      <div className="overflow-x-auto rounded-md border border-border-default bg-surface-card">
+        <div className="min-w-[40rem]">
+          <div className="grid grid-cols-[minmax(12rem,1fr)_7.75rem_6.25rem_auto] items-center gap-2 border-b border-border-default bg-surface-muted/60 px-3 py-1.5 text-[11px] font-medium text-text-muted">
+            <span className="flex items-center gap-2">
+              {options.isNeedsDecision && !isViewer ? <span className="size-4 shrink-0" aria-hidden="true" /> : null}
+              الصنف
+            </span>
+            <span className="text-end">السعر ج.م</span>
+            <span className="text-end">الأثر ج.م</span>
+            <span className="pe-1 text-end">الحالة</span>
+          </div>
+          <ul>
+            {items.map(action => {
+              const isOpen = expandedId === action.id;
+              const isChecked = selectedIds.has(action.id);
+              const toggle = () => setExpandedId(isOpen ? null : action.id);
+              return (
+                <li
+                  key={action.id}
+                  id={`action-${action.id}`}
+                  className="scroll-mt-24 border-b border-border-default last:border-b-0"
+                >
                   <div
-                    key={action.id}
-                    onClick={() => setExpandedId(isOpen ? null : action.id)}
-                    className="cursor-pointer rounded-lg border border-border-default bg-surface-card p-4 transition-colors hover:bg-surface-muted/20"
+                    onClick={toggle}
+                    className="grid cursor-pointer grid-cols-[minmax(12rem,1fr)_7.75rem_6.25rem_auto] items-center gap-2 px-3 py-1.5 transition-colors duration-150 hover:bg-surface-muted/40"
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {options.isNeedsDecision && !isViewer && (
+                        <div
+                          onClick={event => event.stopPropagation()}
+                          onKeyDown={event => event.stopPropagation()}
+                        >
+                          <Checkbox
+                            aria-label={action.productName}
+                            checked={isChecked}
+                            onChange={() => toggleSelect(action.id)}
+                          />
+                        </div>
+                      )}
                       <div className="min-w-0">
-                        <div className="line-clamp-2 text-[17px] font-semibold leading-snug text-text-heading">
+                        <div className="truncate text-sm font-semibold leading-5 text-text-heading">
                           {action.productName}
                         </div>
-                        <div className="mt-0.5 text-xs text-text-muted">
+                        <div className="truncate text-xs leading-4 text-text-muted">
                           <span className="ltr-isolate">{action.sku}</span>
+                          <span> · {ACTION_LABELS[action.actionType]}</span>
                         </div>
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${getStatusBadgeClasses(
-                              action.status
-                            )}`}
-                          >
-                            {STATUS_LABELS[action.status]}
-                          </span>
-                          {isOpen ? (
-                            <ChevronUp className="size-4 text-text-muted" />
-                          ) : (
-                            <ChevronDown className="size-4 text-text-muted" />
-                          )}
-                        </div>
-                        {executionStateLabel(action.status, action.executionSupported) && (
-                          <span className="text-[11px] text-text-muted">
-                            {executionStateLabel(action.status, action.executionSupported)}
-                          </span>
-                        )}
-                      </div>
                     </div>
-
-                    <p className="mt-3 break-words text-sm leading-6 text-text-muted">{copy.problemAr}</p>
-                    <p className="mt-1 break-words text-[15px] font-medium leading-6 text-text-heading">
-                      {copy.titleAr}
-                    </p>
-                    {copy.resultAr && (
-                      <p className="mt-1 text-xs leading-5 text-text-body">{copy.resultAr}</p>
-                    )}
-
-                    <div className="mt-3 flex items-start justify-between gap-3 border-t border-border-default pt-3">
-                      <span className="text-xs text-text-muted">الأثر المالي</span>
-                      <ActionMoneyCell action={action} />
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <AskAboutRecommendation action={action} />
-                      {(NEEDS_DECISION_STATUSES.has(action.status) && !isViewer) ||
-                      (isAdmin && action.status === 'accepted' && action.executionSupported)
-                        ? renderActionButtons(action, true)
-                        : null}
-                    </div>
-
-                    {isOpen && (
-                      <div
-                        className="mt-4 border-t border-border-default pt-4"
-                        onClick={e => e.stopPropagation()}
+                    <ActionPriceCell action={action} />
+                    <ActionMoneyCell action={action} />
+                    <div className="flex items-center justify-end gap-1">
+                      <span
+                        className={`inline-flex items-center whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium ${getStatusBadgeClasses(
+                          action.status
+                        )}`}
                       >
-                        <ActionDetailsPanel action={action} />
-                      </div>
-                    )}
+                        {STATUS_LABELS[action.status]}
+                      </span>
+                      <AskAboutRecommendation action={action} compact />
+                      {renderActionButtons(action)}
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-label={isOpen ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}
+                        onClick={event => {
+                          event.stopPropagation();
+                          toggle();
+                        }}
+                        className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-surface-muted hover:text-text-heading"
+                      >
+                        {isOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                      </button>
+                    </div>
                   </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </section>
+                  {isOpen && (
+                    <div
+                      className="border-t border-border-default bg-surface-muted/25 px-4 py-3"
+                      onClick={event => event.stopPropagation()}
+                    >
+                      <ActionDetailsPanel action={action} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
     );
   };
 
@@ -1647,7 +1517,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             <button
               type="button"
               onClick={() => setFilter('all')}
-              className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm transition-colors duration-150 ${
+              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors duration-150 ${
                 filter === 'all'
                   ? 'border-surface-dark bg-surface-dark font-semibold text-text-on-dark'
                   : 'border-border-default bg-surface-card font-medium text-text-body hover:border-border-strong hover:text-text-heading'
@@ -1670,7 +1540,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                   key={chip.condition}
                   type="button"
                   onClick={() => setFilter(chip.condition)}
-                  className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm transition-colors duration-150 ${
+                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors duration-150 ${
                     isActive
                       ? 'border-surface-dark bg-surface-dark font-semibold text-text-on-dark'
                       : 'border-border-default bg-surface-card font-medium text-text-body hover:border-border-strong hover:text-text-heading'
@@ -1734,16 +1604,16 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 </div>
               </div>
 
-              <div className="mt-3 grid gap-2 md:grid-cols-3">
+              <div className="mt-3 grid gap-4 border-t border-border-default pt-3 md:grid-cols-3">
                 {/* 1. what to do first */}
-                <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
+                <div className="min-w-0">
                   <div className="text-xs font-medium text-text-muted">ابدأ بهذا</div>
                   {brief.topAction && topActionSource ? (
                     <>
                       <div className="mt-1 line-clamp-2 text-xs leading-5 text-text-muted">
                         {brief.topAction.productName}
                       </div>
-                      <div className="mt-1 line-clamp-3 text-sm font-semibold leading-snug text-text-heading">
+                      <div className="mt-1 line-clamp-1 text-sm font-semibold leading-5 text-text-heading">
                         {buildRecommendationCopy(topActionSource).titleAr}
                       </div>
                       <div className="mt-1.5 flex items-baseline gap-1.5">
@@ -1756,12 +1626,17 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                       </div>
                       <Button
                         variant="outline"
-                        size="md"
-                        className="mt-2 w-full"
+                        size="sm"
+                        className="mt-2"
                         onClick={() => {
+                          const actionId = brief.topAction!.actionId;
+                          const target = plan.actions.find(item => item.id === actionId);
                           setFilter('all');
-                          setExpandedId(brief.topAction!.actionId);
-                          document.getElementById(`action-${brief.topAction!.actionId}`)?.scrollIntoView({
+                          if (target && READY_TO_EXECUTE_STATUSES.has(target.status)) setQueue('ready');
+                          else if (target && !NEEDS_DECISION_STATUSES.has(target.status)) setQueue('archive');
+                          else setQueue('decision');
+                          setExpandedId(actionId);
+                          document.getElementById(`action-${actionId}`)?.scrollIntoView({
                             block: 'center',
                           });
                         }}
@@ -1782,7 +1657,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                   return and profit for a replenishment. Numbers of different
                   kinds are not added here, and there is no total.
                 */}
-                <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
+                <div className="min-w-0">
                   <div className="text-xs font-medium text-text-muted">الأرقام المالية، كل نوع على حدة</div>
                   <div className="mt-1.5">
                     <MoneyGroups summary={brief.money} />
@@ -1806,7 +1681,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 </div>
 
                 {/* 3. why the rest is stuck */}
-                <div className="rounded-md border border-border-default bg-surface-muted/40 p-3">
+                <div className="min-w-0">
                   <div className="text-xs font-medium text-text-muted">ما الذي يمنع تنفيذ الباقي</div>
                   {brief.blocked.length === 0 && brief.dataBlockers.length === 0 ? (
                     <p className="mt-1 text-sm text-success-text">لا يوجد مانع — كل الإجراءات قابلة للتنفيذ.</p>
@@ -1836,57 +1711,6 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 </div>
               </div>
 
-              {brief.nextActions.length > 0 && (
-                <div className="mt-3">
-                  <div className="mb-1.5 text-xs font-medium text-text-muted">ثم بالترتيب</div>
-                  <ol className="divide-y divide-border-default rounded-md border border-border-default">
-                    {brief.nextActions.map(entry => (
-                      <li key={entry.actionId}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFilter('all');
-                            setExpandedId(entry.actionId);
-                          }}
-                          className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-start transition-colors duration-150 hover:bg-surface-muted/50"
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-text-heading">
-                              {entry.productName}
-                            </span>
-                            <span className="block truncate text-xs text-text-muted">
-                              {ACTION_LABELS[entry.actionType as ActionType] || entry.actionType}
-                              {entry.blockedReason ? ` · ${entry.blockedReason}` : ''}
-                            </span>
-                          </span>
-                          <span className="shrink-0 text-end">
-                            <span className="block text-sm font-semibold tabular-nums text-text-body ltr-isolate">
-                              {entry.amountCents === null ? 'غير متاح' : formatMoneyEgp(entry.amountCents)}
-                            </span>
-                            <span className="block text-[11px] text-text-muted">{entry.amountLabelAr}</span>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              )}
-
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {[
-                  { label: 'أصناف تم تحليلها', value: plan.summary?.productsAnalyzed },
-                  { label: 'إجراءات مقترحة', value: plan.summary?.actionsProposed },
-                  { label: 'حرجة', value: plan.summary?.criticalIssues },
-                  { label: 'تحذيرات بيانات', value: plan.summary?.dataQualityWarnings },
-                ].map(stat => (
-                  <div key={stat.label} className="rounded-md border border-border-default px-2.5 py-1.5">
-                    <div className="text-[11px] text-text-muted">{stat.label}</div>
-                    <div className="text-base font-bold tabular-nums text-text-heading ltr-isolate">
-                      {typeof stat.value === 'number' ? stat.value.toLocaleString('en-US') : '—'}
-                    </div>
-                  </div>
-                ))}
-              </div>
             </div>
           )}
 
@@ -1958,14 +1782,50 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
               );
             })()
           ) : (
-            <div className="space-y-6">
-              {renderSection('تحتاج قرارك', groupedSections.needsDecision, {
-                isNeedsDecision: true,
-              })}
-              {renderSection('جاهزة للتنفيذ', groupedSections.readyToExecute)}
-              {renderSection('مكتملة ومرفوضة', groupedSections.archive, {
-                collapsible: true,
-              })}
+            <div className="space-y-2">
+              <div
+                role="tablist"
+                aria-label="حالة التوصيات"
+                className="inline-flex max-w-full flex-wrap gap-0.5 rounded-md border border-border-default bg-surface-muted p-0.5"
+              >
+                {(
+                  [
+                    ['decision', 'بانتظار القرار', groupedSections.needsDecision.length],
+                    ['ready', 'جاهزة للتنفيذ', groupedSections.readyToExecute.length],
+                    ['archive', 'السجل', groupedSections.archive.length],
+                  ] as const
+                ).map(([id, label, count]) => {
+                  const active = queue === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setQueue(id)}
+                      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded px-2.5 text-xs transition-colors duration-150 ${
+                        active
+                          ? 'bg-surface-card font-semibold text-text-heading shadow-xs'
+                          : 'font-medium text-text-muted hover:text-text-heading'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <span className="tabular-nums ltr-isolate">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {queue === 'decision' &&
+                renderSection(groupedSections.needsDecision, { isNeedsDecision: true })}
+              {queue === 'ready' && renderSection(groupedSections.readyToExecute)}
+              {queue === 'archive' && renderSection(groupedSections.archive)}
+              {((queue === 'decision' && groupedSections.needsDecision.length === 0) ||
+                (queue === 'ready' && groupedSections.readyToExecute.length === 0) ||
+                (queue === 'archive' && groupedSections.archive.length === 0)) && (
+                <p className="rounded-md border border-border-default bg-surface-card px-3 py-6 text-center text-sm text-text-muted">
+                  لا توجد توصيات في هذا التبويب.
+                </p>
+              )}
             </div>
           )}
 

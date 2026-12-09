@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, Boxes, Clock, FileSpreadsheet, Search, Users, X } from 'lucide-react';
+import { ArrowUpRight, Boxes, Clock, FileSpreadsheet, Search, Sparkles, Users, X } from 'lucide-react';
 import { ALL_NAV_ITEMS, isNavItemVisible, navItemHrefForRoute, type NavItemConfig } from '../../config/navigation';
 import { useAuth } from '../../context/AuthContext';
 import { useInventory } from '../../context/InventoryContext';
@@ -82,6 +82,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
     const q = query.trim().toLowerCase();
     const results: PaletteEntry[] = [];
 
+    const assistantEntry: PaletteEntry = {
+      id: 'page-assistant',
+      section: 'pages',
+      label: t('nav.agent'),
+      shortcut: 'G A',
+      route: '/intelligence',
+      icon: <Sparkles className="size-4 text-text-muted" aria-hidden="true" />,
+    };
+
     if (!q) {
       const recents = readRecentRoutes(currentUser?.id);
       for (const recentRoute of recents) {
@@ -100,6 +109,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
         }
       }
 
+      results.push(assistantEntry);
       for (const navItem of visibleNavItems) {
         const Icon = navItem.icon;
         results.push({
@@ -112,6 +122,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
         });
       }
       return results;
+    }
+
+    const assistantLabel = t('nav.agent');
+    if (
+      assistantLabel.toLowerCase().includes(q) ||
+      'intelligence'.includes(q) ||
+      'assistant'.includes(q)
+    ) {
+      results.push({ ...assistantEntry, icon: <Sparkles className="size-4 text-brand-600" aria-hidden="true" /> });
     }
 
     // Matching pages

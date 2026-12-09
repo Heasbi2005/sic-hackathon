@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { LogOut, Menu, X } from 'lucide-react';
+import { LogOut, Menu, Sparkles, X } from 'lucide-react';
 import { useRouter } from '../../router/Router';
 import { useInventory } from '../../context/InventoryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -170,6 +170,14 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = () => {
             </div>
 
             <div className="space-y-4">
+              <button
+                type="button"
+                onClick={() => handleNavigate('/intelligence')}
+                className="flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-border-default px-3 py-2.5 text-start text-text-heading transition-colors duration-150 hover:bg-surface-muted"
+              >
+                <Sparkles className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
+                <span className="truncate text-sm font-semibold">{t('nav.agent')}</span>
+              </button>
               {moreGroups.map(group => (
                 <div key={group.id}>
                   <p className="mb-2 text-sm font-medium text-text-muted">
