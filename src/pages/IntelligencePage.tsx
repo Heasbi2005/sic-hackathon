@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ChevronUp,
   ShieldAlert,
+  RotateCcw,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLocale } from '../context/LocaleContext';
@@ -505,6 +506,11 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const [executeTarget, setExecuteTarget] = useState<InventoryPlanAction | null>(null);
   const [archiveExpanded, setArchiveExpanded] = useState(false);
   const [showPlanInfo, setShowPlanInfo] = useState(false);
+  /** What the last run reused from earlier reviews, and what it could not. */
+  const [carryInfo, setCarryInfo] = useState<{
+    carried: Array<{ actionId: string; status: string; fromPlanId: string; reviewedBy?: string }>;
+    notCarried: Array<{ actionId: string; previousStatus: string; reason: string }>;
+  } | null>(null);
 
   const isAdmin = currentUser?.role === 'admin';
   const isViewer = currentUser?.role === 'viewer';
@@ -518,8 +524,18 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       );
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload?.error || 'تعذر تحميل الخطة');
-      setPlan(payload.plan as InventoryPlan);
+      const loaded = payload.plan as InventoryPlan;
+      setPlan(loaded);
       setSelectedIds(new Set());
+      // The plan carries its own explanation of what it reused. Reading it from
+      // the record (not from the create response) is what makes the explanation
+      // survive a reload.
+      const storedCarry = loaded?.reviewCarry;
+      setCarryInfo(
+        storedCarry && (storedCarry.carried.length > 0 || storedCarry.notCarried.length > 0)
+          ? { carried: storedCarry.carried as any, notCarried: storedCarry.notCarried as any }
+          : null
+      );
     },
     [currentUser?.id]
   );
@@ -566,7 +582,17 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       setPlan(payload.plan as InventoryPlan);
       setSelectedIds(new Set());
       setShowPlanInfo(false);
-      showToast('تم إنشاء خطة العمل من بيانات المخزون الحالية', 'success');
+      // A regenerated plan reuses earlier decisions; say so, otherwise a plan
+      // that already shows "executed" items looks like it did work by itself.
+      const carried = Array.isArray(payload?.carriedDecisions) ? payload.carriedDecisions : [];
+      const notCarried = Array.isArray(payload?.notCarriedDecisions) ? payload.notCarriedDecisions : [];
+      setCarryInfo(carried.length || notCarried.length ? { carried, notCarried } : null);
+      showToast(
+        carried.length
+          ? `تم إنشاء الخطة، واحتفظت بـ ${carried.length} قراراً من مراجعاتك السابقة`
+          : 'تم إنشاء خطة العمل من بيانات المخزون الحالية',
+        'success'
+      );
     } catch (err: any) {
       // Set BOTH the inline error and a toast: the empty state is centred, so an
       // error rendered above the fold was easy to miss and looked like a dead
@@ -678,8 +704,16 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       if (!res.ok) throw new Error(payload?.error || 'تعذر إعادة الحساب');
       setPlan(payload.plan as InventoryPlan);
       setSelectedIds(new Set());
+      const carried = Array.isArray(payload?.carriedDecisions) ? payload.carriedDecisions : [];
+      const notCarried = Array.isArray(payload?.notCarriedDecisions) ? payload.notCarriedDecisions : [];
+      setCarryInfo(carried.length || notCarried.length ? { carried, notCarried } : null);
       await load();
-      showToast('تم إنشاء خطة جديدة من الحالة الحالية', 'success');
+      showToast(
+        carried.length
+          ? `خطة جديدة، احتفظت بـ ${carried.length} قراراً من مراجعاتك السابقة`
+          : 'تم إنشاء خطة جديدة من الحالة الحالية',
+        'success'
+      );
     } catch (err: any) {
       showToast(err?.message || 'تعذر إعادة الحساب', 'error');
     } finally {
@@ -1192,6 +1226,49 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         />
       ) : (
         <>
+          {/* What the run reused from earlier reviews, and what it could not. */}
+          {carryInfo && (carryInfo.carried.length > 0 || carryInfo.notCarried.length > 0) && (
+            <div className="rounded-lg border border-border-default bg-surface-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-text-heading">
+                  <RotateCcw className="size-4 text-info" aria-hidden="true" />
+                  قرارات محفوظة من مراجعاتك السابقة
+                  {carryInfo.carried.length > 0 && (
+                    <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs tabular-nums text-text-body ltr-isolate">
+                      {carryInfo.carried.length}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCarryInfo(null)}
+                  className="cursor-pointer text-xs text-text-muted underline-offset-2 hover:text-text-heading hover:underline"
+                >
+                  إخفاء
+                </button>
+              </div>
+
+              {carryInfo.carried.length > 0 && (
+                <p className="mt-1 text-sm leading-6 text-text-muted">
+                  هذه الإجراءات أُعيد حسابها بنفس الأرقام، فبقيت على القرار الذي اتخذته سابقاً بدلاً من
+                  أن تُعرض عليك من جديد.
+                </p>
+              )}
+
+              {carryInfo.notCarried.length > 0 && (
+                <div className="mt-3 rounded-md border border-warning/40 bg-warning-bg p-3 text-sm text-warning-text">
+                  <div className="mb-1 font-semibold">
+                    {carryInfo.notCarried.length} قراراً لم يُنقل — تغيّرت أرقامه
+                  </div>
+                  <p className="text-xs leading-6 opacity-90">
+                    القرار السابق مرتبط بالمخزون والسعر والتشغيلة التي اتُّخذ عليها. تغيّرها يعني أن
+                    المراجعة السابقة لم تعد صالحة، فأُعيد الإجراء إلى «بحاجة لقرارك».
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Filter Chips (single row) */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button

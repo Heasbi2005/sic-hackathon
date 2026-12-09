@@ -301,6 +301,31 @@ export interface InventoryPlan {
   actions: InventoryPlanAction[];
   supersedesPlanId?: string;
   supersededByPlanId?: string;
+  /**
+   * Which earlier review decisions this run reused, and which it had to drop
+   * because the evidence moved. Stored on the record so the explanation survives
+   * a page reload — a decision that silently disappears is the defect this
+   * exists to prevent.
+   */
+  reviewCarry?: ReviewCarry;
+}
+
+export interface ReviewCarry {
+  carried: Array<{
+    actionId: string;
+    status: string;
+    fromPlanId: string;
+    reviewedAt?: string;
+    reviewedBy?: string;
+    executedAt?: string;
+    executedBy?: string;
+  }>;
+  notCarried: Array<{
+    actionId: string;
+    previousStatus: string;
+    fromPlanId: string;
+    reason: string;
+  }>;
 }
 
 export interface PlanListEntry {

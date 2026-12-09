@@ -467,10 +467,14 @@ async function importSeed(browser: Browser, prefix: string) {
   assert.equal(response.body.success, true);
 }
 
-async function createPlan(browser: Browser) {
+async function createPlanResponse(browser: Browser) {
   const response = await browser.call('/api/intelligence/plans', 'POST', {});
   assert.equal(response.status, 201, JSON.stringify(response.body));
-  return response.body.plan;
+  return response.body;
+}
+
+async function createPlan(browser: Browser) {
+  return (await createPlanResponse(browser)).plan;
 }
 
 function priceActionOf(plan: any) {
@@ -608,6 +612,85 @@ describe('Inventory Intelligence plan API', { concurrency: 1 }, () => {
     const operations = db.records.filter(row => row.tenant_id === tenantId && row.collection === 'operations' && row.record_id === operationKey);
     assert.equal(operations.length, 1, 'only one operation record exists for the key');
     assert.equal((await productOf(browser, 'PRD-IDEMP')).salePrice, action.proposedPriceCents / 100);
+  });
+
+  // Regression for a defect measured on a real tenant's stored plans: an action
+  // that had been executed came back as `proposed` on the next run, and two
+  // accepted + one rejected decision were offered again untouched. A reviewer's
+  // work disappeared whenever they pressed "إنشاء خطة جديدة".
+  test('a review decision survives regeneration instead of being re-asked', async () => {
+    const { browser } = await signupStore('intel-carry@store.test', 'متجر استمرار القرار');
+    await importSeed(browser, 'CARRY');
+
+    const first = await createPlan(browser);
+    const action = priceActionOf(first);
+    await acceptAction(browser, first.id, action.id);
+
+    // Nothing in the catalogue changes, so the regenerated plan reproduces the
+    // same action ids — exactly the situation where a reviewer's work used to be
+    // silently reset to `proposed`.
+    const secondResponse = await createPlanResponse(browser);
+    const second = secondResponse.plan;
+    const sameAction = second.actions.find((item: any) => item.id === action.id);
+    assert.ok(sameAction, 'the recomputed plan reproduces the same action id');
+    assert.equal(sameAction.status, 'accepted', 'an accept must not be undone by regenerating');
+    assert.ok(sameAction.reviewedAt, 'the original review timestamp is preserved');
+    assert.equal(secondResponse.carriedDecisions.length >= 1, true, JSON.stringify(secondResponse.carriedDecisions));
+    assert.equal(secondResponse.carriedDecisions[0].actionId, action.id);
+    assert.notEqual(second.status, 'proposed', 'the plan reflects that a decision already exists');
+  });
+
+  test('repeated runs do not resurrect a rejected action as new work', async () => {
+    const { browser } = await signupStore('intel-reject@store.test', 'متجر الرفض المستمر');
+    await importSeed(browser, 'REJECT');
+
+    const first = await createPlan(browser);
+    const action = priceActionOf(first);
+    const decision = await browser.call(planActionUrl(first.id, action.id, 'decision'), 'POST', { decision: 'reject' });
+    assert.equal(decision.status, 200, JSON.stringify(decision.body));
+
+    for (const _ of [1, 2]) {
+      const next = await createPlan(browser);
+      const sameAction = next.actions.find((item: any) => item.id === action.id);
+      if (sameAction) assert.equal(sameAction.status, 'rejected', 'a rejection is remembered across runs');
+    }
+  });
+
+  test('a carried decision is dropped, and reported, when the evidence changed', async () => {
+    const { browser } = await signupStore('intel-moved@store.test', 'متجر تغيّر الدليل');
+    await importSeed(browser, 'MOVED');
+
+    const first = await createPlan(browser);
+    // A replenishment proposes no price, so its action id is stable across a
+    // selling-price change — while `sourceState` in the evidence is not. That is
+    // exactly the case an id-only carry-forward would get wrong.
+    const action = first.actions.find((item: any) => item.actionType === 'replenish');
+    assert.ok(action, JSON.stringify(first.actions.map((a: any) => a.actionType)));
+    await acceptAction(browser, first.id, action.id);
+    const reviewedPrice = action.sourceState.productPriceCents;
+
+    const patch = await browser.call(
+      '/api/inventory/products/PRD-MOVED',
+      'PUT',
+      { salePrice: Number(((reviewedPrice ?? 0) + 100) / 100) },
+      'put-moved-price',
+    );
+    assert.equal(patch.status, 200, JSON.stringify(patch.body));
+
+    const secondResponse = await createPlanResponse(browser);
+    const sameAction = secondResponse.plan.actions.find((item: any) => item.id === action.id);
+    assert.ok(sameAction, 'same action id is reproduced on the changed data');
+    assert.equal(sameAction.status, 'proposed', 'a decision on different numbers is not carried');
+    assert.equal(sameAction.sourceState.productPriceCents, reviewedPrice + 100);
+    assert.equal(secondResponse.notCarriedDecisions.length >= 1, true, JSON.stringify(secondResponse.notCarriedDecisions));
+    assert.equal(secondResponse.notCarriedDecisions[0].actionId, action.id);
+
+    // Reloading the plan must still explain the dropped decision: the response
+    // body is gone, the record is not.
+    const reloaded = await browser.call(`/api/intelligence/plans/${secondResponse.plan.id}`);
+    assert.equal(reloaded.status, 200, JSON.stringify(reloaded.body));
+    assert.equal(reloaded.body.plan.reviewCarry.notCarried.length, 1);
+    assert.equal(reloaded.body.plan.reviewCarry.notCarried[0].actionId, action.id);
   });
 });
 

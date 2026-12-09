@@ -382,3 +382,105 @@ describe('plan screen: nothing to analyse is not good news', () => {
     await page.cleanup();
   });
 });
+
+describe('plan screen: a regenerated plan says which decisions it kept', () => {
+  const PLAN_FRESH = {
+    ...PLAN_EMPTY,
+    id: 'plan-fresh',
+    status: 'partially_reviewed',
+    actions: [
+      {
+        id: 'act-1',
+        planId: 'plan-fresh',
+        productId: 'PRD-1',
+        productName: 'كيك',
+        sku: 'SKU-1',
+        category: 'مخبوزات',
+        batchId: null,
+        batchNumber: null,
+        condition: 'overstock',
+        actionType: 'price_reduction',
+        priority: { class: 'high', score: 0.3, rule: 'OVERSTOCK', expiryRisk: 0, shortageImpact: 0, financialExposure: 0.3, operationalUrgency: 0.35 },
+        status: 'accepted',
+        proposedQuantityMilli: 1000,
+        proposedPriceCents: 1800,
+        financial: { inventoryValueAtRiskCents: 0, potentialRecoveryCents: 0, netBenefitCents: 0 },
+        evidence: [],
+        calculationTrace: {},
+        assumptions: [],
+        dataQuality: { status: 'sufficient', warnings: [] },
+        approvalRequired: false,
+        executionSupported: true,
+        executionNote: '',
+        sourceState: { productAvailableMilli: 1000 },
+      },
+    ],
+  };
+
+  test('kept decisions are shown, not silently applied', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-fresh', analysisDate: '2026-12-08', status: 'partially_reviewed' }] } };
+      }
+      if (url.endsWith('/api/intelligence/plans') && method === 'POST') {
+        return {
+          status: 201,
+          body: { success: true, plan: PLAN_FRESH, carriedDecisions: [{ actionId: 'act-1', status: 'accepted', fromPlanId: 'plan-old' }], notCarriedDecisions: [] },
+        };
+      }
+      if (url.includes('/api/intelligence/plans/')) {
+        return { status: 200, body: { success: true, plan: PLAN_FRESH } };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle();
+
+    const [create] = buttonsWithText(page.container, 'إنشاء خطة جديدة');
+    assert.ok(create, 'create button missing');
+    await act(async () => {
+      create.dispatchEvent(new (globalThis as any).window.MouseEvent('click', { bubbles: true }));
+    });
+    await settle(6);
+
+    const text = page.container.textContent || '';
+    // The re-run reused a previous decision; the user must be told, otherwise the
+    // plan looks like it made an unexplained decision on its own.
+    assert.match(text, /قرارات محفوظة من مراجعاتك السابقة/, `carry panel missing: "${text.slice(0, 400)}"`);
+    await page.cleanup();
+  });
+
+  test('a decision that could not be kept is explained', async () => {
+    stubBackend((url, method) => {
+      if (url.includes('/api/auth/me')) return { status: 200, body: sessionFor('admin') };
+      if (url.endsWith('/api/intelligence/plans') && method === 'GET') {
+        return { status: 200, body: { success: true, plans: [{ id: 'plan-fresh', analysisDate: '2026-12-08', status: 'partially_reviewed' }] } };
+      }
+      if (url.includes('/api/intelligence/plans/')) {
+        // The explanation is stored ON the plan, so it survives a reload.
+        return {
+          status: 200,
+          body: {
+            success: true,
+            plan: {
+              ...PLAN_FRESH,
+              reviewCarry: {
+                carried: [],
+                notCarried: [{ actionId: 'act-1', previousStatus: 'accepted', fromPlanId: 'plan-old', reason: 'تغيّرت أرقام الإجراء' }],
+              },
+            },
+          },
+        };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const page = await renderPage('admin');
+    await settle();
+    const text = page.container.textContent || '';
+    assert.match(text, /لم يُنقل/, 'a dropped decision was not reported');
+    await page.cleanup();
+  });
+});
