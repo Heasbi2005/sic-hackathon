@@ -1,8 +1,23 @@
 import { useMemo, useState } from 'react';
-import { AtSign, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  AtSign,
+  CheckCircle2,
+  ChevronDown,
+  Info,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import type { InventoryPlan, InventoryPlanAction } from '../../intelligence/types';
-import { scenarioComparisonDelta } from '../../intelligence/scenarioComparison';
+import {
+  buildScenarioProductInsights,
+  buildScenarioVerdict,
+  localizeScenarioAssumption,
+  scenarioComparisonDelta,
+} from '../../intelligence/scenarioComparison';
 import { isScenarioDisplayResult, type ScenarioDisplayResult } from '../../intelligence/scenarioResponse';
+import { buildWhyExplanation } from '../../intelligence/explain';
 import { intelligencePageCopy } from '../../i18n/intelligencePageCopy';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
@@ -41,6 +56,7 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
   const [units, setUnits] = useState('');
   const [pricePct, setPricePct] = useState('-10');
   const [queuedChanges, setQueuedChanges] = useState<QueuedChange[]>([]);
+  const [lastTestedChanges, setLastTestedChanges] = useState<QueuedChange[]>([]);
   const [result, setResult] = useState<ExtendedScenarioResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,6 +138,7 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
     setBusy(true);
     setError(null);
     setResult(null);
+    setLastTestedChanges(effectiveChanges);
     try {
       const additionalOrderUnits = effectiveChanges
         .filter(c => c.mode === 'order' && typeof c.value === 'number')
@@ -177,15 +194,29 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
     : null;
   const copy = intelligencePageCopy(locale);
 
-  const actionDiff = useMemo(() => {
+  const testedProductIds = useMemo(
+    () => new Set(lastTestedChanges.map(c => c.productId)),
+    [lastTestedChanges]
+  );
+
+  const productInsights = useMemo(() => {
     const altActions = result?.scenarioPlan.actions;
-    if (!Array.isArray(altActions)) return null;
-    const baseIds = new Set(plan.actions.map(a => `${a.productId}:${a.actionType}`));
-    const altIds = new Set(altActions.map(a => `${a.productId}:${a.actionType}`));
-    const added = altActions.filter(a => !baseIds.has(`${a.productId}:${a.actionType}`));
-    const removed = plan.actions.filter(a => !altIds.has(`${a.productId}:${a.actionType}`));
-    return { added, removed };
-  }, [plan.actions, result]);
+    if (!Array.isArray(altActions)) return [];
+    return buildScenarioProductInsights(plan.actions, altActions, testedProductIds);
+  }, [plan.actions, result, testedProductIds]);
+
+  const verdict = useMemo(
+    () => (result ? buildScenarioVerdict(productInsights, locale === 'ar' ? 'ar' : 'en') : null),
+    [result, productInsights, locale]
+  );
+
+  const localizedAssumptions = useMemo(
+    () =>
+      (result?.assumptions ?? []).map(item =>
+        localizeScenarioAssumption(item, locale === 'ar' ? 'ar' : 'en')
+      ),
+    [result?.assumptions, locale]
+  );
 
   const modes: Array<{ id: ScenarioMode; label: string }> = [
     { id: 'order', label: t('intel.scenario.modeOrder') },
@@ -197,6 +228,48 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
     if (c.mode === 'order') return `${c.productName}: +${c.value}`;
     if (c.mode === 'price') return `${c.productName}: ${c.value! > 0 ? '+' : ''}${c.value}%`;
     return `${c.productName}: ${t('intel.scenario.modeStop')}`;
+  };
+
+  const buildAdvisorContext = () => {
+    const lines: string[] = [];
+    for (const change of lastTestedChanges) {
+      const baseAction = plan.actions.find(a => a.productId === change.productId);
+      const insight = productInsights.find(i => i.productId === change.productId);
+      const why = baseAction ? buildWhyExplanation(baseAction) : '';
+      lines.push(
+        `Product: ${change.productName} (product_record_id=${change.productId})`,
+        `Tested change: ${formatChangeChip(change)}`,
+        baseAction ? `Original reason in plan: ${why}` : '',
+        insight
+          ? `Scenario effect: ${locale === 'ar' ? insight.headlineAr : insight.headlineEn} — ${locale === 'ar' ? insight.adviceAr : insight.adviceEn}`
+          : ''
+      );
+    }
+    if (result && delta) {
+      lines.push(
+        `Overall plan actions: ${plan.summary.actionsProposed} -> ${result.scenarioPlan.summary.actionsProposed}`,
+        `Book value at risk: ${copy.formatMoney(plan.summary.totalInventoryValueAtRiskCents)} -> ${copy.formatMoney(result.scenarioPlan.summary.totalInventoryValueAtRiskCents)}`
+      );
+    }
+    return lines.filter(Boolean).join('\n');
+  };
+
+  const askAdvisorAboutScenario = () => {
+    if (!onAskAdvisor || !result) return;
+    const primary = lastTestedChanges[0];
+    const prompt =
+      locale === 'ar'
+        ? primary
+          ? `بناءً على بيانات «${primary.productName}» (${primary.productId}) وخطة المخزون: قولي بشكل عملي وواضح 1، 2، 3 — ليه الصنف ده محتاج إجراء أصلاً؟ وإيه اللي حصل لما جرّبت التعديل ده؟ وإيه القرار الأفضل لمتجري دلوقتي؟`
+          : 'اشرحلي نتيجة السيناريو ده بشكل عملي وواضح: خلي بالك من إيه، وإيه القرار الأفضل لمتجري وليه؟'
+        : primary
+          ? `Using real data for "${primary.productName}" (${primary.productId}) and the inventory plan, give me practical 1-2-3 advice: why is this item flagged, what actually happened in this scenario, and what is the smartest move for my store right now?`
+          : 'Give me practical 1-2-3 advice on this scenario: what should I watch out for, and what is the best decision for my store and why?';
+
+    onAskAdvisor(prompt, {
+      title: primary ? `${t('intel.ws.tabScenarios')} — ${primary.productName}` : t('intel.ws.tabScenarios'),
+      summary: buildAdvisorContext(),
+    });
   };
 
   return (
@@ -391,13 +464,90 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
             </div>
           )}
 
-          <p className="mt-3 text-xs leading-5 text-text-muted">{t('intel.scenario.assumption')}</p>
-          <p className="mt-1.5 text-xs leading-5 text-warning-text">{t('intel.scenario.freshnessNote')}</p>
           {isViewer && <p className="mt-2 text-sm text-warning-text">{t('intel.scenario.viewerNotice')}</p>}
           {error && <p role="alert" className="mt-3 text-sm text-danger-text">{error}</p>}
 
-          {result && delta && (
+          {result && delta && verdict && (
             <div className="mt-5 space-y-4" role="status" aria-live="polite">
+              {/* 1. Plain-language Practical Verdict */}
+              <div
+                className={`rounded-xl border p-4 ${
+                  verdict.tone === 'success'
+                    ? 'border-success/30 bg-success-bg/70'
+                    : verdict.tone === 'warning'
+                      ? 'border-warning/40 bg-warning-bg'
+                      : 'border-border-default bg-surface-page'
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                    {verdict.tone === 'success' ? (
+                      <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success-text" aria-hidden="true" />
+                    ) : verdict.tone === 'warning' ? (
+                      <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warning-text" aria-hidden="true" />
+                    ) : (
+                      <Info className="mt-0.5 size-5 shrink-0 text-text-muted" aria-hidden="true" />
+                    )}
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm font-semibold text-text-heading">{verdict.title}</h3>
+                      <p className="text-sm leading-6 text-text-body">{verdict.body}</p>
+                    </div>
+                  </div>
+                  {onAskAdvisor && (
+                    <Button
+                      variant="dark"
+                      size="sm"
+                      icon={<AtSign className="size-3.5" />}
+                      onClick={askAdvisorAboutScenario}
+                    >
+                      {t('intel.ws.scenarioAskAi')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* 2. Per-product Impact Breakdown (Before -> After quantities/status/advice) */}
+              {productInsights.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold text-text-muted">
+                    {t('intel.ws.scenarioWhatChanged')}
+                  </h3>
+                  <ul className="space-y-2">
+                    {productInsights.slice(0, 6).map(item => {
+                      const badgeCls =
+                        item.status === 'resolved' || item.status === 'qty_reduced'
+                          ? 'border-success/30 bg-success-bg text-success-text'
+                          : item.status === 'new_action' || item.status === 'qty_increased'
+                            ? 'border-warning/30 bg-warning-bg text-warning-text'
+                            : 'border-border-default bg-surface-muted text-text-muted';
+                      return (
+                        <li
+                          key={item.key}
+                          className="rounded-lg border border-border-default bg-surface-page p-3.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-sm font-semibold text-text-heading">
+                              {locale === 'ar' ? item.headlineAr : item.headlineEn}
+                            </span>
+                            {item.baseQty !== null && item.altQty !== null && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums ltr-isolate ${badgeCls}`}
+                              >
+                                {formatDashboardInteger(item.baseQty, locale)} → {formatDashboardInteger(item.altQty, locale)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1.5 text-xs leading-5 text-text-body">
+                            {locale === 'ar' ? item.adviceAr : item.adviceEn}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {/* 3. Side-by-side Plan Summary */}
               <div className="grid gap-3 md:grid-cols-2">
                 {[
                   {
@@ -415,14 +565,14 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
                 ].map(scenario => (
                   <div
                     key={scenario.title}
-                    className={`rounded-lg border p-4 ${
+                    className={`rounded-lg border p-3.5 ${
                       scenario.highlight
                         ? 'border-brand-600/40 bg-brand-50/30'
                         : 'border-border-default bg-surface-page'
                     }`}
                   >
-                    <h3 className="text-sm font-semibold text-text-heading">{scenario.title}</h3>
-                    <dl className="mt-2.5 space-y-2 text-sm">
+                    <h3 className="text-xs font-semibold text-text-muted">{scenario.title}</h3>
+                    <dl className="mt-2 space-y-1.5 text-sm">
                       <div className="flex justify-between gap-3">
                         <dt className="text-text-muted">{t('intel.scenario.proposedActions')}</dt>
                         <dd className="font-semibold tabular-nums text-text-heading">
@@ -440,95 +590,25 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-bg px-3.5 py-2.5 text-xs leading-5 text-warning-text">
-                <span>
-                  {t('intel.scenario.nonPersistent')}{' '}
-                  <strong>
-                    ({t('intel.scenario.change')}: {delta.actionsProposed > 0 ? '+' : ''}
-                    {formatDashboardInteger(delta.actionsProposed, locale)} ·{' '}
-                    {delta.inventoryValueAtRiskCents > 0 ? '+' : ''}
-                    {copy.formatMoney(delta.inventoryValueAtRiskCents)})
-                  </strong>
-                </span>
-                {onAskAdvisor && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={<AtSign className="size-3.5" />}
-                    onClick={() =>
-                      onAskAdvisor(
-                        locale === 'ar'
-                          ? 'اشرحلي نتيجة مقارنة السيناريو ده وإيه الأفضل لمتجري مع ذكر الافتراضات'
-                          : 'Explain this scenario comparison result and the trade-offs for my store, including its assumptions',
-                        {
-                          title: t('intel.ws.tabScenarios'),
-                          summary: `Base actions: ${plan.summary.actionsProposed} -> Alternative: ${result.scenarioPlan.summary.actionsProposed}. Risk delta: ${copy.formatMoney(delta.inventoryValueAtRiskCents)}. Assumptions: ${result.assumptions.join(' | ')}`,
-                        }
-                      )
-                    }
-                  >
-                    {t('intel.ws.scenarioAskAi')}
-                  </Button>
-                )}
-              </div>
-
-              {/* Action-level diff */}
-              {actionDiff && (
-                <div className="rounded-lg border border-border-default bg-surface-page p-3.5">
-                  <div className="text-xs font-semibold text-text-heading">
-                    {t('intel.ws.scenarioWhatChanged')}
-                  </div>
-                  {actionDiff.added.length === 0 && actionDiff.removed.length === 0 ? (
-                    <p className="mt-1 text-xs text-text-muted">{t('intel.ws.scenarioNoActionDiff')}</p>
-                  ) : (
-                    <div className="mt-2 grid gap-3 sm:grid-cols-2 text-xs">
-                      {actionDiff.removed.length > 0 && (
-                        <div>
-                          <div className="font-medium text-success-text">
-                            {t('intel.ws.scenarioRemovedActions')} ({actionDiff.removed.length})
-                          </div>
-                          <ul className="mt-1 space-y-1 text-text-body">
-                            {actionDiff.removed.slice(0, 6).map(a => (
-                              <li key={a.id}>
-                                {a.productName} · {copy.actionLabels[a.actionType]}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                      {actionDiff.added.length > 0 && (
-                        <div>
-                          <div className="font-medium text-warning-text">
-                            {t('intel.ws.scenarioAddedActions')} ({actionDiff.added.length})
-                          </div>
-                          <ul className="mt-1 space-y-1 text-text-body">
-                            {actionDiff.added.slice(0, 6).map(a => (
-                              <li key={a.id}>
-                                {a.productName} · {copy.actionLabels[a.actionType]}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {result.assumptions.length > 0 && (
-                <div className="rounded-lg border border-border-default bg-surface-muted/40 p-3.5">
-                  <div className="text-xs font-semibold text-text-heading">
-                    {t('intel.scenario.assumptionsTitle')}
-                  </div>
-                  <ul className="mt-1.5 space-y-1 text-xs leading-5 text-text-muted">
-                    {result.assumptions.map(item => (
+              {/* 4. Quiet localized assumptions disclosure (never raw English wall) */}
+              {localizedAssumptions.length > 0 && (
+                <details className="rounded-lg border border-border-default bg-surface-muted/30 px-3.5 py-2.5 text-xs text-text-muted">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-text-body">
+                    <span>
+                      {t('intel.scenario.assumptionsTitle')} ({localizedAssumptions.length})
+                    </span>
+                    <ChevronDown className="size-4 text-text-muted" aria-hidden="true" />
+                  </summary>
+                  <ul className="mt-2 space-y-1 border-t border-border-default pt-2 leading-5">
+                    {localizedAssumptions.map(item => (
                       <li key={item} className="flex gap-2">
                         <span className="mt-2 size-1 shrink-0 rounded-full bg-text-muted" aria-hidden="true" />
                         <span>{item}</span>
                       </li>
                     ))}
                   </ul>
-                </div>
+                  <p className="mt-2 text-[11px] text-warning-text">{t('intel.scenario.freshnessNote')}</p>
+                </details>
               )}
             </div>
           )}
