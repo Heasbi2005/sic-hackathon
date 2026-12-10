@@ -24,6 +24,7 @@ type Call = { url: string; method: string; headers: Record<string, string>; body
 let dom: JSDOM;
 let render: typeof import('react-dom/client').createRoot;
 let act: typeof import('react').act;
+let domRoot: import('react-dom/client').Root | undefined;
 
 function installDom() {
   dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
@@ -45,6 +46,8 @@ function installDom() {
   g.cancelAnimationFrame = (id: number) => clearTimeout(id);
   g.sessionStorage = dom.window.sessionStorage;
   g.localStorage = dom.window.localStorage;
+  // These assertions intentionally cover the Arabic assistant experience.
+  dom.window.localStorage.setItem('vinventory_locale', 'ar');
   g.URL.createObjectURL = () => 'blob:test';
   g.URL.revokeObjectURL = () => {};
   dom.window.Element.prototype.scrollIntoView = function scrollIntoView() {};
@@ -94,7 +97,8 @@ async function mount() {
 
   const container = document.getElementById('root')!;
   container.innerHTML = '';
-  const root = (render as any)(container);
+  domRoot ??= (render as any)(container);
+  const root = domRoot;
   const tree = React.createElement(
     LocaleProvider as any,
     null,
@@ -111,7 +115,7 @@ async function mount() {
   await act(async () => {
     root.render(tree);
   });
-  return { container, cleanup: async () => act(async () => root.unmount()) };
+  return { container, cleanup: async () => act(async () => root.render(null)) };
 }
 
 async function settle(rounds = 5) {

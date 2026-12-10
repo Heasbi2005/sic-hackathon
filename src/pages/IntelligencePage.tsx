@@ -48,6 +48,7 @@ import { summarizeWarnings } from '../intelligence/warningGuide';
 import { groupFixesByProduct, type ProductFixGroup } from '../intelligence/warningFix';
 import { DataFixDialog } from '../components/intelligence/DataFixDialog';
 import { BulkFixDialog } from '../components/intelligence/BulkFixDialog';
+import { ScenarioComparePanel } from '../components/intelligence/ScenarioComparePanel';
 import { buildAuditBundle, auditBundleFilename } from '../intelligence/auditBundle';
 import {
   buildCalculationSteps,
@@ -1275,6 +1276,8 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
               )}
             </div>
           )}
+
+          <ScenarioComparePanel key={plan.id} plan={plan} />
 
           <div id="plan-actions">
             {plan.actions.length === 0 ? (
