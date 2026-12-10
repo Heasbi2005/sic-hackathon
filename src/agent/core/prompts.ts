@@ -169,7 +169,7 @@ export function zodToJsonSchema(schema: unknown): Record<string, unknown> {
 export function systemPrompt(tools: readonly AgentTool[], locale: 'ar' | 'en' = 'ar'): string {
   const lang =
     locale === 'ar'
-      ? 'أجب بلغة عربية واضحة وقريبة من لغة التاجر المصري/العربي العملي (بدون رغي أو مصطلحات إنجليزية تقنية غير مترجمة) ما لم يطلب المستخدم لغة أخرى.'
+      ? 'أجب بلغة عربية يومية واضحة ومباشرة زي مستشار مبيعات ومخزون فاهم شغل المحلات — ممنوع تماماً إدخال كلمات إنجليزية بين قوسين زي (blocked from sale) أو (demand elasticity)، وممنوع الكلام الرسمي الجامد زي "دورة الامتثال".'
       : 'Answer in clear, plain English for a busy shop owner (no jargon or raw developer disclaimers) unless the user asks otherwise.';
   return [
     'You are Hesabi, the inventory operations copilot and practical retail business advisor for FMCG shop owners. You explain what is happening in the store, why it matters for profit/cash/stock, compare concrete options, and prepare or execute authorized actions safely.',

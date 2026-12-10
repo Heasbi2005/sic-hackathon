@@ -574,9 +574,12 @@ export const AgentChat: React.FC<{
                     {m.run && ((m.run.reads?.length ?? 0) > 0 || (m.run.proposals?.length ?? 0) > 0) && (
                       <p className="mt-2 border-t border-border-default pt-2 text-xs text-text-muted ltr-isolate">
                         {locale === 'ar' ? 'مبني على: ' : 'Based on: '}
-                        {[...(m.run.reads ?? []).map(r => r.tool), ...(m.run.proposals ?? []).map(p => p.tool)]
-                          .filter(Boolean)
-                          .join(', ')}
+                        {[
+                          ...new Set([
+                            ...(m.run.reads ?? []).map(r => r.tool),
+                            ...(m.run.proposals ?? []).map(p => p.tool),
+                          ].filter(Boolean)),
+                        ].join(', ')}
                       </p>
                     )}
                   </div>
@@ -586,11 +589,53 @@ export const AgentChat: React.FC<{
                     {errorText(m.run.error, locale)}
                   </div>
                 )}
-                {(m.run?.reads ?? [])
-                  .filter(r => !m.text.trim() || hasDisplayableReadData(r.tool, r.result))
-                  .map((r, i) => (
-                    <ResultTable key={`${m.id}-read-${i}`} tool={r.tool} result={r.result} />
-                  ))}
+                {(() => {
+                  const seen = new Set<string>();
+                  const dedupedReads = (m.run?.reads ?? []).filter(r => {
+                    if (m.text.trim() && !hasDisplayableReadData(r.tool, r.result)) return false;
+                    const sig = `${r.tool}:${JSON.stringify(r.result)}`;
+                    if (seen.has(sig)) return false;
+                    seen.add(sig);
+                    return true;
+                  });
+                  if (dedupedReads.length === 0) return null;
+
+                  const narrativeOnlyTools = new Set([
+                    'intelligence.get_action',
+                    'intelligence.simulate_scenario',
+                    'intelligence.assess_risk',
+                    'intelligence.backtest',
+                    'intelligence.price_elasticity',
+                    'intelligence.list_data_gaps',
+                    'business.daily_brief',
+                  ]);
+                  const inlineReads = dedupedReads.filter(
+                    r => !m.text.trim() || !narrativeOnlyTools.has(r.tool)
+                  );
+                  const foldedReads = dedupedReads.filter(
+                    r => Boolean(m.text.trim()) && narrativeOnlyTools.has(r.tool)
+                  );
+
+                  return (
+                    <>
+                      {inlineReads.map((r, i) => (
+                        <ResultTable key={`${m.id}-read-${i}`} tool={r.tool} result={r.result} />
+                      ))}
+                      {foldedReads.length > 0 && (
+                        <details className="rounded-md border border-border-default bg-surface-card px-3 py-2 text-xs">
+                          <summary className="cursor-pointer font-medium text-text-muted hover:text-text-heading">
+                            {locale === 'ar' ? 'عرض البيانات الداعمة' : 'Show supporting data'}
+                          </summary>
+                          <div className="mt-2 space-y-2">
+                            {foldedReads.map((r, i) => (
+                              <ResultTable key={`${m.id}-folded-${i}`} tool={r.tool} result={r.result} />
+                            ))}
+                          </div>
+                        </details>
+                      )}
+                    </>
+                  );
+                })()}
                 {(m.run?.executed ?? []).map((ex, i) => {
                   const tier = ex.risk_tier ?? 0;
                   if (tier > 1) return null;

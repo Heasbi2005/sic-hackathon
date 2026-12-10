@@ -62,34 +62,64 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
   const [error, setError] = useState<string | null>(null);
   const isViewer = currentUser?.role === 'viewer';
 
+  const copy = intelligencePageCopy(locale);
+
   const replenishProducts = useMemo(() => {
-    const unique = new Map<string, string>();
+    const unique = new Map<string, { id: string; name: string; label: string; suggestedUnits: number }>();
     for (const action of plan.actions) {
       if (action.productId && action.actionType === 'replenish') {
-        unique.set(action.productId, action.productName);
+        const suggestedUnits =
+          action.proposedQuantityMilli !== null
+            ? Math.max(1, Math.round(action.proposedQuantityMilli / 1000))
+            : 10;
+        const hint =
+          locale === 'ar'
+            ? `مطلوب طلب ${formatDashboardInteger(suggestedUnits, locale)} قطعة`
+            : `suggested order: ${formatDashboardInteger(suggestedUnits, locale)}`;
+        unique.set(action.productId, {
+          id: action.productId,
+          name: action.productName,
+          label: `${action.productName} (${hint})`,
+          suggestedUnits,
+        });
       }
     }
-    return [...unique.entries()].map(([id, name]) => ({ id, name }));
-  }, [plan.actions]);
+    return [...unique.values()];
+  }, [plan.actions, locale]);
 
-  const allPlanProducts = useMemo(() => {
-    const unique = new Map<string, string>();
+  // Never offer expired / quarantined stock for price-change scenarios: expired
+  // stock is legally blocked from sale so changing its price has zero effect.
+  const sellablePlanProducts = useMemo(() => {
+    const unique = new Map<string, { id: string; name: string; label: string; suggestedUnits: number }>();
     for (const action of plan.actions) {
-      if (action.productId) {
-        unique.set(action.productId, action.productName);
-      }
+      if (!action.productId) continue;
+      if (action.condition === 'expired_stock' || action.actionType === 'quarantine_disposal') continue;
+      if (unique.has(action.productId)) continue;
+      const priceText =
+        action.financial.currentPriceCents !== null
+          ? locale === 'ar'
+            ? `السعر الحالي ${copy.formatMoney(action.financial.currentPriceCents)}`
+            : `current ${copy.formatMoney(action.financial.currentPriceCents)}`
+          : copy.actionLabels[action.actionType];
+      unique.set(action.productId, {
+        id: action.productId,
+        name: action.productName,
+        label: `${action.productName} (${priceText})`,
+        suggestedUnits: 10,
+      });
     }
-    return [...unique.entries()].map(([id, name]) => ({ id, name }));
-  }, [plan.actions]);
+    return [...unique.values()];
+  }, [plan.actions, locale, copy]);
 
-  const products = mode === 'price' ? allPlanProducts : replenishProducts;
+  const products = mode === 'price' ? sellablePlanProducts : replenishProducts;
   const selectedProduct = products.find(p => p.id === productId) ?? products[0] ?? null;
   const selectedProductId = selectedProduct?.id || '';
+  const effectiveUnits = units !== '' ? units : selectedProduct ? String(selectedProduct.suggestedUnits) : '';
 
   const draftChangeValid = useMemo(() => {
     if (!selectedProductId) return false;
     if (mode === 'order') {
-      const q = Number(units);
+      const q = Number(effectiveUnits);
       return Number.isSafeInteger(q) && q > 0;
     }
     if (mode === 'price') {
@@ -97,12 +127,12 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
       return Number.isFinite(pct) && pct !== 0 && pct >= -90 && pct <= 90;
     }
     return true;
-  }, [selectedProductId, mode, units, pricePct]);
+  }, [selectedProductId, mode, effectiveUnits, pricePct]);
 
   const buildCurrentDraftChange = (): QueuedChange | null => {
     if (!draftChangeValid || !selectedProduct) return null;
     const value =
-      mode === 'order' ? Number(units) : mode === 'price' ? Number(pricePct) : undefined;
+      mode === 'order' ? Number(effectiveUnits) : mode === 'price' ? Number(pricePct) : undefined;
     return {
       id: `${mode}:${selectedProduct.id}`,
       mode,
@@ -192,7 +222,6 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
   const delta = result
     ? scenarioComparisonDelta(plan.summary, result.scenarioPlan.summary)
     : null;
-  const copy = intelligencePageCopy(locale);
 
   const testedProductIds = useMemo(
     () => new Set(lastTestedChanges.map(c => c.productId)),
@@ -257,14 +286,16 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
   const askAdvisorAboutScenario = () => {
     if (!onAskAdvisor || !result) return;
     const primary = lastTestedChanges[0];
+    // Keep the visible user bubble short and natural — put structured details
+    // in the pinned screen context rather than leaking prompt instructions.
     const prompt =
       locale === 'ar'
         ? primary
-          ? `بناءً على بيانات «${primary.productName}» (${primary.productId}) وخطة المخزون: قولي بشكل عملي وواضح 1، 2، 3 — ليه الصنف ده محتاج إجراء أصلاً؟ وإيه اللي حصل لما جرّبت التعديل ده؟ وإيه القرار الأفضل لمتجري دلوقتي؟`
-          : 'اشرحلي نتيجة السيناريو ده بشكل عملي وواضح: خلي بالك من إيه، وإيه القرار الأفضل لمتجري وليه؟'
+          ? `إيه رأيك في السيناريو ده لصنف «${primary.productName}»؟`
+          : 'إيه رأيك في نتيجة السيناريو ده لمتجري؟'
         : primary
-          ? `Using real data for "${primary.productName}" (${primary.productId}) and the inventory plan, give me practical 1-2-3 advice: why is this item flagged, what actually happened in this scenario, and what is the smartest move for my store right now?`
-          : 'Give me practical 1-2-3 advice on this scenario: what should I watch out for, and what is the best decision for my store and why?';
+          ? `What do you think of this scenario for "${primary.productName}"?`
+          : 'What do you think of this scenario result for my store?';
 
     onAskAdvisor(prompt, {
       title: primary ? `${t('intel.ws.tabScenarios')} — ${primary.productName}` : t('intel.ws.tabScenarios'),
@@ -339,12 +370,13 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
                 value={selectedProductId}
                 onChange={event => {
                   setProductId(event.target.value);
+                  setUnits('');
                   setResult(null);
                 }}
                 disabled={isViewer || busy}
               >
                 {products.map(product => (
-                  <option key={product.id} value={product.id}>{product.name}</option>
+                  <option key={product.id} value={product.id}>{product.label}</option>
                 ))}
               </Select>
             </div>
@@ -360,7 +392,7 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
                   min="1"
                   step="1"
                   inputMode="numeric"
-                  value={units}
+                  value={effectiveUnits}
                   onChange={event => {
                     setUnits(event.target.value);
                     setResult(null);
@@ -547,48 +579,56 @@ export function ScenarioComparePanel({ plan, onAskAdvisor }: ScenarioComparePane
                 </div>
               )}
 
-              {/* 3. Side-by-side Plan Summary */}
-              <div className="grid gap-3 md:grid-cols-2">
-                {[
-                  {
-                    title: t('intel.scenario.base'),
-                    actions: plan.summary.actionsProposed,
-                    risk: plan.summary.totalInventoryValueAtRiskCents,
-                    highlight: false,
-                  },
-                  {
-                    title: t('intel.scenario.alternative'),
-                    actions: result.scenarioPlan.summary.actionsProposed,
-                    risk: result.scenarioPlan.summary.totalInventoryValueAtRiskCents,
-                    highlight: true,
-                  },
-                ].map(scenario => (
-                  <div
-                    key={scenario.title}
-                    className={`rounded-lg border p-3.5 ${
-                      scenario.highlight
-                        ? 'border-brand-600/40 bg-brand-50/30'
-                        : 'border-border-default bg-surface-page'
-                    }`}
-                  >
-                    <h3 className="text-xs font-semibold text-text-muted">{scenario.title}</h3>
-                    <dl className="mt-2 space-y-1.5 text-sm">
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-text-muted">{t('intel.scenario.proposedActions')}</dt>
-                        <dd className="font-semibold tabular-nums text-text-heading">
-                          {formatDashboardInteger(scenario.actions, locale)}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-text-muted">{t('intel.scenario.bookValueAtRisk')}</dt>
-                        <dd className="font-semibold tabular-nums text-text-heading ltr-isolate">
-                          {copy.formatMoney(scenario.risk)}
-                        </dd>
-                      </div>
-                    </dl>
-                  </div>
-                ))}
-              </div>
+              {/* 3. Side-by-side Store Totals (only when store-level totals actually changed, so we never show two confusing identical boxes) */}
+              {delta.actionsProposed !== 0 || delta.inventoryValueAtRiskCents !== 0 ? (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {[
+                    {
+                      title: t('intel.scenario.base'),
+                      actions: plan.summary.actionsProposed,
+                      risk: plan.summary.totalInventoryValueAtRiskCents,
+                      highlight: false,
+                    },
+                    {
+                      title: t('intel.scenario.alternative'),
+                      actions: result.scenarioPlan.summary.actionsProposed,
+                      risk: result.scenarioPlan.summary.totalInventoryValueAtRiskCents,
+                      highlight: true,
+                    },
+                  ].map(scenario => (
+                    <div
+                      key={scenario.title}
+                      className={`rounded-lg border p-3.5 ${
+                        scenario.highlight
+                          ? 'border-brand-600/40 bg-brand-50/30'
+                          : 'border-border-default bg-surface-page'
+                      }`}
+                    >
+                      <h3 className="text-xs font-semibold text-text-muted">{scenario.title}</h3>
+                      <dl className="mt-2 space-y-1.5 text-sm">
+                        <div className="flex justify-between gap-3">
+                          <dt className="text-text-muted">{t('intel.scenario.proposedActions')}</dt>
+                          <dd className="font-semibold tabular-nums text-text-heading">
+                            {formatDashboardInteger(scenario.actions, locale)}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <dt className="text-text-muted">{t('intel.scenario.bookValueAtRisk')}</dt>
+                          <dd className="font-semibold tabular-nums text-text-heading ltr-isolate">
+                            {copy.formatMoney(scenario.risk)}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-lg border border-border-default bg-surface-page px-3.5 py-2.5 text-xs text-text-muted">
+                  {locale === 'ar'
+                    ? `باقي أصناف المتجر لم تتأثر (إجمالي التوصيات ما زال ${formatDashboardInteger(plan.summary.actionsProposed, locale)} توصية) — الأثر الفعلي موضّح على الصنف المختبر أعلاه.`
+                    : `The rest of the store plan is unchanged (${formatDashboardInteger(plan.summary.actionsProposed, locale)} total actions) — see the per-product impact above.`}
+                </p>
+              )}
 
               {/* 4. Quiet localized assumptions disclosure (never raw English wall) */}
               {localizedAssumptions.length > 0 && (

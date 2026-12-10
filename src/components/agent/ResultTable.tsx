@@ -58,6 +58,17 @@ const LABELS: Record<string, Record<string, string>> = {
     parties: 'الأطراف',
     currency: 'العملة',
     generated_at: 'تم الإنشاء',
+    product_name: 'الصنف',
+    sku: 'كود الصنف',
+    condition: 'الحالة',
+    action_type: 'الإجراء المقترح',
+    priority_class: 'الأولوية',
+    current_price: 'السعر الحالي',
+    proposed_price: 'السعر المقترح',
+    discount_pct: 'نسبة الخصم %',
+    inventory_value_at_risk: 'قيمة المخزون المعرض للخطر',
+    data_quality: 'جودة البيانات',
+    why: 'السبب',
   },
   en: {
     record_id: 'Item code',
@@ -91,6 +102,17 @@ const LABELS: Record<string, Record<string, string>> = {
     parties: 'Parties',
     currency: 'Currency',
     generated_at: 'Generated at',
+    product_name: 'Product',
+    sku: 'SKU',
+    condition: 'Condition',
+    action_type: 'Recommended action',
+    priority_class: 'Priority',
+    current_price: 'Current price',
+    proposed_price: 'Proposed price',
+    discount_pct: 'Discount %',
+    inventory_value_at_risk: 'Value at risk',
+    data_quality: 'Data quality',
+    why: 'Reason',
   },
 };
 
@@ -129,6 +151,11 @@ function groupDigits(s: string): string {
 function formatCell(key: string, value: unknown, locale: 'ar' | 'en'): string {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? (locale === 'ar' ? 'نعم' : 'Yes') : (locale === 'ar' ? 'لا' : 'No');
+  if (Array.isArray(value)) {
+    const primitives = value.filter(v => v !== null && v !== undefined && typeof v !== 'object');
+    return primitives.length > 0 ? primitives.map(String).join(' · ') : '—';
+  }
+  if (typeof value === 'object') return '—';
   const s = String(value);
   if (/^-?\d+\.\d+$/.test(s) || /^-?\d+$/.test(s)) {
     const dec = formatDecimalText(s);
@@ -275,12 +302,37 @@ export const ResultTable: React.FC<ResultTableProps> = ({ tool, result }) => {
   const rows = useMemo<Array<Record<string, unknown>>>(() => extractReadRows(result), [result]);
 
   const columns = useMemo(() => {
+    const hidden = new Set([
+      'tenant_id',
+      'name_norm',
+      'action_id',
+      'product_id',
+      'evidence',
+      'calculation_trace',
+      'calculation_steps',
+      'source_state',
+      'batch',
+      'assumptions',
+      'benefit_basis',
+      'demand_impact',
+      'approval_required',
+      'execution_supported',
+      'execution_note',
+      'formula',
+      'required_units_to_recover_cost',
+      'potential_recovery',
+      'net_benefit',
+    ]);
     const keys: string[] = [];
     for (const row of rows) {
       for (const key of Object.keys(row)) {
-        if (!keys.includes(key) && key !== 'tenant_id' && key !== 'name_norm') keys.push(key);
+        if (keys.length >= 8) break;
+        if (hidden.has(key) || keys.includes(key)) continue;
+        const val = row[key];
+        if (val !== null && typeof val === 'object') continue;
+        keys.push(key);
       }
-      if (keys.length >= 10) break; // keep tables readable
+      if (keys.length >= 8) break;
     }
     return keys;
   }, [rows]);
