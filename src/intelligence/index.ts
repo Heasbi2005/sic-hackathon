@@ -29,3 +29,4 @@ export * from './hashing';
 export * from './pricing';
 export * from './service';
 export * from './dailyBrief';
+export * from './businessPlan';
