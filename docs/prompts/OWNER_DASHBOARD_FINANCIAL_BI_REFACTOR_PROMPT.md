@@ -1,7 +1,7 @@
 # Owner Dashboard Refactoring — Financial BI & Inventory Control Center
 
-> **Repository:** \`Heasbi2005/sic-hackathon\`  
-> **Target branch:** \`operation-research\` (unless the user explicitly selects another branch)  
+> **Repository:** `Heasbi2005/sic-hackathon`  
+> **Target branch:** `operation-research` (unless the user explicitly selects another branch)  
 > **Primary objective:** Refactor the owner dashboard into a trustworthy, decision-oriented financial and operational control center for an FMCG inventory-management business.  
 > **Execution mode:** Audit first, implement incrementally, preserve existing accounting semantics, validate with tests and production build.
 
@@ -37,9 +37,9 @@ Inspect the actual checkout and working tree first. Do not assume the branch, fr
 ### 1.1 Branch and working-tree safety
 
 - Confirm the current branch and HEAD commit.
-- Inspect \`git status\`; preserve all user modifications and untracked files.
+- Inspect `git status`; preserve all user modifications and untracked files.
 - Do not reset, clean, force-push, rebase destructively, or overwrite unrelated work.
-- If the user is on \`operation-research\`, continue there. Do not silently switch to \`main\`.
+- If the user is on `operation-research`, continue there. Do not silently switch to `main`.
 - Read the current dashboard, analytics endpoint, analytics types, finance/accounting utilities, treasury, profit-and-loss, reports, navigation, permissions, locale dictionaries, UI primitives, styles/tokens, database schema, migrations, and tests.
 - Search for duplicate or legacy dashboard implementations and identify which route is actually mounted.
 - Inspect existing PRs/branch history only when useful to understand current work.
@@ -49,20 +49,20 @@ Inspect the actual checkout and working tree first. Do not assume the branch, fr
 
 The repository has previously contained these paths; verify their current content on the active branch before relying on them:
 
-- \`src/pages/DashboardPage.tsx\`
-- \`server/analytics/dashboard.ts\`
-- \`server/analytics/types.ts\`
-- \`server/analytics/dateRange.ts\`
-- \`src/utils/accounting.ts\`
-- \`src/utils/financialSummary.ts\`
-- \`src/pages/ProfitLossPage.tsx\`
-- \`src/pages/TreasuryPage.tsx\`
-- \`src/pages/ReportsPage.tsx\`
-- \`src/i18n/financePagesCopy.ts\`
-- \`src/utils/dashboardNumberFormat.ts\`
-- \`docs/intelligence/INVENTORY_METRICS_REFERENCE.md\`
-- \`docs/design/dashboard-visual-qa.md\`
-- \`prisma/schema.prisma\`, \`prisma/models/*\`, and/or \`supabase/schema.sql\`
+- `src/pages/DashboardPage.tsx`
+- `server/analytics/dashboard.ts`
+- `server/analytics/types.ts`
+- `server/analytics/dateRange.ts`
+- `src/utils/accounting.ts`
+- `src/utils/financialSummary.ts`
+- `src/pages/ProfitLossPage.tsx`
+- `src/pages/TreasuryPage.tsx`
+- `src/pages/ReportsPage.tsx`
+- `src/i18n/financePagesCopy.ts`
+- `src/utils/dashboardNumberFormat.ts`
+- `docs/intelligence/INVENTORY_METRICS_REFERENCE.md`
+- `docs/design/dashboard-visual-qa.md`
+- `prisma/schema.prisma`, `prisma/models/*`, and/or `supabase/schema.sql`
 - Existing dashboard and accounting tests.
 
 The project has used React, TypeScript, Vite, Node/Express, Supabase/PostgreSQL, and Prisma. Confirm actual dependencies and scripts. Do not add Recharts, Chart.js, ECharts, or another large chart package without first checking what is already installed and explaining why the existing chart approach is insufficient.
@@ -213,10 +213,10 @@ Use confirmed/posted sales documents only, according to the domain's established
 
 Conceptual formula:
 
-\`\`\`text
+```text
 Gross Sales = Sum of confirmed sales invoice totals before customer returns
 Net Revenue = Gross Sales - Confirmed Customer Returns
-\`\`\`
+```
 
 - Respect invoice-level and line-level discounts exactly once.
 - Use the canonical final invoice total rather than recomputing it inconsistently in the UI.
@@ -227,13 +227,13 @@ Net Revenue = Gross Sales - Confirmed Customer Returns
 
 ### 4.2 COGS and gross profit
 
-\`\`\`text
+```text
 COGS = Historical cost of units sold
 Gross Profit = Net Revenue - COGS
 Gross Margin % = Gross Profit / Net Revenue * 100
-\`\`\`
+```
 
-- Prefer immutable historical \`unitCostAtSale\` / cost snapshots on invoice lines.
+- Prefer immutable historical `unitCostAtSale` / cost snapshots on invoice lines.
 - Do not silently substitute today's product cost for a missing historical cost.
 - Apply returned-item cost reversals according to the return disposition and existing accounting policy.
 - If any required historical cost is missing, return a coverage warning and mark the affected profit metric unavailable or explicitly partial. Do not show a falsely precise profit.
@@ -241,9 +241,9 @@ Gross Margin % = Gross Profit / Net Revenue * 100
 
 ### 4.3 Operating expenses and net operating profit
 
-\`\`\`text
+```text
 Operating Profit = Gross Profit - Operating Expenses
-\`\`\`
+```
 
 - Include only confirmed/posted expenses within the selected period.
 - Avoid double-counting expenses already represented by supplier invoices, payment vouchers, or legacy financial entries.
@@ -257,10 +257,10 @@ Operating Profit = Gross Profit - Operating Expenses
 
 Cash position is a balance-sheet snapshot; cash flow is movement during a selected period.
 
-\`\`\`text
+```text
 Closing Cash = Opening Cash + Cash In - Cash Out
 Net Cash Movement = Period Cash In - Period Cash Out
-\`\`\`
+```
 
 Cash-in may include actual receipts, customer payments, cash sales, supplier refunds, and other legitimate cash receipts. Cash-out may include supplier payments, expense payments, customer cash refunds, and other legitimate disbursements.
 
@@ -573,11 +573,11 @@ Do not make unsupported AI predictions. If an alert is deterministic, state its 
 
 ### 11.1 API contract
 
-Audit the existing endpoint (for example, \`GET /api/analytics/dashboard\`) and evolve it in a backward-compatible way where possible.
+Audit the existing endpoint (for example, `GET /api/analytics/dashboard`) and evolve it in a backward-compatible way where possible.
 
 Prefer a typed response grouped by domains:
 
-\`\`\`ts
+```ts
 interface OwnerDashboardResponse {
   meta: {
     generatedAt: string;
@@ -651,19 +651,19 @@ interface OwnerDashboardResponse {
   };
   alerts: DashboardAlert[];
 }
-\`\`\`
+```
 
 This is a conceptual contract, not an instruction to blindly replace the existing DTO. Adapt it to the repository's established type names and compatibility requirements.
 
 Define explicit reusable types for:
 
-- \`Metric\`: value, currency/unit, previous value, absolute delta, percentage delta, comparison label.
-- \`MetricAvailability\`: value or null, availability status, reason, coverage percentage if calculable.
-- \`BalanceMetric\`: amount, as-of timestamp, count, overdue amount, aging coverage.
-- \`DataCoverage\`: metric/domain, status, missing fields, affected records, explanation.
-- \`PeriodSeries\`: period key/label, revenue, COGS, gross profit, expenses, cash in/out as separate optional series.
-- \`DimensionSeries\`: dimension ID/name, value, currency, count, optional margin.
-- \`DashboardAlert\`: stable ID, severity, domain, title, explanation, amount/quantity, href, action label.
+- `Metric`: value, currency/unit, previous value, absolute delta, percentage delta, comparison label.
+- `MetricAvailability`: value or null, availability status, reason, coverage percentage if calculable.
+- `BalanceMetric`: amount, as-of timestamp, count, overdue amount, aging coverage.
+- `DataCoverage`: metric/domain, status, missing fields, affected records, explanation.
+- `PeriodSeries`: period key/label, revenue, COGS, gross profit, expenses, cash in/out as separate optional series.
+- `DimensionSeries`: dimension ID/name, value, currency, count, optional margin.
+- `DashboardAlert`: stable ID, severity, domain, title, explanation, amount/quantity, href, action label.
 
 Use null for unknown/unavailable values; do not use zero to mean missing data.
 
@@ -679,7 +679,7 @@ Use null for unknown/unavailable values; do not use zero to mean missing data.
 - Round only at the API/display boundary.
 - Ensure all chart totals reconcile to their corresponding KPI totals.
 - Return stable empty arrays and explicit null availability.
-- Include \`generatedAt\`, timezone, range, data version, and data coverage.
+- Include `generatedAt`, timezone, range, data version, and data coverage.
 - Avoid exposing cost/profit data to viewer roles if current authorization policy restricts it.
 - Never trust client-supplied tenant IDs or role claims.
 - Add caching only after measuring; cache keys must include tenant, role, date range, timezone, and filters. Invalidate after relevant mutations.
@@ -790,7 +790,7 @@ Do not leave the entire dashboard as one oversized page component.
 
 Suggested organization (adapt to the repository's conventions):
 
-\`\`\`text
+```text
 src/
   pages/
     DashboardPage.tsx
@@ -823,11 +823,11 @@ src/
     useOwnerDashboard.ts
   types/
     dashboard.ts
-\`\`\`
+```
 
 Server-side suggested boundaries:
 
-\`\`\`text
+```text
 server/
   analytics/
     dashboard.ts
@@ -841,7 +841,7 @@ server/
       productPerformance.ts
       expenseMetrics.ts
       dashboardValidation.ts
-\`\`\`
+```
 
 These are proposals, not mandatory paths. Reuse the project's established patterns if they are better.
 
@@ -964,7 +964,7 @@ Use the repository's existing dashboard visual QA process. Capture before/after 
 
 Inspect available scripts and run the appropriate checks, such as:
 
-\`\`\`bash
+```bash
 npm run lint
 npm run test:unit
 npm run test:supabase
@@ -972,7 +972,7 @@ npm run test:intelligence
 npm run build
 npm run check:tokens
 npm run check:bundle
-\`\`\`
+```
 
 Run the repository's actual relevant test suite. Do not claim a command passed if it was not run. Report environmental blockers separately from code failures.
 
