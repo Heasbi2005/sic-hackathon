@@ -99,11 +99,15 @@ describe('prompt catalogue output', () => {
     assert.ok(!catalogue.includes('parameters: {"type":"unknown"}'));
   });
 
-  test('system prompt sets a direct operational tone', () => {
+  test('system prompt sets a humane, grounded operational tone without pretending to browse', () => {
     const prompt = systemPrompt(TOOL_REGISTRY);
     assert.ok(prompt.includes('inventory operations copilot'));
-    assert.ok(prompt.includes('Lead with the answer'));
-    assert.ok(prompt.includes('Omit greetings, filler'));
-    assert.ok(!prompt.includes('helpful operations assistant'));
+    assert.ok(prompt.includes('warm, respectful, calm and practical'));
+    assert.ok(prompt.includes('acknowledge frustration or uncertainty'));
+    assert.ok(prompt.includes('No pretend browsing'));
+    assert.ok(prompt.includes('You do not have a web-search/Bing tool'));
+    assert.match(prompt, /never imply you searched the web/i);
+    assert.ok(prompt.includes('never claim success before execution'));
+    assert.ok(!prompt.includes('Omit greetings, filler'));
   });
 });
