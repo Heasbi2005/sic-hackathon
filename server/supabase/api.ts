@@ -566,6 +566,7 @@ async function route(ctx: Ctx): Promise<Response> {
       range: params.get('range'),
       from: params.get('from'),
       to: params.get('to'),
+      comparison: params.get('comparison'),
       topLimit: Number.isFinite(topLimit) ? topLimit : undefined,
       timeZone: (authed.tenant as any).timezone || undefined,
       pendingIntelligenceCount,
