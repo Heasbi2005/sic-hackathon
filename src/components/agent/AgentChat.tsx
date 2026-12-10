@@ -150,7 +150,13 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void; active?: boole
     if (!active) return;
     const thread = threadRef.current;
     if (!thread) return;
-    thread.scrollTo({ top: thread.scrollHeight, behavior: 'auto' });
+    // jsdom and a few embedded webviews do not implement Element.scrollTo.
+    // Keep the conversation usable there while retaining smooth browser scrolling.
+    if (typeof thread.scrollTo === 'function') {
+      thread.scrollTo({ top: thread.scrollHeight, behavior: 'auto' });
+    } else {
+      thread.scrollTop = thread.scrollHeight;
+    }
   }, [messages, sending, activeId, active]);
 
   // Auto-grow the composer textarea (capped).

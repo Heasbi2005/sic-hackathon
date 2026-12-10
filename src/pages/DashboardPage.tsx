@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  AtSign,
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
@@ -17,8 +18,11 @@ import type {
 import { useAuth } from '../context/AuthContext';
 import { useLocale } from '../context/LocaleContext';
 import { useRouter } from '../router/Router';
+import { useOptionalAiMention } from '../context/AiMentionContext';
 import { apiFetch } from '../services/api';
 import { normalizeRole } from '../config/navigation';
+import { formatDashboardInteger, formatDashboardNumber } from '../utils/dashboardNumberFormat';
+import { selectDailyBriefItems } from '../intelligence/dailyBrief';
 import type { DateRangePreset } from '../components/patterns';
 import {
   Button,
@@ -30,17 +34,6 @@ import {
 } from '../components/ui';
 
 type AttentionTab = 'all' | 'stock' | 'expiry' | 'receivables';
-
-function fmtNumber(value: number, decimals = 2): string {
-  return Number(value || 0).toLocaleString('en-US', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
-}
-
-function fmtInt(value: number): string {
-  return Math.round(Number(value || 0)).toLocaleString('en-US');
-}
 
 function DeltaInline({ deltaPct }: { deltaPct: number | null }) {
   if (deltaPct === null) return null;
@@ -89,15 +82,15 @@ function formatAttentionItem(
       const ago = Math.abs(daysLeft);
       sentence =
         locale === 'ar'
-          ? `منتهي الصلاحية منذ ${fmtInt(ago)} يوم`
-          : `expired ${fmtInt(ago)} days ago`;
+          ? `منتهي الصلاحية منذ ${formatDashboardInteger(ago, locale)} يوم`
+          : `expired ${formatDashboardInteger(ago, locale)} days ago`;
     } else if (daysLeft === 0) {
       sentence = locale === 'ar' ? 'ينتهي اليوم' : 'expires today';
     } else {
       sentence =
         locale === 'ar'
-          ? `ينتهي خلال ${fmtInt(daysLeft)} يوم`
-          : `expires in ${fmtInt(daysLeft)} days`;
+          ? `ينتهي خلال ${formatDashboardInteger(daysLeft, locale)} يوم`
+          : `expires in ${formatDashboardInteger(daysLeft, locale)} days`;
     }
 
     return {
@@ -119,20 +112,20 @@ function formatAttentionItem(
       sentence =
         locale === 'ar'
           ? minLimit > 0
-            ? `نفد المخزون، حد الطلب ${fmtInt(minLimit)}`
+            ? `نفد المخزون، حد الطلب ${formatDashboardInteger(minLimit, locale)}`
             : 'نفد المخزون'
           : minLimit > 0
-            ? `out of stock, reorder at ${fmtInt(minLimit)}`
+            ? `out of stock, reorder at ${formatDashboardInteger(minLimit, locale)}`
             : 'out of stock';
     } else {
       sentence =
         locale === 'ar'
           ? minLimit > 0
-            ? `متبقي ${fmtInt(qty)}، حد الطلب ${fmtInt(minLimit)}`
-            : `متبقي ${fmtInt(qty)} قطعة`
+            ? `متبقي ${formatDashboardInteger(qty, locale)}، حد الطلب ${formatDashboardInteger(minLimit, locale)}`
+            : `متبقي ${formatDashboardInteger(qty, locale)} قطعة`
           : minLimit > 0
-            ? `${fmtInt(qty)} left, reorder at ${fmtInt(minLimit)}`
-            : `${fmtInt(qty)} left`;
+            ? `${formatDashboardInteger(qty, locale)} left, reorder at ${formatDashboardInteger(minLimit, locale)}`
+            : `${formatDashboardInteger(qty, locale)} left`;
     }
 
     const ratio = minLimit > 0 ? qty / minLimit : qty;
@@ -158,23 +151,23 @@ function formatAttentionItem(
   let sentence: string;
   if (locale === 'ar') {
     if (ageDays > 0 && customerName) {
-      sentence = `متأخر ${fmtNumber(amount, 0)} ${currency} منذ ${fmtInt(ageDays)} يوم على ${customerName}`;
+      sentence = `متأخر ${formatDashboardNumber(amount, locale, 0)} ${currency} منذ ${formatDashboardInteger(ageDays, locale)} يوم على ${customerName}`;
     } else if (ageDays > 0) {
-      sentence = `متأخر ${fmtNumber(amount, 0)} ${currency} منذ ${fmtInt(ageDays)} يوم`;
+      sentence = `متأخر ${formatDashboardNumber(amount, locale, 0)} ${currency} منذ ${formatDashboardInteger(ageDays, locale)} يوم`;
     } else if (customerName) {
-      sentence = `مستحق ${fmtNumber(amount, 0)} ${currency} على ${customerName}`;
+      sentence = `مستحق ${formatDashboardNumber(amount, locale, 0)} ${currency} على ${customerName}`;
     } else {
-      sentence = `مستحق ${fmtNumber(amount, 0)} ${currency}`;
+      sentence = `مستحق ${formatDashboardNumber(amount, locale, 0)} ${currency}`;
     }
   } else {
     if (ageDays > 0 && customerName) {
-      sentence = `${fmtNumber(amount, 0)} ${currency} overdue for ${fmtInt(ageDays)} days · ${customerName}`;
+      sentence = `${formatDashboardNumber(amount, locale, 0)} ${currency} overdue for ${formatDashboardInteger(ageDays, locale)} days · ${customerName}`;
     } else if (ageDays > 0) {
-      sentence = `${fmtNumber(amount, 0)} ${currency} overdue for ${fmtInt(ageDays)} days`;
+      sentence = `${formatDashboardNumber(amount, locale, 0)} ${currency} overdue for ${formatDashboardInteger(ageDays, locale)} days`;
     } else if (customerName) {
-      sentence = `${fmtNumber(amount, 0)} ${currency} due · ${customerName}`;
+      sentence = `${formatDashboardNumber(amount, locale, 0)} ${currency} due · ${customerName}`;
     } else {
-      sentence = `${fmtNumber(amount, 0)} ${currency} due`;
+      sentence = `${formatDashboardNumber(amount, locale, 0)} ${currency} due`;
     }
   }
 
@@ -191,7 +184,7 @@ const DailySalesChart: React.FC<{
   points: Array<{ date: string; netSales: number }>;
   currency: string;
 }> = ({ points, currency }) => {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const width = 480;
@@ -259,7 +252,7 @@ const DailySalesChart: React.FC<{
                 <span className="text-text-muted">{hovered.date}</span>
                 <span>·</span>
                 <span className="font-semibold">
-                  {fmtNumber(hovered.netSales)} {currency}
+                  {formatDashboardNumber(hovered.netSales, locale)} {currency}
                 </span>
               </div>
             </div>
@@ -376,6 +369,7 @@ export const DashboardPage: React.FC = () => {
   const { currentUser } = useAuth();
   const { locale, t } = useLocale();
   const { navigate } = useRouter();
+  const mention = useOptionalAiMention();
 
   const [preset, setPreset] = useState<DateRangePreset>('30d');
   const [customFrom, setCustomFrom] = useState('');
@@ -440,6 +434,11 @@ export const DashboardPage: React.FC = () => {
       })
       .slice(0, 5);
   }, [data?.needsAttention, data?.topDebtors, data?.currency, attentionTab, locale]);
+
+  const dailyBriefItems = useMemo(
+    () => selectDailyBriefItems(data?.needsAttention ?? []),
+    [data?.needsAttention]
+  );
 
   const viewAllHref = useMemo(() => {
     if (attentionTab === 'stock') return '/inventory/items?status=low';
@@ -607,6 +606,93 @@ export const DashboardPage: React.FC = () => {
         </section>
       ) : data ? (
         <>
+          <section
+            aria-labelledby="dashboard-daily-brief-title"
+            className="rounded-lg border border-border-default bg-surface-card p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h2 id="dashboard-daily-brief-title" className="text-lg font-semibold text-text-heading">
+                  {t('dash.briefTitle')}
+                </h2>
+                <p className="mt-1 max-w-3xl text-sm text-text-muted">
+                  {t('dash.briefDescription')}
+                </p>
+              </div>
+              <span className="shrink-0 text-sm text-text-muted">
+                {t('dash.briefUpdated')}:{' '}
+                <time dateTime={data.generatedAt}>
+                  {new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    timeZone: data.timeZone,
+                  }).format(new Date(data.generatedAt))}
+                </time>
+              </span>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-3 text-sm">
+              <span className="rounded-md bg-surface-muted px-3 py-2 text-text-body">
+                {t('dash.briefAlerts')}: <bdi className="font-semibold tabular-nums">{formatDashboardInteger(data.needsAttention.length, locale)}</bdi>
+              </span>
+              <span className="rounded-md bg-surface-muted px-3 py-2 text-text-body">
+                {t('dash.briefPlanActions')}: <bdi className="font-semibold tabular-nums">{formatDashboardInteger(data.pendingIntelligenceCount, locale)}</bdi>
+              </span>
+            </div>
+
+            {dailyBriefItems.length === 0 ? (
+              <p className="mt-4 text-sm text-text-muted">{t('dash.briefNoAlerts')}</p>
+            ) : (
+              <ul className="mt-4 grid gap-2">
+                {dailyBriefItems.map(item => {
+                  const formatted = formatAttentionItem(item, data.topDebtors, data.currency, locale);
+                  return (
+                    <li key={item.id} className="flex flex-wrap items-center gap-2 rounded-md border border-border-default p-2">
+                      <button
+                        type="button"
+                        onClick={() => navigate(item.href)}
+                        className="flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 text-start hover:bg-surface-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`size-2.5 shrink-0 rounded-full ${formatted.dotTone === 'danger' ? 'bg-danger' : 'bg-warning'}`}
+                        />
+                        <span className="min-w-0 text-sm text-text-body">
+                          <span className="font-semibold text-text-heading">{item.title}</span>
+                          <span className="mx-1.5 text-text-muted">—</span>
+                          {formatted.sentence}
+                        </span>
+                      </button>
+                      {mention && (
+                        <button
+                          type="button"
+                          data-ai-mention-ui="daily-brief"
+                          onClick={() => mention.openAssistant({
+                            title: item.title,
+                            summary: formatted.sentence,
+                            path: '/dashboard',
+                          })}
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-text-body hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                        >
+                          <AtSign aria-hidden="true" className="size-4" />
+                          {t('intel.askAbout')}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {data.pendingIntelligenceCount > 0 && (
+              <div className="mt-4">
+                <Button variant="outline" size="sm" onClick={() => navigate('/intelligence')}>
+                  {t('dash.briefViewPlan')}
+                </Button>
+              </div>
+            )}
+          </section>
+
           {/* ROW 1: 4 KPI cards in one row */}
           <div className="space-y-3">
             <section
@@ -621,7 +707,7 @@ export const DashboardPage: React.FC = () => {
               >
                 <StatCard
                   label={t('dash.netSales')}
-                  value={fmtNumber(data.salesActivity.netSales.current)}
+                  value={formatDashboardNumber(data.salesActivity.netSales.current, locale)}
                   unit={data.currency}
                   hint={<DeltaInline deltaPct={data.salesActivity.netSales.deltaPct} />}
                 />
@@ -634,7 +720,7 @@ export const DashboardPage: React.FC = () => {
               >
                 <StatCard
                   label={t('dash.grossProfit')}
-                  value={grossProfitVal !== null ? fmtNumber(grossProfitVal) : '—'}
+                  value={grossProfitVal !== null ? formatDashboardNumber(grossProfitVal, locale) : '—'}
                   unit={grossProfitVal !== null ? data.currency : undefined}
                   hint={
                     marginVal !== null ? (
@@ -655,7 +741,7 @@ export const DashboardPage: React.FC = () => {
               >
                 <StatCard
                   label={t('dash.kpiTreasury')}
-                  value={fmtNumber(data.kpis.cashInBox)}
+                  value={formatDashboardNumber(data.kpis.cashInBox, locale)}
                   unit={data.currency}
                   tone={data.kpis.cashInBox < 0 ? 'danger' : 'default'}
                 />
@@ -668,7 +754,7 @@ export const DashboardPage: React.FC = () => {
               >
                 <StatCard
                   label={t('dash.kpiReceivables')}
-                  value={fmtNumber(data.kpis.customersOwedToUs)}
+                  value={formatDashboardNumber(data.kpis.customersOwedToUs, locale)}
                   unit={data.currency}
                 />
               </button>
@@ -702,7 +788,7 @@ export const DashboardPage: React.FC = () => {
                 >
                   <StatCard
                     label={t('dash.kpiPayables')}
-                    value={fmtNumber(data.kpis.suppliersOwedByUs)}
+                    value={formatDashboardNumber(data.kpis.suppliersOwedByUs, locale)}
                     unit={data.currency}
                   />
                 </button>
@@ -713,7 +799,7 @@ export const DashboardPage: React.FC = () => {
                 >
                   <StatCard
                     label={t('dash.kpiInventoryValue')}
-                    value={fmtNumber(data.kpis.inventoryValueAtCost)}
+                    value={formatDashboardNumber(data.kpis.inventoryValueAtCost, locale)}
                     unit={data.currency}
                   />
                 </button>
@@ -854,10 +940,10 @@ export const DashboardPage: React.FC = () => {
                         </span>
                       </td>
                       <td className="w-[140px] px-4 py-3 text-end text-base tabular-nums ltr-isolate">
-                        {fmtInt(item.netQuantitySold)}
+                        {formatDashboardInteger(item.netQuantitySold, locale)}
                       </td>
                       <td className="w-[140px] px-6 py-3 text-end text-base font-medium tabular-nums ltr-isolate">
-                        {fmtNumber(item.netRevenue)}
+                        {formatDashboardNumber(item.netRevenue, locale)}
                       </td>
                     </tr>
                   ))}
