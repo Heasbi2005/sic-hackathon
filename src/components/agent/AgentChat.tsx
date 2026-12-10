@@ -27,6 +27,7 @@ import {
   reverseProposal,
   errorText,
   AgentApiError,
+  type ActiveTask,
   type ProposalItem,
 } from './client';
 import { AgentMessageContent } from './AgentMessageContent';
@@ -145,6 +146,7 @@ export const AgentChat: React.FC<{
 
   const [activeId, setActiveId] = useState(() => initialActive?.id || createConversationId());
   const [messages, setMessages] = useState<ChatMessage[]>(() => initialActive?.messages ?? []);
+  const [activeTask, setActiveTask] = useState<ActiveTask | null>(() => initialActive?.activeTask ?? null);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -263,10 +265,11 @@ export const AgentChat: React.FC<{
       messages,
       undoTokens: tokensToRecord(undoTokens),
       activeRunId: messages.reduce<string | null>((last, message) => message.run?.run_id || last, null),
+      activeTask,
     };
     const existing = loadArchive(ownerId);
     saveArchive(ownerId, upsertConversation(existing, current));
-  }, [activeId, messages, ownerId, t, undoTokens]);
+  }, [activeId, activeTask, messages, ownerId, t, undoTokens]);
 
   useEffect(() => {
     if (persistTimer.current) window.clearTimeout(persistTimer.current);
@@ -305,6 +308,7 @@ export const AgentChat: React.FC<{
     const nextMessages = conversation?.messages ?? [];
     setActiveId(nextId);
     setMessages(nextMessages);
+    setActiveTask(conversation?.activeTask ?? null);
     setUndoTokens(recordToTokens(conversation?.undoTokens));
     setArchiveOpen(false);
     setResumedRun(conversation?.activeRunId || null);
@@ -370,7 +374,8 @@ export const AgentChat: React.FC<{
     );
 
     try {
-      const run = await postRun(outbound, history);
+      const run = await postRun(outbound, history, undefined, activeTask);
+      setActiveTask(run.active_task ?? null);
       setMessages((prev) => [
         ...prev,
         { id: `a-${run.run_id}`, role: 'agent', text: run.text, ts: Date.now(), run },
@@ -546,7 +551,7 @@ export const AgentChat: React.FC<{
           </div>
         )}
 
-        {messages.map(m =>
+        {messages.map((m, msgIdx) =>
           m.role === 'user' ? (
             <div key={m.id} className="flex justify-end">
               <div className="max-w-[min(36rem,88%)]">
@@ -703,6 +708,39 @@ export const AgentChat: React.FC<{
                     </div>
                   );
                 })}
+                {(m.run?.execution_errors ?? [])
+                  .filter((err) => {
+                    const prop = (m.run?.proposals ?? []).find(
+                      (p) => String(p.id ?? p.proposal_id ?? '') === err.proposal_id,
+                    );
+                    return !prop || !needsApproval(prop);
+                  })
+                  .map((err, i) => (
+                    <div
+                      key={`${m.id}-execerr-${i}`}
+                      className="rounded-md border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-xs text-danger-text"
+                      role="alert"
+                    >
+                      {err.message}
+                    </div>
+                  ))}
+                {msgIdx === messages.length - 1 &&
+                  !sending &&
+                  (m.run?.suggested_replies?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {m.run!.suggested_replies!.map((chip, chipIdx) => (
+                        <button
+                          key={`${m.id}-reply-${chipIdx}`}
+                          type="button"
+                          onClick={() => void send(chip.value)}
+                          disabled={sending}
+                          className="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-brand-600/35 bg-surface-card px-3.5 py-1.5 text-xs font-semibold text-brand-600 transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white disabled:opacity-60"
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 <div className="text-xs text-text-subtle tabular-nums">{timeLabel(m.ts)}</div>
               </div>
             </div>
@@ -720,6 +758,64 @@ export const AgentChat: React.FC<{
       </div>
 
       <div className="shrink-0 border-t border-border-default bg-surface-card px-4 py-3 sm:px-6">
+        {activeTask && (activeTask.status === 'collecting' || activeTask.status === 'confirming') && (
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-600/25 bg-surface-muted px-3 py-2 text-xs text-text-body">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-semibold text-brand-600">
+                {locale === 'ar'
+                  ? activeTask.kind === 'add_party'
+                    ? 'مهمة جارية: إضافة شركة/طرف'
+                    : activeTask.kind === 'purchase_invoice'
+                      ? 'مهمة جارية: فاتورة شراء'
+                      : activeTask.kind === 'sales_invoice'
+                        ? 'مهمة جارية: فاتورة بيع'
+                        : 'مهمة جارية: إضافة صنف'
+                  : activeTask.kind === 'add_party'
+                    ? 'Active task: Add company/party'
+                    : activeTask.kind === 'purchase_invoice'
+                      ? 'Active task: Purchase invoice'
+                      : activeTask.kind === 'sales_invoice'
+                        ? 'Active task: Sales invoice'
+                        : 'Active task: Add product'}
+              </span>
+              {activeTask.party.name && (
+                <span className="rounded-full border border-border-default bg-surface-card px-2 py-0.5 text-[11px] font-medium text-text-heading">
+                  {activeTask.party.name}
+                </span>
+              )}
+              {activeTask.items[0] && (
+                <span className="rounded-full border border-border-default bg-surface-card px-2 py-0.5 text-[11px] text-text-body">
+                  {activeTask.items[0].productName ?? activeTask.items[0].queryName}
+                  {activeTask.items[0].quantity != null && (
+                    <>
+                      {' · '}
+                      <span className="ltr-isolate">
+                        {activeTask.items[0].quantity}
+                        {activeTask.items[0].unitMode === 'cartons'
+                          ? activeTask.items[0].piecesPerCarton
+                            ? ` × ${activeTask.items[0].piecesPerCarton}`
+                            : locale === 'ar'
+                              ? ' كراتين'
+                              : ' cartons'
+                          : locale === 'ar'
+                            ? ' قطعة'
+                            : ' pcs'}
+                      </span>
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void send(locale === 'ar' ? 'إلغاء' : 'Cancel')}
+              disabled={sending}
+              className="shrink-0 cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-text-muted hover:bg-surface-card hover:text-danger-text"
+            >
+              {locale === 'ar' ? 'إلغاء المهمة' : 'Cancel task'}
+            </button>
+          </div>
+        )}
         {mention?.mentionedSection && (
           <div className="mb-2 flex items-start gap-2 rounded-md border border-border-input bg-surface-muted px-3 py-2 text-sm text-text-body">
             <span className="min-w-0 flex-1">

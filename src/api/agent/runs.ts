@@ -21,10 +21,15 @@
  *      cursor via ?last_event_id=).
  */
 
-import type { AgentContext, ExecuteEnvelope } from '../../agent/core/types.ts';
-import type { ToolCall } from '../../agent/core/agent.ts';
+import type { AgentContext, ExecuteEnvelope, ProposalEnvelope } from '../../agent/core/types.ts';
+import { AgentCore, type ToolCall } from '../../agent/core/agent.ts';
 import type { ConversationTurn, RunResult } from '../../agent/orchestration/run.ts';
 import { createRunOrchestrator } from '../../agent/orchestration/run.ts';
+import {
+  proposeInvoiceFromTask,
+  type ActiveTask,
+  type SuggestedReply,
+} from '../../agent/orchestration/taskState.ts';
 import {
   agentBackendConfigured,
   fetchKillSwitch,
@@ -58,18 +63,51 @@ function envInt(name: string, fallback: number, min = 0): number {
   return Number.isFinite(n) && n >= min ? Math.floor(n) : fallback;
 }
 
+const MAX_ACTIVE_TASK_CHARS = 8_000;
+
+/** Validates optional client-supplied ActiveTask state (bounded & structurally checked). */
+function parseActiveTask(raw: unknown): ActiveTask | null | 'invalid' {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return 'invalid';
+  let serialized = '';
+  try {
+    serialized = JSON.stringify(raw);
+  } catch {
+    return 'invalid';
+  }
+  if (serialized.length > MAX_ACTIVE_TASK_CHARS) return 'invalid';
+  const obj = raw as Record<string, unknown>;
+  const validKinds = new Set(['add_party', 'purchase_invoice', 'sales_invoice', 'create_product']);
+  const validStatuses = new Set(['collecting', 'confirming', 'completed', 'cancelled']);
+  if (typeof obj.id !== 'string' || !validKinds.has(String(obj.kind)) || !validStatuses.has(String(obj.status))) {
+    return 'invalid';
+  }
+  if (typeof obj.party !== 'object' || obj.party === null || !Array.isArray(obj.items)) {
+    return 'invalid';
+  }
+  return obj as unknown as ActiveTask;
+}
+
 /**
- * Validates the request body ({message, history?}). History keeps the real
- * user/assistant sequence. A missing role is accepted as legacy assistant
+ * Validates the request body ({message, history?, active_task?}). History keeps
+ * the real user/assistant sequence. A missing role is accepted as legacy assistant
  * history; an unknown role is rejected rather than silently coerced.
  */
-export function parseRunBody(body: unknown): { message: string; history: ConversationTurn[] } | string {
+export function parseRunBody(
+  body: unknown,
+): { message: string; history: ConversationTurn[]; activeTask?: ActiveTask | null } | string {
   if (typeof body !== 'object' || body === null) return 'body must be a JSON object';
-  const { message, history } = body as { message?: unknown; history?: unknown };
+  const { message, history, active_task } = body as {
+    message?: unknown;
+    history?: unknown;
+    active_task?: unknown;
+  };
   if (typeof message !== 'string' || message.trim().length === 0) {
     return 'message is required (non-empty string)';
   }
   if (message.length > 4000) return 'message too long (max 4000 chars)';
+  const activeTask = parseActiveTask(active_task);
+  if (activeTask === 'invalid') return 'active_task invalid';
   const turns: ConversationTurn[] = [];
   if (history !== undefined) {
     if (!Array.isArray(history) || history.length > MAX_HISTORY_TURNS) {
@@ -105,7 +143,7 @@ export function parseRunBody(body: unknown): { message: string; history: Convers
       turns.push({ role, text: t.text, calls, toolSummary: typeof t.toolSummary === 'string' ? t.toolSummary : undefined });
     }
   }
-  return { message: message.trim(), history: turns };
+  return { message: message.trim(), history: turns, ...(activeTask ? { activeTask } : {}) };
 }
 
 /**
@@ -205,10 +243,12 @@ export async function handleRunCreate(req: Request, session: AgentSession): Prom
       newRunId: () => runId,
       maxFollowUpRounds: envInt('AGENT_MAX_FOLLOW_UP_ROUNDS', DEFAULT_MAX_FOLLOW_UP_ROUNDS),
       maxToolCalls: envInt('AGENT_MAX_TOOL_CALLS', DEFAULT_MAX_TOOL_CALLS, 1),
+      enableGuidedWorkflows: true,
     });
     const result: RunResult = await orchestrator({
       message: parsed.message,
       history: trimmedHistory,
+      activeTask: parsed.activeTask ?? null,
       ctx,
     });
 
@@ -222,9 +262,10 @@ export async function handleRunCreate(req: Request, session: AgentSession): Prom
     // Tier ≤ 1 proposals are auto-approved → execute immediately, unless
     // AGENT_AUTO_EXECUTE_TIER1=false (then tier 1 awaits explicit approval).
     const autoExecuteTier1 = (process.env.AGENT_AUTO_EXECUTE_TIER1 || 'true').toLowerCase() !== 'false';
+    const proposals: ProposalEnvelope[] = [...result.proposals];
     const executed: ExecuteEnvelope[] = [];
     const executionErrors: Array<{ proposal_id: string; code: string; message: string }> = [];
-    for (const proposal of result.proposals) {
+    for (const proposal of proposals) {
       if (proposal.status !== 'approved' || proposal.risk_tier > 1) continue;
       if (proposal.risk_tier === 1 && !autoExecuteTier1) continue;
       try {
@@ -245,16 +286,137 @@ export async function handleRunCreate(req: Request, session: AgentSession): Prom
       }
     }
 
+    // Post-execution verification & multi-step chaining (Rule #1 & Rule #10):
+    // NEVER claim an entity/product was created before real backend execution succeeded!
+    let finalText = result.text;
+    let finalActiveTask: ActiveTask | null = result.activeTask ?? null;
+    let finalSuggestedReplies: SuggestedReply[] = [...(result.suggestedReplies ?? [])];
+
+    const extractExecutedRecordId = (env: ExecuteEnvelope | undefined): string | null => {
+      if (!env || !env.ok) return null;
+      const r = env.result ?? {};
+      for (const k of ['record_id', 'product_id', 'supplier_id', 'customer_id', 'company_id', 'invoice_id', 'id']) {
+        const v = r[k];
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+      return null;
+    };
+
+    // Case A: Chained multi-step invoice after creating a missing product
+    if (result.pendingChainedInvoice && finalActiveTask) {
+      const prodExec = executed.find((ex) => ex.ok);
+      const createdProdId = extractExecutedRecordId(prodExec);
+      const isAr = finalActiveTask.locale === 'ar';
+      const item = finalActiveTask.items[0];
+      const prodName = item?.productName ?? item?.queryName ?? '';
+
+      if (executionErrors.length > 0 || !createdProdId) {
+        const errMsg = executionErrors[0]?.message ?? (isAr ? 'لم يتم تأكيد إنشاء الصنف من الخادم' : 'Product creation was not confirmed by the server');
+        finalText = isAr
+          ? `تعذّر إضافة الصنف **${prodName}** في النظام (${errMsg})، ولذلك لم أُنشئ الفاتورة. راجع البيانات وحاول مرة أخرى.`
+          : `Could not create product **${prodName}** (${errMsg}), so the invoice was not created. Please check the details and retry.`;
+      } else {
+        // Record completed product creation so it is never repeated on retry
+        const updatedTask: ActiveTask = {
+          ...finalActiveTask,
+          status: 'completed',
+          awaitingField: null,
+          items: finalActiveTask.items.map((it, idx) =>
+            idx === 0 ? { ...it, productId: createdProdId, existsInCatalog: true, pendingCreation: false } : it,
+          ),
+          completedSteps: [
+            ...finalActiveTask.completedSteps,
+            { step: 'create_product', tool: 'inventory.create_product', recordId: createdProdId, label: prodName },
+          ],
+          updatedAt: new Date().toISOString(),
+        };
+        finalActiveTask = updatedTask;
+
+        try {
+          const core = new AgentCore();
+          const invProposal = await proposeInvoiceFromTask(core, ctx, runId, updatedTask, createdProdId, proposals);
+          await persistRunEvent(ctx.tenantId, runId, ctx.userId, {
+            type: 'proposal.previewed',
+            data: {
+              proposal_id: invProposal.proposal_id,
+              risk_tier: invProposal.risk_tier,
+              status: invProposal.status,
+            },
+          });
+          finalText = isAr
+            ? `تم إضافة الصنف **${prodName}** بنجاح (المعرف: \`${createdProdId}\`)، وجهّزت مقترح **فاتورة الشراء** في بطاقة الموافقة أدناه. راجعها واضغط اعتماد لتسجيل الفاتورة وإضافة الكمية للمخزون.`
+            : `Product **${prodName}** was created successfully (ID: \`${createdProdId}\`), and the **purchase invoice** proposal is ready below for your approval. Stock will only update after approval.`;
+        } catch (chainErr) {
+          const msg = chainErr instanceof Error ? chainErr.message : String(chainErr);
+          finalText = isAr
+            ? `تم إضافة الصنف **${prodName}** بنجاح (المعرف: \`${createdProdId}\`)، لكن تعذّر تجهيز مقترح فاتورة الشراء تلقائياً (${msg}). الصنف محفوظ ولن يتكرر؛ تقدر تطلب تجهيز الفاتورة مباشرة الآن.`
+            : `Product **${prodName}** was created (ID: \`${createdProdId}\`), but preparing the purchase invoice failed (${msg}). The product is saved and will not be duplicated.`;
+        }
+      }
+    }
+    // Case B: Guided party creation — confirm ONLY after verified backend execution
+    else if (finalActiveTask?.kind === 'add_party' && finalActiveTask.status === 'completed' && proposals.length > 0) {
+      const isAr = finalActiveTask.locale === 'ar';
+      const partyName = finalActiveTask.party.name ?? '';
+      const role = finalActiveTask.party.role ?? 'supplier';
+      const okExecs = executed.filter((ex) => ex.ok);
+      if (executionErrors.length > 0 || okExecs.length === 0) {
+        const errMsg = executionErrors[0]?.message ?? (isAr ? 'لم يتم تأكيد التنفيذ من الخادم' : 'Backend execution was not confirmed');
+        finalText = isAr
+          ? `لم يتم إنشاء **${partyName}** بسبب خطأ أثناء التنفيذ: ${errMsg}.`
+          : `Could not create **${partyName}**: ${errMsg}.`;
+        finalActiveTask = { ...finalActiveTask, status: 'collecting', awaitingField: 'party_optional_contact' };
+      } else {
+        const firstId = extractExecutedRecordId(okExecs[0]);
+        const roleLabelAr =
+          role === 'supplier' ? 'مورد' : role === 'customer' ? 'عميل' : role === 'both' ? 'عميل ومورد' : 'شركة';
+        finalActiveTask = {
+          ...finalActiveTask,
+          party: { ...finalActiveTask.party, recordId: firstId, alreadyExists: true },
+          lastParty: { name: partyName, role, recordId: firstId },
+          completedSteps: okExecs.map((ex) => ({
+            step: 'create_party',
+            tool: ex.tool ?? 'suppliers.create',
+            recordId: extractExecutedRecordId(ex),
+            label: partyName,
+          })),
+        };
+        finalText = isAr
+          ? `تم تسجيل **${partyName}** بنجاح بصفة **${roleLabelAr}**${firstId ? ` (المعرف: \`${firstId}\`)` : ''}. تحب نجهّز ليها فاتورة دلوقتي؟`
+          : `Successfully created **${partyName}** as a **${role}**${firstId ? ` (ID: \`${firstId}\`)` : ''}. Would you like to create an invoice for them now?`;
+        finalSuggestedReplies = isAr
+          ? [
+              {
+                label: role === 'customer' ? `اعمل فاتورة بيع لـ ${partyName}` : `اعمل فاتورة شراء من ${partyName}`,
+                value: role === 'customer' ? `اعمل ليها فاتورة بيع` : `اعمل ليها فاتورة شراء`,
+              },
+            ]
+          : [
+              {
+                label: role === 'customer' ? `Create sales invoice for ${partyName}` : `Create purchase invoice from ${partyName}`,
+                value: role === 'customer' ? 'Create a sales invoice for them' : 'Create a purchase invoice from them',
+              },
+            ];
+      }
+    }
+    // Case C: Non-guided tier-1 execution failure -> NEVER allow silent success text
+    else if (executionErrors.length > 0) {
+      const reasons = executionErrors.map((e) => e.message).join(' — ');
+      finalText = `${finalText ? `${finalText}\n\n` : ''}تنبيه: تعذّر إتمام التنفيذ الفعلي في النظام (${reasons}). لم تُحفظ التغييرات المتأثرة.`;
+    }
+
     return agentJson(200, {
       success: true,
       run_id: runId,
-      text: result.text,
+      text: finalText,
       reads: result.reads,
-      proposals: result.proposals,
+      proposals,
       executed,
       execution_errors: executionErrors,
       events: result.events,
       error: result.error ?? null,
+      active_task: finalActiveTask,
+      suggested_replies: finalSuggestedReplies,
     });
   } catch (e) {
     return respondAgentError(e);

@@ -1,4 +1,4 @@
-import type { RunResponse } from './client';
+import type { ActiveTask, RunResponse } from './client';
 
 export interface StoredChatMessage {
   readonly id: string;
@@ -16,6 +16,7 @@ export interface StoredConversation {
   readonly messages: StoredChatMessage[];
   readonly undoTokens: Record<string, string>;
   readonly activeRunId: string | null;
+  readonly activeTask?: ActiveTask | null;
 }
 
 export interface ConversationArchive {

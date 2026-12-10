@@ -14,6 +14,10 @@
  * Same-origin deployment: the session cookie authenticates every call.
  */
 
+import type { ActiveTask, SuggestedReply } from '../../agent/orchestration/taskState';
+
+export type { ActiveTask, SuggestedReply };
+
 export interface AgentErrorBody {
   readonly code: string;
   readonly sqlstate: string;
@@ -86,6 +90,8 @@ export interface RunResponse {
   readonly execution_errors: ReadonlyArray<{ proposal_id: string; code: string; message: string }>;
   readonly events: ReadonlyArray<{ seq: number; type: string; data: Record<string, unknown> }>;
   readonly error: AgentErrorBody | null;
+  readonly active_task?: ActiveTask | null;
+  readonly suggested_replies?: readonly SuggestedReply[];
 }
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -109,12 +115,17 @@ export async function postRun(
   message: string,
   history: ReadonlyArray<{ role: 'user' | 'assistant'; text: string; toolSummary?: string }> = [],
   signal?: AbortSignal,
+  activeTask?: ActiveTask | null,
 ): Promise<RunResponse> {
   const res = await fetch('/api/agent/runs', {
     method: 'POST',
     headers: JSON_HEADERS,
     credentials: 'same-origin',
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({
+      message,
+      history,
+      ...(activeTask ? { active_task: activeTask } : {}),
+    }),
     signal,
   });
   if (!res.ok) throw await parseError(res);

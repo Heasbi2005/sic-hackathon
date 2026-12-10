@@ -30,6 +30,12 @@ import type {
 import { assertWriteAllowed } from '../gate/policyGate.ts';
 import { sanitizeResultDeep } from '../gate/sanitize.ts';
 import { checkNumericGrounding, type NumericGuardResult } from '../gate/numericGuard.ts';
+import {
+  formatActiveTaskForPrompt,
+  runGuidedTaskTurn,
+  type ActiveTask,
+  type SuggestedReply,
+} from './taskState.ts';
 
 /** A model-proposed tool call sequence for one user turn. */
 export interface ModelTurn {
@@ -73,6 +79,7 @@ export interface ModelPort {
   summarize?(input: {
     message: string;
     text: string;
+    history?: readonly ConversationTurn[];
     reads: readonly ReadEnvelope[];
     proposals: readonly ProposalEnvelope[];
     ctx: AgentContext;
@@ -99,7 +106,7 @@ export interface ModelPort {
 
 /** Cheap write-intent detector (Arabic + English), orchestrator-local. */
 function looksLikeWrite(message: string): boolean {
-  return /(تسوي|تعديل|خصم|اخصم|أخصم|اضف|أضف|زود|سحب|هالك|تالف|إهدار|اهدار|سداد|دفع|تحصيل|سعر|أسعار|اسعار|adjust|deduct|write.?off|damaged|payment|price)/i.test(
+  return /(تسوي|تعديل|خصم|اخصم|أخصم|اضف|أضف|ضيف|زود|سحب|هالك|تالف|إهدار|اهدار|سداد|دفع|تحصيل|سعر|أسعار|اسعار|فاتور|شراء|اشتريت|بيع|بعت|انشئ|أنشئ|سجل|شركة|عميل|مورد|صنف|منتج|مصروف|حذف|احذف|امسح|adjust|deduct|write.?off|damaged|payment|price|invoice|create|add|buy|bought|sell|sold|company|supplier|customer|product|expense|update|delete)/i.test(
     message,
   );
 }
@@ -294,6 +301,12 @@ export interface RunResult {
    * alerted on. Nothing here ever rewrites the text.
    */
   readonly numericGrounding?: NumericGuardResult;
+  /** Active multi-step conversational task state to persist for the next turn. */
+  readonly activeTask?: ActiveTask | null;
+  /** Contextual clickable reply chips rendered beneath the assistant response. */
+  readonly suggestedReplies?: readonly SuggestedReply[];
+  /** Signals the HTTP layer to chain invoice proposal creation after tier-1 product creation executes. */
+  readonly pendingChainedInvoice?: boolean;
 }
 
 export interface RunOrchestratorOptions {
@@ -311,6 +324,12 @@ export interface RunOrchestratorOptions {
    * result (default true). Detection only — see `RunResult.numericGrounding`.
    */
   enforceNumericGrounding?: boolean;
+  /**
+   * Enable Layer 2 guided conversational task workflows (disambiguation,
+   * duplicate checks, slot-filling, and multi-step invoice/party creation).
+   * Enabled in production HTTP runs; opt-in for unit tests.
+   */
+  enableGuidedWorkflows?: boolean;
 }
 
 const DEFAULT_MAX_FOLLOW_UP_ROUNDS = 3;
@@ -329,6 +348,7 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
     maxFollowUpRounds = DEFAULT_MAX_FOLLOW_UP_ROUNDS,
     maxToolCalls = DEFAULT_MAX_TOOL_CALLS,
     enforceNumericGrounding = true,
+    enableGuidedWorkflows = false,
   } = options;
   const roundLimit = Number.isFinite(maxFollowUpRounds) && maxFollowUpRounds >= 0
     ? Math.floor(maxFollowUpRounds)
@@ -340,6 +360,7 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
   return async function run(input: {
     message: string;
     history?: readonly ConversationTurn[];
+    activeTask?: ActiveTask | null;
     ctx: AgentContext;
   }): Promise<RunResult> {
     const runId = newRunId();
@@ -370,10 +391,74 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
       };
     }
 
+    // Layer 2: Conversational Task & Workflow Orchestrator (Understand -> Clarify -> Prepare -> Validate -> Confirm -> Execute)
+    if (enableGuidedWorkflows) {
+      try {
+        const guided = await runGuidedTaskTurn({
+          message: input.message,
+          activeTask: input.activeTask,
+          core,
+          ctx: input.ctx,
+          runId,
+        });
+        if (guided.handled) {
+          const cleanReads: ReadEnvelope[] = guided.reads.map((r) => {
+            emit('tool.read', { tool: r.tool });
+            return { ...r, result: sanitizeResultDeep(r.result) };
+          });
+          for (const p of guided.proposals) {
+            emit('proposal.previewed', {
+              proposal_id: p.proposal_id,
+              risk_tier: p.risk_tier,
+              status: p.status,
+            });
+          }
+          emit('run.completed', { run_id: runId });
+          return {
+            runId,
+            text: guided.text,
+            reads: cleanReads,
+            proposals: guided.proposals,
+            events,
+            activeTask: guided.activeTask,
+            suggestedReplies: guided.suggestedReplies,
+            pendingChainedInvoice: guided.pendingChainedInvoice,
+          };
+        }
+      } catch (e) {
+        const err = e instanceof AgentRpcError ? e : null;
+        emit('tool.denied', {
+          code: err?.sqlstate ?? 'XX000',
+          message: e instanceof Error ? e.message : String(e),
+        });
+        emit('run.failed', {
+          code: err?.sqlstate ?? 'XX000',
+          message: e instanceof Error ? e.message : String(e),
+        });
+        return {
+          runId,
+          text: '',
+          reads: [],
+          proposals: [],
+          events,
+          activeTask: input.activeTask ?? null,
+          error: {
+            code: err?.sqlstate ?? 'XX000',
+            message: e instanceof Error ? e.message : String(e),
+          },
+        };
+      }
+    }
+
+    const taskContextHint = formatActiveTaskForPrompt(input.activeTask);
+    const modelHistory: ConversationTurn[] = taskContextHint
+      ? [...(input.history ?? []), { role: 'assistant', text: taskContextHint }]
+      : [...(input.history ?? [])];
+
     // Step 3: the model chooses tools (it never executes).
     let turn: ModelTurn;
     try {
-      turn = await model.complete({ message: input.message, history: input.history ?? [], ctx: input.ctx });
+      turn = await model.complete({ message: input.message, history: modelHistory, ctx: input.ctx });
     } catch (e) {
       const err = e instanceof AgentRpcError ? e : null;
       emit('run.failed', {
@@ -537,6 +622,7 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
           const summary = await model.summarize({
             message: input.message,
             text: turn.text,
+            history: modelHistory,
             reads,
             proposals,
             ctx: input.ctx,
@@ -564,6 +650,14 @@ export function createRunOrchestrator(options: RunOrchestratorOptions) {
     }
 
     emit('run.completed', { run_id: runId });
-    return { runId, text: finalText, reads, proposals, events, numericGrounding };
+    return {
+      runId,
+      text: finalText,
+      reads,
+      proposals,
+      events,
+      numericGrounding,
+      activeTask: input.activeTask ?? null,
+    };
   };
 }

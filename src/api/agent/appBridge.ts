@@ -1190,6 +1190,15 @@ export function createAppDataBridge(
         // ---------- Customers / Companies ----------
         if (tool === 'customers.create') {
           result = repo.createCompany(p, actor);
+          if (result.success && result.company?.id) {
+            result = {
+              ...result,
+              record_id: result.company.id,
+              company_id: result.company.id,
+              customer_id: result.company.id,
+              message: `تم إضافة العميل «${result.company.name}» بنجاح`,
+            };
+          }
         } else if (tool === 'customers.update') {
           result = repo.updateCompany(String(p.record_id), p, actor);
         } else if (tool === 'customers.archive') {
@@ -1199,6 +1208,14 @@ export function createAppDataBridge(
         // ---------- Suppliers ----------
         else if (tool === 'suppliers.create') {
           result = repo.createSupplier(p);
+          if (result.success && result.supplier?.id) {
+            result = {
+              ...result,
+              record_id: result.supplier.id,
+              supplier_id: result.supplier.id,
+              message: `تم إضافة المورد «${result.supplier.name}» بنجاح`,
+            };
+          }
         } else if (tool === 'suppliers.update') {
           result = repo.updateSupplier(String(p.record_id), p, actor);
         } else if (tool === 'suppliers.archive') {
@@ -1208,6 +1225,14 @@ export function createAppDataBridge(
         // ---------- Companies ----------
         else if (tool === 'companies.create') {
           result = repo.createCompany(p, actor);
+          if (result.success && result.company?.id) {
+            result = {
+              ...result,
+              record_id: result.company.id,
+              company_id: result.company.id,
+              message: `تم إضافة الشركة «${result.company.name}» بنجاح`,
+            };
+          }
         } else if (tool === 'companies.update') {
           result = repo.updateCompany(String(p.record_id), p, actor);
         } else if (tool === 'companies.archive') {
@@ -1216,12 +1241,145 @@ export function createAppDataBridge(
 
         // ---------- Purchase Invoices ----------
         else if (tool === 'purchase_invoices.create') {
-          result = repo.createPurchaseInvoice(p);
+          const mappedItems = Array.isArray(p.items)
+            ? p.items.map((raw: Record<string, unknown>) => {
+                const ppc = raw.pieces_per_carton ?? raw.piecesPerCarton;
+                const unitPriceNum =
+                  raw.unit_price !== undefined
+                    ? Number(raw.unit_price)
+                    : raw.unitCost !== undefined
+                      ? Number(raw.unitCost)
+                      : undefined;
+                const origPriceNum =
+                  raw.original_unit_price !== undefined
+                    ? Number(raw.original_unit_price)
+                    : raw.originalUnitPrice !== undefined
+                      ? Number(raw.originalUnitPrice)
+                      : unitPriceNum;
+                return {
+                  productId: (raw.product_id ?? raw.productId) as string | undefined,
+                  productName: (raw.product_name ?? raw.productName) as string | undefined,
+                  quantityMode: (raw.quantity_mode ?? raw.quantityMode) as 'cartons' | 'pieces' | undefined,
+                  cartons: raw.cartons !== undefined ? Number(raw.cartons) : undefined,
+                  piecesPerCarton: ppc !== undefined ? Number(ppc) : undefined,
+                  pieces: raw.pieces !== undefined ? Number(raw.pieces) : undefined,
+                  unitCost: unitPriceNum,
+                  originalUnitPrice: origPriceNum,
+                  discountType: (raw.discount_type ?? raw.discountType) as 'percentage' | 'fixed' | undefined,
+                  discountValue:
+                    raw.discount_value !== undefined
+                      ? Number(raw.discount_value)
+                      : raw.discountValue !== undefined
+                        ? Number(raw.discountValue)
+                        : undefined,
+                  batchNumber: (raw.batch_number ?? raw.batchNumber) as string | undefined,
+                  notes: raw.notes as string | undefined,
+                };
+              })
+            : [];
+          result = repo.createPurchaseInvoice({
+            operationId: p.operationId,
+            invoiceNumber: p.invoice_number ?? p.invoiceNumber,
+            supplierName: p.supplier_name ?? p.supplierName,
+            supplierId: p.supplier_id ?? p.supplierId,
+            date: p.date,
+            items: mappedItems,
+            invoiceDiscountType: p.invoice_discount_type ?? p.invoiceDiscountType,
+            invoiceDiscountValue:
+              p.invoice_discount_value !== undefined
+                ? Number(p.invoice_discount_value)
+                : p.invoiceDiscountValue,
+            notes: p.notes,
+            paymentStatus: p.payment_status ?? p.paymentStatus,
+            paymentMethod: p.payment_method ?? p.paymentMethod,
+            paidAmount: p.paid_amount !== undefined ? Number(p.paid_amount) : p.paidAmount,
+            performedBy: actor,
+          });
+          if (result.success && result.invoice?.id) {
+            result = {
+              ...result,
+              record_id: result.invoice.id,
+              invoice_id: result.invoice.id,
+              invoice_number: result.invoice.invoiceNumber,
+              message: `تم إنشاء فاتورة الشراء رقم ${result.invoice.invoiceNumber} بنجاح`,
+            };
+          }
         }
 
         // ---------- Sales Invoices ----------
         else if (tool === 'sales_invoices.create') {
-          result = repo.createStockOutInvoice(p);
+          const mappedItems = Array.isArray(p.items)
+            ? p.items.map((raw: Record<string, unknown>) => {
+                const ppc = raw.pieces_per_carton ?? raw.piecesPerCarton;
+                const unitPriceNum =
+                  raw.unit_price !== undefined
+                    ? Number(raw.unit_price)
+                    : raw.unitPrice !== undefined
+                      ? Number(raw.unitPrice)
+                      : undefined;
+                const origPriceNum =
+                  raw.original_unit_price !== undefined
+                    ? Number(raw.original_unit_price)
+                    : raw.originalUnitPrice !== undefined
+                      ? Number(raw.originalUnitPrice)
+                      : unitPriceNum;
+                return {
+                  productId: String(raw.product_id ?? raw.productId ?? ''),
+                  productName: (raw.product_name ?? raw.productName) as string | undefined,
+                  quantityMode: (raw.quantity_mode ?? raw.quantityMode) as 'cartons' | 'pieces' | undefined,
+                  cartons: raw.cartons !== undefined ? Number(raw.cartons) : undefined,
+                  loosePieces:
+                    raw.loose_pieces !== undefined
+                      ? Number(raw.loose_pieces)
+                      : raw.loosePieces !== undefined
+                        ? Number(raw.loosePieces)
+                        : undefined,
+                  piecesPerCarton: ppc !== undefined ? Number(ppc) : undefined,
+                  pieces: Number(raw.pieces ?? 0),
+                  unitPrice: unitPriceNum,
+                  originalUnitPrice: origPriceNum,
+                  discountType: (raw.discount_type ?? raw.discountType) as 'percentage' | 'fixed' | undefined,
+                  discountValue:
+                    raw.discount_value !== undefined
+                      ? Number(raw.discount_value)
+                      : raw.discountValue !== undefined
+                        ? Number(raw.discountValue)
+                        : undefined,
+                  batchNumber: (raw.batch_number ?? raw.batchNumber) as string | undefined,
+                  notes: raw.notes as string | undefined,
+                };
+              })
+            : [];
+          result = repo.createStockOutInvoice({
+            operationId: p.operationId,
+            invoiceNumber: p.invoice_number ?? p.invoiceNumber,
+            customerName: p.customer_name ?? p.customerName,
+            customerId: p.customer_id ?? p.customerId,
+            customerPhone: p.customer_phone ?? p.customerPhone,
+            date: p.date,
+            items: mappedItems,
+            invoiceDiscountType: p.invoice_discount_type ?? p.invoiceDiscountType,
+            invoiceDiscountValue:
+              p.invoice_discount_value !== undefined
+                ? Number(p.invoice_discount_value)
+                : p.invoiceDiscountValue,
+            additionalCharges:
+              p.additional_charges !== undefined ? Number(p.additional_charges) : p.additionalCharges,
+            notes: p.notes,
+            paymentStatus: p.payment_status ?? p.paymentStatus,
+            paymentMethod: p.payment_method ?? p.paymentMethod,
+            paidAmount: p.paid_amount !== undefined ? Number(p.paid_amount) : p.paidAmount,
+            performedBy: actor,
+          });
+          if (result.success && result.invoice?.id) {
+            result = {
+              ...result,
+              record_id: result.invoice.id,
+              invoice_id: result.invoice.id,
+              invoice_number: result.invoice.invoiceNumber,
+              message: `تم إنشاء فاتورة البيع رقم ${result.invoice.invoiceNumber} بنجاح`,
+            };
+          }
         }
 
         // ---------- Payment Vouchers ----------
