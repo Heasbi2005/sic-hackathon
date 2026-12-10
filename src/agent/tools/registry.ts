@@ -71,6 +71,7 @@ import {
   intelligenceBacktestInput,
   intelligenceRobustInput,
   intelligenceElasticityInput,
+  businessDailyBriefInput,
   // Invoice & Document Intelligence intake
   intakeListDocumentsInput,
   intakeGetDocumentInput,
@@ -691,6 +692,16 @@ export const TOOL_REGISTRY: readonly ToolMeta[] = [
     baseTier: 0,
     allowedRoles: READ_ROLES,
     inputSchema: intelligenceElasticityInput,
+  },
+  {
+    name: 'business.daily_brief',
+    domain: 'reports',
+    description:
+      'Return the deterministic Daily Brief for the store: top prioritized open decisions, data freshness timestamps and stale sources, waiting/ready/stale/blocker counts, and factual highlights with source links. Use when the user asks "what needs my attention today?", "what should I do first?", or "give me a daily brief". Never invent counts or money figures — quote this result.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: businessDailyBriefInput,
   },
 ] as const;
 

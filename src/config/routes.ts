@@ -48,6 +48,9 @@ export const STOCKTAKE_ROUTE = '/inventory/stocktake';
 export const INVOICE_INTAKE_ROUTE = '/purchases/intake';
 export const INTELLIGENCE_ROUTE = '/intelligence';
 export const PLANNING_ROUTE = '/intelligence';
+export const DECISIONS_ROUTE = '/intelligence?tab=plan';
+export const SCENARIOS_ROUTE = '/intelligence?tab=scenarios';
+export const FUTURE_PLANNING_ROUTE = '/intelligence?tab=planning';
 export const APPROVALS_ROUTE = '/intelligence?tab=approvals';
 export const ASSISTANT_ROUTE = '/intelligence?tab=assistant';
 

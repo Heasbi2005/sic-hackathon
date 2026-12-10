@@ -1,5 +1,18 @@
 import React from 'react';
-import { Bot, Compass, Lightbulb, ListChecks, ShieldAlert, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
+import {
+  Bot,
+  CheckCircle2,
+  Compass,
+  FileSpreadsheet,
+  Lightbulb,
+  ListChecks,
+  ShieldAlert,
+  ShieldCheck,
+  ShoppingCart,
+  SlidersHorizontal,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
 import { Badge, StatusPill } from '../ui';
 import { ScrollReveal, ScrollStagger, ScrollStaggerItem } from './ScrollReveal';
 import { useLocale } from '../../context/LocaleContext';
@@ -87,6 +100,35 @@ export const AiIntelligenceSection: React.FC = () => {
             </p>
           </ScrollReveal>
 
+          {/* 4-Stage Product Loop: Capture → Analyze → Recommend → Approve */}
+          <div className="space-y-4">
+            <p className="text-center text-xs font-semibold uppercase tracking-wide text-text-on-dark-muted">
+              {t('web.ai.loopTitle')}
+            </p>
+            <ScrollStagger className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                { icon: FileSpreadsheet, title: t('web.ai.loop1Title'), desc: t('web.ai.loop1Desc') },
+                { icon: SlidersHorizontal, title: t('web.ai.loop2Title'), desc: t('web.ai.loop2Desc') },
+                { icon: Lightbulb, title: t('web.ai.loop3Title'), desc: t('web.ai.loop3Desc') },
+                { icon: ShieldCheck, title: t('web.ai.loop4Title'), desc: t('web.ai.loop4Desc') },
+              ].map(step => {
+                const Icon = step.icon;
+                return (
+                  <ScrollStaggerItem
+                    key={step.title}
+                    className="rounded-xl border border-border-dark bg-surface-card/5 p-5 text-start space-y-2.5"
+                  >
+                    <span className="size-9 rounded-lg bg-brand-600/20 text-accent-yellow inline-flex items-center justify-center">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </span>
+                    <h3 className="text-sm font-semibold text-text-on-dark">{step.title}</h3>
+                    <p className="text-xs leading-relaxed text-text-on-dark-muted">{step.desc}</p>
+                  </ScrollStaggerItem>
+                );
+              })}
+            </ScrollStagger>
+          </div>
+
           {/* 3 Capabilities: Understand, Recommend, Plan */}
           <ScrollStagger className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {capabilities.map(cap => {
@@ -131,6 +173,21 @@ export const AiIntelligenceSection: React.FC = () => {
                 </ScrollStaggerItem>
               ))}
             </ScrollStagger>
+          </div>
+
+          {/* Trust & Proof Strip: Every recommendation has a reason */}
+          <div className="rounded-xl border border-border-dark bg-surface-card/5 p-6">
+            <h3 className="text-center text-base font-semibold text-text-on-dark">
+              {t('web.ai.proofTitle')}
+            </h3>
+            <ul className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-start text-xs text-text-on-dark-muted">
+              {[t('web.ai.proof1'), t('web.ai.proof2'), t('web.ai.proof3'), t('web.ai.proof4')].map(item => (
+                <li key={item} className="flex items-start gap-2 rounded-lg border border-border-dark/60 px-3 py-2.5">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-accent-yellow" aria-hidden="true" />
+                  <span className="leading-relaxed">{item}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </section>

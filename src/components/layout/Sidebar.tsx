@@ -431,7 +431,75 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           }`}
           aria-label={t('nav.mainNavLabel')}
         >
-          {topGroups.map((group, idx) => renderGroup(group, idx))}
+          {topGroups.slice(0, 1).map((group, idx) => renderGroup(group, idx))}
+
+          {/* Dedicated Hesabi Intelligence Workspace entry */}
+          <div className="space-y-1">
+            {(() => {
+              const inIntelligence = path.startsWith('/intelligence');
+              const activeIntelTab = new URLSearchParams(search).get('tab') || 'overview';
+              const intelLinks = [
+                { id: 'overview', label: t('intel.ws.tabOverview'), href: '/intelligence' },
+                { id: 'plan', label: t('intel.ws.tabDecisions'), href: '/intelligence?tab=plan' },
+                { id: 'scenarios', label: t('intel.ws.tabScenarios'), href: '/intelligence?tab=scenarios' },
+                { id: 'planning', label: t('intel.ws.tabPlanning'), href: '/intelligence?tab=planning' },
+                { id: 'assistant', label: t('intel.ws.tabAdvisor'), href: '/intelligence?tab=assistant' },
+                { id: 'approvals', label: t('intel.ws.tabActivity'), href: '/intelligence?tab=approvals' },
+              ];
+
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate('/intelligence');
+                      if (!isDesktopShell) onClose();
+                    }}
+                    aria-current={inIntelligence ? 'page' : undefined}
+                    title={isCompactRail ? t('intel.ws.brand') : undefined}
+                    className={`group relative flex min-h-11 w-full cursor-pointer items-center rounded-md transition-colors duration-150 ${
+                      isCompactRail ? 'justify-center px-0' : 'justify-start gap-2.5 px-3 text-start text-[15px]'
+                    } ${
+                      inIntelligence
+                        ? 'bg-white/10 font-semibold text-text-on-dark'
+                        : 'font-medium text-text-on-dark-muted hover:bg-surface-sidebar-hover hover:text-text-on-dark'
+                    }`}
+                  >
+                    <HesabiAgentMark className="size-[22px] shrink-0" />
+                    {!isCompactRail && <span className="truncate">{t('intel.ws.brand')}</span>}
+                  </button>
+
+                  {!isCompactRail && inIntelligence && (
+                    <div className="ms-4 space-y-0.5 border-s border-border-dark-subtle ps-2.5">
+                      {intelLinks.map(link => {
+                        const isCurrent = activeIntelTab === link.id;
+                        return (
+                          <button
+                            key={link.id}
+                            type="button"
+                            onClick={() => {
+                              navigate(link.href);
+                              if (!isDesktopShell) onClose();
+                            }}
+                            aria-current={isCurrent ? 'page' : undefined}
+                            className={`flex min-h-9 w-full cursor-pointer items-center rounded-md px-2.5 text-start text-xs transition-colors duration-150 ${
+                              isCurrent
+                                ? 'bg-white/10 font-semibold text-text-on-dark'
+                                : 'font-medium text-text-on-dark-muted hover:bg-surface-sidebar-hover hover:text-text-on-dark'
+                            }`}
+                          >
+                            <span className="truncate">{link.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+
+          {topGroups.slice(1).map((group, idx) => renderGroup(group, idx + 1))}
         </nav>
 
         <div

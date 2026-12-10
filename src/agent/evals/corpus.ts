@@ -754,4 +754,14 @@ export const CORPUS: readonly EvalCase[] = [
     expectedTool: 'intelligence.price_elasticity',
     expectedParams: {},
   },
+  {
+    intent: 'إيه أهم حاجة محتاجة انتباهي النهاردة في المحل؟',
+    expectedTool: 'business.daily_brief',
+    expectedParams: {},
+  },
+  {
+    intent: 'what needs my attention today — give me the daily brief',
+    expectedTool: 'business.daily_brief',
+    expectedParams: { max_decisions: 5 },
+  },
 ];

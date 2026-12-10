@@ -622,6 +622,7 @@ export const InvoiceIntakePage: React.FC = () => {
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'error'; text: string } | null>(null);
   const [productChoices, setProductChoices] = useState<Array<{ id: string; name: string }>>([]);
   const [lineProduct, setLineProduct] = useState<Record<number, string>>({});
+  const [showUncertainOnly, setShowUncertainOnly] = useState(false);
   const [lineQuantity, setLineQuantity] = useState<Record<number, string>>({});
   /**
    * Header corrections, kept separate from the line drafts.
@@ -1169,10 +1170,81 @@ export const InvoiceIntakePage: React.FC = () => {
               </div>
 
               {/* lines */}
-              {candidate && candidate.lines.length > 0 && (
+              {candidate && candidate.lines.length > 0 && (() => {
+                const flaggedLineIndexes = new Set<number>(
+                  [...blockers, ...warnings]
+                    .filter(issue => typeof issue.lineIndex === 'number')
+                    .map(issue => issue.lineIndex as number)
+                );
+                const isLineUncertain = (line: CandidateLine) =>
+                  !line.productId ||
+                  line.quantityPieces == null ||
+                  line.unitPriceCents == null ||
+                  flaggedLineIndexes.has(line.index);
+                const needProductCount = candidate.lines.filter(l => !l.productId).length;
+                const needFieldCount = candidate.lines.filter(
+                  l => l.productId && (l.quantityPieces == null || l.unitPriceCents == null || flaggedLineIndexes.has(l.index))
+                ).length;
+                const matchedAutoCount = Math.max(0, candidate.lines.length - needProductCount - needFieldCount);
+                const uncertainCount = needProductCount + needFieldCount;
+                const displayedLines = showUncertainOnly
+                  ? candidate.lines.filter(isLineUncertain)
+                  : candidate.lines;
+
+                return (
                 <div className="border-t border-border-default p-4">
+                  {/* Plain-language extraction summary banner */}
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-default bg-surface-page px-3 py-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-text-body">
+                      <span className="font-semibold text-text-heading">
+                        {locale === 'ar'
+                          ? `تمت قراءة ${candidate.lines.length} سطر`
+                          : `Read ${candidate.lines.length} lines`}
+                      </span>
+                      <span className="rounded-full border border-success/30 bg-success-bg px-2 py-0.5 text-success-text">
+                        {locale === 'ar'
+                          ? `${matchedAutoCount} مطابقة تلقائياً`
+                          : `${matchedAutoCount} matched automatically`}
+                      </span>
+                      {needProductCount > 0 && (
+                        <span className="rounded-full border border-warning/30 bg-warning-bg px-2 py-0.5 text-warning-text">
+                          {locale === 'ar'
+                            ? `${needProductCount} تحتاج تأكيد الصنف`
+                            : `${needProductCount} need product confirmation`}
+                        </span>
+                      )}
+                      {needFieldCount > 0 && (
+                        <span className="rounded-full border border-warning/30 bg-warning-bg px-2 py-0.5 text-warning-text">
+                          {locale === 'ar'
+                            ? `${needFieldCount} تحتاج مراجعة الكمية أو السعر`
+                            : `${needFieldCount} need quantity/price review`}
+                        </span>
+                      )}
+                    </div>
+                    {uncertainCount > 0 && (
+                      <button
+                        type="button"
+                        aria-pressed={showUncertainOnly}
+                        onClick={() => setShowUncertainOnly(prev => !prev)}
+                        className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          showUncertainOnly
+                            ? 'border-brand-600 bg-brand-600 text-text-on-dark'
+                            : 'border-border-default bg-surface-card text-text-body hover:bg-surface-muted'
+                        }`}
+                      >
+                        {showUncertainOnly
+                          ? (locale === 'ar'
+                              ? `عرض كل السطور (${candidate.lines.length})`
+                              : `Show all rows (${candidate.lines.length})`)
+                          : (locale === 'ar'
+                              ? `السطور التي تحتاج مراجعة فقط (${uncertainCount})`
+                              : `Show uncertain rows only (${uncertainCount})`)}
+                      </button>
+                    )}
+                  </div>
+
                   <div className="mb-2 flex items-center justify-between">
-                    <CardTitle>{c.lines(candidate.lines.length)}</CardTitle>
+                    <CardTitle>{c.lines(displayedLines.length)}</CardTitle>
                     <span className="text-xs text-text-muted">{c.piecesPosted}</span>
                   </div>
                   <div className="overflow-x-auto">
@@ -1190,7 +1262,7 @@ export const InvoiceIntakePage: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {candidate.lines.map(line => {
+                        {displayedLines.map(line => {
                           const ambiguous = !line.productId;
                           return (
                             <tr
@@ -1315,7 +1387,8 @@ export const InvoiceIntakePage: React.FC = () => {
                     </Button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* issues */}
               {(blockers.length > 0 || warnings.length > 0) && (

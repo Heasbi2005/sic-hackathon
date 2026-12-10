@@ -99,6 +99,18 @@ executed.
 Errors: `400` missing key, `403` role, `409` not accepted / stale / unsupported,
 `404` plan or action missing.
 
+### `GET /api/intelligence/daily-brief`
+
+Returns the deterministic Daily Brief synthesized from the tenant's latest stored
+plan (or a non-persisted live preview if no plan exists yet) plus operational
+record freshness (`latestSalesAt`, `latestPurchaseAt`, `latestStockMovementAt`,
+`staleSources`), top prioritized open decisions, factual highlights with source
+references, and waiting/ready/stale/data-blocker counts. Never mutates store data.
+
+```json
+{ "success": true, "brief": { "generatedAt": "...", "analysisWindow": {}, "freshness": {}, "planMeta": {}, "highlights": [], "topDecisions": [], "counts": {} } }
+```
+
 ### `POST /api/intelligence/scenarios`
 
 Body:
@@ -138,11 +150,16 @@ The intended tool names are:
 | `inventory_plan_action_reject` | `POST .../decision` | staff+ |
 | `inventory_plan_action_execute` | `POST .../execute` | admin/owner |
 
-**Status:** the HTTP endpoints are implemented and tested through the UI. The
-tools are **not yet registered in the agent runtime registry**
-(`src/agent/tools/registry.ts`) because that surface requires an approval-tier
-and tool-metadata migration; wiring them is a documented remaining step. The LLM
-cannot bypass the API regardless, because only this API mutates inventory.
+**Status:** the HTTP endpoints are implemented and tested through the UI, and the
+read-only intelligence tools (`intelligence.get_plan`, `intelligence.get_action`,
+`intelligence.list_data_gaps`, `intelligence.simulate_scenario`,
+`intelligence.backtest`, `intelligence.assess_risk`,
+`intelligence.price_elasticity`, and `business.daily_brief`) are registered in
+`src/agent/tools/registry.ts` with Zod input contracts in
+`src/agent/contracts/tools.ts` and tenant-scoped handlers in
+`src/api/agent/appBridge.ts`. Write actions remain gated behind the existing
+human-approved HTTP/proposal workflows — the LLM cannot bypass approval or
+mutate inventory directly.
 
 ## Error shape
 
@@ -163,6 +180,8 @@ all roles) — the model can obtain decisions, never create them.
 | `intelligence.simulate_scenario` | scenario deltas + assumptions, `persisted: false` | price %, extra units, stop replenishment |
 | `intelligence.backtest` | walk-forward metrics + per-origin rows + caveat notes | answers "is this accurate?" with measurements |
 | `intelligence.assess_risk` | low/base/high regime plans + per-product minimax regret + assumptions | answers "how risky is this plan?" |
+| `intelligence.price_elasticity` | own-price elasticity fits + rejection reasons from realised weekly prices | answers "will a markdown work?" |
+| `business.daily_brief` | deterministic daily brief: top prioritized decisions, data freshness, stale sources, highlights | answers "what needs my attention today?" |
 
 ### Staleness rule
 

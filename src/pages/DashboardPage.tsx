@@ -17,12 +17,14 @@ import type {
 } from '../../server/analytics/types';
 import { useAuth } from '../context/AuthContext';
 import { useLocale } from '../context/LocaleContext';
+import { useToast } from '../context/ToastContext';
 import { useRouter } from '../router/Router';
 import { useOptionalAiMention } from '../context/AiMentionContext';
 import { apiFetch } from '../services/api';
 import { normalizeRole } from '../config/navigation';
 import { formatDashboardInteger, formatDashboardNumber } from '../utils/dashboardNumberFormat';
-import { selectDailyBriefItems } from '../intelligence/dailyBrief';
+import { selectDailyBriefItems, type DailyBrief } from '../intelligence/dailyBrief';
+import { DailyBriefCard } from '../components/intelligence/DailyBriefCard';
 import type { DateRangePreset } from '../components/patterns';
 import {
   Button,
@@ -368,6 +370,7 @@ const DailySalesChart: React.FC<{
 export const DashboardPage: React.FC = () => {
   const { currentUser } = useAuth();
   const { locale, t } = useLocale();
+  const { showToast } = useToast();
   const { navigate } = useRouter();
   const mention = useOptionalAiMention();
 
@@ -375,6 +378,9 @@ export const DashboardPage: React.FC = () => {
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const [data, setData] = useState<DashboardAnalyticsResponse | null>(null);
+  const [brief, setBrief] = useState<DailyBrief | null>(null);
+  const [loadingBrief, setLoadingBrief] = useState(true);
+  const [runningAnalysis, setRunningAnalysis] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [attentionTab, setAttentionTab] = useState<AttentionTab>('all');
@@ -382,9 +388,25 @@ export const DashboardPage: React.FC = () => {
 
   const canWrite = normalizeRole(currentUser?.role) !== 'viewer';
 
+  const loadBrief = useCallback(async () => {
+    setLoadingBrief(true);
+    try {
+      const res = await apiFetch('/api/intelligence/daily-brief', undefined, currentUser?.id);
+      if (res.ok) {
+        const payload = (await res.json()) as { success?: boolean; brief?: DailyBrief };
+        if (payload.brief) setBrief(payload.brief);
+      }
+    } catch {
+      // Best-effort: fallback alerts remain visible even if daily-brief is unreachable.
+    } finally {
+      setLoadingBrief(false);
+    }
+  }, [currentUser?.id]);
+
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
+    void loadBrief();
     try {
       const params = new URLSearchParams({ range: preset });
       if (preset === 'custom' && customFrom && customTo) {
@@ -404,7 +426,36 @@ export const DashboardPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [preset, customFrom, customTo, currentUser?.id, t]);
+  }, [preset, customFrom, customTo, currentUser?.id, t, loadBrief]);
+
+  const runTodaysAnalysis = useCallback(async () => {
+    if (!canWrite || runningAnalysis) return;
+    setRunningAnalysis(true);
+    try {
+      const res = await apiFetch(
+        '/api/intelligence/plans',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        },
+        currentUser?.id
+      );
+      if (!res.ok) {
+        const payload = await res.json().catch(() => ({}));
+        throw new Error(payload?.error || t('dash.briefAnalysisError'));
+      }
+      showToast(t('dash.briefAnalysisDone'), 'success');
+      await Promise.all([loadBrief(), loadDashboard()]);
+    } catch (cause: unknown) {
+      showToast(
+        cause instanceof Error ? cause.message : t('dash.briefAnalysisError'),
+        'error'
+      );
+    } finally {
+      setRunningAnalysis(false);
+    }
+  }, [canWrite, runningAnalysis, currentUser?.id, showToast, t, loadBrief, loadDashboard]);
 
   useEffect(() => {
     if (preset === 'custom' && (!customFrom || !customTo)) return;
@@ -606,92 +657,70 @@ export const DashboardPage: React.FC = () => {
         </section>
       ) : data ? (
         <>
-          <section
-            aria-labelledby="dashboard-daily-brief-title"
-            className="rounded-lg border border-border-default bg-surface-card p-5 sm:p-6"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0">
-                <h2 id="dashboard-daily-brief-title" className="text-lg font-semibold text-text-heading">
-                  {t('dash.briefTitle')}
-                </h2>
-                <p className="mt-1 max-w-3xl text-sm text-text-muted">
-                  {t('dash.briefDescription')}
-                </p>
-              </div>
-              <span className="shrink-0 text-sm text-text-muted">
-                {t('dash.briefUpdated')}:{' '}
-                <time dateTime={data.generatedAt}>
-                  {new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                    timeZone: data.timeZone,
-                  }).format(new Date(data.generatedAt))}
-                </time>
-              </span>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-3 text-sm">
-              <span className="rounded-md bg-surface-muted px-3 py-2 text-text-body">
-                {t('dash.briefAlerts')}: <bdi className="font-semibold tabular-nums">{formatDashboardInteger(data.needsAttention.length, locale)}</bdi>
-              </span>
-              <span className="rounded-md bg-surface-muted px-3 py-2 text-text-body">
-                {t('dash.briefPlanActions')}: <bdi className="font-semibold tabular-nums">{formatDashboardInteger(data.pendingIntelligenceCount, locale)}</bdi>
-              </span>
-            </div>
-
-            {dailyBriefItems.length === 0 ? (
-              <p className="mt-4 text-sm text-text-muted">{t('dash.briefNoAlerts')}</p>
-            ) : (
-              <ul className="mt-4 grid gap-2">
-                {dailyBriefItems.map(item => {
-                  const formatted = formatAttentionItem(item, data.topDebtors, data.currency, locale);
-                  return (
-                    <li key={item.id} className="flex flex-wrap items-center gap-2 rounded-md border border-border-default p-2">
-                      <button
-                        type="button"
-                        onClick={() => navigate(item.href)}
-                        className="flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 text-start hover:bg-surface-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`size-2.5 shrink-0 rounded-full ${formatted.dotTone === 'danger' ? 'bg-danger' : 'bg-warning'}`}
-                        />
-                        <span className="min-w-0 text-sm text-text-body">
-                          <span className="font-semibold text-text-heading">{item.title}</span>
-                          <span className="mx-1.5 text-text-muted">—</span>
-                          {formatted.sentence}
-                        </span>
-                      </button>
-                      {mention && (
-                        <button
-                          type="button"
-                          data-ai-mention-ui="daily-brief"
-                          onClick={() => mention.openAssistant({
-                            title: item.title,
-                            summary: formatted.sentence,
-                            path: '/dashboard',
-                          })}
-                          className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-text-body hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                        >
-                          <AtSign aria-hidden="true" className="size-4" />
-                          {t('intel.askAbout')}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            {data.pendingIntelligenceCount > 0 && (
-              <div className="mt-4">
-                <Button variant="outline" size="sm" onClick={() => navigate('/intelligence')}>
-                  {t('dash.briefViewPlan')}
-                </Button>
-              </div>
-            )}
-          </section>
+          <DailyBriefCard
+            brief={brief}
+            loadingBrief={loadingBrief}
+            runningAnalysis={runningAnalysis}
+            canWrite={canWrite}
+            alertsCount={data.needsAttention.length}
+            generatedAtFallback={data.generatedAt}
+            timeZoneFallback={data.timeZone}
+            onRunAnalysis={() => void runTodaysAnalysis()}
+            fallbackAlertsSlot={
+              <>
+                {dailyBriefItems.length === 0 ? (
+                  <p className="mt-4 text-sm text-text-muted">{t('dash.briefNoAlerts')}</p>
+                ) : (
+                  <ul className="mt-4 grid gap-2">
+                    {dailyBriefItems.map(item => {
+                      const formatted = formatAttentionItem(item, data.topDebtors, data.currency, locale);
+                      return (
+                        <li key={item.id} className="flex flex-wrap items-center gap-2 rounded-md border border-border-default p-2">
+                          <button
+                            type="button"
+                            onClick={() => navigate(item.href)}
+                            className="flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 text-start hover:bg-surface-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`size-2.5 shrink-0 rounded-full ${formatted.dotTone === 'danger' ? 'bg-danger' : 'bg-warning'}`}
+                            />
+                            <span className="min-w-0 text-sm text-text-body">
+                              <span className="font-semibold text-text-heading">{item.title}</span>
+                              <span className="mx-1.5 text-text-muted">—</span>
+                              {formatted.sentence}
+                            </span>
+                          </button>
+                          {mention && (
+                            <button
+                              type="button"
+                              data-ai-mention-ui="daily-brief"
+                              onClick={() => mention.openAssistant({
+                                title: item.title,
+                                summary: formatted.sentence,
+                                path: '/dashboard',
+                              })}
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-text-body hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                            >
+                              <AtSign aria-hidden="true" className="size-4" />
+                              {t('intel.askAbout')}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {data.pendingIntelligenceCount > 0 && (
+                  <div className="mt-4">
+                    <Button variant="outline" size="sm" onClick={() => navigate('/intelligence?tab=plan')}>
+                      {t('dash.briefViewPlan')}
+                    </Button>
+                  </div>
+                )}
+              </>
+            }
+          />
 
           {/* ROW 1: 4 KPI cards in one row */}
           <div className="space-y-3">

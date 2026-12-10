@@ -19,7 +19,7 @@ import { useLocale } from '../context/LocaleContext';
 import { useRouter } from '../router/Router';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../services/api';
-import { AgentChat } from '../components/agent/AgentChat';
+import { AgentChat, type QueuedAgentPrompt } from '../components/agent/AgentChat';
 import { ApprovalsInbox } from '../components/agent/ApprovalsInbox';
 import { fetchApprovals, fetchKillSwitch } from '../components/agent/client';
 import {
@@ -32,6 +32,7 @@ import {
   PageHeader,
   Skeleton,
 } from '../components/ui';
+import type { DailyBrief } from '../intelligence/dailyBrief';
 import type {
   ActionType,
   InventoryPlan,
@@ -49,6 +50,9 @@ import { groupFixesByProduct, type ProductFixGroup } from '../intelligence/warni
 import { DataFixDialog } from '../components/intelligence/DataFixDialog';
 import { BulkFixDialog } from '../components/intelligence/BulkFixDialog';
 import { ScenarioComparePanel } from '../components/intelligence/ScenarioComparePanel';
+import { IntelligenceOverview, type OverviewSectionTarget } from '../components/intelligence/IntelligenceOverview';
+import { FuturePlanningView } from '../components/intelligence/FuturePlanningView';
+import { ActivityOutcomesView } from '../components/intelligence/ActivityOutcomesView';
 import { buildAuditBundle, auditBundleFilename } from '../intelligence/auditBundle';
 import {
   buildCalculationSteps,
@@ -203,7 +207,7 @@ interface ActionDetailsPanelProps {
 }
 
 const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const ic = intelligencePageCopy(locale);
   const calc = buildCalculationSteps(action);
   const why = buildWhyExplanation(action);
@@ -211,6 +215,13 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
   const visibleEvidence = action.evidence.filter(
     ev => ev.label !== 'Allocated quantity after overlap check' || action.evidence.length <= 4
   );
+  const qualityLabelMap: Record<InventoryPlanAction['dataQuality'], string> = {
+    validated: t('intel.evidence.qualityValidated'),
+    partially_validated: t('intel.evidence.qualityPartial'),
+    insufficient_data: t('intel.evidence.qualityInsufficient'),
+    blocked: t('intel.evidence.qualityBlocked'),
+  };
+  const isModeled = action.financial.benefitBasis === 'modeled';
 
   return (
     <div className="space-y-5 text-sm">
@@ -285,9 +296,35 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
             <span className="rounded-full border border-border-default px-2 py-0.5 text-text-muted">
               {action.executionSupported ? ic.ui.automatedPath : ic.ui.manualExecution}
             </span>
+            <span
+              className={`rounded-full border px-2 py-0.5 font-medium ${
+                isModeled
+                  ? 'border-success/30 bg-success-bg text-success-text'
+                  : 'border-warning/30 bg-warning-bg text-warning-text'
+              }`}
+            >
+              {isModeled ? t('intel.evidence.modeled') : t('intel.evidence.assumption')}
+            </span>
+            <span className="rounded-full border border-border-default bg-surface-muted px-2 py-0.5 text-text-muted">
+              {t('intel.evidence.qualityLabel')}: {qualityLabelMap[action.dataQuality]}
+            </span>
           </div>
         </div>
       </div>
+
+      {action.assumptions.length > 0 && (
+        <div className="rounded-md border border-border-default bg-surface-card p-3">
+          <div className="text-xs font-semibold text-text-heading">{t('intel.evidence.assumptionsHeading')}</div>
+          <ul className="mt-1.5 space-y-1 text-xs leading-5 text-text-muted">
+            {action.assumptions.map(item => (
+              <li key={item} className="flex gap-2">
+                <span className="mt-2 size-1 shrink-0 rounded-full bg-text-muted" aria-hidden="true" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-3">
@@ -391,7 +428,16 @@ const ActionDetailsPanel: React.FC<ActionDetailsPanelProps> = ({ action }) => {
   );
 };
 
-export type IntelTab = 'plan' | 'assistant' | 'approvals';
+export type IntelTab = 'overview' | 'plan' | 'scenarios' | 'planning' | 'assistant' | 'approvals';
+
+const VALID_FULL_TABS = new Set<IntelTab>([
+  'overview',
+  'plan',
+  'scenarios',
+  'planning',
+  'assistant',
+  'approvals',
+]);
 
 interface IntelligencePageProps {
   /** Keeps tab changes inside the floating panel instead of navigating away. */
@@ -415,29 +461,52 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const { showToast } = useToast();
   const mention = useOptionalAiMention();
   const [embeddedTab, setEmbeddedTab] = useState<IntelTab>('assistant');
+  const [brief, setBrief] = useState<DailyBrief | null>(null);
+  const [queuedPrompt, setQueuedPrompt] = useState<QueuedAgentPrompt | null>(null);
 
-  // `/intelligence/approvals` is the sidebar's canonical approvals link; the
-  // shell rewrites it to `?tab=approvals`, but resolve it here too so the first
-  // paint is already correct and a deep link never flashes the plan tab.
-  const requestedTab = new URLSearchParams(search).get('tab') as IntelTab | null;
+  // `/intelligence/approvals` is a legacy alias; resolve it here too so the first
+  // paint is already correct and a deep link never flashes another section.
+  const searchParams = new URLSearchParams(search);
+  const requestedTab = searchParams.get('tab') as IntelTab | null;
+  const hasActionParam = Boolean(searchParams.get('action'));
   const routedTab: IntelTab = /^\/intelligence\/approvals\/?$/.test(path)
     ? 'approvals'
-    : requestedTab === 'plan' || requestedTab === 'approvals'
+    : requestedTab && VALID_FULL_TABS.has(requestedTab)
       ? requestedTab
-      : 'assistant';
+      : hasActionParam
+        ? 'plan'
+        : 'overview';
   const activeTab: IntelTab = embedded ? (panelTab ?? embeddedTab) : routedTab;
 
-  const changeTab = (tab: IntelTab) => {
-    if (embedded) {
-      onPanelTabChange?.(tab);
-      setEmbeddedTab(tab);
-      return;
-    }
-    navigate(tab === 'assistant' ? '/intelligence' : `/intelligence?tab=${tab}`, {
-      replace: true,
-      scroll: false,
-    });
-  };
+  const changeTab = useCallback(
+    (tab: IntelTab) => {
+      if (embedded) {
+        onPanelTabChange?.(tab);
+        setEmbeddedTab(tab);
+        return;
+      }
+      navigate(tab === 'overview' ? '/intelligence' : `/intelligence?tab=${tab}`, {
+        replace: true,
+        scroll: false,
+      });
+    },
+    [embedded, onPanelTabChange, navigate]
+  );
+
+  const handleAskAdvisor = useCallback(
+    (prompt: string, context?: { title: string; summary: string }) => {
+      if (context && mention) {
+        mention.setMentionedSection({
+          title: context.title,
+          summary: context.summary,
+          path: '/intelligence',
+        });
+      }
+      setQueuedPrompt({ id: Date.now() + Math.random(), text: prompt });
+      changeTab('assistant');
+    },
+    [mention, changeTab]
+  );
 
   useEffect(() => {
     if (!mention?.assistantOpenNonce) return;
@@ -447,7 +516,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
       return;
     }
     if (routedTab !== 'assistant') {
-      navigate('/intelligence', { scroll: false });
+      navigate('/intelligence?tab=assistant', { scroll: false });
     }
   }, [embedded, mention?.assistantOpenNonce, onPanelTabChange, routedTab, navigate]);
 
@@ -482,6 +551,9 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<
+    'all' | 'expiry' | 'replenishment' | 'pricing' | 'returns' | 'review'
+  >('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -527,6 +599,14 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    void apiFetch('/api/intelligence/daily-brief', undefined, currentUser?.id)
+      .then(r => (r.ok ? r.json() : null))
+      .then((payload: { brief?: DailyBrief } | null) => {
+        if (payload?.brief) setBrief(payload.brief);
+      })
+      .catch(() => {
+        /* best-effort daily brief */
+      });
     try {
       const res = await apiFetch('/api/intelligence/plans', undefined, currentUser?.id);
       const payload = await res.json().catch(() => ({}));
@@ -545,6 +625,20 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Deep-link from Today's Daily Brief (`/intelligence?tab=plan&action=<id>`):
+  // automatically expand and scroll to the referenced recommendation.
+  useEffect(() => {
+    const requestedActionId = new URLSearchParams(search).get('action');
+    if (!requestedActionId || !plan) return;
+    if (plan.actions.some(a => a.id === requestedActionId)) {
+      setExpandedId(requestedActionId);
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`action-${requestedActionId}`);
+        el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+    }
+  }, [search, plan]);
 
   const startPlan = async () => {
     setStarting(true);
@@ -778,6 +872,55 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     return { needsDecision, readyToExecute, archive };
   }, [sortedVisibleActions]);
 
+  const matchesCategory = useCallback(
+    (action: InventoryPlanAction, filter: typeof categoryFilter): boolean => {
+      if (filter === 'all') return true;
+      if (filter === 'expiry') {
+        return (
+          action.condition === 'expired_stock' ||
+          action.condition === 'expiry_risk' ||
+          action.actionType === 'quarantine_disposal'
+        );
+      }
+      if (filter === 'replenishment') {
+        return (
+          action.actionType === 'replenish' ||
+          action.actionType === 'stop_replenishment' ||
+          action.condition === 'replenishment_shortage'
+        );
+      }
+      if (filter === 'pricing') {
+        return (
+          action.actionType === 'price_reduction' ||
+          action.actionType === 'margin_review' ||
+          action.actionType === 'promotion_review'
+        );
+      }
+      if (filter === 'returns') {
+        return action.actionType === 'supplier_return';
+      }
+      return action.actionType === 'hold_review' || action.actionType === 'warehouse_transfer';
+    },
+    []
+  );
+
+  const filteredNeedsDecision = useMemo(
+    () => groupedSections.needsDecision.filter(action => matchesCategory(action, categoryFilter)),
+    [groupedSections.needsDecision, categoryFilter, matchesCategory]
+  );
+
+  const categoryCounts = useMemo(() => {
+    const list = groupedSections.needsDecision;
+    return {
+      all: list.length,
+      expiry: list.filter(a => matchesCategory(a, 'expiry')).length,
+      replenishment: list.filter(a => matchesCategory(a, 'replenishment')).length,
+      pricing: list.filter(a => matchesCategory(a, 'pricing')).length,
+      returns: list.filter(a => matchesCategory(a, 'returns')).length,
+      review: list.filter(a => matchesCategory(a, 'review')).length,
+    };
+  }, [groupedSections.needsDecision, matchesCategory]);
+
   // "7 تحذيرات" was 5 design notes and 2 fixable data gaps. Split them.
   const warningSummary = useMemo(() => summarizeWarnings(plan?.dataQuality), [plan?.dataQuality]);
 
@@ -928,6 +1071,12 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                         <div className="truncate text-xs leading-4 text-text-muted">
                           <span className="ltr-isolate">{action.sku}</span>
                           <span> · {ic.actionLabels[action.actionType]}</span>
+                          <span>
+                            {' · '}
+                            {action.financial.benefitBasis === 'modeled'
+                              ? t('intel.evidence.modeled')
+                              : t('intel.evidence.assumption')}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -974,7 +1123,7 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     );
   };
 
-  const planActions = activeTab === 'plan' && (
+  const planActions = (activeTab === 'plan' || activeTab === 'overview') && (
     <div className="flex flex-wrap items-center gap-2">
       <Button
         variant="dark"
@@ -1005,33 +1154,56 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
     </div>
   );
 
+  const handleNavigateSection = useCallback(
+    (target: OverviewSectionTarget) => {
+      if (target.category) {
+        setCategoryFilter(target.category);
+      }
+      if (target.actionId) {
+        setExpandedId(target.actionId);
+        navigate(
+          `/intelligence?tab=plan&action=${encodeURIComponent(target.actionId)}`,
+          { scroll: false }
+        );
+        return;
+      }
+      changeTab(target.tab);
+    },
+    [changeTab, navigate]
+  );
+
   const workspaceTabs = [
-    { id: 'assistant', label: t('intel.tabAssistant') },
-    { id: 'plan', label: t('intel.tabPlan') },
+    { id: 'overview', label: t('intel.ws.tabOverview') },
+    {
+      id: 'plan',
+      label: t('intel.ws.tabDecisions'),
+      count: groupedSections.needsDecision.length > 0 ? groupedSections.needsDecision.length : undefined,
+    },
+    { id: 'scenarios', label: t('intel.ws.tabScenarios') },
+    { id: 'planning', label: t('intel.ws.tabPlanning') },
+    { id: 'assistant', label: t('intel.ws.tabAdvisor') },
     {
       id: 'approvals',
-      label: t('intel.tabApprovals'),
+      label: t('intel.ws.tabActivity'),
       count: pendingApprovals + readyCount > 0 ? pendingApprovals + readyCount : undefined,
     },
   ];
 
   return (
-    <PageContainer flush={embedded} className={embedded ? 'h-full min-h-0' : 'gap-4'}>
+    <PageContainer flush={embedded} className={embedded ? 'h-full min-h-0' : 'gap-5 pb-12'}>
       {embedded ? null : (
         <PageHeader
-          title={t('nav.agent')}
+          title={t('intel.ws.brand')}
           subtitle={
             activeTab === 'plan'
               ? planMetaSubtitle
-              : activeTab === 'assistant'
-                ? t('intel.launcherHint')
-                : undefined
+              : t('intel.ws.tagline')
           }
           tabVariant="underline"
           tabs={workspaceTabs}
           activeTab={activeTab}
           onTabChange={next => changeTab(next as IntelTab)}
-          primaryAction={activeTab === 'plan' ? planActions : undefined}
+          primaryAction={activeTab === 'plan' || activeTab === 'overview' ? planActions : undefined}
         />
       )}
 
@@ -1047,20 +1219,114 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
         </div>
       )}
 
+      {/* 01. Overview */}
+      {!embedded && (
+        <div className={activeTab === 'overview' ? 'flex flex-col gap-5' : 'hidden'}>
+          <IntelligenceOverview
+            plan={plan}
+            brief={brief}
+            loading={loading}
+            starting={starting}
+            isViewer={isViewer}
+            pendingApprovalsCount={pendingApprovals}
+            onStartPlan={() => void startPlan()}
+            onNavigateSection={handleNavigateSection}
+            onAskAdvisor={handleAskAdvisor}
+          />
+        </div>
+      )}
+
+      {/* 03. Scenario Studio */}
+      {!embedded && (
+        <div className={activeTab === 'scenarios' ? 'flex flex-col gap-4' : 'hidden'}>
+          {loading ? (
+            <div className="space-y-3 rounded-lg border border-border-default bg-surface-card p-4" role="status">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-32 w-full" />
+            </div>
+          ) : !plan ? (
+            <EmptyState
+              title={ic.ui.emptyTitle}
+              description={ic.ui.emptyDesc}
+              action={
+                <Button
+                  variant="dark"
+                  size="md"
+                  onClick={() => void startPlan()}
+                  disabled={isViewer}
+                >
+                  {ic.ui.newPlan}
+                </Button>
+              }
+            />
+          ) : (
+            <ScenarioComparePanel
+              key={plan.id}
+              plan={plan}
+              onAskAdvisor={handleAskAdvisor}
+            />
+          )}
+        </div>
+      )}
+
+      {/* 04. Future Planning */}
+      {!embedded && (
+        <div className={activeTab === 'planning' ? 'flex flex-col gap-4' : 'hidden'}>
+          {loading ? (
+            <div className="space-y-3 rounded-lg border border-border-default bg-surface-card p-4" role="status">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-32 w-full" />
+            </div>
+          ) : !plan ? (
+            <EmptyState
+              title={ic.ui.emptyTitle}
+              description={ic.ui.emptyDesc}
+              action={
+                <Button
+                  variant="dark"
+                  size="md"
+                  onClick={() => void startPlan()}
+                  disabled={isViewer}
+                >
+                  {ic.ui.newPlan}
+                </Button>
+              }
+            />
+          ) : (
+            <FuturePlanningView
+              plan={plan}
+              fixGroups={fixGroups}
+              isAdmin={isAdmin}
+              isViewer={isViewer}
+              onReviewAction={actionId => handleNavigateSection({ tab: 'plan', actionId })}
+              onFixProduct={group => setFixTarget(group)}
+              onAskAdvisor={handleAskAdvisor}
+            />
+          )}
+        </div>
+      )}
+
+      {/* 05. AI Business Advisor */}
       <div
         className={
           activeTab === 'assistant'
             ? `flex min-h-0 flex-col overflow-hidden bg-surface-card ${
                 embedded
                   ? 'min-h-0 flex-1 rounded-md border border-border-default'
-                  : 'h-[min(40rem,calc(100dvh-12rem))] rounded-lg border border-border-default'
+                  : 'h-[min(42rem,calc(100dvh-12rem))] rounded-xl border border-border-default'
               }`
             : 'hidden'
         }
       >
-        <AgentChat active={activeTab === 'assistant'} onProposalChange={() => setInboxKey(k => k + 1)} />
+        <AgentChat
+          active={activeTab === 'assistant'}
+          queuedPrompt={queuedPrompt}
+          onQueuedPromptConsumed={() => setQueuedPrompt(null)}
+          onProposalChange={() => setInboxKey(k => k + 1)}
+        />
       </div>
 
+      {/* 06. Activity & Outcomes + Approvals */}
       <div
         className={
           activeTab === 'approvals'
@@ -1070,26 +1336,50 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             : 'hidden'
         }
       >
-        {groupedSections.readyToExecute.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-text-heading">{ic.ui.acceptedSection}</h2>
-            {renderSection(groupedSections.readyToExecute)}
-          </section>
-        )}
-        <ApprovalsInbox
-          refreshKey={inboxKey}
-          quietEmpty={loading || groupedSections.readyToExecute.length + groupedSections.archive.length > 0}
-        />
-        {groupedSections.archive.length > 0 && (
-          <details className="rounded-lg border border-border-default bg-surface-card">
-            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-text-heading">
-              {ic.ui.archiveSection}
-              <span className="ms-2 tabular-nums text-text-muted ltr-isolate">{groupedSections.archive.length}</span>
-            </summary>
-            <div className="border-t border-border-default p-3">
-              {renderSection(groupedSections.archive)}
-            </div>
-          </details>
+        {embedded ? (
+          <>
+            {groupedSections.readyToExecute.length > 0 && (
+              <section className="space-y-2">
+                <h2 className="text-sm font-semibold text-text-heading">{ic.ui.acceptedSection}</h2>
+                {renderSection(groupedSections.readyToExecute)}
+              </section>
+            )}
+            <ApprovalsInbox
+              refreshKey={inboxKey}
+              quietEmpty={loading || groupedSections.readyToExecute.length + groupedSections.archive.length > 0}
+            />
+            {groupedSections.archive.length > 0 && (
+              <details className="rounded-lg border border-border-default bg-surface-card">
+                <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-text-heading">
+                  {ic.ui.archiveSection}
+                  <span className="ms-2 tabular-nums text-text-muted ltr-isolate">{groupedSections.archive.length}</span>
+                </summary>
+                <div className="border-t border-border-default p-3">
+                  {renderSection(groupedSections.archive)}
+                </div>
+              </details>
+            )}
+          </>
+        ) : (
+          <ActivityOutcomesView
+            plan={plan}
+            readyToExecuteSlot={
+              groupedSections.readyToExecute.length > 0 ? (
+                <section className="space-y-2">
+                  <h4 className="text-xs font-semibold text-text-muted">{ic.ui.acceptedSection}</h4>
+                  {renderSection(groupedSections.readyToExecute)}
+                </section>
+              ) : undefined
+            }
+            approvalsInboxSlot={
+              <ApprovalsInbox
+                refreshKey={inboxKey}
+                quietEmpty={loading || groupedSections.readyToExecute.length + groupedSections.archive.length > 0}
+              />
+            }
+            onReviewAction={actionId => handleNavigateSection({ tab: 'plan', actionId })}
+            onAskAdvisor={handleAskAdvisor}
+          />
         )}
       </div>
 
@@ -1277,8 +1567,6 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
             </div>
           )}
 
-          <ScenarioComparePanel key={plan.id} plan={plan} />
-
           <div id="plan-actions">
             {plan.actions.length === 0 ? (
               /*
@@ -1365,7 +1653,41 @@ export const IntelligencePage: React.FC<IntelligencePageProps> = ({
                 </Button>
               </div>
             ) : (
-              renderSection(groupedSections.needsDecision, { isNeedsDecision: true })
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('intel.tabPlan')}>
+                  {(
+                    [
+                      ['all', t('intel.filter.all')],
+                      ['expiry', t('intel.filter.expiry')],
+                      ['replenishment', t('intel.filter.replenishment')],
+                      ['pricing', t('intel.filter.pricing')],
+                      ['returns', t('intel.filter.returns')],
+                      ['review', t('intel.filter.review')],
+                    ] as const
+                  )
+                    .filter(([key]) => key === 'all' || categoryCounts[key] > 0)
+                    .map(([key, label]) => {
+                      const active = categoryFilter === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setCategoryFilter(key)}
+                          aria-pressed={active}
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? 'border-brand-600 bg-brand-600 text-text-on-dark'
+                              : 'border-border-default bg-surface-card text-text-body hover:bg-surface-muted'
+                          }`}
+                        >
+                          <span>{label}</span>
+                          <span className="tabular-nums opacity-80 ltr-isolate">{categoryCounts[key]}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+                {renderSection(filteredNeedsDecision, { isNeedsDecision: true })}
+              </div>
             )}
           </div>
 

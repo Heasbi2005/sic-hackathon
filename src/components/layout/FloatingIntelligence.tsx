@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { Maximize2, X } from 'lucide-react';
 import { HesabiAgentMark } from '../brand/HesabiAgentMark';
 import { useLocale } from '../../context/LocaleContext';
 import { useOptionalAiMention } from '../../context/AiMentionContext';
@@ -128,6 +128,19 @@ export const FloatingIntelligence: React.FC = () => {
                 {t('intel.launcherName')}
               </h2>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                navigate('/intelligence');
+              }}
+              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-default px-2.5 text-xs font-medium text-text-body transition-colors duration-150 hover:bg-surface-muted hover:text-text-heading"
+              aria-label={t('intel.ws.openWorkspace')}
+              title={t('intel.ws.openWorkspace')}
+            >
+              <Maximize2 className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('intel.ws.openWorkspace')}</span>
+            </button>
             <button
               type="button"
               onClick={close}

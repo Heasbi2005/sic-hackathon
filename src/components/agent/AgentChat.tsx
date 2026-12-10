@@ -116,9 +116,21 @@ function recordToTokens(record: Record<string, string> | undefined): Map<string,
   return new Map(Object.entries(record || {}));
 }
 
-export const AgentChat: React.FC<{ onProposalChange?: () => void; active?: boolean }> = ({
+export interface QueuedAgentPrompt {
+  id: number;
+  text: string;
+}
+
+export const AgentChat: React.FC<{
+  onProposalChange?: () => void;
+  active?: boolean;
+  queuedPrompt?: QueuedAgentPrompt | null;
+  onQueuedPromptConsumed?: () => void;
+}> = ({
   onProposalChange,
   active = true,
+  queuedPrompt = null,
+  onQueuedPromptConsumed,
 }) => {
   const { locale, t } = useLocale();
   const { navigate } = useRouter();
@@ -145,6 +157,16 @@ export const AgentChat: React.FC<{ onProposalChange?: () => void; active?: boole
   const threadRef = useRef<HTMLDivElement | null>(null);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const persistTimer = useRef<number | undefined>(undefined);
+  const consumedPromptIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!active || !queuedPrompt || sending) return;
+    if (queuedPrompt.id === consumedPromptIdRef.current) return;
+    consumedPromptIdRef.current = queuedPrompt.id;
+    onQueuedPromptConsumed?.();
+    void send(queuedPrompt.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by monotonic prompt id
+  }, [active, queuedPrompt, sending]);
 
   useEffect(() => {
     if (!active) return;

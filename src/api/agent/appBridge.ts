@@ -36,6 +36,7 @@ import {
   planSummaryOf,
 } from '../../intelligence/service';
 import { RULESET_VERSION, ALGORITHM_VERSION } from '../../intelligence/config';
+import { buildDailyBrief } from '../../intelligence/dailyBrief';
 import { buildWhyExplanation, buildCalculationSteps } from '../../intelligence/explain';
 import type { InventoryPlan, InventoryPlanAction, ScenarioRequest } from '../../intelligence/types';
 import {
@@ -581,6 +582,7 @@ const INTELLIGENCE_TOOLS: ReadonlySet<string> = new Set([
   'intelligence.backtest',
   'intelligence.assess_risk',
   'intelligence.price_elasticity',
+  'business.daily_brief',
 ]);
 
 /** Analysis date in the store timezone, as a YYYY-MM-DD key. */
@@ -1235,6 +1237,30 @@ export function createAppDataBridge(
 
         const generatePlanNow = (overrides?: { planId?: string }) =>
           computePlan(data, { ...buildOptions, planId: overrides?.planId || 'agent-plan' });
+
+        if (tool === 'business.daily_brief') {
+          const plan = generatePlanNow();
+          const maxDecisions =
+            typeof params.max_decisions === 'number' && Number.isFinite(params.max_decisions)
+              ? Math.max(1, Math.min(10, Math.trunc(params.max_decisions)))
+              : 5;
+          const brief = buildDailyBrief({
+            plan,
+            planSource: 'live_preview',
+            data,
+            analysisDate,
+            timezone,
+            generatedAt: new Date().toISOString(),
+            maxDecisions,
+          });
+          return {
+            result: {
+              ...brief,
+              ruleset_version: RULESET_VERSION,
+              algorithm_version: ALGORITHM_VERSION,
+            },
+          };
+        }
 
         if (tool === 'intelligence.list_data_gaps') {
           const plan = generatePlanNow();

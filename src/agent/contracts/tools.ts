@@ -730,6 +730,12 @@ export const intelligenceSimulateScenarioInput = z
   })
   .strict();
 
+export const businessDailyBriefInput = z
+  .object({
+    max_decisions: z.number().int().min(1).max(10).optional(),
+  })
+  .strict();
+
 export const TOOL_INPUT_SCHEMAS = {
   'inventory.search_products': searchProductsInput,
   'inventory.get_stock': getStockInput,
@@ -797,6 +803,7 @@ export const TOOL_INPUT_SCHEMAS = {
   'intelligence.backtest': intelligenceBacktestInput,
   'intelligence.assess_risk': intelligenceRobustInput,
   'intelligence.price_elasticity': intelligenceElasticityInput,
+  'business.daily_brief': businessDailyBriefInput,
 } as const satisfies Record<string, z.ZodTypeAny>;
 
 export type ToolInputName = keyof typeof TOOL_INPUT_SCHEMAS;

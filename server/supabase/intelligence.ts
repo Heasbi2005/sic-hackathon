@@ -29,6 +29,7 @@ import {
 import {
   ALGORITHM_VERSION,
   RULESET_VERSION,
+  buildDailyBrief,
   checkActionFreshness,
   decideAction,
   generatePlan,
@@ -157,11 +158,34 @@ export async function handleIntelligence(
   if (method === 'GET' && segments[0] === 'config') {
     return json({
       success: true,
-      rulesetVersion: 'rules-2026-12-05.1',
-      algorithmVersion: 'engine-1.0.0',
+      rulesetVersion: RULESET_VERSION,
+      algorithmVersion: ALGORITHM_VERSION,
       configurationVersion: SYSTEM_CONFIG.configVersion,
       config: SYSTEM_CONFIG,
     });
+  }
+
+  if (method === 'GET' && segments[0] === 'daily-brief') {
+    const loaded = await loadStore(ctx.db, ctx.tenant);
+    const timezone = String((loaded.data as any)?.appSettings?.timezone || 'Africa/Cairo');
+    const analysisDate = planDate(timezone);
+    const generatedAt = new Date().toISOString();
+    const stored = await recentPlans(ctx, 1);
+    const latestPlan = stored[0] ?? null;
+    const plan =
+      latestPlan ??
+      generatePlan(
+        buildInput(loaded.data, ctx.tenant.id, actorOf(ctx), 'live-daily-brief', analysisDate),
+      );
+    const brief = buildDailyBrief({
+      plan,
+      planSource: latestPlan ? 'stored' : 'live_preview',
+      data: loaded.data,
+      analysisDate,
+      timezone,
+      generatedAt,
+    });
+    return json({ success: true, brief });
   }
 
   if (segments[0] === 'plans' && !segments[1] && method === 'GET') {
