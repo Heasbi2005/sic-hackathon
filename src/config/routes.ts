@@ -72,14 +72,29 @@ export function recordRouteForTool(
 
   switch (namespace) {
     case 'inventory':
-      // `inventory.stock_adjustment` / `stock_write_off` have no product id in
-      // the result envelope, so they fall back to the movements ledger.
-      if (tool === 'inventory.search_products' || tool === 'inventory.get_stock' || tool === 'inventory.bulk_price_change') {
+      if (
+        tool === 'inventory.search_products' ||
+        tool === 'inventory.get_stock' ||
+        tool === 'inventory.list_products' ||
+        tool === 'inventory.get_product' ||
+        tool === 'inventory.create_product' ||
+        tool === 'inventory.update_product' ||
+        tool === 'inventory.bulk_price_change'
+      ) {
         return recordId ? productRoute(recordId) : '/inventory/items';
+      }
+      if (tool === 'inventory.delete_product') {
+        return '/inventory/items';
       }
       return '/inventory/movements';
     case 'reports':
-      return '/finance/reports';
+      return tool === 'reports.accounting_summary' ? TREASURY_ROUTE : '/finance/reports';
+    case 'expenses':
+      return '/finance/expenses';
+    case 'settings':
+      return '/settings';
+    case 'business':
+      return INTELLIGENCE_ROUTE;
     case 'customers':
       return recordId ? customerRoute(recordId) : '/customers';
     case 'suppliers':

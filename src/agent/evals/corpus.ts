@@ -764,4 +764,101 @@ export const CORPUS: readonly EvalCase[] = [
     expectedTool: 'business.daily_brief',
     expectedParams: { max_decisions: 5 },
   },
+  // ========================================================================
+  // Products full CRUD (inventory.*)
+  // ========================================================================
+  {
+    intent: 'وريني قائمة كل المنتجات في قسم الألبان',
+    expectedTool: 'inventory.list_products',
+    expectedParams: { category: 'الألبان', limit: 50 },
+  },
+  {
+    intent: 'هاتلي تفاصيل الصنف PRD-001 بالكامل',
+    expectedTool: 'inventory.get_product',
+    expectedParams: { record_id: 'PRD-001' },
+  },
+  {
+    intent: 'أضف منتج جديد اسمه لبن جهينة 1 لتر سعر البيع 45 والتكلفة 38 والكمية 24',
+    expectedTool: 'inventory.create_product',
+    expectedParams: {
+      name: 'لبن جهينة 1 لتر',
+      sale_price: '45',
+      cost_price: '38',
+      quantity: 24,
+    },
+    expectedTier: 1,
+  },
+  {
+    intent: 'عدّل سعر البيع لصنف PRD-001 إلى 48 جنيه وحد الطلب 15',
+    expectedTool: 'inventory.update_product',
+    expectedParams: {
+      record_id: 'PRD-001',
+      sale_price: '48',
+      min_stock_limit: 15,
+    },
+    expectedTier: 1,
+  },
+  {
+    intent: 'احذف الصنف PRD-999 من المخزن لأنه متوقف نهائياً',
+    expectedTool: 'inventory.delete_product',
+    expectedParams: {
+      record_id: 'PRD-999',
+      reason: 'متوقف نهائياً',
+    },
+    expectedTier: 2,
+  },
+  // ========================================================================
+  // Expenses & Categories (expenses.*)
+  // ========================================================================
+  {
+    intent: 'وريني مصروفات المحل هذا الشهر',
+    expectedTool: 'expenses.list',
+    expectedParams: { from_date: '2026-12-01', to_date: '2026-12-31' },
+  },
+  {
+    intent: 'إيه تصنيفات المصروفات الموجودة؟',
+    expectedTool: 'expenses.list_categories',
+    expectedParams: {},
+  },
+  {
+    intent: 'أضف تصنيف مصروفات جديد اسمه صيانة وتبريد',
+    expectedTool: 'expenses.create_category',
+    expectedParams: { name: 'صيانة وتبريد' },
+    expectedTier: 1,
+  },
+  {
+    intent: 'سجل مصروف كهرباء 850 جنيه النهاردة',
+    expectedTool: 'expenses.create',
+    expectedParams: {
+      amount: '850',
+      category_name: 'كهرباء',
+      note: 'فاتورة كهرباء الشهر',
+    },
+    expectedTier: 1,
+  },
+  {
+    intent: 'احذف المصروف EXP-012 لأنه مسجل بالغلط',
+    expectedTool: 'expenses.delete',
+    expectedParams: { record_id: 'EXP-012', reason: 'مسجل بالغلط' },
+    expectedTier: 2,
+  },
+  // ========================================================================
+  // Accounting summary & Store Settings
+  // ========================================================================
+  {
+    intent: 'وريني ملخص الحسابات والخزينة والذمم',
+    expectedTool: 'reports.accounting_summary',
+    expectedParams: {},
+  },
+  {
+    intent: 'إيه إعدادات المتجر الحالية؟',
+    expectedTool: 'settings.get',
+    expectedParams: {},
+  },
+  {
+    intent: 'غيّر مدة تنبيه الصلاحية في إعدادات المتجر إلى 90 يوم',
+    expectedTool: 'settings.update',
+    expectedParams: { expiry_alert_days: 90 },
+    expectedTier: 2,
+  },
 ];

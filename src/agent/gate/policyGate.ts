@@ -13,6 +13,7 @@
  */
 
 import type { AgentContext, RiskTier } from '../core/types.ts';
+import { getToolMeta } from '../tools/registry.ts';
 import { canWrite, canApprove } from './rbac.ts';
 import { AgentRpcError } from '../core/errors.ts';
 import { absDecimal, compareDecimal } from '../core/decimal.ts';
@@ -58,8 +59,14 @@ export function classifyTierHint(
     }
     case 'inventory.bulk_price_change':
       return 3;
+    case 'expenses.create': {
+      const amount = absDecimal(String(params.amount ?? '0'));
+      if (compareDecimal(amount, TIER_THRESHOLDS.tier3Amount) > 0) return 3;
+      if (compareDecimal(amount, TIER_THRESHOLDS.tier2Amount) > 0) return 2;
+      return 1;
+    }
     default:
-      return 0;
+      return getToolMeta(tool)?.baseTier ?? 0;
   }
 }
 

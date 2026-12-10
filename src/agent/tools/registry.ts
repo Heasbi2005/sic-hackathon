@@ -72,6 +72,22 @@ import {
   intelligenceRobustInput,
   intelligenceElasticityInput,
   businessDailyBriefInput,
+  // Products full CRUD
+  inventoryListProductsInput,
+  inventoryGetProductInput,
+  inventoryCreateProductInput,
+  inventoryUpdateProductInput,
+  inventoryDeleteProductInput,
+  // Expenses
+  expensesListInput,
+  expensesListCategoriesInput,
+  expensesCreateCategoryInput,
+  expensesCreateInput,
+  expensesDeleteInput,
+  // Accounting & Settings
+  accountingSummaryInput,
+  settingsGetInput,
+  settingsUpdateInput,
   // Invoice & Document Intelligence intake
   intakeListDocumentsInput,
   intakeGetDocumentInput,
@@ -702,6 +718,143 @@ export const TOOL_REGISTRY: readonly ToolMeta[] = [
     baseTier: 0,
     allowedRoles: READ_ROLES,
     inputSchema: businessDailyBriefInput,
+  },
+  // ========================================================================
+  // PRODUCTS FULL CRUD
+  // ========================================================================
+  {
+    name: 'inventory.list_products',
+    domain: 'inventory',
+    description:
+      'List products in the store catalog with optional search query, category filter, and limit. Returns id, name, code (SKU), barcode, category, quantity, salePrice, costPrice, and minStockLimit.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: inventoryListProductsInput,
+  },
+  {
+    name: 'inventory.get_product',
+    domain: 'inventory',
+    description:
+      'Fetch complete details of one product by record_id, code (SKU), or barcode, including all prices, cost, unit, pieces per carton, batches, expiry dates, location, and notes.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: inventoryGetProductInput,
+  },
+  {
+    name: 'inventory.create_product',
+    domain: 'inventory',
+    description:
+      'Create a new product in the store catalog. Provide name (required) and optional code/SKU (auto-generated if omitted), barcode, category, unit, pieces_per_carton, opening quantity, sale_price, cost_price, wholesale_price, min_stock_limit, expiry_date, batch_number, location, and notes.',
+    mode: 'write',
+    baseTier: 1,
+    allowedRoles: WRITE_ROLES,
+    inputSchema: inventoryCreateProductInput,
+  },
+  {
+    name: 'inventory.update_product',
+    domain: 'inventory',
+    description:
+      'Edit any field on an existing product (name, code, barcode, category, unit, pieces_per_carton, sale_price, cost_price, wholesale_price, min_stock_limit, location, or notes). Requires record_id plus at least one field to update.',
+    mode: 'write',
+    baseTier: 1,
+    allowedRoles: WRITE_ROLES,
+    inputSchema: inventoryUpdateProductInput,
+  },
+  {
+    name: 'inventory.delete_product',
+    domain: 'inventory',
+    description:
+      'Delete/remove a product from the catalog by record_id. High-impact destructive action requiring admin/owner approval.',
+    mode: 'write',
+    baseTier: 2,
+    allowedRoles: MANAGE_ROLES,
+    inputSchema: inventoryDeleteProductInput,
+  },
+  // ========================================================================
+  // EXPENSES & CATEGORIES
+  // ========================================================================
+  {
+    name: 'expenses.list',
+    domain: 'finance',
+    description:
+      'List operating expenses with optional date range (from_date, to_date), category_id, and limit.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: expensesListInput,
+  },
+  {
+    name: 'expenses.list_categories',
+    domain: 'finance',
+    description: 'List all configured operating expense categories.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: expensesListCategoriesInput,
+  },
+  {
+    name: 'expenses.create_category',
+    domain: 'finance',
+    description: 'Create a new expense category by name (e.g. Rent, Electricity, Delivery).',
+    mode: 'write',
+    baseTier: 1,
+    allowedRoles: WRITE_ROLES,
+    inputSchema: expensesCreateCategoryInput,
+  },
+  {
+    name: 'expenses.create',
+    domain: 'finance',
+    description:
+      'Record a store operating expense with amount (decimal string > 0), category_name or category_id, optional date (YYYY-MM-DD), and note.',
+    mode: 'write',
+    baseTier: 1,
+    allowedRoles: WRITE_ROLES,
+    inputSchema: expensesCreateInput,
+  },
+  {
+    name: 'expenses.delete',
+    domain: 'finance',
+    description:
+      'Delete/remove an operating expense record by record_id. Requires admin/owner approval.',
+    mode: 'write',
+    baseTier: 2,
+    allowedRoles: MANAGE_ROLES,
+    inputSchema: expensesDeleteInput,
+  },
+  // ========================================================================
+  // ACCOUNTING SUMMARY & STORE SETTINGS
+  // ========================================================================
+  {
+    name: 'reports.accounting_summary',
+    domain: 'finance',
+    description:
+      'Return the store accounting and treasury summary: cash balance, customer receivables, supplier payables, inventory valuation, and expenses totals.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: accountingSummaryInput,
+  },
+  {
+    name: 'settings.get',
+    domain: 'audit',
+    description:
+      'Read current store settings: store name, currency, expiry alert window (days), product categories, product units, and opening balance.',
+    mode: 'read',
+    baseTier: 0,
+    allowedRoles: READ_ROLES,
+    inputSchema: settingsGetInput,
+  },
+  {
+    name: 'settings.update',
+    domain: 'audit',
+    description:
+      'Update store settings (store_name, currency, expiry_alert_days, product_categories, or product_units). Requires admin/owner approval.',
+    mode: 'write',
+    baseTier: 2,
+    allowedRoles: MANAGE_ROLES,
+    inputSchema: settingsUpdateInput,
   },
 ] as const;
 

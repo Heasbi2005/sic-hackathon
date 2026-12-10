@@ -736,6 +736,139 @@ export const businessDailyBriefInput = z
   })
   .strict();
 
+// ---------------------------------------------------------------------------
+// Products full CRUD (inventory.*)
+// ---------------------------------------------------------------------------
+
+export const inventoryListProductsInput = z
+  .object({
+    query: text(120).optional(),
+    category: text(80).optional(),
+    limit: int(1, 200).optional(),
+  })
+  .strict();
+
+export const inventoryGetProductInput = z
+  .object({
+    record_id: recordId.optional(),
+    code: text(80).optional(),
+    barcode: text(80).optional(),
+  })
+  .strict()
+  .refine(
+    (v) => v.record_id !== undefined || v.code !== undefined || v.barcode !== undefined,
+    { message: 'record_id, code, or barcode is required' },
+  );
+
+export const inventoryCreateProductInput = z
+  .object({
+    name: text(160),
+    code: text(80).optional(),
+    barcode: text(80).optional(),
+    category: text(80).optional(),
+    unit: text(40).optional(),
+    pieces_per_carton: int(1, 10000).optional(),
+    quantity: int(0, 1000000).optional(),
+    sale_price: decimalString.optional(),
+    cost_price: decimalString.optional(),
+    wholesale_price: decimalString.optional(),
+    min_stock_limit: int(0, 1000000).optional(),
+    expiry_date: text(20).optional(),
+    batch_number: text(100).optional(),
+    location: text(120).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+export const inventoryUpdateProductInput = z
+  .object({
+    record_id: recordId,
+    name: text(160).optional(),
+    code: text(80).optional(),
+    barcode: text(80).optional(),
+    category: text(80).optional(),
+    unit: text(40).optional(),
+    pieces_per_carton: int(1, 10000).optional(),
+    sale_price: decimalString.optional(),
+    cost_price: decimalString.optional(),
+    wholesale_price: decimalString.optional(),
+    min_stock_limit: int(0, 1000000).optional(),
+    location: text(120).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 1, {
+    message: 'at least one field to update is required',
+  });
+
+export const inventoryDeleteProductInput = z
+  .object({
+    record_id: recordId,
+    reason: text(500).optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Expenses & Categories (expenses.*)
+// ---------------------------------------------------------------------------
+
+export const expensesListInput = z
+  .object({
+    from_date: text(20).optional(),
+    to_date: text(20).optional(),
+    category_id: recordId.optional(),
+    limit: int(1, 200).optional(),
+  })
+  .strict();
+
+export const expensesListCategoriesInput = z.object({}).strict();
+
+export const expensesCreateCategoryInput = z
+  .object({
+    name: text(100),
+  })
+  .strict();
+
+export const expensesCreateInput = z
+  .object({
+    amount: decimalString.refine((v) => !/^-/.test(v) && Number(v) > 0, {
+      message: 'amount must be greater than zero',
+    }),
+    category_id: recordId.optional(),
+    category_name: text(100).optional(),
+    date: text(20).optional(),
+    note: text(1000).optional(),
+  })
+  .strict();
+
+export const expensesDeleteInput = z
+  .object({
+    record_id: recordId,
+    reason: text(500).optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Accounting summary & Store Settings
+// ---------------------------------------------------------------------------
+
+export const accountingSummaryInput = z.object({}).strict();
+
+export const settingsGetInput = z.object({}).strict();
+
+export const settingsUpdateInput = z
+  .object({
+    store_name: text(120).optional(),
+    currency: text(20).optional(),
+    expiry_alert_days: int(60, 3650).optional(),
+    product_categories: z.array(text(80)).max(100).optional(),
+    product_units: z.array(text(40)).max(100).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, {
+    message: 'at least one setting field to update is required',
+  });
+
 export const TOOL_INPUT_SCHEMAS = {
   'inventory.search_products': searchProductsInput,
   'inventory.get_stock': getStockInput,
@@ -804,6 +937,22 @@ export const TOOL_INPUT_SCHEMAS = {
   'intelligence.assess_risk': intelligenceRobustInput,
   'intelligence.price_elasticity': intelligenceElasticityInput,
   'business.daily_brief': businessDailyBriefInput,
+  // ---- Products full CRUD ----
+  'inventory.list_products': inventoryListProductsInput,
+  'inventory.get_product': inventoryGetProductInput,
+  'inventory.create_product': inventoryCreateProductInput,
+  'inventory.update_product': inventoryUpdateProductInput,
+  'inventory.delete_product': inventoryDeleteProductInput,
+  // ---- Expenses ----
+  'expenses.list': expensesListInput,
+  'expenses.list_categories': expensesListCategoriesInput,
+  'expenses.create_category': expensesCreateCategoryInput,
+  'expenses.create': expensesCreateInput,
+  'expenses.delete': expensesDeleteInput,
+  // ---- Accounting & Settings ----
+  'reports.accounting_summary': accountingSummaryInput,
+  'settings.get': settingsGetInput,
+  'settings.update': settingsUpdateInput,
 } as const satisfies Record<string, z.ZodTypeAny>;
 
 export type ToolInputName = keyof typeof TOOL_INPUT_SCHEMAS;

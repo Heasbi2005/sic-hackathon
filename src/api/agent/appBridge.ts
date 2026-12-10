@@ -101,6 +101,13 @@ export const NATIVE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   'inventory_audits.confirm',
   'stock_in.create',
   'stock_out.create',
+  'inventory.create_product',
+  'inventory.update_product',
+  'inventory.delete_product',
+  'expenses.create_category',
+  'expenses.create',
+  'expenses.delete',
+  'settings.update',
 ]);
 
 /** Read tools that operate entirely within app_records (no normalized-table mirroring). */
@@ -125,6 +132,12 @@ export const NATIVE_READ_TOOLS: ReadonlySet<string> = new Set([
   'intake.list_documents',
   'intake.get_document',
   'intake.list_blockers',
+  'inventory.list_products',
+  'inventory.get_product',
+  'expenses.list',
+  'expenses.list_categories',
+  'reports.accounting_summary',
+  'settings.get',
 ]);
 
 /**
@@ -283,6 +296,99 @@ function readNative(
   }
   if (tool === 'inventory_audits.get') {
     return readCollectionGet(client, tenantId, 'inventoryAudits', recordId);
+  }
+
+  // ---------- Products Full Read ----------
+  if (tool === 'inventory.list_products') {
+    return (async () => {
+      const category = typeof params.category === 'string' ? arFold(params.category) : '';
+      const rawProducts = (await listRecords(client, tenantId, 'products')) as Product[];
+      const filtered = rawProducts.filter((p) => {
+        if (p.isArchived) return false;
+        if (category && !arFold(String(p.category ?? '')).includes(category)) return false;
+        if (query) {
+          const hay = arFold([p.name, p.code, p.barcode, p.category].filter(Boolean).join(' '));
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+      filtered.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+      return {
+        rows: filtered.slice(0, limit).map(productOut),
+        count: filtered.length,
+      };
+    })();
+  }
+  if (tool === 'inventory.get_product') {
+    return (async () => {
+      const rawProducts = (await listRecords(client, tenantId, 'products')) as Product[];
+      const code = typeof params.code === 'string' ? params.code.trim().toLowerCase() : '';
+      const barcode = typeof params.barcode === 'string' ? params.barcode.trim() : '';
+      const hit = rawProducts.find((p) => {
+        if (recordId && p.id === recordId) return true;
+        if (code && String(p.code ?? '').trim().toLowerCase() === code) return true;
+        if (barcode && String(p.barcode ?? '').trim() === barcode) return true;
+        return false;
+      });
+      if (!hit) {
+        throw new AgentRpcError('45012', `item_not_found: ${recordId || code || barcode}`);
+      }
+      return {
+        ...productOut(hit),
+        cost_price: hit.costPrice ?? null,
+        wholesale_price: hit.wholesalePrice ?? null,
+        pieces_per_carton: hit.piecesPerCarton ?? 1,
+        location: hit.location ?? null,
+        notes: hit.description ?? null,
+        batches: hit.batches ?? [],
+      };
+    })();
+  }
+
+  // ---------- Expenses ----------
+  if (tool === 'expenses.list') {
+    return (async () => {
+      const rows = (await listRecords(client, tenantId, 'expenses')) as Array<Record<string, unknown>>;
+      const fromDate = typeof params.from_date === 'string' ? params.from_date : '';
+      const toDate = typeof params.to_date === 'string' ? params.to_date : '';
+      const categoryId = typeof params.category_id === 'string' ? params.category_id : '';
+      const filtered = rows.filter((row) => {
+        const d = String(row.date ?? '');
+        if (fromDate && d < fromDate) return false;
+        if (toDate && d > toDate) return false;
+        if (categoryId && String(row.categoryId ?? '') !== categoryId) return false;
+        return true;
+      });
+      filtered.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
+      return { rows: filtered.slice(0, limit).map(formatCollectionRow), count: filtered.length };
+    })();
+  }
+  if (tool === 'expenses.list_categories') {
+    return readCollectionList(client, tenantId, 'expenseCategories', '', 100);
+  }
+
+  // ---------- Accounting Summary & Settings ----------
+  if (tool === 'reports.accounting_summary') {
+    return (async () => {
+      const loaded = await loadStore(client, { id: tenantId } as TenantInfo);
+      const repo = createInventoryRepository(loaded.data);
+      return repo.getAccountingSummary();
+    })();
+  }
+  if (tool === 'settings.get') {
+    return (async () => {
+      const loaded = await loadStore(client, { id: tenantId } as TenantInfo);
+      const d = loaded.data as any;
+      return {
+        store_name: d.storeName ?? null,
+        currency: d.currency ?? 'EGP',
+        expiry_alert_days: d.expiryAlertDays ?? 60,
+        product_categories: d.productCategories ?? [],
+        product_units: d.productUnits ?? [],
+        opening_balance: d.openingBalance ?? null,
+        timezone: d.appSettings?.timezone ?? 'Africa/Cairo',
+      };
+    })();
   }
 
   throw new AgentRpcError('45014', `tool_denied: unknown native read tool ${tool}`);
@@ -980,7 +1086,7 @@ export function createAppDataBridge(
       };
     }
 
-    // ---------- Stock In / Stock Out ----------
+      // ---------- Stock In / Stock Out ----------
     if (tool === 'stock_in.create') {
       return {
         prepared: {
@@ -1002,6 +1108,55 @@ export function createAppDataBridge(
       };
     }
 
+    // ---------- Products full CRUD ----------
+    if (tool === 'inventory.create_product') {
+      const code =
+        typeof params.code === 'string' && params.code.trim()
+          ? params.code.trim()
+          : `SKU-${randomUUID().slice(0, 6).toUpperCase()}`;
+      return {
+        prepared: {
+          ...params,
+          code,
+          performedBy: actor,
+        },
+        syntheticIds: {},
+      };
+    }
+    if (tool === 'inventory.update_product' || tool === 'inventory.delete_product') {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+
+    // ---------- Expenses & Settings ----------
+    if (tool === 'expenses.create') {
+      return {
+        prepared: {
+          ...params,
+          date:
+            typeof params.date === 'string' && params.date.trim()
+              ? params.date.trim()
+              : new Date().toISOString().slice(0, 10),
+          performedBy: actor,
+          operationId: `agent-${randomUUID()}`,
+        },
+        syntheticIds: {},
+      };
+    }
+    if (
+      tool === 'expenses.create_category' ||
+      tool === 'expenses.delete' ||
+      tool === 'settings.update' ||
+      tool === 'intake.prepare_draft'
+    ) {
+      return {
+        prepared: { ...params, performedBy: actor },
+        syntheticIds: {},
+      };
+    }
+
     throw new AgentRpcError('45014', `tool_denied: unknown native write tool ${tool}`);
   };
 
@@ -1014,6 +1169,11 @@ export function createAppDataBridge(
     const actor = actorId || 'الوكيل الذكي';
     const tenant = await tenantInfo();
     const p = preparedParams as any;
+
+    // ---- Invoice intake draft: writes ONE field, never the ledger ----
+    if (tool === 'intake.prepare_draft') {
+      return await executeIntakeDraft(client, tenantId, p);
+    }
 
     let repo: ReturnType<typeof createInventoryRepository>;
     let next: any;
@@ -1096,6 +1256,85 @@ export function createAppDataBridge(
           result = repo.stockOut(p);
         }
 
+        // ---------- Products full CRUD ----------
+        else if (tool === 'inventory.create_product') {
+          result = repo.createProduct(
+            {
+              name: p.name,
+              code: p.code,
+              barcode: p.barcode,
+              category: p.category,
+              unit: p.unit,
+              piecesPerCarton: p.pieces_per_carton,
+              quantity: p.quantity,
+              salePrice: p.sale_price !== undefined ? Number(p.sale_price) : undefined,
+              costPrice: p.cost_price !== undefined ? Number(p.cost_price) : undefined,
+              wholesalePrice: p.wholesale_price !== undefined ? Number(p.wholesale_price) : undefined,
+              minStockLimit: p.min_stock_limit,
+              expiryDate: p.expiry_date,
+              batchNumber: p.batch_number,
+              location: p.location,
+              description: p.notes,
+            },
+            actor,
+          );
+          if (result.success && result.product?.id) {
+            result = { ...result, product_id: result.product.id, record_id: result.product.id };
+          }
+        } else if (tool === 'inventory.update_product') {
+          const updates: Partial<Product> = {};
+          if (p.name !== undefined) updates.name = p.name;
+          if (p.code !== undefined) updates.code = p.code;
+          if (p.barcode !== undefined) updates.barcode = p.barcode;
+          if (p.category !== undefined) updates.category = p.category;
+          if (p.unit !== undefined) updates.unit = p.unit;
+          if (p.pieces_per_carton !== undefined) updates.piecesPerCarton = p.pieces_per_carton;
+          if (p.sale_price !== undefined) updates.salePrice = Number(p.sale_price);
+          if (p.cost_price !== undefined) updates.costPrice = Number(p.cost_price);
+          if (p.wholesale_price !== undefined) updates.wholesalePrice = Number(p.wholesale_price);
+          if (p.min_stock_limit !== undefined) updates.minStockLimit = p.min_stock_limit;
+          if (p.location !== undefined) updates.location = p.location;
+          if (p.notes !== undefined) updates.description = p.notes;
+          result = repo.updateProduct(String(p.record_id), updates, actor);
+          if (result.success) {
+            result = { ...result, product_id: String(p.record_id), record_id: String(p.record_id) };
+          }
+        } else if (tool === 'inventory.delete_product') {
+          result = repo.deleteProduct(String(p.record_id), actor);
+        }
+
+        // ---------- Expenses & Categories ----------
+        else if (tool === 'expenses.create_category') {
+          result = repo.createExpenseCategory({ name: String(p.name), performedBy: actor });
+        } else if (tool === 'expenses.create') {
+          result = repo.createExpense({
+            operationId: p.operationId,
+            date: String(p.date || new Date().toISOString().slice(0, 10)),
+            categoryId: p.category_id,
+            categoryName: p.category_name,
+            amount: Number(p.amount),
+            note: p.note,
+            performedBy: actor,
+          });
+          if (result.success && result.expense?.id) {
+            result = { ...result, record_id: result.expense.id };
+          }
+        } else if (tool === 'expenses.delete') {
+          result = repo.deleteExpense(String(p.record_id), actor);
+        }
+
+        // ---------- Store Settings ----------
+        else if (tool === 'settings.update') {
+          result = repo.updateSettings({
+            storeName: p.store_name,
+            currency: p.currency,
+            expiryAlertDays: p.expiry_alert_days,
+            productCategories: p.product_categories,
+            productUnits: p.product_units,
+            performedBy: actor,
+          });
+        }
+
         else {
           throw new AgentRpcError('45014', `tool_denied: unknown native write tool ${tool}`);
         }
@@ -1129,12 +1368,13 @@ export function createAppDataBridge(
     async read(tool, params) {
       const products = await loadProducts();
 
-      // Preserve the existing fallback contract exactly: with no app products
-      // this bridge serves nothing, so the adapter falls through to the
-      // normalized-table/SQL path. The deterministic-intelligence tools are the
-      // sole exception — they must still answer on a sparse tenant (an honest
-      // "nothing to plan" beats a silent fallthrough).
-      if (products.length === 0 && !INTELLIGENCE_TOOLS.has(tool)) return null;
+      // Preserve the existing fallback contract: with no app products this
+      // bridge falls through to SQL only for legacy SQL-mirrored tools.
+      // Intelligence tools and native app_records read tools must still answer
+      // on an empty/new store (e.g. listing products, expenses, settings).
+      if (products.length === 0 && !INTELLIGENCE_TOOLS.has(tool) && !NATIVE_READ_TOOLS.has(tool)) {
+        return null;
+      }
 
       if (tool === 'reports.stock_summary') {
         return {
@@ -1551,15 +1791,20 @@ export function createAppDataBridge(
       }
 
       // ---- Native app_records reads (customers, suppliers, companies,
-      //      invoices, payments, audits) ----
+      //      invoices, payments, audits, products, expenses, settings) ----
       if (NATIVE_READ_TOOLS.has(tool)) {
-        return { result: readNative(client, tenantId, tool, params) };
+        return { result: await readNative(client, tenantId, tool, params) };
       }
 
       return null;
     },
 
     async prepareWrite(tool, params, actorId) {
+      // ---- Native app_records writes work even on an empty store (e.g. adding the first product) ----
+      if (NATIVE_WRITE_TOOLS.has(tool)) {
+        return await prepareNativeWrite(tool, params, actorId ?? '');
+      }
+
       const products = await loadProducts();
       if (products.length === 0) return null;
 
@@ -1609,296 +1854,11 @@ export function createAppDataBridge(
         return { ...params, party_record_id: mirrorId, app_party_record_id: appId };
       }
 
-      // ---- Native app_records writes (no normalized-table mirroring) ----
-      if (NATIVE_WRITE_TOOLS.has(tool)) {
-        return await prepareNativeWrite(tool, params, actorId ?? '');
-      }
-
       return null;
     },
 
-    prepareNativeWrite: async (tool, params, actorId) => {
-      // Validate and prepare native write operations. Returns prepared params
-      // plus any synthetic IDs assigned. The actorId is passed from the
-      // adapter's preview() method.
-      const actor = actorId || 'الوكيل الذكي';
-
-      // ---------- Customers / Companies ----------
-      if (tool === 'customers.create') {
-        return {
-          prepared: {
-            ...params,
-            performedBy: actor,
-            operationId: `agent-${randomUUID()}`,
-          },
-          syntheticIds: {},
-        };
-      }
-      if (tool === 'customers.update') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-      if (tool === 'customers.archive') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-
-      // ---------- Suppliers ----------
-      if (tool === 'suppliers.create') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-      if (tool === 'suppliers.update') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-      if (tool === 'suppliers.archive') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-
-      // ---------- Companies ----------
-      if (tool === 'companies.create') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-      if (tool === 'companies.update') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-      if (tool === 'companies.archive') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-
-      // ---------- Purchase Invoices ----------
-      if (tool === 'purchase_invoices.create') {
-        return {
-          prepared: {
-            ...params,
-            performedBy: actor,
-            operationId: `agent-${randomUUID()}`,
-          },
-          syntheticIds: {},
-        };
-      }
-
-      // ---------- Sales Invoices ----------
-      if (tool === 'sales_invoices.create') {
-        return {
-          prepared: {
-            ...params,
-            performedBy: actor,
-            operationId: `agent-${randomUUID()}`,
-          },
-          syntheticIds: {},
-        };
-      }
-
-      // ---------- Payment Vouchers ----------
-      if (tool === 'payment_vouchers.create') {
-        return {
-          prepared: {
-            ...params,
-            performedBy: actor,
-            operationId: `agent-${randomUUID()}`,
-          },
-          syntheticIds: {},
-        };
-      }
-      if (tool === 'payment_vouchers.void') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-
-      // ---------- Returns ----------
-      if (tool === 'customer_returns.create' || tool === 'supplier_returns.create') {
-        return {
-          prepared: {
-            ...params,
-            performedBy: actor,
-            operationId: `agent-${randomUUID()}`,
-          },
-          syntheticIds: {},
-        };
-      }
-
-      // ---------- Inventory Audits ----------
-      if (tool === 'inventory_audits.create') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-      if (tool === 'inventory_audits.confirm') {
-        return {
-          prepared: { ...params, performedBy: actor },
-          syntheticIds: {},
-        };
-      }
-
-      // ---------- Stock In / Stock Out ----------
-      if (tool === 'stock_in.create') {
-        return {
-          prepared: {
-            ...params,
-            performedBy: actor,
-            operationId: `agent-${randomUUID()}`,
-          },
-          syntheticIds: {},
-        };
-      }
-      if (tool === 'stock_out.create') {
-        return {
-          prepared: {
-            ...params,
-            performedBy: actor,
-            operationId: `agent-${randomUUID()}`,
-          },
-          syntheticIds: {},
-        };
-      }
-
-      throw new AgentRpcError('45014', `tool_denied: unknown native write tool ${tool}`);
-    },
-
-    executeNativeWrite: async (tool, preparedParams, proposalId, actorId) => {
-      const actor = actorId || 'الوكيل الذكي';
-      const tenant = await tenantInfo();
-      const p = preparedParams as any;
-
-      let repo: ReturnType<typeof createInventoryRepository>;
-      let next: any;
-      // ---- Invoice intake draft: writes ONE field, never the ledger ----
-      if (tool === 'intake.prepare_draft') {
-        return await executeIntakeDraft(client, tenantId, p);
-      }
-
-      let upserts: any[];
-      let deletes: any[];
-
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const loaded = await loadStore(client, tenant);
-        repo = createInventoryRepository(loaded.data);
-
-        let result: any;
-
-        try {
-          // ---------- Customers / Companies ----------
-          if (tool === 'customers.create') {
-            result = repo.createCompany(p, actor);
-          } else if (tool === 'customers.update') {
-            result = repo.updateCompany(String(p.record_id), p, actor);
-          } else if (tool === 'customers.archive') {
-            result = repo.updateCompany(String(p.record_id), { active: false } as any, actor);
-          }
-
-          // ---------- Suppliers ----------
-          else if (tool === 'suppliers.create') {
-            result = repo.createSupplier(p);
-          } else if (tool === 'suppliers.update') {
-            result = repo.updateSupplier(String(p.record_id), p, actor);
-          } else if (tool === 'suppliers.archive') {
-            result = repo.deleteSupplier(String(p.record_id), actor);
-          }
-
-          // ---------- Companies ----------
-          else if (tool === 'companies.create') {
-            result = repo.createCompany(p, actor);
-          } else if (tool === 'companies.update') {
-            result = repo.updateCompany(String(p.record_id), p, actor);
-          } else if (tool === 'companies.archive') {
-            result = repo.deleteCompany(String(p.record_id), actor);
-          }
-
-          // ---------- Purchase Invoices ----------
-          else if (tool === 'purchase_invoices.create') {
-            result = repo.createPurchaseInvoice(p);
-          }
-
-          // ---------- Sales Invoices ----------
-          else if (tool === 'sales_invoices.create') {
-            result = repo.createStockOutInvoice(p);
-          }
-
-          // ---------- Payment Vouchers ----------
-          else if (tool === 'payment_vouchers.create') {
-            result = repo.createPaymentVoucher(p);
-          } else if (tool === 'payment_vouchers.void') {
-            result = repo.cancelPaymentVoucher(
-              String(p.record_id),
-              String(p.reason),
-              actor,
-            );
-          }
-
-          // ---------- Returns ----------
-          else if (tool === 'customer_returns.create') {
-            result = repo.recordCustomerReturn(p);
-          } else if (tool === 'supplier_returns.create') {
-            result = repo.recordSupplierReturn(p);
-          }
-
-          // ---------- Inventory Audits ----------
-          else if (tool === 'inventory_audits.create') {
-            result = repo.createInventoryAudit(p);
-          } else if (tool === 'inventory_audits.confirm') {
-            result = repo.confirmInventoryAudit(String(p.record_id), actor);
-          }
-
-          // ---------- Stock In / Stock Out ----------
-          else if (tool === 'stock_in.create') {
-            result = repo.stockIn(p);
-          } else if (tool === 'stock_out.create') {
-            result = repo.stockOut(p);
-          }
-
-          else {
-            throw new AgentRpcError('45014', `tool_denied: unknown native write tool ${tool}`);
-          }
-        } catch (e) {
-          if (e instanceof AgentRpcError) throw e;
-          throw e;
-        }
-
-        if (!result.success) {
-          throw new AgentRpcError('45002', `app_write_failed: ${result.error ?? 'unknown error'}`);
-        }
-
-        next = repo.getFullData();
-        const diff = diffStore(loaded, next);
-        upserts = diff.upserts;
-        deletes = diff.deletes;
-
-        try {
-          await commitStore(client, tenantId, loaded.version, upserts, deletes);
-          productsCache = null;
-          return result;
-        } catch (e) {
-          if (e instanceof VersionConflictError && attempt < 3) continue;
-          throw e;
-        }
-      }
-      throw new AgentRpcError('45002', 'app_write_failed: version conflict');
-    },
+    prepareNativeWrite,
+    executeNativeWrite,
 
     async syncWriteBack(itemIds, proposalId) {
       const ids = [...new Set(itemIds.filter((id) => typeof id === 'string' && id))];
