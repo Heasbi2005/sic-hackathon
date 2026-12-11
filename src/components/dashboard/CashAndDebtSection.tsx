@@ -29,8 +29,8 @@ const PartyAgingTable: React.FC<{
   const fmtInt = (v: number) => formatDashboardInteger(v, locale);
 
   return (
-    <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
-      <div className="flex items-center justify-between gap-3 border-b border-border-default px-5 py-3.5">
+    <section className="overflow-hidden rounded-lg border-2 border-border-dash-section bg-surface-card shadow-xs">
+      <div className="flex items-center justify-between gap-3 border-b-2 border-border-dash-divider px-5 py-3.5">
         <h3 className="text-base font-semibold text-text-heading">{title}</h3>
         <button
           type="button"
@@ -45,7 +45,7 @@ const PartyAgingTable: React.FC<{
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[600px] text-start text-sm">
-            <thead className="border-b border-border-default bg-surface-muted/60 text-xs text-text-muted">
+            <thead className="border-b-2 border-border-dash-divider bg-surface-muted/70 text-xs text-text-muted">
               <tr>
                 <th className="px-4 py-2.5 text-start font-medium">{copy.cols.party}</th>
                 <th className="px-3 py-2.5 text-end font-medium">{copy.cols.remaining}</th>
@@ -56,7 +56,7 @@ const PartyAgingTable: React.FC<{
                 <th className="px-4 py-2.5 text-end font-medium">{copy.cols.oldest}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-default">
+            <tbody className="divide-y-2 divide-border-dash-divider">
               {rows.map(row => (
                 <tr
                   key={row.key}
@@ -152,8 +152,8 @@ export const CashAndDebtSection: React.FC<CashAndDebtSectionProps> = ({
   return (
     <div className="space-y-6">
       {/* Treasury Cash Bridge */}
-      <section className="rounded-lg border border-border-default bg-surface-card p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <section className="rounded-lg border-2 border-border-dash-section bg-surface-card p-5 shadow-xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b-2 border-border-dash-divider pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold text-text-heading">{copy.sections.cashBridgeTitle}</h2>
             {!data.cashFlow.openingBalanceConfigured && (
@@ -187,7 +187,7 @@ export const CashAndDebtSection: React.FC<CashAndDebtSectionProps> = ({
               tone: data.cashFlow.currentTreasuryBalance < 0 ? 'text-danger-text' : 'text-info-text',
             },
           ].map(card => (
-            <div key={card.label} className="rounded-md border border-border-default bg-surface-page p-3">
+            <div key={card.label} className="rounded-md border-2 border-border-dash-inner bg-surface-page p-3">
               <div className="text-xs text-text-muted">{card.label}</div>
               <div className={`mt-1 text-base font-bold tabular-nums ltr-isolate ${card.tone}`}>
                 {card.prefix || ''}
@@ -338,15 +338,15 @@ export const CashAndDebtSection: React.FC<CashAndDebtSectionProps> = ({
           />
         </ChartCard>
 
-        <section className="flex flex-col justify-between gap-4 rounded-lg border border-border-default bg-surface-card p-5">
-          <div className="flex items-center justify-between gap-2">
+        <section className="flex flex-col justify-between gap-4 rounded-lg border-2 border-border-dash-section bg-surface-card p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2 border-b-2 border-border-dash-divider pb-3">
             <h3 className="text-base font-semibold text-text-heading">
               {copy.ar ? 'ملخص الذمم والأرصدة المنفصلة' : 'Receivables, Payables & Credits Summary'}
             </h3>
             <Badge variant="neutral">{copy.kpis.asOfNow}</Badge>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-md border border-border-default bg-surface-page p-3.5">
+            <div className="rounded-md border-2 border-border-dash-inner bg-surface-page p-3.5">
               <div className="text-xs text-text-muted">{copy.sections.receivablesPanel}</div>
               <div className="mt-1 text-lg font-bold text-text-heading tabular-nums ltr-isolate">
                 {fmt(data.receivables.total)} {cur}
@@ -361,7 +361,7 @@ export const CashAndDebtSection: React.FC<CashAndDebtSectionProps> = ({
               </div>
             </div>
 
-            <div className="rounded-md border border-border-default bg-surface-page p-3.5">
+            <div className="rounded-md border-2 border-border-dash-inner bg-surface-page p-3.5">
               <div className="text-xs text-text-muted">{copy.sections.payablesPanel}</div>
               <div className="mt-1 text-lg font-bold text-text-heading tabular-nums ltr-isolate">
                 {fmt(data.payables.total)} {cur}
@@ -376,7 +376,7 @@ export const CashAndDebtSection: React.FC<CashAndDebtSectionProps> = ({
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-default pt-3 text-xs text-text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-border-dash-divider pt-3 text-xs text-text-muted">
             <span>
               {copy.secondary.collectionRate}:{' '}
               <strong className="text-text-heading ltr-isolate">

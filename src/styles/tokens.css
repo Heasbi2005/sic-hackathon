@@ -48,6 +48,10 @@
   --color-border-default: #EFEFEF;
   --color-border-input: #DCDCDC;
   --color-border-strong: #C8C8C8;
+  --color-border-dash-section: #A6AEBC;
+  --color-border-dash-inner: #BCC3D0;
+  --color-border-dash-divider: #D0D5DF;
+  --color-border-dash-hover: #7D879B;
   --color-border-dark: #272727;
   --color-border-dark-subtle: #353952;
   --color-border-brand: #FA393A;

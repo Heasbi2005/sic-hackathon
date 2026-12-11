@@ -312,7 +312,7 @@ export const FinancialKpiGrid: React.FC<FinancialKpiGridProps> = ({
                 key={item.label}
                 type="button"
                 onClick={() => onNavigate(item.href)}
-                className="flex cursor-pointer flex-col justify-between gap-1 rounded-lg border border-border-default bg-surface-card p-3 text-start transition-colors duration-150 hover:border-border-strong hover:bg-surface-muted/40"
+                className="flex cursor-pointer flex-col justify-between gap-1 rounded-lg border-2 border-border-dash-inner bg-surface-card p-3 text-start shadow-xs transition-colors duration-150 hover:border-border-dash-hover hover:bg-surface-muted/40"
               >
                 <span className="truncate text-xs text-text-muted" title={item.label}>
                   {item.label}

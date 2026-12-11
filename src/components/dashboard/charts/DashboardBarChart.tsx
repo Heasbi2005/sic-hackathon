@@ -130,7 +130,7 @@ export const DashboardBarChart: React.FC<DashboardBarChartProps> = ({
   return (
     <div className="relative flex flex-col gap-2">
       {/* Live accessible tooltip strip — fixed height prevents layout shift */}
-      <div className="min-h-8 flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-page px-3 py-1.5 text-xs">
+      <div className="min-h-8 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-dash-inner bg-surface-page px-3 py-1.5 text-xs">
         {activeDatum ? (
           <>
             <span className="font-semibold text-text-heading ltr-isolate">
@@ -190,9 +190,9 @@ export const DashboardBarChart: React.FC<DashboardBarChartProps> = ({
                   y1={y}
                   x2={width - padEnd}
                   y2={y}
-                  stroke={isZero ? 'var(--color-border-strong)' : 'var(--color-border-default)'}
-                  strokeWidth={isZero ? 1.2 : 1}
-                  strokeDasharray={isZero ? undefined : '3 3'}
+                  stroke={isZero ? 'var(--color-border-dash-section)' : 'var(--color-border-dash-divider)'}
+                  strokeWidth={isZero ? 1.8 : 1.2}
+                  strokeDasharray={isZero ? undefined : '4 3'}
                 />
                 <text
                   x={padStart - 8}

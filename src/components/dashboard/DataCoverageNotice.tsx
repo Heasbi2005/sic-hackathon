@@ -26,7 +26,7 @@ export const DataCoverageNotice: React.FC<DataCoverageNoticeProps> = ({ coverage
     <section
       data-ai-section="data-coverage"
       data-ai-title={copy.sections.coverageTitle}
-      className="rounded-lg border border-border-default bg-surface-card"
+      className="rounded-lg border-2 border-border-dash-section bg-surface-card shadow-xs"
     >
       <button
         type="button"
@@ -63,7 +63,7 @@ export const DataCoverageNotice: React.FC<DataCoverageNoticeProps> = ({ coverage
       </button>
 
       {expanded && (
-        <div className="border-t border-border-default px-5 py-4">
+        <div className="border-t-2 border-border-dash-divider px-5 py-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {coverage.map(item => {
               const info = copy.coverageCopy(item);
@@ -88,7 +88,7 @@ export const DataCoverageNotice: React.FC<DataCoverageNoticeProps> = ({ coverage
               return (
                 <div
                   key={item.id}
-                  className="rounded-md border border-border-default bg-surface-page p-3"
+                  className="rounded-md border-2 border-border-dash-inner bg-surface-page p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-text-heading">{info.title}</span>

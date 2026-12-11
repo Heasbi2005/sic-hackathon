@@ -271,8 +271,8 @@ export const CommercialPerformanceSection: React.FC<CommercialPerformanceSection
       </div>
 
       {/* Row 4: Customer Concentration & Repeat Mix */}
-      <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-default px-5 py-4">
+      <section className="overflow-hidden rounded-lg border-2 border-border-dash-section bg-surface-card shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border-dash-divider px-5 py-4">
           <div className="flex flex-wrap items-center gap-3">
             <h3 className="text-base font-semibold text-text-heading">{copy.sections.customerMixTitle}</h3>
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -301,7 +301,7 @@ export const CommercialPerformanceSection: React.FC<CommercialPerformanceSection
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-start text-sm">
-              <thead className="border-b border-border-default bg-surface-muted/60 text-xs text-text-muted">
+              <thead className="border-b-2 border-border-dash-divider bg-surface-muted/70 text-xs text-text-muted">
                 <tr>
                   <th className="px-5 py-2.5 text-start font-medium">{copy.cols.party}</th>
                   <th className="px-3 py-2.5 text-end font-medium">{copy.cols.invoices}</th>
@@ -309,7 +309,7 @@ export const CommercialPerformanceSection: React.FC<CommercialPerformanceSection
                   <th className="px-5 py-2.5 text-end font-medium">{copy.cols.share}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-default">
+              <tbody className="divide-y-2 divide-border-dash-divider">
                 {data.customerAnalytics.topCustomers.map(c => (
                   <tr
                     key={c.key}

@@ -55,8 +55,8 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
   return (
     <div className="space-y-6">
       {/* Inventory Valuation & Working Capital Snapshot Cards */}
-      <section className="rounded-lg border border-border-default bg-surface-card p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <section className="rounded-lg border-2 border-border-dash-section bg-surface-card p-5 shadow-xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b-2 border-border-dash-divider pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold text-text-heading">{copy.sections.inventoryValTitle}</h2>
             <Badge variant="neutral">{copy.kpis.asOfNow}</Badge>
@@ -71,7 +71,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <div className="rounded-md border border-border-default bg-surface-page p-3">
+          <div className="rounded-md border-2 border-border-dash-inner bg-surface-page p-3">
             <div className="text-xs text-text-muted">{copy.kpis.inventoryAtCost}</div>
             <div className="mt-1 text-base font-bold text-text-heading tabular-nums ltr-isolate">
               {isViewer ? '—' : inv.valueAtCost !== undefined ? `${fmt(inv.valueAtCost)} ${cur}` : '—'}
@@ -81,7 +81,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
             </div>
           </div>
 
-          <div className="rounded-md border border-border-default bg-surface-page p-3">
+          <div className="rounded-md border-2 border-border-dash-inner bg-surface-page p-3">
             <div className="text-xs text-text-muted">{copy.sections.potentialRetail}</div>
             <div className="mt-1 text-base font-bold text-text-heading tabular-nums ltr-isolate">
               {isViewer ? '—' : inv.potentialRetailValue !== undefined ? `${fmt(inv.potentialRetailValue)} ${cur}` : '—'}
@@ -96,7 +96,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
             </div>
           </div>
 
-          <div className="rounded-md border border-border-default bg-surface-page p-3">
+          <div className="rounded-md border-2 border-border-dash-inner bg-surface-page p-3">
             <div className="text-xs text-text-muted">{copy.sections.damagedValue}</div>
             <div className="mt-1 text-base font-bold text-warning-text tabular-nums ltr-isolate">
               {isViewer ? `${fmtInt(inv.damagedUnits + inv.quarantinedUnits)} ${copy.charts.series.units}` : inv.damagedValueAtCost !== undefined ? `${fmt(inv.damagedValueAtCost)} ${cur}` : '—'}
@@ -106,7 +106,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
             </div>
           </div>
 
-          <div className="rounded-md border border-border-default bg-surface-page p-3">
+          <div className="rounded-md border-2 border-border-dash-inner bg-surface-page p-3">
             <div className="text-xs text-text-muted">{copy.sections.expiredValue}</div>
             <div className="mt-1 text-base font-bold text-danger-text tabular-nums ltr-isolate">
               {isViewer
@@ -123,7 +123,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
             </div>
           </div>
 
-          <div className="rounded-md border border-border-default bg-surface-page p-3">
+          <div className="rounded-md border-2 border-border-dash-inner bg-surface-page p-3">
             <div className="text-xs text-text-muted">{copy.sections.stockTurnover}</div>
             <div className="mt-1 text-base font-bold text-info-text tabular-nums ltr-isolate">
               {!isViewer && inv.stockTurnoverAnnualized !== null && inv.stockTurnoverAnnualized !== undefined
@@ -206,8 +206,8 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
       </div>
 
       {/* Actionable Inventory Tables (Progressive Disclosure via Sub-tabs) */}
-      <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-border-default px-4 py-3" role="tablist">
+      <section className="overflow-hidden rounded-lg border-2 border-border-dash-section bg-surface-card shadow-xs">
+        <div className="flex flex-wrap items-center gap-1.5 border-b-2 border-border-dash-divider px-4 py-3" role="tablist">
           {tabs
             .filter(t => !t.hidden)
             .map(tab => (
@@ -237,7 +237,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
             }
             return (
               <table className="w-full min-w-[600px] text-start text-sm">
-                <thead className="border-b border-border-default bg-surface-muted/60 text-xs text-text-muted">
+                <thead className="border-b-2 border-border-dash-divider bg-surface-muted/70 text-xs text-text-muted">
                   <tr>
                     <th className="px-4 py-2.5 text-start font-medium">{copy.cols.item}</th>
                     <th className="px-3 py-2.5 text-start font-medium">{copy.cols.category}</th>
@@ -247,7 +247,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
                     {!isViewer && <th className="px-4 py-2.5 text-end font-medium">{copy.cols.costVal}</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-default">
+                <tbody className="divide-y-2 divide-border-dash-divider">
                   {rows.map(r => (
                     <tr
                       key={r.productId}
@@ -278,7 +278,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
               <p className="px-5 py-8 text-center text-sm text-text-muted">{copy.sections.alertsEmpty}</p>
             ) : (
               <table className="w-full min-w-[600px] text-start text-sm">
-                <thead className="border-b border-border-default bg-surface-muted/60 text-xs text-text-muted">
+                <thead className="border-b-2 border-border-dash-divider bg-surface-muted/70 text-xs text-text-muted">
                   <tr>
                     <th className="px-4 py-2.5 text-start font-medium">{copy.cols.item}</th>
                     <th className="px-3 py-2.5 text-start font-medium">{copy.cols.batch}</th>
@@ -287,7 +287,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
                     {!isViewer && <th className="px-4 py-2.5 text-end font-medium">{copy.cols.costVal}</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-default">
+                <tbody className="divide-y-2 divide-border-dash-divider">
                   {inv.nearExpiryItems.map(item => (
                     <tr
                       key={item.id}
@@ -324,7 +324,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
               <p className="px-5 py-8 text-center text-sm text-text-muted">{copy.sections.alertsEmpty}</p>
             ) : (
               <table className="w-full min-w-[520px] text-start text-sm">
-                <thead className="border-b border-border-default bg-surface-muted/60 text-xs text-text-muted">
+                <thead className="border-b-2 border-border-dash-divider bg-surface-muted/70 text-xs text-text-muted">
                   <tr>
                     <th className="px-4 py-2.5 text-start font-medium">{copy.cols.item}</th>
                     <th className="px-3 py-2.5 text-end font-medium">{copy.cols.stock}</th>
@@ -332,7 +332,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
                     <th className="px-4 py-2.5 text-end font-medium">{copy.cols.deficit}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-default">
+                <tbody className="divide-y-2 divide-border-dash-divider">
                   {data.reorderItems.map(item => (
                     <tr
                       key={item.productId}
@@ -363,14 +363,14 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
               <p className="px-5 py-8 text-center text-sm text-text-muted">{copy.sections.alertsEmpty}</p>
             ) : (
               <table className="w-full min-w-[500px] text-start text-sm">
-                <thead className="border-b border-border-default bg-surface-muted/60 text-xs text-text-muted">
+                <thead className="border-b-2 border-border-dash-divider bg-surface-muted/70 text-xs text-text-muted">
                   <tr>
                     <th className="px-4 py-2.5 text-start font-medium">{copy.cols.item}</th>
                     <th className="px-3 py-2.5 text-start font-medium">{copy.cols.issue}</th>
                     <th className="px-4 py-2.5 text-end font-medium">{copy.cols.stock}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-default">
+                <tbody className="divide-y-2 divide-border-dash-divider">
                   {inv.dataQualityIssues.map((iss, idx) => (
                     <tr
                       key={`${iss.productId}-${iss.issue}-${idx}`}
@@ -396,7 +396,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
               <p className="px-5 py-8 text-center text-sm text-text-muted">{copy.sections.alertsEmpty}</p>
             ) : (
               <table className="w-full min-w-[560px] text-start text-sm">
-                <thead className="border-b border-border-default bg-surface-muted/60 text-xs text-text-muted">
+                <thead className="border-b-2 border-border-dash-divider bg-surface-muted/70 text-xs text-text-muted">
                   <tr>
                     <th className="px-4 py-2.5 text-start font-medium">{copy.cols.item}</th>
                     <th className="px-3 py-2.5 text-end font-medium">{copy.cols.revenue}</th>
@@ -404,7 +404,7 @@ export const InventoryCapitalSection: React.FC<InventoryCapitalSectionProps> = (
                     <th className="px-4 py-2.5 text-end font-medium">{copy.cols.margin}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-default">
+                <tbody className="divide-y-2 divide-border-dash-divider">
                   {inv.lowMarginHighSales.map(p => (
                     <tr
                       key={p.productId}

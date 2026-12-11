@@ -42,6 +42,10 @@
   --color-border-default: var(--color-border-default);
   --color-border-input: var(--color-border-input);
   --color-border-strong: var(--color-border-strong);
+  --color-border-dash-section: var(--color-border-dash-section);
+  --color-border-dash-inner: var(--color-border-dash-inner);
+  --color-border-dash-divider: var(--color-border-dash-divider);
+  --color-border-dash-hover: var(--color-border-dash-hover);
   --color-border-dark: var(--color-border-dark);
   --color-border-dark-subtle: var(--color-border-dark-subtle);
   --color-border-brand: var(--color-border-brand);
@@ -288,4 +292,24 @@ th {
 main table,
 main table * {
   font-family: var(--font-table);
+}
+
+/* Dashboard section & divider definition (higher visual separation for comfortable scanning) */
+[data-dashboard-root] > header {
+  border-bottom-width: 2px;
+  border-bottom-color: var(--color-border-dash-section);
+}
+[data-dashboard-root] > header nav[role="tablist"] {
+  border-top-width: 2px;
+  border-top-color: var(--color-border-dash-divider);
+}
+[data-dashboard-root] section[aria-labelledby="dashboard-daily-brief-title"] {
+  border-width: 2px;
+  border-color: var(--color-border-dash-section);
+  box-shadow: var(--shadow-xs);
+}
+[data-dashboard-root] section[aria-labelledby="dashboard-daily-brief-title"] li,
+[data-dashboard-root] section[aria-labelledby="dashboard-daily-brief-title"] .border-border-default {
+  border-width: 1.5px;
+  border-color: var(--color-border-dash-inner);
 }

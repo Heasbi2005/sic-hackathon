@@ -74,7 +74,7 @@ export const DashboardFilters: React.FC<DashboardFiltersProps> = ({
   return (
     <section
       aria-label={copy.header.periodLabel}
-      className="flex flex-col gap-3 rounded-lg border border-border-default bg-surface-card p-4"
+      className="flex flex-col gap-3 rounded-lg border-2 border-border-dash-section bg-surface-card p-4 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -101,7 +101,7 @@ export const DashboardFilters: React.FC<DashboardFiltersProps> = ({
                 aria-label={copy.header.from}
                 value={customFrom}
                 onChange={e => onCustomFromChange(e.target.value)}
-                className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-sm text-text-heading ltr-isolate"
+                className="h-11 rounded-md border-2 border-border-dash-inner bg-surface-card px-3 text-sm text-text-heading ltr-isolate"
               />
               <span className="text-text-muted">—</span>
               <input
@@ -109,7 +109,7 @@ export const DashboardFilters: React.FC<DashboardFiltersProps> = ({
                 aria-label={copy.header.to}
                 value={customTo}
                 onChange={e => onCustomToChange(e.target.value)}
-                className="h-11 rounded-md border border-border-input bg-surface-card px-3 text-sm text-text-heading ltr-isolate"
+                className="h-11 rounded-md border-2 border-border-dash-inner bg-surface-card px-3 text-sm text-text-heading ltr-isolate"
               />
             </div>
           )}
@@ -167,7 +167,7 @@ export const DashboardFilters: React.FC<DashboardFiltersProps> = ({
 
       {/* Effective date window, timezone & last updated metadata */}
       {data && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-default pt-2.5 text-xs text-text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-border-dash-divider pt-2.5 text-xs text-text-muted">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span>
               {copy.header.effectiveRange}:{' '}

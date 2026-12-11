@@ -43,9 +43,9 @@ export const OwnerAlertsSection: React.FC<OwnerAlertsSectionProps> = ({
     <section
       data-ai-section="needs-attention"
       data-ai-title={copy.sections.alertsTitle}
-      className="flex flex-col rounded-lg border border-border-default bg-surface-card"
+      className="flex flex-col rounded-lg border-2 border-border-dash-section bg-surface-card shadow-xs"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-default px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border-dash-divider px-5 py-4">
         <div className="flex items-center gap-2">
           <h2 className="text-base font-semibold text-text-heading">
             {copy.sections.alertsTitle}
@@ -91,7 +91,7 @@ export const OwnerAlertsSection: React.FC<OwnerAlertsSectionProps> = ({
           <span>{copy.sections.alertsEmpty}</span>
         </div>
       ) : (
-        <ul className="divide-y divide-border-default">
+        <ul className="divide-y-2 divide-border-dash-divider">
           {filtered.slice(0, 8).map(alert => {
             const text = copy.alertCopy(alert, currency);
             const Icon =
@@ -144,7 +144,7 @@ export const OwnerAlertsSection: React.FC<OwnerAlertsSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate(alert.href)}
-                  className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border-input bg-surface-card px-3 py-1.5 text-xs font-semibold text-text-heading transition-colors duration-150 hover:bg-surface-muted"
+                  className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md border-2 border-border-dash-inner bg-surface-card px-3 py-1.5 text-xs font-semibold text-text-heading transition-colors duration-150 hover:border-border-dash-hover hover:bg-surface-muted"
                 >
                   <span>{text.actionLabel}</span>
                   <ArrowUpRight aria-hidden="true" className="size-3.5 rtl-flip" />

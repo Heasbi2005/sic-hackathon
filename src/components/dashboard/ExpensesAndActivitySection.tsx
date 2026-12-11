@@ -119,8 +119,8 @@ export const ExpensesAndActivitySection: React.FC<ExpensesAndActivitySectionProp
       </div>
 
       {/* Row 2: Recent Financial & Operational Activity */}
-      <section className="overflow-hidden rounded-lg border border-border-default bg-surface-card">
-        <div className="flex items-center justify-between gap-3 border-b border-border-default px-5 py-4">
+      <section className="overflow-hidden rounded-lg border-2 border-border-dash-section bg-surface-card shadow-xs">
+        <div className="flex items-center justify-between gap-3 border-b-2 border-border-dash-divider px-5 py-4">
           <h3 className="text-base font-semibold text-text-heading">{copy.sections.recentActivityTitle}</h3>
           <button
             type="button"
@@ -136,7 +136,7 @@ export const ExpensesAndActivitySection: React.FC<ExpensesAndActivitySectionProp
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[580px] text-start text-sm">
-              <thead className="border-b border-border-default bg-surface-muted/60 text-xs text-text-muted">
+              <thead className="border-b-2 border-border-dash-divider bg-surface-muted/70 text-xs text-text-muted">
                 <tr>
                   <th className="px-4 py-2.5 text-start font-medium">{copy.cols.date}</th>
                   <th className="px-3 py-2.5 text-start font-medium">{copy.cols.type}</th>
@@ -145,7 +145,7 @@ export const ExpensesAndActivitySection: React.FC<ExpensesAndActivitySectionProp
                   <th className="px-4 py-2.5 text-end font-medium">{copy.cols.amount}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-default">
+              <tbody className="divide-y-2 divide-border-dash-divider">
                 {data.recentActivity.map(row => {
                   const badgeTone =
                     row.kind === 'sale' || row.kind === 'voucher_in'

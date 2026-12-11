@@ -59,7 +59,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({
       : 'text-text-muted bg-surface-muted';
 
   const content = (
-    <div className="flex h-full min-h-36 flex-col justify-between gap-2.5 rounded-lg border border-border-default bg-surface-card p-4 text-start transition-colors duration-150 hover:border-border-strong">
+    <div className="flex h-full min-h-36 flex-col justify-between gap-2.5 rounded-lg border-2 border-border-dash-section bg-surface-card p-4 text-start shadow-xs transition-colors duration-150 hover:border-border-dash-hover">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">

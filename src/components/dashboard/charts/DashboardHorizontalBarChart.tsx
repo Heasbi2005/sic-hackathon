@@ -33,7 +33,7 @@ export const DashboardHorizontalBarChart: React.FC<DashboardHorizontalBarChartPr
   const maxAbs = Math.max(1, ...items.map(item => Math.abs(item.value)));
 
   return (
-    <ul className="space-y-3" aria-label={ariaLabel}>
+    <ul className="divide-y divide-border-dash-divider" aria-label={ariaLabel}>
       {items.map(item => {
         const pct = Math.min(100, Math.max(item.value === 0 ? 0 : 2, (Math.abs(item.value) / maxAbs) * 100));
         const fill = CHART_SVG_FILL[item.value < 0 ? 'danger' : item.color || defaultColor];
@@ -61,7 +61,7 @@ export const DashboardHorizontalBarChart: React.FC<DashboardHorizontalBarChartPr
                 className="h-2.5 w-full rounded-full"
                 aria-hidden="true"
               >
-                <rect x="0" y="0" width="100" height="8" rx="4" fill="var(--color-surface-muted)" />
+                <rect x="0" y="0" width="100" height="8" rx="4" fill="var(--color-border-dash-divider)" fillOpacity="0.55" />
                 {pct > 0 && <rect x="0" y="0" width={pct} height="8" rx="4" fill={fill} />}
               </svg>
             </div>
@@ -69,7 +69,7 @@ export const DashboardHorizontalBarChart: React.FC<DashboardHorizontalBarChartPr
         );
 
         return (
-          <li key={item.id}>
+          <li key={item.id} className="py-2.5 first:pt-0 last:pb-0">
             {item.onClick ? (
               <button
                 type="button"

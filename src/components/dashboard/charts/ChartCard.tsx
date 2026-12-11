@@ -68,9 +68,9 @@ export const ChartCard: React.FC<ChartCardProps> = ({
     <section
       data-ai-section={sectionId}
       data-ai-title={title}
-      className="flex h-full flex-col rounded-lg border border-border-default bg-surface-card p-5"
+      className="flex h-full flex-col rounded-lg border-2 border-border-dash-section bg-surface-card p-5 shadow-xs"
     >
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b-2 border-border-dash-divider pb-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold text-text-heading">{title}</h3>
@@ -105,7 +105,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
       )}
 
       {empty ? (
-        <div className="flex min-h-56 flex-1 items-center justify-center rounded-md border border-dashed border-border-default bg-surface-page/60 px-4 py-8 text-center text-sm text-text-muted">
+        <div className="flex min-h-56 flex-1 items-center justify-center rounded-md border-2 border-dashed border-border-dash-inner bg-surface-page/60 px-4 py-8 text-center text-sm text-text-muted">
           {emptyMessage}
         </div>
       ) : (

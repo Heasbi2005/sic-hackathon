@@ -131,7 +131,7 @@ export const DashboardPage: React.FC = () => {
   );
 
   return (
-    <PageContainer className="gap-6 pb-16">
+    <PageContainer data-dashboard-root="true" className="gap-6 pb-16">
       <PageHeader
         title={copy.header.title}
         subtitle={copy.header.subtitle}
@@ -181,7 +181,7 @@ export const DashboardPage: React.FC = () => {
       {dash.refreshWarning && dash.data && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning-bg px-4 py-3 text-sm text-warning-text"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-warning/70 bg-warning-bg px-4 py-3 text-sm text-warning-text"
         >
           <span className="flex items-center gap-2 font-medium">
             <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
@@ -214,7 +214,7 @@ export const DashboardPage: React.FC = () => {
       ) : dash.error && !dash.data ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-danger/30 bg-danger-bg px-4 py-4 text-base text-danger-text"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-lg border-2 border-danger/60 bg-danger-bg px-4 py-4 text-base text-danger-text"
         >
           <span className="flex items-center gap-2 font-medium">
             <AlertTriangle aria-hidden="true" className="size-5 shrink-0" />
@@ -225,7 +225,7 @@ export const DashboardPage: React.FC = () => {
           </Button>
         </div>
       ) : dash.data && !hasOperationalData ? (
-        <section className="rounded-lg border border-border-default bg-surface-card p-6">
+        <section className="rounded-lg border-2 border-border-dash-section bg-surface-card p-6 shadow-xs">
           <h2 className="mb-4 text-lg font-semibold text-text-heading">
             {t('dash.onboardingTitle')}
           </h2>
@@ -255,7 +255,7 @@ export const DashboardPage: React.FC = () => {
             ].map(step => (
               <div
                 key={step.num}
-                className="flex items-center justify-between gap-4 rounded-lg border border-border-default bg-surface-page p-4"
+                className="flex items-center justify-between gap-4 rounded-lg border-2 border-border-dash-inner bg-surface-page p-4"
               >
                 <div className="flex items-center gap-3">
                   {step.done ? (
@@ -327,7 +327,7 @@ export const DashboardPage: React.FC = () => {
                         {dailyBriefItems.map(item => (
                           <li
                             key={item.id}
-                            className="flex flex-wrap items-center gap-2 rounded-md border border-border-default p-2"
+                            className="flex flex-wrap items-center gap-2 rounded-md border-2 border-border-dash-inner p-2"
                           >
                             <button
                               type="button"
